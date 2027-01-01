@@ -76,7 +76,7 @@ describe("ProjectThreadsSection", () => {
       ),
     });
 
-    expect(screen.getByText("2 threads · 1 needs you · 1 finished")).toBeVisible();
+    expect(screen.getByText("2 · 1 needs you · 1 finished")).toBeVisible();
   });
 
   it("does not say an archived Project has no threads", () => {

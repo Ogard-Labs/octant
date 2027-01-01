@@ -114,10 +114,10 @@ function HandOffNeedsProject(props: {
         titleId={titleId}
       />
       <OctantDialogFooter>
-        {/* Two looks: the way out outlined and the one step that leads on
+        {/* Two looks: the way out ordinary and the one step that leads on
             solid. Write hand-off cannot be taken here, and the sentence above
             says what comes first; held beside them it was a grey third look. */}
-        <OctantButton onClick={props.onCancel} type="button" variant="outline">
+        <OctantButton onClick={props.onCancel} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton ref={move} onClick={props.onMove} type="button">

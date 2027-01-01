@@ -210,7 +210,7 @@ and what to change, never by the check's code: until 2026-11-29 a data folder
 made with the system's default permissions (0755) read "Octant host path
 validation failed (unsafe-mode)" with only Quit (maintainer request). For that
 one refusal, a folder that is the person's own and only too open, the window
-adds **Make it private**: the one solid button, after an outlined Quit at the
+adds **Make it private**: the one solid button, after an ordinary Quit at the
 trailing edge, as a dialog puts its way out before its primary, both 28px as
 the app's buttons are (at 31px they matched none). The reason says
 only what is wrong; the command a person can run themselves (`chmod 700` on the
@@ -235,7 +235,7 @@ folder from `~`, because the whole absolute path filled its first lines, and
 the command under the fold writes it the same way, with `~/` left outside the
 quotes so the shell expands it: the whole path there and `~` a few lines above
 read as two folders. Every other button in these windows (Quit alone, a notice's
-Close, the data move's Cancel) is outlined, and the data move's Open Octant is
+Close, the data move's Cancel) is the ordinary quiet one, and the data move's Open Octant is
 solid after Quit. It re-checks the folder on the opened
 directory itself (a real directory, no symbolic link on its path, owned by the
 person) and only then sets it to 0700, relaunches, and lets the unchanged
@@ -357,8 +357,8 @@ own runner with no key, and a separate job that holds only the ring's key and
 runs only the workflow's own scripts checks every file against the manifest,
 signs it and attaches the build to the release
 (`.github/workflows/release-headless.yml`), then signs the build's listing in
-the ring's feed with the same key and publishes it to the ring's mailbox. Octant Nightly releases carry no
-headless build. `octant server install` and `upgrade` refuse a build whose
+the ring's feed with the same key and publishes it to the ring's mailbox.
+`octant server install` and `upgrade` refuse a build whose
 signature is missing, unreadable, or not made by a key trusted for the ring it
 names, before anything is staged, and check the staged copy again;
 `--self-built` installs a build the person made themselves without one,
@@ -786,7 +786,8 @@ not separate one paired device from another. A server Project's server is read b
 `GET /api/server-projects/resources?projectId=`, which runs one fixed
 read-only script over that Project's SSH connection and answers the same
 snapshot, for a local window or a paired device (maintainer decision, 2026-11-12;
-the route answers a paired device; that device's own Vitals view is not built yet), and Linux servers only.
+built for a device the host's own person paired, which shows it in its own
+Vitals), and Linux servers only.
 The Computers card
 reads the route only while the card is on screen and the window is visible,
 about every ten seconds, at most one read per host at a time and each abandoned
@@ -1203,7 +1204,9 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   rename), and relaunches; the new build starts after the old one has stopped.
   A bad signature, a non-writable location, or a
   launch that is not that image fails closed, and the reason is shown in
-  Settings. Windows stays out. Override with
+  Settings. A packaged Windows copy updates only through its signed installer
+  ([Windows installer and signing](windows-platform.md#windows-installer-and-signing)).
+  Override with
   `OCTANT_PACKAGE_TARGET=darwin-arm64|linux-x64|win32-x64` on a matching host only;
   Windows emits only the QA archive described above. Windows PE resource versions
   use the numeric core; the staged application manifest and archive retain

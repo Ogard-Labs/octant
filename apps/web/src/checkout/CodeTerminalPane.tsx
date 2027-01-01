@@ -1083,22 +1083,26 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             : `${terminalState(result)}: ${runningProgram}`}
         </span>
       ) : (
-        <div className="code-delivery-pane__notice code-terminal-pane__ended">
-          <p role="status">{terminalState(result)}</p>
-          {/* Any ended shell (exited, failed, or interrupted) offers a direct
-              one-click restart under the thread's current posture, with a fresh
-              terminal id and no Browser grant. */}
-          {props.restart !== undefined && props.executionPolicy !== "plan" ? (
-            <OctantButton
-              onClick={() => void control("restart")}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Restart terminal
-            </OctantButton>
-          ) : null}
-        </div>
+        // Any ended shell (exited, failed, or interrupted) offers a direct
+        // one-click restart under the thread's current posture, with a fresh
+        // terminal id and no Browser grant.
+        <OctantAlert
+          action={
+            props.restart !== undefined && props.executionPolicy !== "plan" ? (
+              <OctantButton
+                onClick={() => void control("restart")}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Restart terminal
+              </OctantButton>
+            ) : undefined
+          }
+          layout="row"
+        >
+          {terminalState(result)}
+        </OctantAlert>
       )}
       {props.providerProgramName === undefined ? null : (
         <OctantAlert layout="row" className="code-terminal-pane__provider" tone="neutral">
@@ -1120,7 +1124,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               onClick={() => void switchBrowserOff()}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Switch off
             </OctantButton>
@@ -1142,7 +1146,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
           {failure}
         </OctantAlert>
       )}
-      {notice === undefined ? null : <p role="status">{notice}</p>}
+      {notice === undefined ? null : <OctantAlert layout="row">{notice}</OctantAlert>}
       {props.executionPolicy === "plan" ? (
         <OctantAlert
           {...(props.onOpenModeMenu === undefined
@@ -1153,7 +1157,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
                     onClick={props.onOpenModeMenu}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Change access
                   </OctantButton>

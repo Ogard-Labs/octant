@@ -13,6 +13,7 @@ import {
   type VoiceDictionaryTerm,
   type VoiceSettings,
 } from "@octant/contracts";
+import { subscriptionDescriptorIdOf } from "./subscriptionOAuthCatalog";
 
 /** Deep link to the Voice transcription setting. */
 export const VOICE_TRANSCRIPTION_TARGET: SettingsDeepLink = {
@@ -25,6 +26,138 @@ export const VOICE_SYNTHESIS_TARGET: SettingsDeepLink = {
   section: "voice",
   setting: "synthesis",
 };
+
+/**
+ * OpenAI retires its classic `/audio/speech` text-to-speech models
+ * (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` and their snapshots) at this instant.
+ * Saved settings remain inspectable, warning before the cutoff and failing
+ * closed locally from the cutoff onward with zero outbound requests.
+ */
+export const OPENAI_TTS_RETIREMENT_AT_MS = Date.parse("2027-01-06T00:00:00.000Z");
+export const OPENAI_TTS_RETIREMENT_DATE_LABEL = "January 6, 2027";
+
+const RETIRED_OPENAI_TTS_MODEL_PATTERN =
+  /^(?:tts-1(?:-hd)?(?:-[a-z0-9-]+)?|gpt-4o-mini-tts(?:-[a-z0-9-]+)?)$/;
+
+const OPENAI_API_HOSTS: ReadonlySet<string> = new Set([
+  "api.openai.com",
+  "us.api.openai.com",
+  "eu.api.openai.com",
+  "au.api.openai.com",
+  "ca.api.openai.com",
+  "jp.api.openai.com",
+  "in.api.openai.com",
+  "sg.api.openai.com",
+  "kr.api.openai.com",
+  "gb.api.openai.com",
+  "ae.api.openai.com",
+]);
+
+/**
+ * Whether `baseUrl` points at OpenAI's own public API host (including its
+ * regional data-residency endpoints, trailing DNS dots, or repeated path
+ * slashes) rather than a private gateway, local server, or another compatible
+ * provider.
+ */
+export function isOpenAiApiBaseUrl(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl.trim());
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+    if (!OPENAI_API_HOSTS.has(host)) return false;
+    return url.port === "" || url.port === "443";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether an OpenAI API endpoint uses an authentication mode that cannot call
+ * OpenAI's `/audio/*` endpoints (such as ChatGPT plan sign-in or unauthenticated
+ * / directory OAuth bindings). Private and third-party hosts return `undefined`.
+ */
+export function openAiSpeechAuthenticationProblem(
+  instance: OpenAiCompatibleProviderInstance,
+): string | undefined {
+  if (!isOpenAiApiBaseUrl(instance.configuration.baseUrl)) return undefined;
+  const descriptorId = subscriptionDescriptorIdOf(instance.configuration);
+  if (descriptorId === "chatgpt-plan") {
+    return "Your ChatGPT plan sign-in does not support OpenAI speech endpoints. Use an OpenAI API key or another speech provider.";
+  }
+  if (instance.configuration.authentication !== "bearer" || descriptorId !== undefined) {
+    return "OpenAI speech endpoints require an OpenAI API key.";
+  }
+  return undefined;
+}
+
+/**
+ * Whether `instance` targets OpenAI's own API with API-key bearer auth.
+ * Intentionally ignores `enabled` so Settings can still warn on disabled or
+ * imported OpenAI TTS configurations.
+ */
+export function isOpenAiApiSpeechEndpoint(
+  instance: ProviderInstance,
+): instance is OpenAiCompatibleProviderInstance {
+  return (
+    isSpeechEligibleInstance(instance) &&
+    isOpenAiApiBaseUrl(instance.configuration.baseUrl) &&
+    openAiSpeechAuthenticationProblem(instance) === undefined
+  );
+}
+
+/**
+ * Whether `modelId` is one of OpenAI's retiring `/audio/speech` TTS models
+ * (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) or a dated/named snapshot of one.
+ */
+export function isRetiredOpenAiTtsModelId(modelId: string): boolean {
+  return RETIRED_OPENAI_TTS_MODEL_PATTERN.test(modelId.trim().toLowerCase());
+}
+
+export type OpenAiTtsRetirement =
+  | {
+      readonly status: "retiring";
+      readonly modelId: ProviderModelId;
+      readonly retiresAtMs: number;
+      readonly reason: string;
+    }
+  | {
+      readonly status: "retired";
+      readonly modelId: ProviderModelId;
+      readonly retiresAtMs: number;
+      readonly reason: string;
+    };
+
+/**
+ * Retirement status of a saved synthesis setting targeting OpenAI's API.
+ * Returns `undefined` for private/custom compatible hosts, working third-party
+ * voices, ChatGPT plan bindings, or unaffected models.
+ */
+export function openAiTtsRetirementFor(
+  ref: SpeechSynthesisEndpointRef | undefined,
+  instances: ReadonlyArray<ProviderInstance>,
+  now: number = Date.now(),
+): OpenAiTtsRetirement | undefined {
+  if (ref === undefined) return undefined;
+  const instance = instances.find(
+    (candidate) => String(candidate.id) === String(ref.providerInstanceId),
+  );
+  if (instance === undefined || !isOpenAiApiSpeechEndpoint(instance)) return undefined;
+  if (!isRetiredOpenAiTtsModelId(String(ref.modelId))) return undefined;
+  if (now >= OPENAI_TTS_RETIREMENT_AT_MS) {
+    return {
+      status: "retired",
+      modelId: ref.modelId,
+      retiresAtMs: OPENAI_TTS_RETIREMENT_AT_MS,
+      reason: `OpenAI retired ${String(ref.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another voice in Settings › Voice, images & video.`,
+    };
+  }
+  return {
+    status: "retiring",
+    modelId: ref.modelId,
+    retiresAtMs: OPENAI_TTS_RETIREMENT_AT_MS,
+    reason: `OpenAI is retiring ${String(ref.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another voice or switch to this computer's voices before it stops.`,
+  };
+}
 
 /**
  * Speech rides an OpenAI-compatible HTTP instance: the same base URL,
@@ -44,7 +177,9 @@ export function listSpeechEligibleInstances(
 ): ReadonlyArray<OpenAiCompatibleProviderInstance> {
   return instances.filter(
     (instance): instance is OpenAiCompatibleProviderInstance =>
-      instance.enabled && isSpeechEligibleInstance(instance),
+      instance.enabled &&
+      isSpeechEligibleInstance(instance) &&
+      openAiSpeechAuthenticationProblem(instance) === undefined,
   );
 }
 
@@ -58,17 +193,23 @@ export type SpeechEndpointResolution =
   | { readonly status: "unconfigured" }
   | { readonly status: "unavailable"; readonly reason: string };
 
+export interface SpeechPolicyClockOptions {
+  readonly now?: number;
+}
+
 /**
  * Resolve a configured speech endpoint against the live registry.
  *
  * Settings can outlive the instance they name: the instance may be removed,
- * disabled, or — after an import — of a kind that never served speech. Each
- * of those is `unavailable` with a reason a person can act on, never a silent
- * substitution of some other instance.
+ * disabled, incompatible in authentication, or — after an import — of a kind
+ * that never served speech. Provider availability is verified independently of
+ * the date; from the OpenAI TTS shutdown onward, affected OpenAI API synthesis
+ * models also fail closed locally with zero outbound requests.
  */
 export function resolveSpeechEndpoint(
   ref: SpeechEndpointRef | SpeechSynthesisEndpointRef | undefined,
   instances: ReadonlyArray<ProviderInstance>,
+  options?: SpeechPolicyClockOptions,
 ): SpeechEndpointResolution {
   if (ref === undefined) return { status: "unconfigured" };
   const instance = instances.find(
@@ -86,10 +227,27 @@ export function resolveSpeechEndpoint(
   if (!instance.enabled) {
     return { status: "unavailable", reason: "The chosen provider is disabled." };
   }
+  const authProblem = openAiSpeechAuthenticationProblem(instance);
+  if (authProblem !== undefined) {
+    return { status: "unavailable", reason: authProblem };
+  }
   // Synthesis needs a voice as much as it needs a model. Reporting ready
   // without one would promise a call the routes already refuse.
   if ("voice" in ref && ref.voice === undefined) {
     return { status: "unavailable", reason: "No voice is chosen." };
+  }
+  if (
+    "voice" in ref &&
+    isOpenAiApiSpeechEndpoint(instance) &&
+    isRetiredOpenAiTtsModelId(String(ref.modelId))
+  ) {
+    const now = options?.now ?? Date.now();
+    if (now >= OPENAI_TTS_RETIREMENT_AT_MS) {
+      return {
+        status: "unavailable",
+        reason: `OpenAI retired ${String(ref.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another voice in Settings › Voice, images & video.`,
+      };
+    }
   }
   return {
     status: "ready",
@@ -176,11 +334,12 @@ export function speechStatusOf(
   settings: VoiceSettings,
   instances: ReadonlyArray<ProviderInstance>,
   local: SpeechLocalEngineStatus = { status: "failed" },
+  options?: SpeechPolicyClockOptions,
 ): { readonly transcription: SpeechCapabilityStatus; readonly synthesis: SpeechCapabilityStatus } {
   return {
     transcription: transcriptionStatusOf(settings, instances, local),
     synthesis: speechCapabilityStatus(
-      resolveSpeechEndpoint(settings.synthesis, instances),
+      resolveSpeechEndpoint(settings.synthesis, instances, options),
       VOICE_SYNTHESIS_TARGET,
     ),
   };
@@ -219,18 +378,19 @@ export function pairedDeviceSpeechStatusOf(
   settings: VoiceSettings,
   instances: ReadonlyArray<ProviderInstance>,
   access: { readonly actsAsHostPerson: boolean },
+  options?: SpeechPolicyClockOptions,
 ): { readonly transcription: SpeechCapabilityStatus; readonly synthesis: SpeechCapabilityStatus } {
   return {
     transcription:
       settings.transcriptionEngine === undefined
-        ? speechStatusOf(settings, instances).transcription
+        ? speechStatusOf(settings, instances, undefined, options).transcription
         : {
             status: "unavailable",
             reason: LOCAL_SPEECH_PAIRED_REASON,
             settingsTarget: VOICE_TRANSCRIPTION_TARGET,
           },
     synthesis: access.actsAsHostPerson
-      ? speechStatusOf(settings, instances).synthesis
+      ? speechStatusOf(settings, instances, undefined, options).synthesis
       : {
           status: "unavailable",
           reason: PAIRED_READ_ALOUD_REASON,

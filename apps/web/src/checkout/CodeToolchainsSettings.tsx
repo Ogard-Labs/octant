@@ -540,7 +540,16 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 settingId={`code-toolchains-language-servers-${entry.id}`}
                 problem={rowProblem?.row === entry.id ? rowProblem.text : undefined}
               >
-                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <div className="row">
+                  {entry.source === "custom" ? (
+                    <OctantButton
+                      disabled={saving}
+                      onClick={() => removeCustomLsp(entry.id, entry.id)}
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
                   <OctantSwitch
                     checked={checked}
                     disabled={saving}
@@ -553,15 +562,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                       }
                     }}
                   />
-                  {entry.source === "custom" ? (
-                    <OctantButton
-                      disabled={saving}
-                      onClick={() => removeCustomLsp(entry.id, entry.id)}
-                      variant="ghost"
-                    >
-                      Remove
-                    </OctantButton>
-                  ) : null}
                 </div>
               </SettingRow>
             );
@@ -616,7 +616,16 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 settingId={`code-toolchains-debug-adapters-${entry.id}`}
                 problem={rowProblem?.row === entry.id ? rowProblem.text : undefined}
               >
-                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <div className="row">
+                  {entry.source === "custom" ? (
+                    <OctantButton
+                      disabled={saving}
+                      onClick={() => removeCustomDap(entry.id, entry.id)}
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
                   <OctantSwitch
                     checked={checked}
                     disabled={saving}
@@ -629,15 +638,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                       }
                     }}
                   />
-                  {entry.source === "custom" ? (
-                    <OctantButton
-                      disabled={saving}
-                      onClick={() => removeCustomDap(entry.id, entry.id)}
-                      variant="ghost"
-                    >
-                      Remove
-                    </OctantButton>
-                  ) : null}
                 </div>
               </SettingRow>
             );

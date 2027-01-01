@@ -73,9 +73,9 @@ describe("LocalServersGroup", () => {
       />,
     );
 
-    // Each server is a row by its address, with no caption over the rows.
+    // Each server is a row by its address, with what it is under it.
     expect(screen.getByText("127.0.0.1:5173")).toBeVisible();
-    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.getByText("Vite · node")).toBeVisible();
     expect(screen.queryByText("127.0.0.1:3000")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "More actions for node on port 3000" }),
@@ -86,6 +86,26 @@ describe("LocalServersGroup", () => {
     });
     await user.click(leftoverMore);
     expect(await screen.findByText("Started by VS Code")).toBeVisible();
+  });
+
+  it("folds this checkout's servers past four and keeps the keyboard on the fold", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 6 }, (_, index) =>
+      listener({
+        listenerId: `lsn_${String(index).repeat(32)}` as LocalServerListenerId,
+        port: (5173 + index) as LocalServerListener["port"],
+        url: `http://127.0.0.1:${String(5173 + index)}/` as LocalServerListener["url"],
+      }),
+    );
+    render(<LocalServersGroup controller={controller({ snapshot: snapshot(many) })} />);
+    expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(4);
+    const more = screen.getByRole("button", { name: "Show 2 more servers" });
+    more.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(6);
+    expect(more).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(4);
   });
 
   it("groups duplicate loopback listeners for one process and port", () => {
@@ -109,7 +129,7 @@ describe("LocalServersGroup", () => {
         })}
       />,
     );
-    expect(screen.getByText("Not responding")).toBeVisible();
+    expect(screen.getByText("Vite · node · Not responding")).toBeVisible();
     expect(screen.getByText("127.0.0.1:5173").closest("p")).toHaveAccessibleDescription(
       "node · vite, alive, but not responding",
     );
@@ -124,13 +144,13 @@ describe("LocalServersGroup", () => {
         })}
       />,
     );
-    expect(screen.getByText("Not checked")).toBeVisible();
+    expect(screen.getByText("Vite · node · Not checked")).toBeVisible();
     expect(screen.getByText("127.0.0.1:5173").closest("p")).toHaveAccessibleDescription(
       "node · vite, Octant could not check this server",
     );
     // Never the wedged label: the host never established that this listener
     // holds its port without answering.
-    expect(screen.queryByText("Not responding")).toBeNull();
+    expect(screen.queryByText(/Not responding/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Open/ })).toBeNull();
   });
 

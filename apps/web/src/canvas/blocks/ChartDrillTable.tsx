@@ -1,6 +1,8 @@
 import type { CanvasChartDrill } from "@octant/domain/canvas-chart-drill";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { scrollFadeInlineRef } from "../../ui/scrollFade";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
+import { isSpreadsheetNumericColumn } from "./spreadsheetLook";
 
 /**
  * The rows behind one category of a chart drawn from a sheet, under the
@@ -26,15 +28,26 @@ export function ChartDrillTable({
           Close
         </OctantButton>
       </div>
-      <div className="canvas-chart-drill__scroll">
-        <table className="ds-table">
+      <div
+        className="canvas-chart-drill__scroll scroll-fade scroll-fade--inline"
+        ref={scrollFadeInlineRef}
+      >
+        <table className="ds-table canvas-block__table-grid">
           <thead>
             <tr>
               <th scope="col">
                 <span className="visually-hidden">Row</span>
               </th>
               {drill.columns.map((column) => (
-                <th key={String(column.id)} scope="col">
+                <th
+                  className={
+                    isSpreadsheetNumericColumn(column)
+                      ? "canvas-block__table-head--number"
+                      : undefined
+                  }
+                  key={String(column.id)}
+                  scope="col"
+                >
                   {column.label}
                 </th>
               ))}
@@ -46,11 +59,21 @@ export function ChartDrillTable({
                 <th className="canvas-chart-drill__row-number" scope="row">
                   {row.rowNumber}
                 </th>
-                {row.cells.map((cell, col) => (
-                  <td key={String(drill.columns[col]?.id ?? col)}>
-                    {formatSpreadsheetCell(cell, drill.columns[col])}
-                  </td>
-                ))}
+                {row.cells.map((cell, col) => {
+                  const column = drill.columns[col];
+                  return (
+                    <td
+                      className={
+                        column !== undefined && isSpreadsheetNumericColumn(column)
+                          ? "num-col"
+                          : undefined
+                      }
+                      key={String(column?.id ?? col)}
+                    >
+                      {formatSpreadsheetCell(cell, column)}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

@@ -1,7 +1,11 @@
 import type { AgentRunCenterSummary } from "@octant/contracts";
 import { buildAgentRunForest } from "@octant/domain";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
-import { agentRunRouteLabel, type AgentsCenterThreadTarget } from "./agentsCenterModel";
+import {
+  agentRunRouteLabel,
+  agentRunWaitsOnPerson,
+  type AgentsCenterThreadTarget,
+} from "./agentsCenterModel";
 import { layoutAgentRunForest, type AgentRunGraphBox } from "./layoutAgentRunForest";
 import { agentRunGraphUsageLine, formatAgentRunRecency } from "./agentRunGraphFacts";
 import { modelNameIn, useSubagentProviders } from "./subagentProviders";
@@ -118,7 +122,10 @@ function GraphCard(props: {
         <span className="agents-center-graph__eyebrow">
           <span>{provider}</span>
           <span className="agents-center-graph__state" data-lifecycle={box.summary.lifecycleStatus}>
-            <SubagentStatusIcon lifecycleStatus={box.summary.lifecycleStatus} />
+            <SubagentStatusIcon
+              asksPerson={agentRunWaitsOnPerson(box.summary)}
+              lifecycleStatus={box.summary.lifecycleStatus}
+            />
             {RUN_STATUS_PRESENTATION[box.summary.lifecycleStatus].label}
           </span>
         </span>
@@ -132,11 +139,12 @@ function GraphCard(props: {
             : ` · ${box.summary.normalizedReasoning}`}
           {" · "}
           {agentRunRouteLabel(box.summary, modelNameIn(providers))}
+          {" · "}
+          {recency}
         </span>
         {usageLine === undefined ? null : (
           <span className="agents-center-graph__usage">{usageLine}</span>
         )}
-        <span className="agents-center-graph__meta">{recency}</span>
       </OctantButton>
     </div>
   );

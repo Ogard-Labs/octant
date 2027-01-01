@@ -16,7 +16,8 @@ import {
 import { copyText } from "./TurnActionMenu";
 import { turnTimeLabel, turnTimeTitle, type TurnHeaderOutcome } from "./TurnHeader";
 
-const FINISHED_OUTCOMES = new Set<TurnHeaderOutcome>([
+/** How a turn can have ended: its reply says nothing more. */
+export const FINISHED_OUTCOMES: ReadonlySet<TurnHeaderOutcome> = new Set<TurnHeaderOutcome>([
   "completed",
   "failed",
   "interrupted",
@@ -131,7 +132,8 @@ export function TurnActions(props: TurnActionsProps) {
             <GitFork aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
-        {text.length === 0 || readAloud.voice === "none" ? null : readAloud.speaking ? (
+        {text.length === 0 ||
+        (readAloud.voice === "none" && !readAloud.speaking) ? null : readAloud.speaking ? (
           <OctantIconButton
             label="Stop reading"
             onClick={readAloud.stop}
@@ -139,6 +141,16 @@ export function TurnActions(props: TurnActionsProps) {
             variant="ghost"
           >
             <Stop aria-hidden="true" size={16} weight="fill" />
+          </OctantIconButton>
+        ) : readAloud.voice === "unavailable" ? (
+          <OctantIconButton
+            disabled={readAloud.openVoiceSettings === undefined}
+            label={`Change voice — ${readAloud.unavailableReason ?? "Saved voice unavailable."}`}
+            onClick={() => readAloud.openVoiceSettings?.()}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Volume2 aria-hidden="true" size={16} />
           </OctantIconButton>
         ) : (
           <OctantIconButton

@@ -2,8 +2,8 @@ import type { ReactNode, Ref } from "react";
 import "../styles/tool-parts.css";
 
 /**
- * How a side panel tool opens: what is true now in the strong ink, one quiet
- * line under it, and the tool's own actions at the end. Tasks, Tests, Run and
+ * A side panel tool's one bar: what is true now in the strong ink, one quiet
+ * fact after it, and the tool's own actions at the end. Tasks, Tests, Run and
  * debug and Vitals all start this way, so a person reads one panel.
  */
 export function ToolHead(props: {
@@ -39,7 +39,7 @@ export function ToolHead(props: {
   );
 }
 
-/** One named part of a side panel tool, with how many it holds at the end. */
+/** One named part of a side panel tool, with how many it holds after its name. */
 export function ToolPart(props: {
   readonly label: string;
   readonly count?: number;
@@ -60,40 +60,11 @@ export function ToolPart(props: {
           {props.label}
         </h3>
         {props.count === undefined ? null : <span className="tool-part__count">{props.count}</span>}
-        {props.actions}
+        {props.actions === undefined ? null : (
+          <div className="tool-part__actions">{props.actions}</div>
+        )}
       </div>
       {props.children}
     </section>
-  );
-}
-
-const RING_RADIUS = 11.5;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
-
-/** How much of a list is done, drawn for the eye; the words beside it say the count. */
-export function ProgressRing(props: { readonly done: number; readonly total: number }) {
-  const share = props.total === 0 ? 0 : Math.min(1, props.done / props.total);
-  return (
-    <svg
-      aria-hidden="true"
-      className="progress-ring"
-      data-done={share === 1 ? "true" : undefined}
-      fill="none"
-      height={28}
-      viewBox="0 0 28 28"
-      width={28}
-    >
-      <circle className="progress-ring__track" cx={14} cy={14} r={RING_RADIUS} />
-      {share === 0 ? null : (
-        <circle
-          className="progress-ring__done"
-          cx={14}
-          cy={14}
-          r={RING_RADIUS}
-          strokeDasharray={`${(RING_LENGTH * share).toFixed(2)} ${RING_LENGTH.toFixed(2)}`}
-          transform="rotate(-90 14 14)"
-        />
-      )}
-    </svg>
   );
 }

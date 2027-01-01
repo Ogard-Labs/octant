@@ -4,6 +4,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { field, type HubEntranceAction } from "./hubEntranceAction";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import "../styles/hub-entrance.css";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /**
  * This computer's read-only visitor links, as the thread's Share with visitor
@@ -70,7 +71,7 @@ export const VISITOR_REFUSALS: Readonly<Record<string, string>> = {
 };
 
 function until(at: number): string {
-  return new Date(at).toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" });
+  return absoluteTimeFormatter.format(at);
 }
 
 export function VisitorLinkList(props: {

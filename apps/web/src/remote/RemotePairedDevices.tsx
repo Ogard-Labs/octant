@@ -153,7 +153,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                 onClick={onFirstPress(
                   () => void change(() => client.denyPairingRequest(request.ticketId)),
                 )}
-                size="sm"
                 type="button"
                 variant="secondary"
               >
@@ -171,7 +170,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                       ),
                     ),
                 )}
-                size="sm"
                 type="button"
               >
                 Approve
@@ -206,7 +204,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                 />
                 <OctantButton
                   onClick={() => setRenaming(undefined)}
-                  size="sm"
                   type="button"
                   variant="secondary"
                 >
@@ -219,7 +216,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                     setRenaming(undefined);
                     void change(() => client.renameDevice(device.deviceId, label));
                   }}
-                  size="sm"
                   type="button"
                 >
                   Save
@@ -254,7 +250,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                   onClick={() =>
                     setRenaming({ deviceId: device.deviceId, label: device.deviceLabel })
                   }
-                  size="sm"
                   type="button"
                   variant="secondary"
                 >
@@ -265,7 +260,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                     aria-label={`Revoke ${device.deviceLabel}`}
                     disabled={busy}
                     onClick={() => setRevokingDevice(device)}
-                    size="sm"
                     type="button"
                     variant="destructive"
                   >
@@ -296,7 +290,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           <OctantButton
             disabled={busy}
             onClick={() => void pair()}
-            size="sm"
             type="button"
             variant="secondary"
           >
@@ -305,7 +298,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           <OctantButton
             disabled={busy}
             onClick={() => void refresh()}
-            size="sm"
             type="button"
             variant="secondary"
           >
@@ -323,7 +315,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           <OctantButton
             disabled={busy || devices.length === 0 || otherCount === 0}
             onClick={() => setConfirmingSignOut(true)}
-            size="sm"
             type="button"
             variant="secondary"
           >
@@ -338,7 +329,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           <OctantButton
             disabled={busy}
             onClick={() => setConfirmingPause(true)}
-            size="sm"
             type="button"
             variant="secondary"
           >
@@ -352,7 +342,6 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
           <OctantButton
             disabled={busy || devices.length === 0}
             onClick={() => setConfirmingRevokeAll(true)}
-            size="sm"
             type="button"
             variant="destructive"
           >

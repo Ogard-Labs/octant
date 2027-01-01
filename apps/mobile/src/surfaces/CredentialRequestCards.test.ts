@@ -119,7 +119,6 @@ describe("One-use credential card on the phone", () => {
 
     expect(container.textContent).toContain("Linear API key");
     expect(container.textContent).toContain("https://api.linear.app · One use");
-    expect(container.querySelector('[data-icon="key-outline"]')).not.toBeNull();
 
     const input = container.querySelector("input");
     expect(input).toBeInstanceOf(HTMLInputElement);

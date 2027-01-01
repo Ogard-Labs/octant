@@ -53,7 +53,7 @@ export function CommandCredentialBindingsSettings(props: {
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [adding, setAdding] = useState(false);
   // Save stays solid: pressed with no Project chosen, the Project field says
-  // so under itself. Held grey beside an outlined Cancel, it gave no reason.
+  // so under itself. Held grey beside Cancel, it gave no reason.
   const [projectMissing, setProjectMissing] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const accept = (result: CommandCredentialResult) => {

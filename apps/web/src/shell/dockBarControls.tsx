@@ -1,4 +1,5 @@
 import type { IconComponent } from "../ui/icons";
+import { useMarkedPlace } from "../ui/holds";
 import {
   createContext,
   useCallback,
@@ -9,6 +10,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefCallback,
 } from "react";
 
 /** An action everyone knows: an icon button with a tooltip. */
@@ -501,7 +503,7 @@ export function useDockBarSlot(placement: DockBarPlacement): {
   readonly host: DockBarHost;
   readonly items: ReadonlyArray<DockBarItem> | undefined;
   /** Give this to the bar's leading slot element to let a tool draw its tabs there. */
-  readonly leadRef: (node: HTMLElement | null) => void;
+  readonly leadRef: RefCallback<HTMLElement>;
 } {
   const [lead, setLead] = useState<HTMLElement | null>(null);
   const [byOwner, setByOwner] = useState<ReadonlyMap<string, ReadonlyArray<DockBarItem>>>(
@@ -517,5 +519,6 @@ export function useDockBarSlot(placement: DockBarPlacement): {
   }, []);
   const host = useMemo(() => ({ placement, set, lead }), [placement, set, lead]);
   const items = useMemo(() => mergeDockBarItems(byOwner), [byOwner]);
-  return { host, items, leadRef: setLead };
+  const leadRef = useMarkedPlace<HTMLElement>(setLead);
+  return { host, items, leadRef };
 }

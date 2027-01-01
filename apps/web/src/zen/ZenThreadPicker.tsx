@@ -1,4 +1,3 @@
-import "../styles/page-list.css";
 import type {
   ZenElementPayload,
   ZenThreadCatalogEntry,
@@ -13,6 +12,7 @@ import {
   threadRowShortAge,
 } from "../projects/threadRowShortAge";
 import { readableModelId } from "../providers/providerModelLabel";
+import { PageSection } from "../surface/PageSection";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ZenSheet } from "./ZenSheet";
@@ -36,8 +36,7 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
   const computer = thisComputerName(useHostPlatform());
   const listedAt = useContext(ListedThreadActivityContext);
   return (
-    <ZenSheet onClose={props.onClose} title="Threads">
-      <p className="zen-sheet__lead">Choose a thread on {computer} to pin it to the desk.</p>
+    <ZenSheet onClose={props.onClose} title="Pin a thread">
       <OctantInput
         aria-label="Search threads"
         onChange={(event) => props.onQueryChange(event.currentTarget.value)}
@@ -50,56 +49,63 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
           {props.message}
         </p>
       )}
-      {props.entries.length > 0 ? null : (
-        <p className="zen-sheet__lead" role="status">
-          {props.busy ? "Looking for threads…" : "No thread matches this search."}
-        </p>
-      )}
-      <ul aria-busy={props.busy === true} className="page-list zen-threads">
-        {props.entries.map((entry) => {
-          // The thread's own last move, as its sidebar row ages it.
-          const at = listedAt.get(String(entry.threadId)) ?? entry.recentActivityAt;
-          const card = props.onDesk?.get(`${entry.mode}:${String(entry.threadId)}`);
-          return (
-            <li key={entry.catalogRef}>
-              <div className="page-row">
-                <OctantButton
-                  aria-label={
-                    card === undefined ? `Pin ${entry.title}` : `Show ${entry.title} on the desk`
-                  }
-                  className="page-row__open"
-                  onClick={() =>
-                    card === undefined ? props.onPin(entry.catalogRef) : props.onShowOnDesk?.(card)
-                  }
-                  type="button"
-                  variant="bare"
-                >
-                  <ProjectMark
-                    name={entry.projectLabel}
-                    projectId={entry.projectId === null ? undefined : String(entry.projectId)}
-                    size={20}
-                  />
-                  <span className="page-row__title">
-                    {entry.title}
-                    <span className="oct-meta">
-                      {identityLabel(entry)}
-                      {" · "}
-                      <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
+      <PageSection
+        label={`On ${computer}`}
+        {...(props.entries.length === 0 ? {} : { count: props.entries.length })}
+      >
+        {props.entries.length > 0 ? null : (
+          <p className="page-list__empty" role="status">
+            {props.busy ? "Looking for threads…" : "No thread matches this search."}
+          </p>
+        )}
+        <ul aria-busy={props.busy === true} className="page-list zen-threads">
+          {props.entries.map((entry) => {
+            // The thread's own last move, as its sidebar row ages it.
+            const at = listedAt.get(String(entry.threadId)) ?? entry.recentActivityAt;
+            const card = props.onDesk?.get(`${entry.mode}:${String(entry.threadId)}`);
+            return (
+              <li key={entry.catalogRef}>
+                <div className="page-row">
+                  <OctantButton
+                    aria-label={
+                      card === undefined ? `Pin ${entry.title}` : `Show ${entry.title} on the desk`
+                    }
+                    className="page-row__open"
+                    onClick={() =>
+                      card === undefined
+                        ? props.onPin(entry.catalogRef)
+                        : props.onShowOnDesk?.(card)
+                    }
+                    type="button"
+                    variant="bare"
+                  >
+                    <ProjectMark
+                      name={entry.projectLabel}
+                      projectId={entry.projectId === null ? undefined : String(entry.projectId)}
+                      size={20}
+                    />
+                    <span className="page-row__title" title={entry.title}>
+                      <span className="zen-threads__name">{entry.title}</span>
+                      <span className="oct-meta">
+                        {identityLabel(entry)}
+                        {" · "}
+                        <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
+                      </span>
                     </span>
-                  </span>
-                  {card === undefined ? (
-                    <time className="page-row__age" dateTime={at} title={threadAgeAgo(at)}>
-                      {threadRowShortAge(at)}
-                    </time>
-                  ) : (
-                    <span className="page-row__age zen-threads__on-desk">On desk</span>
-                  )}
-                </OctantButton>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                    {card === undefined ? (
+                      <time className="page-row__age" dateTime={at} title={threadAgeAgo(at)}>
+                        {threadRowShortAge(at)}
+                      </time>
+                    ) : (
+                      <span className="page-row__age zen-threads__on-desk">On desk</span>
+                    )}
+                  </OctantButton>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </PageSection>
     </ZenSheet>
   );
 }

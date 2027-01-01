@@ -46,7 +46,6 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { ArchivedThreadEntry } from "../shell/archivedThreads";
 import type { LocalDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
-import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
 import type { useShellController } from "../shell/useShellController";
 import type { useThreadUtilityPresentation } from "../shell/useThreadUtilityPresentation";
@@ -485,24 +484,8 @@ export type ShellActions = {
   /** Hides the bottom panel's Browser without closing its session and reveals the live PiP card. */
   readonly minimizeBottomBrowserToPictureInPicture: () => void;
   readonly toggleDockTool: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
-  /** A tool button in a pane's header; see `PaneDockTools`. */
-  readonly pressPaneDockTool: (
-    paneId: PaneId,
-    surface: RightUtilityDockSurfaceId,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) => void;
-  /** Shows a tool that is not on screen, and leaves one that is. */
-  readonly showDockToolFromRest: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
-  /** A panel's toggle in a pane's header; see `PaneDockTools`. */
-  readonly togglePanelFromPane: (
-    paneId: PaneId,
-    panel: ThreadPanel,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) => void;
-  /** Shows a panel that is not on screen, and leaves one that is. */
-  readonly showPanelFromRest: (panel: ThreadPanel, opener: HTMLElement) => void;
+  /** Shows the bottom panel with the tabs this thread keeps there, or hides it. */
+  readonly toggleBottomPanel: () => void;
   readonly touchMemoryRevision: ProjectController["touchMemoryRevision"];
   /** The sidebar row a state change starts from, so its Undo can put it back. */
   readonly threadRestRow: (mode: ThreadRoute, threadId: string) => ThreadRestRow | undefined;

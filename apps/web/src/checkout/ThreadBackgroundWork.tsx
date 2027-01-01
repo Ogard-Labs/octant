@@ -472,7 +472,8 @@ export function ThreadBackgroundWork<Id extends string>(props: {
           >
             {running ? <OctantSpinner /> : <Glyph aria-hidden="true" size={16} />}
             <span className="thread-pill__words">
-              <strong className="thread-pill__title">{state}</strong> {beside}
+              <strong className="thread-pill__title">{state}</strong>{" "}
+              {beside === undefined ? null : <span className="thread-pill__detail">{beside}</span>}
             </span>
           </OctantButton>
           {onlyTasks ? (

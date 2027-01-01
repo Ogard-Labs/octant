@@ -30,6 +30,7 @@ const rootStyles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8"
   .replace('@import "./styles/code.css";', "");
 const shellStyles = readFileSync(resolve(process.cwd(), "src/styles/shell.css"), "utf8");
 const surfaceStyles = readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8");
+const groundStyles = readFileSync(resolve(process.cwd(), "src/styles/ground.css"), "utf8");
 const dockStyles = readFileSync(resolve(process.cwd(), "src/styles/dock.css"), "utf8");
 const environmentStyles = readFileSync(
   resolve(process.cwd(), "src/styles/environment.css"),
@@ -68,6 +69,7 @@ const styles = [
   projectMemoryStyles,
   threadRowInfoCardStyles,
   modelPickerStyles,
+  groundStyles,
 ]
   .join("\n")
   .replace(/\/\*[\s\S]*?\*\//g, "");
@@ -366,8 +368,21 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-split")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize::before")).toContain(
-      "background: var(--octant-border);",
+      "background: var(--oct-hairline);",
     );
+  });
+
+  it("lays the handle between two panes over their edges, so both reach the line", () => {
+    for (const [orientation, margin] of [
+      ["horizontal", "margin-inline: -3px;"],
+      ["vertical", "margin-block: -3px;"],
+    ]) {
+      expect(
+        cssRule(
+          `.workspace-split[data-orientation="${String(orientation)}"] > .workspace-split__resize`,
+        ),
+      ).toContain(margin);
+    }
   });
 
   it("keeps ordinary navigation selection neutral", () => {
@@ -527,8 +542,12 @@ describe("WindowChrome", () => {
 
     // Rows sit flush, folders a step apart, and a section stands clear.
     expect(rows).toContain("gap: 0;");
-    expect(projects).toContain("margin-top: var(--oct-space-2);");
+    expect(projects).toContain("margin-top: var(--oct-space-3);");
     expect(sections).toContain("margin-top: var(--oct-space-4);");
+    // Folded ones that stand together have no rows to part and make one list.
+    expect(
+      cssRule('.project-block[data-folded="true"] + .project-block[data-folded="true"]'),
+    ).toContain("margin-top: 0;");
 
     // Every folder row keeps a crisp 32px rhythm on desktop and expands to a
     // 44px touch target on coarse pointers and narrow viewports.
@@ -543,27 +562,48 @@ describe("WindowChrome", () => {
     expect(touchFolderRules).toContain(".project-row");
     expect(touchFolderRules).toContain("min-height: 44px;");
 
-    // A thread's words start under its Project's mark, and no rule is drawn
-    // beside them: the step says whose thread it is.
-    expect(cssRule(".project-block > .project-threads .sidebar-navigation__thread")).toContain(
-      "padding-inline: var(--project-row-mark) var(--oct-nav-inset);",
+    // A thread's words start under its Project's name, and no rule is drawn
+    // beside them: the empty column under the mark says whose thread it is.
+    expect(cssRule(".project-nav")).toContain(
+      "--project-row-words: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));",
     );
+    expect(cssRule(".project-block > .project-threads .sidebar-navigation__thread")).toContain(
+      "padding-inline: var(--project-row-words) var(--oct-nav-inset);",
+    );
+    // A checkout's threads start there too, and its heading has no fill.
+    expect(
+      cssRule(
+        ".project-checkout__threads :is(.sidebar-navigation__thread, .project-threads__more)",
+      ),
+    ).toContain(
+      "padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));",
+    );
+    expect(cssRule(".project-checkout__branch")).not.toContain("background");
     expect(projectStyles).not.toMatch(
       /\.project-block > \.project-threads[^{]*\{[^}]*border-inline/,
     );
     // An owner row's words start there too. Its fold control stands over the
-    // row's own inset, in the chevron's column, and takes no room of its own:
+    // row's own inset, in the marks' column, and takes no room of its own:
     // beside the row it pushed the title 28px right of every other thread's.
     expect(cssRule(".project-coordinator__thread .sidebar-navigation__thread")).toContain(
-      "padding-inline-start: var(--project-row-mark);",
+      "padding-inline-start: var(--project-row-words);",
     );
     const fold = cssRule(".project-coordinator__fold");
     expect(fold).toContain("position: absolute;");
-    expect(fold).toContain("width: var(--project-row-mark);");
+    expect(fold).toContain("width: var(--oct-space-6);");
     // Its workers step in from it, never back out to the left of it.
     expect(
       cssRule(".project-coordinator .project-coordinator__workers .sidebar-navigation__thread"),
-    ).toContain("padding-inline-start: calc(var(--project-row-mark) + var(--oct-space-5));");
+    ).toContain("padding-inline-start: calc(var(--project-row-words) + var(--oct-space-4));");
+
+    // Only a folded heading ends in an arrow at rest. An open one's waits for
+    // the pointer or the keyboard, over its own count, so nothing moves. The
+    // foot's headings and a group's row always draw theirs.
+    const fine = atRuleBlock("@media (pointer: fine) and (width > 560px)", rootStyles);
+    expect(fine).toMatch(
+      /\.sidebar-fold\[aria-expanded="true"\]:not\(:is\(\.sidebar-live-dock, \.thread-folder\) \*\) \{\s*> \.sidebar-fold__chevron \{[^}]*position: absolute;[^}]*opacity: 0;/,
+    );
+    expect(fine).toMatch(/\.project-row:hover > & > \.sidebar-fold__chevron \{\s*opacity: 1;/);
 
     // Folding is a navigation aid, so its control should recede below a
     // normal thread row while remaining keyboard reachable.
@@ -572,7 +612,7 @@ describe("WindowChrome", () => {
     // Its words start where the thread titles above it start.
     expect(more).toContain("padding: 0 var(--oct-nav-inset);");
     expect(cssRule(".project-block > .project-threads .project-threads__more")).toContain(
-      "padding-inline-start: var(--project-row-mark);",
+      "padding-inline-start: var(--project-row-words);",
     );
     // Its size is the sidebar's meta role (13px at the default size).
     expect(more).toContain("font-size: var(--oct-type-meta);");
@@ -613,8 +653,8 @@ describe("WindowChrome", () => {
   });
 
   it("keeps semantic shell borders and controls restrained", () => {
-    expect(cssRule(":root")).toContain("--octant-border: #2a2b32;");
-    expect(cssRule(":root")).toContain("--octant-border-strong: #44464f;");
+    expect(cssRule(":root")).toContain("--octant-border: #292a2f;");
+    expect(cssRule(":root")).toContain("--octant-border-strong: #45464d;");
     // The window's controls stand on the sidebar's ground over the rail and the
     // list: the top row's inset down and one header tall, so they centre where
     // the stage's headers do, with nothing drawn round them.
@@ -701,26 +741,31 @@ describe("WindowChrome", () => {
     expect(cssRule(".octant-dialog__popup")).not.toContain("border-left: 1px solid");
     // The wash behind a modal is the system scrim token rather than a literal.
     expect(cssRule(".octant-dialog__backdrop")).toContain("var(--oct-scrim)");
-    // Project dialogs take the shared width: at 380px Add Project's
-    // answers were cut off at the trailing edge.
-    expect(cssRule(".project-dialog")).not.toContain("--octant-dialog-width");
-    expect(cssRule(".project-dialog")).toContain("padding: var(--oct-dialog-inset)");
-    expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-lg)");
+    // As tall as what it holds, until the window ends.
+    expect(cssRule(".octant-dialog__popup")).toContain(
+      "max-height: min(var(--octant-dialog-height, 100vh), calc(100vh - 48px))",
+    );
+    // A family adds no frame of its own: Project dialogs take the shared width,
+    // inset and height.
+    expect(styles).not.toMatch(/\n\.project-dialog \{/);
+    expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-sm)");
   });
 
   it("gives every popup one lit edge and the floating fill", () => {
     // The overlay shadow carries the popup's whole edge in both themes: one
-    // hairline outside it and one soft drop. A popup that also set a border
-    // showed two edges, and the strong border made a menu's heavier than a
-    // dialog's.
+    // breath of light and one soft drop, each a value of its own per theme. A
+    // popup that also set a border showed two edges, and the strong border made
+    // a menu's heavier than a dialog's.
     const overlays = [...styles.matchAll(/--octant-shadow-overlay:\s*([^;]+);/g)].map(
       (match) => match[1] ?? "",
     );
-    expect(overlays.length).toBeGreaterThanOrEqual(2);
-    for (const overlay of overlays) {
-      expect(overlay).not.toContain("inset");
-      expect(overlay).toMatch(/^0 0 0 1px rgb\(/);
-      expect(overlay).not.toContain("--octant-border-strong");
+    expect(overlays).toEqual(["0 0 0 1px var(--octant-glass-edge), var(--octant-shadow-pop)"]);
+    for (const token of ["glass-edge", "shadow-pop"]) {
+      const values = [...styles.matchAll(new RegExp(`--octant-${token}:\\s*([^;]+);`, "g"))].map(
+        (match) => match[1] ?? "",
+      );
+      expect(values.filter((value) => value.includes("rgb(")).length, token).toBe(2);
+      for (const value of values) expect(value, token).not.toContain("inset");
     }
     // What Settings says when it cannot load is on its own ground and in its
     // own box: the page colour at the window's height ran past the stage.
@@ -767,10 +812,9 @@ describe("WindowChrome", () => {
     expect(styles).toContain(".project-memory-inspector *");
     expect(styles).toContain("@media (prefers-reduced-transparency: reduce)");
     expect(styles).toContain(".shell--material-translucent.shell-frame > .sidebar");
-    // The hairlines between Environment's parts take the strong edge.
-    const environmentContrast = increasedContrastRules(environmentStyles).replace(/\s+/g, " ");
-    expect(environmentContrast).toMatch(
-      /\.environment-part:not\(:empty\) ~ \.environment-part:not\(:empty\)::before \{ border-top-color: var\(--octant-border-strong\);/,
+    // Room parts Environment's groups, and a line comes back with more contrast.
+    expect(cssRule(".environment-part:not(:empty) ~ .environment-part:not(:empty)")).toContain(
+      "border-block-start: 1px solid var(--oct-part-line);",
     );
     expect(cssRule('.workspace-pane[data-active="true"] .workspace-pane__header')).toContain(
       "box-shadow: none;",
@@ -920,113 +964,25 @@ describe("WindowChrome", () => {
     expect(cssRule(".shell.shell-frame", 2)).toContain("isolation: isolate;");
   });
 
-  it("lays a veil over the application ground behind a thread or a page, its header row included", () => {
-    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-    // The header is the stage's own top row, so the veil runs from the stage's
-    // top edge: started under the row it drew the row as a band.
-    const veil =
-      /\{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\); ([^}]*)\}/.exec(
-        flattened,
-      )?.[1] ?? "";
-    expect(veil).toContain("background: var(--octant-thread-veil);");
-    // A destination page clips what scrolls under the top row, so its column
-    // lays the veil: on the page itself the clip would take the row out of it.
-    expect(flattened).toMatch(
-      /\.shell--app-backdrop\.shell-frame :is\( \.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\(/,
-    );
-    // Opaque unless transparency is allowed; then the ground shows faintly.
-    // It takes the page's own colour, so the veil is not a darker slab on it.
-    // Under Glass the panes are clear, so the veil is the window's own tint.
-    expect(flattened).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-stage-page)) var(--octant-reading-surface-keep, 82%), transparent );",
-    );
-    // The thread's own container stays clear under the veil and under Glass,
-    // or it paints a solid slab over both.
-    expect(flattened).toContain(
-      ".shell--material-translucent.shell-frame .workspace-pane :is(.conversation-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
-    );
-  });
-
-  it("puts every page and pane that shows text on the veil, leaving only start screens open", () => {
-    // The Image generator and the Projects list drew their text straight on
-    // the ground while a thread read on the veil.
-    const railSource = readFileSync(
-      resolve(process.cwd(), "src/shell/WorkspaceRailLayers.tsx"),
-      "utf8",
-    );
-    const layers = [
-      ...new Set([...railSource.matchAll(/className="([a-z-]+-layer)"/g)].map((match) => match[1])),
-    ];
-    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-    const veiled =
-      /\.shell--app-backdrop\.shell-frame :is\( (\.workspace-pane:not\([^)]*\), \.primary-workspace-layer:has\( > :is\([^)]*\) \), \.settings-layer) \) \{ --octant-thread-veil: var\(--octant-veil-surface, var\(--octant-stage-page\)\);/.exec(
-        flattened,
-      )?.[1] ?? "";
-    expect(veiled).toContain(
-      '.workspace-pane:not([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])',
-    );
-    for (const layer of [...layers, "projects-page-layer"]) {
-      expect(veiled, `${layer ?? ""} draws its text on the ground`).toContain(`.${layer ?? ""}`);
-    }
-  });
-
-  it("washes a start screen over a ground from the stage's top edge, so no line crosses it under the top row", () => {
-    // The start screen's own box starts one header row down, under the row the
-    // window's clusters stand in. A wash painted on it began there: in light
-    // over a dark photo the lightness jumped from 196 to 224 at that line.
-    const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
-    const washes = [...flattened.matchAll(/([^{}]*)\{[^{}]*var\(--octant-start-wash\)[^{}]*\}/g)];
-    expect(washes.map((match) => match[1]?.trim())).toEqual([
-      '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before',
-    ]);
-    // The stage starts a step under the window's top, so the wash comes in
-    // over that row; at full strength there it left the step as a line.
-    expect(washes[0]?.[0]).toContain(
-      "mask-image: linear-gradient(transparent, currentColor var(--oct-pane-header-h));",
-    );
-    // It keeps its place behind the question, which stands under that row.
-    expect(washes[0]?.[0]).toContain(
-      "440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px)",
-    );
-    expect(flattened).toMatch(
-      /@media \(min-width: 681px\) \{ \.shell--app-backdrop\.shell-frame \{ --octant-start-wash-head: var\(--oct-pane-header-h\); \} \}/,
-    );
-  });
-
   it("keeps translucent surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
     const systemStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
-    // Dense over a picture, so nothing shows through the text on it, and an ink
-    // wash on bare glass. Neither blurs: the desktop window draws no blur, and
-    // a blurred slab stood beside replies that lie flat on the page. Both keep
-    // the guards, so an opaque window draws the bubble's own colour.
-    const opaque =
+    // A wash of the ink in every window. It never blurs: a blurred slab stood
+    // beside replies that lie flat on the same sheet.
+    const bubble =
       /(?<=\} )\.turn-user \.bubble \{([^}]*)\}/.exec(
         readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8")
           .replace(/\/\*[\s\S]*?\*\//g, "")
           .replace(/\s+/g, " "),
       )?.[1] ?? "";
-    expect(opaque).toContain(
-      "--turn-bubble: color-mix(in srgb, var(--octant-surface-muted) 75%, var(--octant-workspace));",
-    );
-    expect(opaque).toContain("background: var(--turn-bubble);");
-    const asked =
-      'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])';
-    expect(systemStyles).toContain(
-      `@media (prefers-reduced-transparency: no-preference) { ${asked} .shell--app-backdrop .turn-user .bubble { background: color-mix(in srgb, var(--turn-bubble) 84%, transparent); } ` +
-        `${asked} .shell--material-translucent:not(.shell--app-backdrop) .turn-user .bubble { background: var(--octant-card); } }`,
-    );
+    expect(bubble).toContain("background: var(--oct-fill-3);");
     for (const [rule = ""] of systemStyles.matchAll(/[^{}]*\.turn-user \.bubble[^{}]*\{[^}]*\}/g)) {
       expect(rule).not.toMatch(/backdrop-filter|box-shadow/);
     }
-    // Only the lower edge gets a denser coat on a picture. The underlying
-    // blur stays live behind the writing area.
-    expect(systemStyles).toMatch(
-      /\.shell--app-backdrop \.thread-composer__surface \{ background-image: linear-gradient\(\s*to top,[^}]*transparent 66px/,
-    );
+    // The box is one glass over a page and over a picture alike.
     expect(systemStyles).not.toMatch(
-      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background:/,
+      /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*background/,
     );
     expect(systemStyles).not.toMatch(/\.composer-frame[^{]*\{[^}]*(background|box-shadow)/);
   });
@@ -1085,22 +1041,20 @@ describe("WindowChrome", () => {
       /position: static;.*animation: none; background-color: transparent;/,
     );
     // The header stands in the stage's top row, on the line a thread's title
-    // stands on. With the sidebar hidden the window's clusters stand there
-    // too, and the title starts after them, as the first pane's header does.
-    // Both columns keep a scroll bar's room so their edges agree.
+    // stands on. With the sidebar hidden the window's clusters stand there too,
+    // and the title starts after them, as the first pane's header does.
     expect(flattened).toContain(
       ".shell-frame .primary-workspace-layer { --oct-surface-head-pad: 0px; --oct-surface-header-h: var(--oct-pane-header-h); }",
     );
     expect(flattened).toMatch(
-      /\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.surface__head, \.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.workspace-pane\[data-top-left-pane="true"\] > \.workspace-pane__header:not\(\[data-header-kind="tools"\]\) \{ --pane-header-inset: /,
+      /\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.surface__head, [^{}]*\.shell-frame\.shell--sidebar-collapsed \.primary-workspace-layer \.workspace-pane\[data-top-left-pane="true"\] > \.workspace-pane__header:not\(\[data-header-kind="tools"\]\) \{ --pane-header-inset: /,
     );
     expect(rule(".surface__head .surface-header")).toContain(
-      "padding-inline-start: max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));",
+      "max(var(--oct-surface-gutter), var(--pane-header-inset, 0px));",
     );
     expect(rule(".surface__head")).toContain("padding-top: var(--oct-surface-head-pad);");
-    for (const column of [".surface__head", ".surface__body"]) {
-      expect(rule(column), column).toContain("scrollbar-gutter: stable;");
-    }
+    // No line parts it from the page: what scrolls fades out under it.
+    expect(rule(".surface__head")).not.toMatch(/border|box-shadow/);
     // Nothing in the window fills a header from the stage's top edge any more.
     expect(flattened).not.toContain("--oct-surface-header-top");
     expect(flattened).not.toContain(".surface-header::before");
@@ -1123,6 +1077,7 @@ describe("WindowChrome", () => {
   it("clears every destination page under Glass as well as under a ground", () => {
     // Inbox, Board, and Archive were cleared under a ground alone, so the
     // other pages painted the opaque page colour over the glass beside them.
+    // A thread's own container did the same over its pane.
     const railSource = readFileSync(
       resolve(process.cwd(), "src/shell/WorkspaceRailLayers.tsx"),
       "utf8",
@@ -1132,13 +1087,27 @@ describe("WindowChrome", () => {
     ];
     expect(layers).toEqual(expect.arrayContaining(["inbox-layer", "automation-center-layer"]));
     const flattened = styles.replace(/\s+/g, " ");
-    const cleared =
-      /:is\(\.shell--app-backdrop, \.shell--material-translucent\)\.shell-frame :is\(([^)]*)\)/.exec(
-        flattened,
-      )?.[1] ?? "";
-    for (const layer of [...layers, "projects-page-layer", "review-layer"]) {
-      expect(cleared, `${layer ?? ""} stays opaque under Glass`).toContain(`.${layer ?? ""}`);
+    for (const [state, name] of [
+      ["shell--material-translucent", "Glass"],
+      ["shell--app-backdrop", "a ground"],
+    ]) {
+      const cleared = [
+        ...flattened.matchAll(
+          new RegExp(
+            `\\.${state}\\.shell-frame :is\\(([^)]*)\\) \\{ background: transparent; \\}`,
+            "g",
+          ),
+        ),
+      ]
+        .flatMap(([, list = ""]) => list.split(","))
+        .map((part) => part.trim());
+      for (const layer of [...layers, "projects-page-layer", "review-layer"]) {
+        expect(cleared, `${layer ?? ""} stays opaque under ${name}`).toContain(`.${layer ?? ""}`);
+      }
     }
+    expect(flattened).toContain(
+      ".shell--material-translucent.shell-frame .workspace-pane :is(.conversation-workspace, .folder-workspace, .checkout-workspace) { background: transparent; }",
+    );
   });
 
   it("clears the start screens and the Pull requests and Issues pages under Glass with no ground, but not under reduced transparency or increased contrast", () => {

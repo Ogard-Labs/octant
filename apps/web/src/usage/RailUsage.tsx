@@ -3,8 +3,6 @@ import type { AccountUsageLine } from "./accountUsage";
 
 interface UsageLineProps {
   readonly line: AccountUsageLine;
-  /** Round a provider's logo in the model menu, rather than the person's face. */
-  readonly fit?: "logo" | undefined;
 }
 
 /**
@@ -29,14 +27,11 @@ function lazyPart(
 const LazyRing = lazyPart((module) => module.RailUsageRing);
 const LazyCard = lazyPart((module) => module.RailUsageCard);
 
-/**
- * The one ring round the person's face, for the account that stops work
- * first, or round an account's logo in the model menu.
- */
+/** The one ring round the person's face, for the account that stops work first. */
 export function RailUsage(props: UsageLineProps) {
   return (
     <Suspense fallback={null}>
-      <LazyRing fit={props.fit} line={props.line} />
+      <LazyRing line={props.line} />
     </Suspense>
   );
 }

@@ -313,7 +313,9 @@ describe("what an empty list suggests", () => {
       "Add Review pull request #9: Faster parser",
       "Add Continue: Quarterly brief",
     ]);
-    expect(screen.getByText("No to-dos yet")).toBeVisible();
+    expect(
+      screen.getByText("No to-dos yet. Add one, and Start hands it to an agent."),
+    ).toBeVisible();
   });
 
   it("calls a thread Failed where its sidebar row does, also once it fails while the page is up", async () => {
@@ -388,12 +390,11 @@ describe("what an empty list suggests", () => {
 });
 
 describe("the To-dos page layout", () => {
-  it("shows an empty list as a centred empty state with only the add field above it", async () => {
+  it("shows an empty list as one line with only the add row above it", async () => {
     const host = fakeHost();
     render(<Page client={host.client} />);
 
     expect(await screen.findByText("No to-dos yet")).toBeVisible();
-    expect(screen.getByText("Hand a to-do to an agent when you are ready.")).toBeVisible();
     const field = screen.getByRole("textbox", { name: "New to-do" });
     expect(field).toBeVisible();
     // The add field is the way in: the empty state repeats it with no button.
@@ -616,7 +617,7 @@ describe("a change made elsewhere", () => {
   it("shows a to-do another device added as soon as the host says the list changed", async () => {
     const host = fakeHost();
     const view = render(<Page client={host.client} revision={0} />);
-    expect(await screen.findByText(/Hand a to-do to an agent/)).toBeVisible();
+    expect(await screen.findByText("No to-dos yet")).toBeVisible();
 
     host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Added on the phone" });
     view.rerender(<Page client={host.client} revision={1} />);

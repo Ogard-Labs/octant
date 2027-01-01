@@ -176,7 +176,7 @@ describe("outside content notice", () => {
     expect(environmentRow()).toBeInTheDocument();
   });
 
-  it("fills Keep asking beside an outlined Clear mark while the mark asks, and fills Clear mark at Full access where it asks nothing", async () => {
+  it("fills Keep asking beside an ordinary Clear mark while the mark asks, and fills Clear mark at Full access where it asks nothing", async () => {
     const { setFullAccess } = renderNotice(fakeClient().client);
     const dialog = await openReview();
     expect(within(dialog).getByRole("button", { name: "Keep asking" })).toHaveAttribute(
@@ -185,7 +185,7 @@ describe("outside content notice", () => {
     );
     expect(within(dialog).getByRole("button", { name: "Clear mark" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
     await userEvent.setup().click(within(dialog).getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -194,7 +194,7 @@ describe("outside content notice", () => {
     const atFullAccess = await openReview();
     expect(within(atFullAccess).getByRole("button", { name: "Cancel" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
     expect(within(atFullAccess).getByRole("button", { name: "Clear mark" })).toHaveAttribute(
       "data-variant",

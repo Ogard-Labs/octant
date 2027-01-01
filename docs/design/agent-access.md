@@ -198,7 +198,7 @@ An agent grant records:
 | Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_projects`, `list_threads`, `list_waiting`, `archive_thread`, `set_thread_model` | All but `answer_question`, `archive_thread` and `set_thread_model` |
 | Models        | Any the host offers, or a named list                                                                                                                               | Any                                                                |
 | Limits        | Running turns at once; turns per day; requests per minute                                                                                                          | 2; 50; 60                                                          |
-| Expiry        | 30 days idle and at most 90 days absolute, as a paired device                                                                                                      | 30 / 90 days                                                       |
+| Expiry        | 30 days idle and at most 90 days absolute                                                                                                                          | 30 / 90 days                                                       |
 | Connection    | Bridge, direct, or both; any grant also takes OAuth sign-ins the person approves                                                                                   | Bridge                                                             |
 
 **Read only** in Settings and `octant agent-access create --read-only` select

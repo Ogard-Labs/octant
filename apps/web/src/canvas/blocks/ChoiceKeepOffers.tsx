@@ -138,7 +138,7 @@ export function ChoiceKeepOffers(props: {
                   onClick={() => void keep(offer, key)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {offer.keep === "look" ? "Keep this look" : "Keep as a template"}
                 </OctantButton>

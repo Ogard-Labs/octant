@@ -496,7 +496,7 @@ describe("ProjectThreadRows", () => {
       "page",
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Show more (3)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
     expect(screen.getByRole("button", { name: /Thread 8/ })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Show less" }));
     expect(screen.queryByRole("button", { name: /Thread 8/ })).toBeNull();
@@ -521,13 +521,13 @@ describe("ProjectThreadRows", () => {
       "aria-current",
       "page",
     );
-    expect(screen.queryByRole("button", { name: /Show more|Show less/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Show \d+ more|Show less/ })).toBeNull();
 
     rerender(list("0"));
-    await userEvent.click(screen.getByRole("button", { name: "Show more (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
     expect(screen.getByRole("button", { name: "Show less" })).toBeVisible();
     rerender(list("8"));
-    expect(screen.queryByRole("button", { name: /Show more|Show less/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Show \d+ more|Show less/ })).toBeNull();
   });
 
   it("can fold a list back up after unfolding it past the virtualization threshold", async () => {
@@ -539,12 +539,12 @@ describe("ProjectThreadRows", () => {
     }));
     render(<ProjectThreadRows collapsedLimit={8} onSelectThread={vi.fn()} threads={threads} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Show more (37)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show 37 more" }));
     const collapse = screen.getByRole("button", { name: "Show less" });
     expect(collapse).toBeVisible();
 
     await userEvent.click(collapse);
-    expect(screen.getByRole("button", { name: "Show more (37)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show 37 more" })).toBeVisible();
   });
 
   it("keeps the rows beside the open thread and the ends of a long list drawn", async () => {

@@ -47,7 +47,7 @@ export default function GitHandover({
     return (
       <div className="environment-move__actions">
         {back}
-        <OctantButton size="sm" variant="outline" disabled={busy} onClick={() => setDraft("")}>
+        <OctantButton size="sm" variant="secondary" disabled={busy} onClick={() => setDraft("")}>
           Hand over with Git…
         </OctantButton>
       </div>

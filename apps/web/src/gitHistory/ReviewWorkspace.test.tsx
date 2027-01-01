@@ -1,10 +1,12 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type { AgentRunReviewResponse } from "@octant/contracts";
 import { resultPacketFixture } from "../agents/agentActivityFixtures";
+import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { DockReviewTool } from "../shell/DockReviewTool";
 import { ReviewWorkspace } from "./ReviewWorkspace";
 
@@ -61,6 +63,34 @@ it("brings a reopened message to the front even if its last review was left on L
   expect(changes).not.toBeVisible();
   rerender(<ReviewWorkspace threadId={threadId} requestedCodeReviewFile={{ ...request }} />);
   expect(changes).toBeVisible();
+});
+
+it("leaves only the view on screen in charge of the pane's bar", async () => {
+  // Views stay mounted once opened, so each must take its controls with it.
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  const user = userEvent.setup();
+  render(
+    <DockBarTestHost placement="side">
+      <ReviewWorkspace
+        checkoutId={decodeCodeCheckoutId("20000000-0000-4000-8000-000000000001")}
+        serverUrl="http://127.0.0.1:1"
+        threadId={threadId}
+        windowCapability="capability"
+      />
+    </DockBarTestHost>,
+  );
+  const bar = within(screen.getByTestId("bar"));
+  const controls = () =>
+    bar.getAllByRole("button").flatMap((each) => each.getAttribute("aria-label") ?? []);
+  await screen.findByRole("button", { name: "Discard local changes" });
+  await user.click(bar.getByRole("button", { name: "History" }));
+  await bar.findByRole("button", { name: "Refresh history" });
+  expect(controls()).toEqual(["Refresh history"]);
+  await user.click(bar.getByRole("button", { name: "Local commits" }));
+  expect(controls()).toEqual(["More review actions", "Refresh local commits"]);
+  await user.click(bar.getByRole("button", { name: "Working tree" }));
+  expect(controls()).toEqual([]);
+  vi.unstubAllGlobals();
 });
 
 describe("saved child review", () => {

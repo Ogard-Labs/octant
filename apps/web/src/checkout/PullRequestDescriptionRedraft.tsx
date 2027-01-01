@@ -184,7 +184,7 @@ function DescriptionEditor(props: {
             onClick={() => void draft()}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {drafting ? "Drafting…" : "Redraft description"}
           </OctantButton>

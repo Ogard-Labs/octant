@@ -73,7 +73,7 @@ import { enabledModes } from "@octant/domain/mode-policy";
 import { sideChatTitle } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { reapplyChange, SAVE_ATTEMPTS } from "../lib/reapplyChange";
-import { sendWithNewField } from "../lib/sendWithNewField";
+import { refusedAsInvalid, sendWithNewField } from "../lib/sendWithNewField";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { threadSurface, type ThreadPaneTarget } from "./threadSurface";
 import type { ProjectWindowTarget } from "./hostBridge";
@@ -280,7 +280,7 @@ type WorkspaceIntent =
       /** Omitted for an empty split: the new pane opens on the mode welcome. */
       readonly surface?: WorkspaceTab;
       readonly projectId?: ProjectId;
-      /** The first child's share; half when omitted. */
+      /** The first child's share; left out, the panes in that row or column share it equally. */
       readonly ratio?: number;
     }
   | {
@@ -331,6 +331,14 @@ export function useShellController(options: ShellControllerOptions) {
   const requestGeneration = useRef(0);
   const bootstrapTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const committedShell = useRef<AuthoritativeShell | undefined>(undefined);
+  /**
+   * The last change on its way to the host that can move the pane in use, with the
+   * answer to come. It names the pane only where the person asked for that pane.
+   */
+  const askedPane = useRef<{
+    readonly paneId: string | undefined;
+    readonly answer: Promise<boolean>;
+  }>(undefined);
   const mutationQueue = useRef<Promise<void>>(settledMutationQueue);
   const activeLoad = useRef<Promise<void> | undefined>(undefined);
   const mounted = useRef(true);
@@ -569,6 +577,15 @@ export function useShellController(options: ShellControllerOptions) {
       () => undefined,
     );
     if (mutation.kind === "workspace") {
+      const asked = {
+        paneId:
+          mutation.intent.kind === "activate-pane" ? String(mutation.intent.paneId) : undefined,
+        answer: queued,
+      };
+      askedPane.current = asked;
+      void mutationQueue.current.then(() => {
+        if (askedPane.current === asked) askedPane.current = undefined;
+      });
       setPaneChanges((count) => count + 1);
       void mutationQueue.current.then(() => setPaneChanges((count) => count - 1));
     }
@@ -585,12 +602,19 @@ export function useShellController(options: ShellControllerOptions) {
     const preview = previewWorkspaceOperation(previous.workspace, operation);
     setAuthoritative({ ...previous, workspace: preview });
     setResizePreview(undefined);
-    try {
-      const result = await client.execute({
+    const send = (sent: WorkspaceOperation) =>
+      client.execute({
         kind: "apply-workspace-operation",
         windowId: options.windowId,
         expectedVersion: previous.workspaceVersion,
-        operation,
+        operation: sent,
+      });
+    try {
+      const result = await send(operation).catch((error: unknown) => {
+        // An older host wants the new pane's share named, and splits in halves.
+        if (operation.kind !== "split-pane" || operation.ratio !== undefined) throw error;
+        if (!refusedAsInvalid(error)) throw error;
+        return send({ ...operation, ratio: 0.5 as SplitRatio });
       });
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
       if (result.kind !== "workspace-replaced") throw invalidResult();
@@ -1093,7 +1117,7 @@ export function useShellController(options: ShellControllerOptions) {
         committedShell.current = next;
         setAuthoritative({ ...next, settings });
       }
-      const result = await sendWithNewField(client, settings, withoutHiddenDisplays, (sent) =>
+      const result = await sendWithNewField(client, settings, [withoutHiddenDisplays], (sent) =>
         client.execute({
           kind: "replace-settings",
           windowId: options.windowId,
@@ -1171,7 +1195,13 @@ export function useShellController(options: ShellControllerOptions) {
     const mode = shell.workspace.activeMode;
     const pane = findPane(shell.workspace.layouts[mode], paneId);
     if (pane === undefined || pane.surface.kind === "welcome") return false;
-    if (String(shell.workspace.activePaneIds[mode]) === String(paneId)) return true;
+    // The pane last asked for, not the one the host last confirmed: pressing the
+    // pane one had just left, while that change was still on its way, did nothing.
+    const asked = askedPane.current;
+    if (asked?.paneId === String(paneId)) return asked.answer;
+    if (asked === undefined && String(shell.workspace.activePaneIds[mode]) === String(paneId)) {
+      return true;
+    }
     markInteraction("renderer", "pane-activation-requested");
     const committed = await enqueueMutation({
       kind: "workspace",
@@ -2066,7 +2096,7 @@ function createWorkspaceMutation(
           newPaneId: newPaneId(),
           orientation: intent.orientation,
           placement: intent.placement,
-          ratio: (intent.ratio ?? 0.5) as SplitRatio,
+          ...(intent.ratio === undefined ? {} : { ratio: intent.ratio as SplitRatio }),
         },
         message: `${intent.orientation === "horizontal" ? "Horizontal" : "Vertical"} split created.`,
         activatedSurfaceId: existing?.surface.id ?? surface.id,
@@ -2100,7 +2130,6 @@ function createWorkspaceMutation(
           newPaneId: newPaneId(),
           orientation: "horizontal",
           placement: "after",
-          ratio: 0.5 as SplitRatio,
         },
         message: `${intent.surface.title} pinned.`,
         activatedSurfaceId: intent.surface.id,

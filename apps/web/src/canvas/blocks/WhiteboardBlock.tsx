@@ -1023,7 +1023,7 @@ export function WhiteboardBlock(props: {
                 key={kind}
                 onClick={() => void turnSection(kind)}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 {name}
               </OctantButton>

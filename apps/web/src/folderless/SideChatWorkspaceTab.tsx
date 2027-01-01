@@ -100,7 +100,6 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
             reason="Close this tab and open Side Chat again from the thread."
             failed
             title="This conversation no longer exists"
-            tool="side-chat"
           />
         ) : (
           <SideChatSidecarSurface
@@ -188,7 +187,6 @@ function SideChatSidecarSurface(props: {
         reason={controller.errorMessage ?? "This computer did not answer."}
         failed
         title="This conversation can't be read"
-        tool="side-chat"
       />
     );
   }

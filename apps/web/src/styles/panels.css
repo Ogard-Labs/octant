@@ -103,10 +103,10 @@
   margin-block-end: 0;
 }
 
-/* ─── a tool's state: a mark, one line, one muted line, in the pane's middle ─── */
+/* ─── a tool's state: one line, and the way on, in the pane's middle ─── */
 /* One pattern for every pane with nothing to show, a tool that is unavailable
-   and a tool that failed: the mark, the line that says it and one muted line,
-   centred, with the way back under them. A loading line is not a state: it
+   and a tool that failed: the line that says it, a muted line where the reason
+   has to be said, and at most one way on under them, centred. A loading line is not a state: it
    keeps the top inset, where the content it stands in for begins. */
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)
   .shell-state:not(.shell-state--page, [data-state="loading"]),
@@ -134,14 +134,11 @@
   justify-items: center;
 }
 
+/* Words are enough: the tab over them has the tool's mark. */
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)
   .shell-state:not(.shell-state--page, [data-state="loading"])
-  [data-slot="empty-media"],
-:is(.right-utility-dock__tool, .bottom-utility-panel__content) .surface-empty__icon {
-  width: 16px;
-  height: 16px;
-  margin-bottom: var(--oct-space-2);
-  color: var(--oct-muted);
+  [data-slot="empty-media"] {
+  display: none;
 }
 
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)
@@ -200,6 +197,42 @@
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
+}
+
+/* ─── a notice in a tool: one line under its bar ─────────────────────── */
+/* It has the bar's height, gutter and line, and its answers at the end. A
+   sentence too long for the panel takes the lines it needs. */
+:is(.right-utility-dock__tool, .bottom-utility-panel__content, .visual-check__tool)
+  :is(
+    .browser-workspace,
+    .code-delivery-pane,
+    .code-files-viewer,
+    .code-files-viewer__body,
+    .code-editor-pane,
+    .preview-shell,
+    .preview-shell__body,
+    .dock-document-tool,
+    .device-pane,
+    .navigator-panel,
+    .tool-notices
+  )
+  > .callout--row {
+  min-height: var(--oct-tool-bar-h);
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
+  font-size: var(--oct-text-xs);
+
+  > svg {
+    margin-block-start: 0;
+  }
+
+  > .callout__actions {
+    margin-inline-start: auto;
+  }
 }
 
 /* ─── header rows with a title and controls wrap instead of overlapping ─── */

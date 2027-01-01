@@ -30,7 +30,7 @@ export function StorageDialog(props: {
       </div>
       <div role="status">{props.message ?? (props.busy ? "Loading…" : null)}</div>
       <OctantDialogFooter>
-        <OctantButton type="button" variant="outline" onClick={props.onClose}>
+        <OctantButton type="button" variant="secondary" onClick={props.onClose}>
           {props.actions ? "Cancel" : "Close"}
         </OctantButton>
         {props.actions}

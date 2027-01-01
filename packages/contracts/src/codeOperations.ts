@@ -855,8 +855,8 @@ const PushGit = Schema.Struct({
    * Replace the remote branch's history instead of adding to it. `with-lease`
    * names the remote head it expects to replace, so a branch that moved since
    * is refused by Git; `plain` overwrites whatever is there. The host accepts
-   * `with-lease` on the thread's own branch only, and `plain` only with an
-   * approval for this one act, never on a standing grant.
+   * either on the thread's own branch only, and only with an approval for this
+   * one act, never on a standing grant.
    */
   force: Schema.optional(
     Schema.Union([
@@ -3123,6 +3123,16 @@ export const CheckoutThreadFollowUpView = Schema.Struct({
 });
 export type CheckoutThreadFollowUpView = typeof CheckoutThreadFollowUpView.Type;
 
+/**
+ * Every visible active checkout thread whose follow-up marker is currently
+ * open. Returned as one batch so the shell does not issue one follow-up read
+ * per listed thread on startup.
+ */
+export const CheckoutThreadOpenFollowUps = Schema.Struct({
+  followUps: Schema.Array(CheckoutThreadFollowUpView),
+});
+export type CheckoutThreadOpenFollowUps = typeof CheckoutThreadOpenFollowUps.Type;
+
 export const MAX_CODE_BOARD_SEARCH_BYTES = 1_024;
 export const MAX_CODE_BOARD_QUERY_PROJECTS = 1_000;
 export const MAX_CODE_BOARD_QUERY_PROVIDERS = 256;
@@ -3566,6 +3576,10 @@ export const decodePersistedCheckoutThreadFollowUpUpdated = Schema.decodeUnknown
 );
 export const decodeCheckoutThreadFollowUpView = Schema.decodeUnknownSync(
   CheckoutThreadFollowUpView,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCheckoutThreadOpenFollowUps = Schema.decodeUnknownSync(
+  CheckoutThreadOpenFollowUps,
   STRICT_DECODE_OPTIONS,
 );
 

@@ -187,8 +187,12 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
         "scripts/ci-scope.ts",
       ].includes(path),
     );
+  // A library can change the look with no line of ours changed, so its pictures
+  // are shown before and after.
+  const compare = files.includes("bun.lock");
   const draw =
     both ||
+    compare ||
     files.some(
       (path) =>
         !isUnitTest(path) &&
@@ -220,7 +224,7 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
         path === "packages/domain/src/canvasNetworkPolicy.ts" ||
         path === "packages/client-runtime/src/canvasClient.ts",
     );
-  return { draw, paired };
+  return { draw, compare, paired };
 }
 
 function windowsPackageInput(path: string): boolean {
@@ -350,9 +354,8 @@ if (import.meta.main) {
     jobs: plan.jobs,
     filters: plan.filters,
     macos: plan.macos,
-    draw:
-      process.env.GITHUB_EVENT_NAME !== "merge_group" &&
-      (plan.draw || process.env.DESIGN_CHANGE === "true"),
+    draw: process.env.GITHUB_EVENT_NAME !== "merge_group" && plan.draw,
+    compare: process.env.GITHUB_EVENT_NAME === "pull_request" && plan.compare,
     paired: process.env.GITHUB_EVENT_NAME === "pull_request" && plan.paired,
     windows: plan.windows,
     native: plan.native,

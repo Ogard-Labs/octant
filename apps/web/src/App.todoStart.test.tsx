@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import * as composerStashStorage from "./composer/composerStashStore";
+import { fakeNoteHost, fixtureNote } from "./todos/savedNotes.test-fixtures";
 import { writeThreadArrangement } from "./shell/activityViewModel";
 import {
   folderlessShellBootstrap,
@@ -509,5 +510,43 @@ describe("a list kept on another computer", () => {
     await openMoreDestination(user, "To-dos");
     expect(await screen.findByText(/Where the to-do list is kept could not be read/)).toBeVisible();
     expect(todos.read).not.toHaveBeenCalled();
+  });
+
+  it("starts from a prompt with its text, and without a to-do as its source", async () => {
+    const user = userEvent.setup();
+    const { todos } = todoClient();
+    const host = fakeNoteHost([
+      fixtureNote(1, { kind: "prompt", title: "Review", text: "Read the whole change." }),
+    ]);
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        savedNoteClient={host.client}
+        shellClient={client(folderlessShellBootstrap())}
+        todoClient={todos}
+        todoListHostClient={thisHostKeepsList}
+      />,
+    );
+    await openMoreDestination(user, "To-dos");
+    await act(() => vi.dynamicImportSettled());
+    expect(host.client.read).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Prompts" }));
+    await user.click(await screen.findByRole("button", { name: "Use Review" }));
+    await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
+    const draft = await screen.findByRole("region", { name: "New thread" });
+    await waitFor(() =>
+      expect(within(draft).getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Read the whole change.",
+      ),
+    );
+    expect(within(draft).queryByText("From to-do")).toBeNull();
+
+    // The page opens again on the view it was left in.
+    await openMoreDestination(user, "To-dos");
+    expect(await screen.findByRole("button", { name: "Use Review" })).toBeVisible();
   });
 });

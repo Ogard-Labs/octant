@@ -120,12 +120,9 @@ function railAccount(
   );
 }
 
-function hueOf(drawn: SVGElement): string {
-  return (
-    drawn
-      .closest<HTMLElement>(".rail-usage-ring__frame")
-      ?.style.getPropertyValue("--rail-usage-hue") ?? ""
-  );
+/** How many of the ring's 28 dots are drawn as still left. */
+function dotsLeft(drawn: SVGElement): number {
+  return Number(drawn.querySelector<SVGElement>(".rail-usage-ring__arc")?.dataset["dots"] ?? 0);
 }
 
 describe("the rail's one usage ring", () => {
@@ -240,11 +237,9 @@ describe("the rail's one usage ring", () => {
     await ring();
     await userEvent.hover(face());
     const card = await screen.findByRole("group", { name: "Codex plan usage" });
-    expect(await within(card).findByText("limit reached")).toBeVisible();
+    expect(await within(card).findByText("Limit reached")).toBeVisible();
     expect(card).not.toHaveTextContent("60%");
-    expect(card.querySelector<HTMLElement>(".rail-usage-card__bar > span")?.style.width).toBe(
-      "0px",
-    );
+    expect(card.querySelector(".dot-meter")).toHaveAttribute("data-reach", "none");
   });
 
   it("says in the face's menu, on the Usage row, what is left where a plan runs out first", async () => {
@@ -310,12 +305,17 @@ describe("the rail's one usage ring", () => {
     );
   });
 
-  it("draws the ring's arc in the hue of the provider whose plan runs out first", async () => {
+  it.each([
+    { used: 0.7, left: 30, dots: 8 },
+    { used: 0, left: 100, dots: 28 },
+    // The last of a plan still has a dot, so it never looks like a spent one.
+    { used: 0.99, left: 1, dots: 1 },
+  ])("draws $dots of the ring's 28 dots with $left% left", async ({ used, left, dots }) => {
     render(
       <PlanUsageProvider
         {...planUsage([
-          { name: "Claude Max", windows: { five_hour: 0.2 } },
-          { name: "Codex", windows: { five_hour: 0.7 }, driver: "codex" },
+          { name: "Claude Max", windows: { five_hour: 0 } },
+          { name: "Codex", windows: { five_hour: used }, driver: "codex" },
         ])}
       >
         {railAccount()}
@@ -323,20 +323,10 @@ describe("the rail's one usage ring", () => {
     );
 
     const drawn = await ring();
-    expect(face()).toHaveAccessibleDescription("Plan usage, Codex, 5h 30% left");
-    expect(hueOf(drawn)).toBe("var(--octant-glyph-codex, #10a37f)");
-  });
-
-  it("keeps the neutral ink on the ring of a provider with no hue of its own", async () => {
-    render(
-      <PlanUsageProvider
-        {...planUsage([{ name: "Ollama", windows: { five_hour: 0.7 }, driver: "ollama" }])}
-      >
-        {railAccount()}
-      </PlanUsageProvider>,
-    );
-
-    expect(hueOf(await ring())).toBe("");
+    if (left < 100) {
+      expect(face()).toHaveAccessibleDescription(`Plan usage, Codex, 5h ${String(left)}% left`);
+    }
+    expect(dotsLeft(drawn)).toBe(dots);
   });
 
   it("puts a Usage button above the face in place of the ring, its card listing every account in the person's order", async () => {

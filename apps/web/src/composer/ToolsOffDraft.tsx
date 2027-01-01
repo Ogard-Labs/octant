@@ -77,7 +77,7 @@ export function useToolsOffDraft(
 
 /**
  * Turn tools off, in the start composer's plus menu. While tools are off the
- * strip says so, and pressing that mark turns them on again.
+ * row says so, and pressing that mark turns them on again.
  */
 function ToolsOffControl(props: {
   readonly disabled: boolean;

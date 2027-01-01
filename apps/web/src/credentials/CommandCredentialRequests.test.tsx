@@ -102,9 +102,9 @@ describe("named command review", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Cancel command", "ghost"],
-      ["Deny", "ghost"],
-      ["Approve one run", "solid"],
+      ["Cancel command", "secondary"],
+      ["Deny", "secondary"],
+      ["Approve one run", "ask"],
     ]);
   });
   it("shows the fixed recipient and account, and discards an old execution response after switching task", async () => {

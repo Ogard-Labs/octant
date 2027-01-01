@@ -3,6 +3,7 @@ import type { BundledWhatsNewAnnouncement } from "../shell/hostBridge";
 import { ApertureArt } from "../shell/ApertureArt";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import "./whats-new.css";
 
 export interface WhatsNewAnnouncementDialogProps {
@@ -116,14 +117,17 @@ export function WhatsNewAnnouncementDialog(props: WhatsNewAnnouncementDialogProp
       <p className="whats-new-announcement__body" id={bodyId}>
         {announcement?.body}
       </p>
-      {paged ? (
-        // A polite status: the change of step is read out without moving
-        // focus off the button that was pressed.
-        <p className="whats-new-announcement__position" id={positionId} role="status">
-          {`${position + 1} of ${count}`}
-        </p>
-      ) : null}
-      <div className="whats-new-announcement__actions">
+      <OctantDialogFooter
+        leading={
+          paged ? (
+            // A polite status: the change of step is read out without moving
+            // focus off the button that was pressed.
+            <span className="oct-meta" id={positionId} role="status">
+              {`${position + 1} of ${count}`}
+            </span>
+          ) : undefined
+        }
+      >
         {paged && !isFirst ? (
           <OctantButton onClick={() => go(position - 1)} type="button" variant="ghost">
             Back
@@ -148,7 +152,7 @@ export function WhatsNewAnnouncementDialog(props: WhatsNewAnnouncementDialogProp
             </OctantButton>
           </>
         )}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

@@ -1,7 +1,7 @@
 /* The pill's popover: every message whole, one under the other, with its
-   buttons at the end of its own words. A long list scrolls. */
+   buttons at the end of its own words. Its marks and its words stand over the
+   pill's. A long list scrolls. */
 .composer-notice-popup {
-  width: min(440px, var(--available-width));
   max-height: min(420px, var(--available-height));
   padding: 0;
   overflow-y: auto;
@@ -14,9 +14,9 @@
   --composer-notice-tone: var(--oct-meta);
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
-  gap: var(--oct-space-1) var(--oct-space-3);
+  gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-body);
 }

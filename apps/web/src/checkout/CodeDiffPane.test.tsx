@@ -800,9 +800,14 @@ describe("CodeDiffPane", () => {
     const entries = within(files).getAllByRole("button");
     // A side with no lines is left out, never "−0".
     expect(entries.map((entry) => entry.textContent)).toEqual([
-      "Mchanged: src/index.ts+1−1",
-      "Anew: README.md+1",
+      "changed: src/index.ts+1−1M",
+      "new: README.md+1A",
     ]);
+    expect(
+      [...files.querySelectorAll("[data-file-mark]")].map((mark) =>
+        mark.getAttribute("data-file-mark"),
+      ),
+    ).toEqual(["typescript", "markdown"]);
     expect(entries[0]).toHaveAttribute("aria-current", "true");
     const first = within(files).getByRole("button", { name: /index\.ts/ });
     fireEvent.keyDown(window, { key: "Tab" });

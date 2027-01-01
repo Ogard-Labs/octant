@@ -3,7 +3,6 @@ import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { useThreadStatsScope } from "../threadStats/threadStatsScope";
 import { OctantButton } from "../ui/base/OctantButton";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
-import "./output-limit-note.css";
 
 /** What Continue puts in the composer. Sending stays the person's move. */
 export const OUTPUT_LIMIT_CONTINUE_DRAFT = "Continue from where you left off.";
@@ -52,13 +51,13 @@ export function OutputLimitNote(props: {
 }) {
   if (!props.cutOff) return null;
   return (
-    <p className="output-limit-note" role="note">
+    <p className="reply-note" role="note">
       <span>This reply was cut off at the output limit.</span>
       <OctantButton
-        className="output-limit-note__continue"
         onClick={() => props.onDraft(OUTPUT_LIMIT_CONTINUE_DRAFT)}
+        size="sm"
         type="button"
-        variant="bare"
+        variant="secondary"
       >
         Continue
       </OctantButton>

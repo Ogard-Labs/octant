@@ -330,7 +330,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
             <View
               style={[
                 styles.codeBox,
-                { backgroundColor: colors.control, borderColor: colors.hairline },
+                { backgroundColor: colors.control, borderColor: colors.edge },
               ]}
             >
               <Text style={[styles.mono, { color: colors.textPrimary }]}>
@@ -409,7 +409,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                 <View
                   style={[
                     styles.codeBox,
-                    { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.hairline },
+                    { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.edge },
                   ]}
                 >
                   <Text

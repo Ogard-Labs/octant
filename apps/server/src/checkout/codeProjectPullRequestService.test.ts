@@ -6,7 +6,10 @@ import {
 } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { ActivityDeliveryObserved } from "@octant/contracts/code-home-activity";
-import type { CheckoutProjectLinkedThreadFact } from "@octant/domain/code-project-pull-request-policy";
+import {
+  type CheckoutProjectLinkedThreadFact,
+  withHandLinkedPullRequests,
+} from "@octant/domain/code-project-pull-request-policy";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1299,6 +1302,96 @@ describe("CodeProjectPullRequestService", () => {
     });
     const after = await service.boardSnapshot(windowId);
     expect(after.rows.find((row) => row.number === 12)?.linkedThreads ?? []).toEqual([]);
+  });
+
+  it("shows a pull request linked by hand at once, with what its page read, and as nobody's work", async () => {
+    const threads: CheckoutProjectLinkedThreadFact[] = [];
+    const fact = (linked: boolean): CheckoutProjectLinkedThreadFact => ({
+      threadId: String(threadId),
+      projectId: String(projectA),
+      title: "Manual refresh",
+      repository: { owner: "octant", name: "octant" },
+      checkoutId: "30000000-0000-4000-8000-000000000001",
+      deliveryBranch: "feature/manual-refresh",
+      pullRequestNumbers: withHandLinkedPullRequests(
+        [],
+        linked
+          ? [
+              {
+                owner: "octant",
+                repository: "octant",
+                number: 31,
+                linkedAt: "2026-08-22T08:00:00Z",
+              },
+            ]
+          : undefined,
+      ),
+    });
+    threads.push(fact(false));
+    const { service } = serviceFixture({
+      threads,
+      detail: async (request) =>
+        request.number === 31
+          ? {
+              ...observedDetail,
+              pullRequest: {
+                ...observedDetail.pullRequest,
+                number: 31,
+                url: "https://github.com/octant/octant/pull/31",
+                title: "Someone else's change",
+                headBranch: "feature/elsewhere",
+              },
+            }
+          : { status: "unavailable" },
+    });
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    const row = async () =>
+      (await service.navigationSnapshot(windowId)).rows.find((entry) => entry.number === 31);
+    expect(await row()).toBeUndefined();
+
+    threads[0] = fact(true);
+    expect(await row()).toBeUndefined();
+    service.threadLinksChanged();
+    expect(await row()).toMatchObject({
+      title: "Pull request #31",
+      state: "unknown",
+      linkedThreads: [{ threadId, viewedOnly: true }],
+    });
+
+    await service.refreshDetail(
+      windowId,
+      {
+        projectId: projectA,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 31,
+      } as never,
+      new AbortController().signal,
+    );
+    service.threadLinksChanged();
+    expect(await row()).toMatchObject({
+      title: "Someone else's change",
+      state: "open",
+      headBranch: "feature/elsewhere",
+      linkedThreads: [{ threadId, viewedOnly: true }],
+    });
+  });
+
+  it("says why a pull request outside the Project's repository cannot be linked", async () => {
+    const { service } = serviceFixture({});
+    const refusal = (repositoryOwner: string, repositoryName: string) =>
+      service.linkRefusal(windowId, {
+        projectId: projectA,
+        repositoryOwner,
+        repositoryName,
+        number: 31,
+      } as never);
+    expect(await refusal("Octant", "octant")).toBeUndefined();
+    expect(await refusal("someone", "else")).toBe(
+      "This thread's Project reads pull requests from octant/octant only.",
+    );
+    service.revokeGithub();
+    expect(await refusal("octant", "octant")).toBeUndefined();
   });
 
   it("links a thread to the pull request a tool call wrote to, and never to one outside the Project", async () => {

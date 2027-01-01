@@ -35,7 +35,7 @@ describe("OctantDialogFooter", () => {
   it("says why the acting answer is held back at its leading edge", () => {
     render(
       <OctantDialogFooter reason="Choose a branch first." reasonId="why">
-        <OctantButton variant="outline">Cancel</OctantButton>
+        <OctantButton variant="secondary">Cancel</OctantButton>
         <OctantButton aria-describedby="why" disabled>
           Switch
         </OctantButton>

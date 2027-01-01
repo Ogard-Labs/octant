@@ -60,16 +60,16 @@ export function CanvasSaveCopyPanel({
 
   if (offers === undefined || offers === "unavailable") {
     return (
-      <div className="canvas-export">
+      <div className="artifact-panel" data-dialog-body="true">
         <OctantDialogHeader title="Save a copy" titleId="canvas-export-title" />
-        <p className="canvas-export__description" id="canvas-export-description" role="status">
+        <p className="artifact-panel__status" id="canvas-export-description" role="status">
           {offers === undefined
             ? "Checking the folder…"
             : "This version is unavailable. Reopen the artifact and try again."}
         </p>
         {panel.onClose === undefined ? null : (
           <OctantDialogFooter>
-            <OctantButton type="button" variant="outline" onClick={panel.onClose}>
+            <OctantButton type="button" variant="secondary" onClick={panel.onClose}>
               Cancel
             </OctantButton>
           </OctantDialogFooter>

@@ -29,6 +29,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Marks of files: Simple Icons and Octicons
+=========================================
+
+apps/web/public/file-marks.svg holds a mark for each type of file and lists
+where each drawing comes from. The marks of languages and tools are path data
+taken from Simple Icons (https://simpleicons.org, version 16.42.0), which is
+released under CC0 1.0. They say what a file is and nothing more: the names and
+marks belong to their owners. Others are Octicons, under the licence above, and
+the rest are Octant's own.
+
 Canvas diagram node icons: Lucide
 =================================
 

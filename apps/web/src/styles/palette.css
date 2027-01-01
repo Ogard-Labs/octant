@@ -12,8 +12,8 @@
 
 /* ── `/` command typeahead in the chat composer ────────────────────── */
 
-/* The typeahead is a float (components.css paints it): the float fill, the
-   large corner and the pop shadow, never a bordered card. */
+/* The typeahead is a float (components.css paints it) joined to the box as the
+   drawer's rows are (octant.css). */
 .folderless-composer__command-typeahead {
   display: flex;
   max-height: 260px;
@@ -73,6 +73,12 @@
   white-space: nowrap;
 }
 
+/* A prompt is often named by its whole first line. It may be long without
+   taking the room every other row's words stand in. */
+.folderless-composer__command-row[data-saved-text] > .folderless-composer__command-title {
+  max-width: 280px;
+}
+
 /* Commands stand under their group's label, the navigation group role, said
    once per group (maintainer request, 2026-11-29). */
 .folderless-composer__command-group + .folderless-composer__command-group {
@@ -102,6 +108,11 @@
   font-size: var(--oct-text-xs);
 }
 
+/* A row that no keys run lets its words take the keys' column too. */
+.folderless-composer__command-meta:last-child {
+  grid-column: 3 / -1;
+}
+
 /* Smaller than the name, on its baseline: an empty strut at the row's size
    makes the line as tall as the name's, so centring the two lines them up. */
 .folderless-composer__command-meta::before {
@@ -121,6 +132,10 @@
 
 .command-palette {
   --octant-dialog-width: var(--oct-dialog-md);
+  /* One line a row, name then detail: the list is read down, and twice as much
+     of it is in view. */
+  --oct-menu-row-h: var(--oct-space-8);
+  --oct-menu-row-two-h: var(--oct-space-8);
 
   /* The box stands where its full list would put it, so filtering shortens
      the list under the field and the field never moves while typing. */
@@ -135,11 +150,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   padding: 12px var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border-soft);
-}
-
-.command-palette__field:focus-within {
-  border-bottom-color: var(--oct-hairline-strong);
+  border-bottom: 1px solid var(--octant-float-rule);
 }
 
 /* The glyph keeps its 14px: left to shrink beside the field it measured 13.4px. */
@@ -173,12 +184,13 @@
 
 .command-palette__footer {
   display: flex;
-  min-height: 38px;
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: 8px var(--oct-space-4);
-  border-top: 1px solid var(--oct-border-soft);
+  padding: 4px var(--oct-space-4);
+  border-top: 1px solid var(--octant-panel-foot-line);
+  background: var(--octant-panel-foot);
 }
 
 .command-palette__footer-keys {
@@ -283,22 +295,26 @@
   color: var(--oct-muted);
 }
 
-/* A row that waits wears the sidebar's mark for it, in the same amber. */
+/* A row that waits wears the sidebar's mark for it, in the same ember. */
 .command-palette__result-icon[data-tone="held"] {
   color: var(--oct-held-mark);
 }
 
-/* A described row: the name over its detail in grey, 44px as a menu's. */
+/* A described row: the name, then its detail in grey on the same line. */
 .command-palette__result:has(> * > .command-palette__result-detail) {
   min-height: var(--oct-menu-row-two-h);
 }
 
 .command-palette__result-copy {
-  display: flex;
+  display: grid;
   min-width: 0;
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: 1px;
+  grid-template-columns: fit-content(70%) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--oct-space-2);
+}
+.command-palette__result-title:only-child {
+  grid-column: 1 / -1;
 }
 
 .command-palette__result-title,
@@ -316,6 +332,20 @@
 .command-palette__result-detail {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+/* Enter on this row allows what its detail says, so the detail stands on lines
+   of its own and is never cut. */
+.command-palette__result[data-whole-detail] {
+  padding-block: var(--oct-space-1);
+}
+.command-palette__result[data-whole-detail] .command-palette__result-copy {
+  grid-template-columns: minmax(0, 1fr);
+}
+.command-palette__result[data-whole-detail] .command-palette__result-detail {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* A thread's age, where a command has its keys. */
@@ -351,6 +381,9 @@
   .command-palette {
     --oct-menu-row-h: var(--oct-control-height);
     --oct-menu-row-two-h: calc(var(--oct-control-height) + var(--oct-space-2));
+  }
+  .command-palette__result-copy {
+    grid-template-columns: minmax(0, 1fr);
   }
   .command-palette :is(.command-palette__shortcut, .command-palette__result-hint),
   .command-palette__footer {

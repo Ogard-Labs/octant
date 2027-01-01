@@ -5,8 +5,10 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import type { ThreadFolderProposal } from "@octant/contracts/thread-folders";
+import { groupedSidebarRowLayout } from "@octant/domain";
 import { threadFolderList } from "@octant/domain/thread-folder-catalog";
 import {
   isListedWorking,
@@ -16,11 +18,13 @@ import {
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarFoldRow, SidebarGroup } from "../shell/SidebarGroup";
 import { UNFILED_GROUP_ID, useListFolds } from "../shell/sidebarFolds";
+import { SidebarRowLayoutContext, type PresentedRowLayout } from "../shell/sidebarRowProperties";
 import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
 import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
+  GitPullRequest,
   Palette,
   Pencil,
   Pin,
@@ -53,9 +57,10 @@ import { ProjectThreadRows, SimilarTitlesContext, useSimilarTitles } from "./Pro
 import { projectThreadRowKey } from "./projectThreadGrouping";
 import { ThreadRenameField } from "./ThreadRenameField";
 import type { SelectSidebarThread, ThreadListActions } from "./mergeThreadRowActions";
+import { groupThread } from "./threadGroupPlace";
 import type { GroupThread, ThreadGroup, ThreadGroupsController } from "./threadGroupStore";
 import { ThreadFolderCustomizeDialog } from "./ThreadFolderCustomizeDialog";
-import { ThreadFolderMark } from "./threadFolderIcons";
+import { ThreadFolderMark, threadFolderHasOwnLook } from "./threadFolderIcons";
 import { ThreadFolderProposalCard } from "./ThreadFolderProposalCard";
 import { ThreadFolderRelatedDialog } from "./ThreadFolderRelatedDialog";
 import { ThreadFolderRuleDialog } from "./ThreadFolderRuleDialog";
@@ -77,6 +82,16 @@ export interface ThreadFolderListProps {
   readonly onRenameThread?: (threadId: string, title: string) => void;
   /** Absent while agents may not suggest groups. */
   readonly onAskAgentToOrganize?: () => void;
+  /**
+   * Draws the groups alone, over the rows of a list that has the other threads:
+   * every thread in a group stands in it, pinned and running ones too, and the
+   * list draws the rows as its own.
+   */
+  readonly inList?: {
+    readonly rows: (threads: ReadonlyArray<SidebarActivityThread>) => ReactNode;
+    /** A filter is on, so a group it leaves nothing in is not named. */
+    readonly hidesEmpty: boolean;
+  };
 }
 
 interface GroupCommand {
@@ -86,10 +101,24 @@ interface GroupCommand {
   readonly disabled?: boolean;
 }
 
-/** The thread as a group holds it; a Tools off conversation is in none. */
-function groupThread(thread: ThreadNavigationItem): GroupThread | undefined {
-  const { mode, threadId, toolsOff } = thread;
-  return mode === undefined || toolsOff === true ? undefined : { mode, threadId };
+/** The two lines a group's own rows take, from the rows the list draws outside it. */
+function groupedRowLayout(layout: PresentedRowLayout): PresentedRowLayout {
+  return {
+    ...groupedSidebarRowLayout(layout),
+    grouped: true,
+    ...(layout.activityFeed === true ? { activityFeed: true } : {}),
+  };
+}
+
+/** How many pull requests the threads carry; one that two of them share counts once. */
+function countPullRequests(threads: ReadonlyArray<SidebarActivityThread>): number {
+  const named = new Set<string>();
+  let unnamed = 0;
+  for (const { pullRequests } of threads) {
+    for (const { identity } of pullRequests?.items ?? []) named.add(JSON.stringify(identity));
+    unnamed += pullRequests?.hiddenCount ?? 0;
+  }
+  return named.size + unnamed;
 }
 
 /** One id can name a checkout thread and another kind's, so a title is found by both. */
@@ -127,6 +156,12 @@ function ThreadGroups(props: ThreadFolderListProps) {
   const folds = useListFolds();
   const dragging = useContext(SidebarThreadDragContext)?.draggingRow != null;
   const titleOf = useThreadTitles(props.threads);
+  const inList = props.inList !== undefined;
+  const rowLayout = useContext(SidebarRowLayoutContext);
+  const groupedLayout = useMemo(
+    () => (rowLayout === undefined ? undefined : groupedRowLayout(rowLayout)),
+    [rowLayout],
+  );
   const [renamingId, setRenamingId] = useState<string>();
   const [dialog, setDialog] = useState<{
     readonly kind: "look" | "rule" | "related";
@@ -150,6 +185,10 @@ function ThreadGroups(props: ThreadFolderListProps) {
       const place = groupThread(thread);
       const group = place === undefined ? undefined : groups.groupOf(place);
       if (group !== undefined) add(held, group, thread);
+      if (inList) {
+        if (group !== undefined) add(listed, group, thread);
+        continue;
+      }
       // Pinned threads stand at the top and working ones on the Working shelf.
       if (thread.pinned === true) pinned.push(thread);
       else if (isListedWorking(thread)) continue;
@@ -157,7 +196,7 @@ function ThreadGroups(props: ThreadFolderListProps) {
       else add(listed, group, thread);
     }
     return { pinned, listed, held, ungrouped };
-  }, [groups, props.threads]);
+  }, [groups, inList, props.threads]);
 
   const projectNameForThread = useCallback(
     (thread: ThreadNavigationItem) =>
@@ -165,7 +204,10 @@ function ThreadGroups(props: ThreadFolderListProps) {
     [projects],
   );
 
-  /** A group's rows; folded, the one the window has open, as under a folded Project. */
+  /** Folded, a group keeps the row the window has open, as a folded Project does. */
+  const openRows = (threads: ReadonlyArray<SidebarActivityThread>, folded: boolean) =>
+    folded ? threads.filter((thread) => projectThreadRowKey(thread) === activeThreadId) : threads;
+
   const rows = (
     threads: ReadonlyArray<SidebarActivityThread>,
     folded: boolean,
@@ -181,11 +223,7 @@ function ThreadGroups(props: ThreadFolderListProps) {
       onSelectThread={props.onSelectThread}
       projectNameForThread={projectNameForThread}
       {...(takesDrops ? { takesDrops } : {})}
-      threads={
-        folded
-          ? threads.filter((thread) => projectThreadRowKey(thread) === activeThreadId)
-          : threads
-      }
+      threads={openRows(threads, folded)}
     />
   );
 
@@ -195,7 +233,9 @@ function ThreadGroups(props: ThreadFolderListProps) {
   };
   const remove = (group: ThreadGroup) => {
     void groups.deleteGroup(group.id);
-    setAnnouncement(`Deleted group ${group.name}. Its threads are in Ungrouped.`);
+    setAnnouncement(
+      `Deleted group ${group.name}. Its threads are ${inList ? "in the list" : "in Ungrouped"}.`,
+    );
   };
 
   const commandsFor = (
@@ -275,7 +315,12 @@ function ThreadGroups(props: ThreadFolderListProps) {
       setRenamingId(undefined);
       groups.doneNaming();
     };
-    const mark = <ThreadFolderMark colour={group.colour} icon={group.icon} />;
+    // A plain folder says nothing the row's place does not: only a look the
+    // person chose is drawn.
+    const mark = threadFolderHasOwnLook(group) ? (
+      <ThreadFolderMark colour={group.colour} icon={group.icon} />
+    ) : null;
+    const pullRequests = countPullRequests(all);
     return (
       <section
         aria-label={name}
@@ -322,6 +367,17 @@ function ThreadGroups(props: ThreadFolderListProps) {
               <SidebarFoldRow
                 controls={panelId}
                 count={all.length}
+                facts={
+                  pullRequests === 0 ? undefined : (
+                    <span className="thread-folder__pull-requests">
+                      <GitPullRequest aria-hidden="true" size={16} />
+                      <span aria-hidden="true">{pullRequests}</span>
+                      <span className="sr-only">
+                        {pullRequests === 1 ? "1 pull request," : `${pullRequests} pull requests,`}
+                      </span>
+                    </span>
+                  )
+                }
                 folded={folded}
                 name={name}
                 onFold={(next) => folds.setFolded([id], next)}
@@ -388,14 +444,23 @@ function ThreadGroups(props: ThreadFolderListProps) {
           </OctantContextMenuRoot>
         )}
         <div className="thread-folder__rows" id={panelId}>
-          {rows(listed.get(group) ?? [], folded)}
+          <SidebarRowLayoutContext.Provider value={groupedLayout}>
+            {props.inList === undefined
+              ? rows(listed.get(group) ?? [], folded)
+              : props.inList.rows(openRows(listed.get(group) ?? [], folded))}
+          </SidebarRowLayoutContext.Provider>
         </div>
       </section>
     );
   };
 
   return (
-    <div aria-label="Thread groups" className="activity-nav" role="region">
+    <div
+      aria-label="Thread groups"
+      className="activity-nav"
+      data-in-list={inList ? "true" : undefined}
+      role="region"
+    >
       <span aria-live="polite" className="sr-only">
         {announcement}
       </span>
@@ -403,15 +468,23 @@ function ThreadGroups(props: ThreadFolderListProps) {
         <SidebarGroup
           count={pinned.length}
           dropZone="pinned"
-          foldedMarks={<ProjectStatusMarks threads={pinned} />}
           folds={folds}
+          headed={false}
           id={PINNED_GROUP_ID}
           label="Pinned"
         >
           {(folded) => rows(pinned, folded)}
         </SidebarGroup>
       )}
-      {groups.groups.length === 0 ? (
+      {inList ? (
+        <div className="thread-folders">
+          {groups.groups.map((group, index) =>
+            props.inList?.hidesEmpty === true && !held.has(group)
+              ? null
+              : groupSection(group, index),
+          )}
+        </div>
+      ) : groups.groups.length === 0 ? (
         <div className="thread-folders__empty" data-testid="thread-folders-empty">
           <h3 className="thread-folders__empty-title">Drag a thread onto another to group them</h3>
           <p className="thread-folders__empty-copy">
@@ -443,7 +516,7 @@ function ThreadGroups(props: ThreadFolderListProps) {
       ) : (
         <div className="thread-folders">{groups.groups.map(groupSection)}</div>
       )}
-      {ungrouped.length === 0 ? (
+      {inList ? null : ungrouped.length === 0 ? (
         dragging ? (
           <div
             aria-hidden="true"

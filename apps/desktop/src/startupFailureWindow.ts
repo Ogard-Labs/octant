@@ -43,9 +43,9 @@ const CHEVRON =
  * resized, so the reason is bounded: however long it is, the heading and the
  * buttons stay in view.
  *
- * Buttons are outlined, as a dialog's Cancel is, except the one `primary`
- * names: the way forward, drawn solid and placed last, at the trailing edge,
- * both at the app's 28px. A fix the person can make themselves (`byHand`) is
+ * The buttons stand as a dialog's do, on a bar from edge to edge under one
+ * hairline: the way out first, a quiet tile as in the app, and the one
+ * `primary` names, the way forward, solid and last. A fix the person can make themselves (`byHand`) is
  * folded between the reason and the buttons, in the reason's ink, so a shell
  * command never sits in the running text and opening it moves the buttons
  * down with the window's foot. Under the buttons in a grey 12px line it read
@@ -62,15 +62,15 @@ export function startupFailureDocument(input: {
   const action = input.action ?? { label: "Quit", url: STARTUP_FAILURE_QUIT_URL };
   const link = (
     button: { readonly label: string; readonly url: string },
-    primary: boolean,
+    look: "primary" | undefined,
     focus: boolean,
   ) =>
-    `<a class="action${primary ? " primary" : ""}" href="${button.url}"${focus ? " autofocus" : ""}>${escapeHtml(button.label)}</a>`;
-  const actionLink = link(action, input.primary === "action", true);
+    `<a class="action${look === undefined ? "" : ` ${look}`}" href="${button.url}"${focus ? " autofocus" : ""}>${escapeHtml(button.label)}</a>`;
+  const actionLink = link(action, input.primary === "action" ? "primary" : undefined, true);
   const alternativeLink =
     input.alternative === undefined
       ? undefined
-      : link(input.alternative, input.primary === "alternative", false);
+      : link(input.alternative, input.primary === "alternative" ? "primary" : undefined, false);
   const buttons =
     alternativeLink === undefined
       ? [actionLink]
@@ -88,38 +88,41 @@ export function startupFailureDocument(input: {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${escapeHtml(input.title)}</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font: 13px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 20px 24px; }
-  h1 { font-size: 15px; margin: 0 0 10px; }
-  .reason { margin: 0 0 12px; max-height: 120px; overflow-y: auto; white-space: pre-wrap;
+  :root { color-scheme: light dark; --page: #fdfcf9; --ink: #1c1b18; }
+  @media (prefers-color-scheme: dark) { :root { --page: #1e1f24; --ink: #f4f3f0; } }
+  body { font: 13px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0;
+    background: var(--page); color: var(--ink); }
+  h1 { font-size: 15px; font-weight: 600; line-height: 20px; margin: 0; padding: 16px 16px 8px; }
+  .reason { margin: 0; padding: 0 16px 16px; max-height: 120px; overflow-y: auto; white-space: pre-wrap;
     overflow-wrap: anywhere; user-select: text; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+    background: color-mix(in srgb, var(--ink) 3%, transparent); }
   a.action { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px;
-    padding: 0 12px; border: 1px solid;
-    border-color: color-mix(in srgb, CanvasText 22%, transparent); border-radius: 8px;
-    color: inherit; font-weight: 500; text-decoration: none; }
-  a.action.primary { border-color: CanvasText; background: CanvasText; color: Canvas; }
+    padding: 0 12px; border-radius: 6px;
+    background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; font-weight: 500; text-decoration: none; }
+  a.action.primary { background: var(--ink); color: var(--page); }
   /* The app's one focus edge: 2px of the ink at 62%, inside the button, the
      solid one's in the page colour. The system ring was the accent, orange in
      light and blue in dark. */
   a.action:focus-visible, summary:focus-visible {
-    outline: 2px solid color-mix(in srgb, CanvasText 62%, transparent); outline-offset: -2px; }
-  a.action.primary:focus-visible { outline-color: Canvas; }
+    outline: 2px solid color-mix(in srgb, var(--ink) 62%, transparent); outline-offset: -2px; }
+  a.action.primary:focus-visible { outline-color: var(--page); }
   summary:focus-visible { outline-offset: 2px; border-radius: 4px; }
   /* As in the app, the edge shows once focus moves by keyboard: on the
      window's first focus Quit drew it before any key was pressed. Only a
      window that hears the keys waits for one; a window that runs nothing in
      this page keeps the edge from the start. */
   html[data-listens]:not([data-keys]) :focus-visible { outline: none; }
-  details { margin: 0 0 12px; }
+  details { margin: 0; padding: 0 16px 16px; }
   summary { display: flex; align-items: center; gap: 4px; width: max-content; list-style: none; }
   summary::-webkit-details-marker { display: none; }
   summary svg { flex: none; transition: transform 150ms; }
   details[open] summary svg { transform: rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { summary svg { transition: none; } }
   details p { margin: 6px 0; }
-  code { display: block; padding: 4px 8px; border-radius: 6px; color: CanvasText;
-    background: color-mix(in srgb, CanvasText 6%, transparent);
+  code { display: block; padding: 4px 8px; border-radius: 6px; color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
     font: 12px/1.45 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; user-select: all; }
 </style>
 </head>

@@ -443,6 +443,10 @@ export const CANVAS_MAKING_RENDERERS = [
   { id: "artifacts-header-generator", render: () => <ArtifactsScene listing={NOTHING_MADE} /> },
   { id: "artifacts-header-quick-start", render: () => <ArtifactsScene listing={GALLERY} /> },
   { id: "artifacts-gallery", render: () => <ArtifactsScene listing={GALLERY} /> },
+  {
+    id: "artifacts-table",
+    render: () => <ArtifactsScene listing={ARTIFACT_LISTING} view="list" />,
+  },
   { id: "artifacts-templates", render: () => <TemplatesScene /> },
   { id: "canvas-save-excel", render: () => <SaveSpreadsheetScene format="xlsx" /> },
   { id: "canvas-save-csv", render: () => <SaveSpreadsheetScene format="csv" /> },

@@ -13,6 +13,7 @@ import {
   Gauge,
   House,
   MessageSquare,
+  NotebookPen,
   Palette,
   PanelLeft,
   Pin,
@@ -48,6 +49,9 @@ function destinationIcon(id: string): IconComponent | undefined {
   // elsewhere, so no row in Go to stands without a glyph.
   if (id === "design-studio") return Palette;
   if (id === "archive") return Archive;
+  // Two views of the To-dos page.
+  if (id === "notes") return NotebookPen;
+  if (id === "prompts") return MessageSquare;
   if (id === "decisions") return dockIcon(id);
   // The other destinations use the rail's own ids.
   return navigationIcon(id as SidebarNavigationDescriptorId);
@@ -99,6 +103,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       return BellRing;
     case "artifact-command":
       return ARTIFACT_COMMAND_ICONS[first];
+    case "saved-prompt":
+      return MessageSquare;
     case "provider-command":
       return Terminal;
     case "babysit-pr":
@@ -108,6 +114,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
     case "workspace":
       if (first === "toggle-sidebar") return PanelLeft;
       if (first === "new-todo") return SquareCheck;
+      if (first === "new-note") return NotebookPen;
+      if (first === "new-prompt") return MessageSquare;
       if (first === "navigator") return NavigatorAvatar;
       if (first === "context-usage") return Gauge;
       return undefined;

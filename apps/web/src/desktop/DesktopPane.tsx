@@ -52,6 +52,7 @@ import {
   type DesktopOverview,
   type DesktopPaneState,
 } from "./desktopPaneModel";
+import { clockTime } from "../lib/relativeTime";
 
 /** How often the pane asks for a frame while it is on screen, and while the window is hidden. */
 const FRAME_INTERVAL_MS = 250;
@@ -679,7 +680,7 @@ function dotFor(state: DesktopPaneState): "running" | "busy" | "lost" | "idle" {
 }
 
 function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return clockTime(ms);
 }
 
 /** The toolbar's state in words, with elapsed time and expiry and never a cost. */
@@ -737,9 +738,7 @@ function DesktopStage(props: {
     case "loading":
       return <DesktopCard busy title="Checking for desktops" />;
     case "unavailable":
-      return (
-        <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} tool="desktop" />
-      );
+      return <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} />;
     case "setup":
       return state.start.status === "available" ? (
         <DesktopCard
@@ -907,14 +906,13 @@ function DesktopCard(props: {
 }) {
   return (
     <DeviceCard
-      icon={Monitor}
       actions={
         props.action === undefined ? undefined : (
           <OctantButton
             disabled={props.action.busy === true}
             onClick={props.action.run}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             <DesktopActionIcon icon={props.action.icon} />
             {props.action.busy === true ? "Working…" : props.action.label}

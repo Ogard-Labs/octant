@@ -1,54 +1,47 @@
-import { providerHasUsageColor, providerUsageColorForKind } from "@octant/theme";
-import type { CSSProperties } from "react";
+import { DotMeter } from "../ui/DotMeter";
 import type { AccountUsageLine } from "./accountUsage";
 import "./rail-usage.css";
 
-/**
- * The ring's radius in its 32px box: a 2px stroke flush with the rail's 32px
- * circular face and standing 2px clear of the 24px avatar it goes round.
- */
-const RING_RADIUS = 15;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+/** The ring's radius in its 32px box, just inside the edge of the rail's circular face. */
+const RING_RADIUS = 14.5;
+/** The dots all the way round. */
+const RING_DOTS = 28;
 
 /**
  * What is left of the plan that stops work first, as one ring round the
  * person's face at the rail's foot (maintainer decision, 2026-12-07). One arc,
  * not one per window or per account: five round things at the foot read as a
- * row of states, and the account menu and the card name every window. The arc
- * takes the provider's hue, so the ring says whose plan it is as well as how
- * much is left (maintainer request, 2026-12-09). The model menu's rail draws
- * the same ring round each account's logo (`fit="logo"`), so what each account
- * has left shows before a model is chosen from it.
+ * row of states, and the account menu and the card name every window. It is
+ * dots in the text's ink (maintainer decision, 2026-12-30). A provider's own
+ * colour said whose plan it is, but an orange one read as something that waits
+ * for the person, which is the one thing that colour means.
  */
-export function RailUsageRing(props: {
-  readonly line: AccountUsageLine;
-  readonly fit?: "logo" | undefined;
-}) {
+export function RailUsageRing(props: { readonly line: AccountUsageLine }) {
   const { lowest } = props.line;
-  const driverKind = props.line.instance.driverKind;
-  // A provider with no hue of its own sets nothing, so its arc keeps the
-  // neutral inks the stylesheet falls back to.
-  const hue = providerHasUsageColor(driverKind)
-    ? ({ "--rail-usage-hue": providerUsageColorForKind(driverKind) } as CSSProperties)
-    : undefined;
+  // A provider can call a window exhausted with a few percent unused, and that
+  // sliver would read as plan still left. Any other share has a dot at least.
+  const left =
+    lowest.level === "spent" ? 0 : Math.max(1, Math.round((RING_DOTS * lowest.percent) / 100));
   return (
-    <span aria-hidden="true" className="rail-usage-ring__frame" style={hue}>
-      <svg
-        className="rail-usage-ring"
-        data-fit={props.fit}
-        data-level={lowest.level}
-        viewBox="0 0 32 32"
-      >
-        <circle className="rail-usage-ring__track" cx="16" cy="16" r={RING_RADIUS} />
-        {/* A provider can call a window exhausted with a few percent unused,
-            and that sliver would read as plan still left. */}
-        {lowest.level === "spent" ? null : (
+    <span aria-hidden="true" className="rail-usage-ring__frame">
+      <svg className="rail-usage-ring" data-level={lowest.level} viewBox="0 0 32 32">
+        <circle
+          className="rail-usage-ring__track"
+          cx="16"
+          cy="16"
+          pathLength={RING_DOTS}
+          r={RING_RADIUS}
+        />
+        {left === 0 ? null : (
           <circle
             className="rail-usage-ring__arc"
             cx="16"
             cy="16"
+            data-dots={left}
+            pathLength={RING_DOTS}
             r={RING_RADIUS}
-            strokeDasharray={`${((RING_LENGTH * lowest.percent) / 100).toFixed(2)} ${RING_LENGTH.toFixed(2)}`}
+            // A dash of no length with round ends is a dot. The last gap is the rest of the round.
+            strokeDasharray={`${"0 1 ".repeat(left - 1)}0 ${String(RING_DOTS)}`}
           />
         )}
       </svg>
@@ -71,9 +64,10 @@ export function RailUsageCard(props: { readonly line: AccountUsageLine }) {
             <span className="oct-row-label">{window.name}</span>
             <span className="rail-usage-card__left">{window.standing}</span>
           </div>
-          <span aria-hidden="true" className="rail-usage-card__bar">
-            <span style={{ width: window.level === "spent" ? 0 : `${String(window.percent)}%` }} />
-          </span>
+          <DotMeter
+            level={window.level}
+            share={window.level === "spent" ? 0 : window.percent / 100}
+          />
           {window.reset === undefined ? null : <span className="oct-meta">{window.reset}</span>}
         </div>
       ))}

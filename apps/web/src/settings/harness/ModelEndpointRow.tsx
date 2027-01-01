@@ -3,24 +3,24 @@ import { ChevronRight } from "../../ui/icons";
 import { useId, type ReactNode } from "react";
 import { VerifyModelTools } from "../../providers/VerifyModelTools";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
-import { PROVIDER_LOGOS } from "../../providers/providerLogoPaths";
 import { signInConsent } from "../../providers/ProviderOAuthSignIn";
 import { OctantButton } from "../../ui/base/OctantButton";
-import type { EndpointFixKind, EndpointStatus, ModelEndpointInstance } from "./endpointStatus";
+import { SettingsStateWord, type SettingsStateTone } from "../primitives";
+import type {
+  EndpointFixKind,
+  EndpointStatus,
+  EndpointTone,
+  ModelEndpointInstance,
+} from "./endpointStatus";
 
 /**
  * The OpenAI mark for the ChatGPT plan, keyed by its sign-in rather than its
  * driver: an OpenAI-compatible endpoint that is not the plan keeps a monogram.
  * OpenRouter stays a monogram until a licensed mark is bundled.
  */
-const MONOGRAM_SIZE = 24;
-
 const SIGN_IN_GLYPHS: Readonly<Record<string, string>> = { "chatgpt-plan": "openai-image" };
 
-export function EndpointMark(props: {
-  readonly instance: ModelEndpointInstance;
-  readonly size?: number;
-}) {
+function EndpointMark(props: { readonly instance: ModelEndpointInstance }) {
   const descriptorId =
     props.instance.driverKind === "openai-compatible" ||
     props.instance.driverKind === "anthropic-compatible"
@@ -32,23 +32,26 @@ export function EndpointMark(props: {
         ? props.instance.driverKind
         : "model-endpoint"
       : (SIGN_IN_GLYPHS[descriptorId] ?? "model-endpoint");
-  // A monogram's letters scale with its box, so it takes the larger step to
-  // stay readable beside a logo drawn at the smaller one.
-  const size = PROVIDER_LOGOS[glyph] === undefined ? MONOGRAM_SIZE : (props.size ?? 16);
   return (
     <span aria-hidden="true" className="endpoint-mark">
-      <ProviderGlyph displayName={props.instance.displayName} driverKind={glyph} size={size} />
+      <ProviderGlyph displayName={props.instance.displayName} driverKind={glyph} size={20} />
     </span>
   );
 }
 
-/** A state in words beside a dot whose shape carries the same state. */
-export function EndpointState(props: { readonly status: EndpointStatus }) {
+const STATE_TONE: Readonly<Record<EndpointTone, SettingsStateTone>> = {
+  ready: "ok",
+  "needs-you": "attention",
+  failed: "failed",
+  checking: "running",
+  unchecked: "off",
+  off: "off",
+};
+
+/** An endpoint's state in the mark and the word every list in Settings uses. */
+export function EndpointState(props: { readonly status: Pick<EndpointStatus, "tone" | "label"> }) {
   return (
-    <span className="endpoint-state" data-tone={props.status.tone}>
-      <span aria-hidden="true" className="endpoint-state__dot" />
-      {props.status.label}
-    </span>
+    <SettingsStateWord tone={STATE_TONE[props.status.tone]}>{props.status.label}</SettingsStateWord>
   );
 }
 
@@ -83,6 +86,8 @@ export function ModelEndpointRow(props: ModelEndpointRowProps) {
     .join(", ");
   const consentId = useId();
   const showConsent = fix?.kind === "sign-in" && props.signInTerms !== undefined;
+  // With nothing to explain, the one thing to press stands in the row itself.
+  const fixBeside = fix !== undefined && props.status.sentence === undefined && !showConsent;
   let fixArea: ReactNode = null;
   if (props.status.sentence !== undefined || fix !== undefined) {
     fixArea = (
@@ -112,7 +117,11 @@ export function ModelEndpointRow(props: ModelEndpointRowProps) {
     );
   }
   return (
-    <li className="endpoint-row" data-tone={props.status.tone}>
+    <li
+      className="endpoint-row"
+      data-tone={props.status.tone}
+      {...(fixBeside ? { "data-fix": "beside" } : {})}
+    >
       <a
         aria-label={`${accessibleName}. Open details`}
         className="endpoint-row__link window-no-drag"
@@ -126,13 +135,13 @@ export function ModelEndpointRow(props: ModelEndpointRowProps) {
         <EndpointMark instance={props.instance} />
         <span className="endpoint-row__text">
           <span className="endpoint-row__name">{name}</span>
-          <span className="endpoint-row__sub">{props.subLine}</span>
-        </span>
-        <span className="endpoint-row__state">
-          <EndpointState status={props.status} />
-          {props.meta === undefined ? null : (
-            <span className="endpoint-row__meta">{props.meta}</span>
-          )}
+          <span className="endpoint-row__facts">
+            <EndpointState status={props.status} />
+            {props.meta === undefined ? null : (
+              <span className="endpoint-row__meta">{props.meta}</span>
+            )}
+            <span className="endpoint-row__sub">{props.subLine}</span>
+          </span>
         </span>
         <ChevronRight aria-hidden="true" className="endpoint-row__chevron" size={16} />
       </a>

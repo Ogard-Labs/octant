@@ -261,7 +261,7 @@ export function StoragePicker(props: PickerProps) {
       actions={
         receipt ? undefined : opened && props.onAttach ? (
           <>
-            <OctantButton variant="outline" onClick={() => attach(false)}>
+            <OctantButton variant="secondary" onClick={() => attach(false)}>
               Attach a copy
             </OctantButton>
             <OctantButton disabled={!canLink} onClick={() => attach(true)}>
@@ -307,7 +307,7 @@ export function StoragePicker(props: PickerProps) {
             );
           })}
           {!busy && !profiles.length && !message ? <p>No storage locations yet.</p> : null}
-          <OctantButton variant="outline" onClick={() => setAdding("start")}>
+          <OctantButton variant="secondary" onClick={() => setAdding("start")}>
             Add storage
           </OctantButton>
         </>
@@ -370,14 +370,14 @@ export function StoragePicker(props: PickerProps) {
                 </p>
               ) : null}
               <div className="storage-actions">
-                <OctantButton variant="outline" onClick={back}>
+                <OctantButton variant="secondary" onClick={back}>
                   Back to files
                 </OctantButton>
-                <OctantButton variant="outline" onClick={() => setCopying(true)}>
+                <OctantButton variant="secondary" onClick={() => setCopying(true)}>
                   Save a copy
                 </OctantButton>
                 {profile.provider === "jottacloud" ? (
-                  <OctantButton variant="outline" onClick={() => setAdding("folder")}>
+                  <OctantButton variant="secondary" onClick={() => setAdding("folder")}>
                     Choose file in Sync
                   </OctantButton>
                 ) : null}
@@ -424,7 +424,7 @@ export function StoragePicker(props: PickerProps) {
                   onChange={(e) => setQuery(e.currentTarget.value)}
                   maxLength={256}
                 />
-                <OctantButton type="submit" variant="outline">
+                <OctantButton type="submit" variant="secondary">
                   Search
                 </OctantButton>
               </form>
@@ -448,7 +448,7 @@ export function StoragePicker(props: PickerProps) {
                     <p>{search ? "No matches in this folder." : "This folder is empty."}</p>
                   ) : null}
                   {listing.cursor ? (
-                    <OctantButton variant="outline" onClick={() => setCursor(listing.cursor)}>
+                    <OctantButton variant="secondary" onClick={() => setCursor(listing.cursor)}>
                       Next page
                     </OctantButton>
                   ) : null}
@@ -465,7 +465,7 @@ export function StoragePicker(props: PickerProps) {
       )}
       {message ? (
         <OctantButton
-          variant="outline"
+          variant="secondary"
           onClick={() => {
             setCursor(undefined);
             setRevision((n) => n + 1);

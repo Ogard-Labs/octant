@@ -147,7 +147,7 @@ export function OnePasswordItemPicker(props: {
             onClick={() => setAttempt((count) => count + 1)}
             size="xs"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Try again
           </OctantButton>

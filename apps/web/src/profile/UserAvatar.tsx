@@ -25,6 +25,18 @@ function glyphSize(avatar: number): 16 | 24 {
 }
 
 /**
+ * The profile a face is drawn from. Initials are the name, drawn, so while names
+ * are hidden the face is the person glyph and no letter stands beside a masked
+ * name. A picture the person imported stays: it is no email, username or
+ * signed-in name.
+ */
+export function faceProfile(profile: UserProfile, namesHidden: boolean): UserProfile {
+  if (!namesHidden) return profile;
+  const { displayName: _hidden, ...rest } = profile;
+  return rest;
+}
+
+/**
  * The person using this host, drawn.
  *
  * Three honest states, in order: the picture they imported, the initials of

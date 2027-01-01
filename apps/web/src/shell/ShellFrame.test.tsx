@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { cloneElement, useState } from "react";
 import {
   NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT,
   NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH,
@@ -85,8 +85,11 @@ describe("the line the thread header's tool row stands on", () => {
     // with the Project shown in that wider room, a long title at 900px was cut
     // shorter than before beside 120px of empty header.
     expect(rootRule(".workspace-pane__grip")).toContain(
-      squash("max-width: max(80%, 100% - var(--oct-space-12) - var(--oct-space-4));"),
+      squash("max-width: max(80%, 100% - var(--pane-free-run));"),
     );
+    expect(lead).toContain("--pane-free-run:64px;");
+    // Each pane of a split leaves a run of its own.
+    expect(rootRule(".workspace-split .workspace-pane__lead")).toContain("--pane-free-run:24px;");
   });
 
   it("keeps the tool region out of the thread's minimum, with Environment open or closed", () => {
@@ -293,10 +296,16 @@ describe("the window's frame", () => {
     }
   });
 
-  it("parts the sidebar from the stage with one line from the window's top to its foot", () => {
+  it("tells the sidebar from the stage by its tone, and by one line from the window's top to its foot where more contrast is asked for", () => {
+    // One colour for every edge between panes: clear, and strong when asked for.
+    const flat = shellStyles.replace(/\s+/g, " ");
+    expect(flat).toContain(".shell.shell-frame { --octant-pane-line: transparent; }");
+    expect(flat).toContain(
+      'html[data-octant-increased-contrast="true"] .shell.shell-frame { --octant-pane-line: var(--octant-border-strong); }',
+    );
     // A narrow window has no line: the same layer is the drawer's scrim there.
     const wide = shellStyles.slice(
-      shellStyles.indexOf("--octant-stage-edge-ink: 9%;"),
+      shellStyles.indexOf("--octant-pane-line: transparent;"),
       shellStyles.indexOf("@media (max-width: 960px)"),
     );
     const lines = [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gs)]
@@ -402,11 +411,28 @@ describe("ShellFrame", () => {
     }
   });
 
+  it("stands still while Settings is beside it, whose list stays where it is", () => {
+    stubWindowMedia(false);
+    try {
+      const inSettings = (collapsed: boolean) =>
+        cloneElement(frameFor(collapsed, 232), { settingsBeside: true });
+      const { container, rerender } = render(inSettings(false));
+      const shell = container.querySelector(".shell-frame");
+      for (const collapsed of [true, false]) {
+        rerender(inSettings(collapsed));
+        expect(shell?.hasAttribute("data-octant-sidebar-sliding")).toBe(false);
+        expect(shell?.querySelector("[data-octant-sidebar-ghost]")).toBeNull();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe("the seamless surface a hidden sidebar leaves", () => {
     /** Every rule from 681px, as the selector a page is held to and its body. */
     const wideRules = [
       ...shellStyles
-        .slice(shellStyles.indexOf("--octant-stage-edge-ink: 9%;"))
+        .slice(shellStyles.indexOf("--octant-pane-line: transparent;"))
         .matchAll(/([^{}]+)\{([^{}]*)\}/gs),
     ].map((match) => ({
       selector: (match[1] ?? "").trim().replace(/\s+/g, " "),
@@ -909,7 +935,17 @@ describe("ShellFrame", () => {
     expect(shell).toContain("max-width: 100vw;");
     expect(shell).toContain("overflow: hidden;");
     expect(sidebarContent).toContain("overflow-y: auto;");
-    expect(sidebarContent).toContain("scrollbar-gutter: stable;");
+    // The list scrolls in the room beside its rows, which are as wide as the
+    // search over them whatever scrollbar the system draws. Only the drawer,
+    // which scrolls as one column, keeps a scrollbar's room.
+    expect(sidebarContent).toContain("container: sidebar-list / inline-size;");
+    expect(sidebarContent).not.toContain("scrollbar-gutter");
+    expect(shellStyles).toMatch(
+      /\.sidebar__content :is\(\.project-nav__list, \.sidebar-live-dock\) > \*,[^{]*\{\s*inline-size: 100cqi;/,
+    );
+    expect(shellStyles).toMatch(
+      /@media \(max-width: 680px\)[\s\S]*\.sidebar__content\s*\{\s*scrollbar-gutter: stable;/,
+    );
     expect(shellStyles).toMatch(
       /@media \(max-width: 680px\)[\s\S]*\.shell\.shell-frame\s*\{[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\);/,
     );

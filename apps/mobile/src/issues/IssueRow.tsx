@@ -42,14 +42,6 @@ export function IssueRow(props: {
         place: { flex: 1 },
         metaText: { color: colors.textTertiary, fontSize: typography.meta.fontSize },
         number: { fontVariant: ["tabular-nums"] },
-        separator: {
-          position: "absolute",
-          left: space.md + 30,
-          right: 0,
-          bottom: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
-        },
       }),
     [colors, inset],
   );
@@ -85,12 +77,9 @@ export function IssueRow(props: {
           <Text numberOfLines={1} style={[styles.metaText, styles.place]}>
             {meta}
           </Text>
-          <Text style={[styles.metaText, styles.number, { color: stateInk }]}>{row.number}</Text>
+          <Text style={[styles.metaText, styles.number]}>{row.number}</Text>
         </View>
       </View>
-      {inset || props.last || selected ? null : (
-        <View pointerEvents="none" style={styles.separator} />
-      )}
     </Pressable>
   );
 }

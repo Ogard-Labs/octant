@@ -4,6 +4,7 @@ import type { ChildWorktreeSourceReview } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 type SourceCommand = Extract<ProjectTerminalCommand, { kind: "child-worktree-source" }>;
 export function ChildWorktreeSourceSection(props: {
   readonly client: ProjectTerminalClient;
@@ -136,7 +137,7 @@ export function ChildWorktreeSourceSection(props: {
           <h3>Snapshot preview</h3>
           <p>
             <time dateTime={review.preview.capturedAt}>
-              Captured {new Date(review.preview.capturedAt).toLocaleString()}
+              Captured {absoluteTimeFormatter.format(review.preview.capturedAt)}
             </time>
             <br />
             Base: <code>{review.preview.baseRevision.slice(0, 12)}</code>

@@ -71,7 +71,7 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
         },
         list: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           overflow: "hidden",
@@ -86,7 +86,7 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
         },
         rowDivided: {
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
+          borderTopColor: colors.edge,
         },
         rowSelected: {
           backgroundColor: colors.selection,

@@ -1,14 +1,4 @@
-import {
-  ChevronDown,
-  ChevronUp,
-  CircleCheck,
-  CircleDashed,
-  LoaderCircle,
-  Plus,
-  RefreshCw,
-  TriangleAlert,
-  Unplug,
-} from "../ui/icons";
+import { ChevronDown, ChevronUp } from "../ui/icons";
 import type {
   ProviderCliInstallDriverKind,
   ProviderDriverKind,
@@ -16,7 +6,7 @@ import type {
   ProviderInstanceId,
 } from "@octant/contracts";
 import { isNewerProviderRelease, supportsProviderCliUpdate } from "@octant/domain";
-import { forwardRef, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { AccountSignIn, signsInWithOwnCli } from "../providers/AccountSignIn";
 import {
   AddProviderWizard,
@@ -38,10 +28,10 @@ import {
 } from "../providers/providerCliInstallCopy";
 import type { ProviderCliInstallOutcome } from "../providers/providerCliInstallRequests";
 import { thisComputerName, useHostPlatform } from "../platform";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { SettingsStateWord, type SettingsStateTone } from "../settings/primitives";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { FirstRunRow, type FirstRunRowTone } from "./FirstRunRow";
 import type {
   FirstRunDiscoveryNotice,
   FirstRunProviderInstallation,
@@ -51,18 +41,18 @@ import type {
   FirstRunReadinessSummary,
 } from "./firstRunReadinessModel";
 
-function providerStateTone(state: FirstRunProviderState): SettingsStateTone {
-  if (state === "ready") return "ok";
-  if (state === "unreachable" || state === "incompatible") return "failed";
+/** Only what waits for the person or went wrong has a mark; the switch says the rest. */
+function providerStateTone(state: FirstRunProviderState): FirstRunRowTone | undefined {
+  if (state === "unreachable" || state === "incompatible") return "negative";
   if (
     state === "degraded" ||
     state === "no-models" ||
     state === "authentication-required" ||
     state === "credential-unavailable"
   ) {
-    return "attention";
+    return "held";
   }
-  return "off";
+  return undefined;
 }
 
 // The host owns authentication and credential repair. The button opens the
@@ -189,7 +179,7 @@ interface RowAction {
   readonly description?: string;
   readonly run: () => void;
   readonly disabled?: boolean;
-  /** A provider that works needs nothing from the person, so its button is quiet. */
+  /** A provider that works needs nothing from the person, so its button is a mark. */
   readonly quiet?: boolean;
   /** Set where the button opens the row's own panel. */
   readonly expanded?: boolean;
@@ -220,10 +210,11 @@ interface FirstRunProviderRowProps extends Pick<
 }
 
 /**
- * Mark, name, one state word and one button. What else an account can do here
- * stands in the panel its Manage opens, so the list reads as one column of
- * answers. The button is one element through every state: pressing Turn on
- * keeps the focus while the row becomes a provider to manage.
+ * Mark, name, one state word and, at the end, a switch for an account the host
+ * holds or the one step that gets it there. What else an account can do here
+ * stands in the panel its Manage opens. The switch is one element through every
+ * state: turning a provider on keeps the focus while the row becomes one to
+ * manage.
  */
 function FirstRunProviderRow(props: FirstRunProviderRowProps) {
   const { row, setup, expanded } = props;
@@ -234,7 +225,7 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
 
   const id = account?.instanceId;
   const instance: ProviderInstance | undefined = setup?.instances.find((entry) => entry.id === id);
-  const tone = account === undefined ? "off" : providerStateTone(account.state);
+  const tone = account === undefined ? undefined : providerStateTone(account.state);
   const off = account?.state === "disabled";
   const canManage =
     setup !== undefined && instance?.enabled === true && row.installation !== "not-installed";
@@ -278,6 +269,9 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
     }
   };
 
+  const { onSetProviderEnabled } = props;
+  const switches =
+    id !== undefined && onSetProviderEnabled !== undefined && row.installation !== "not-installed";
   const action = ((): RowAction | undefined => {
     if (installable !== undefined) {
       if (install.state === "installing") {
@@ -315,19 +309,8 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
         disabled: props.waiting !== undefined || setup?.busy === true,
       };
     }
-    if (off) {
-      const { onSetProviderEnabled } = props;
-      if (onSetProviderEnabled === undefined) return undefined;
-      return {
-        text: "Turn on",
-        name: `Turn on ${displayName}`,
-        run: () => {
-          props.onHold();
-          onSetProviderEnabled(id, true);
-        },
-        disabled: busy,
-      };
-    }
+    // The switch turns it on; there is nothing to manage until then.
+    if (off) return undefined;
     if (signsIn) {
       return {
         text: signingIn ? "Signing in…" : "Sign in",
@@ -356,64 +339,79 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
     };
   })();
 
+  const icon = action?.quiet === true && action.expanded !== undefined;
+  const failed = install.state === "failed" ? install.message : undefined;
+  const installing = installable !== undefined && install.state === "installing";
   return (
-    <li
-      className="setrow first-run__provider first-run__provider--with-glyph"
+    <FirstRunRow
       data-installation={row.installation}
       data-managing={(canManage && expanded && !signsIn) || undefined}
       data-state={account?.state ?? "not-set-up"}
-    >
-      <span aria-hidden="true" className="first-run__provider-glyph">
-        <ProviderGlyph displayName={displayName} driverKind={row.driverKind} size={20} />
-      </span>
-      <span className="setrow-label">
-        {displayName}
-        {expanded && version !== undefined ? (
-          <span className="first-run__version">{update ? `${version} → ${latest}` : version}</span>
-        ) : null}
-      </span>
-      <p className="setrow-hint">
-        <SettingsStateWord tone={tone}>{row.label}</SettingsStateWord>
-        {update && !expanded && !signsIn ? <span> · Update available</span> : null}
-        {installable === undefined ? null : (
-          <>
-            <span className="first-run__source-dot"> · </span>
-            <span className="first-run__source">{`From\u00a0${INSTALLER_SITE[installable]}`}</span>
-          </>
-        )}
-      </p>
-      {action === undefined ? null : (
-        <div className="setrow-control">
-          <OctantButton
-            {...(action.expanded === undefined ? {} : { "aria-expanded": action.expanded })}
-            aria-label={action.name}
-            {...(action.description === undefined
-              ? {}
-              : { "aria-description": action.description })}
-            disabled={action.disabled === true}
-            onClick={action.run}
-            size="sm"
-            type="button"
-            variant={action.quiet === true ? "ghost" : "outline"}
-          >
-            {action.text}
-            {action.expanded === undefined ? null : action.expanded ? (
-              <ChevronUp aria-hidden="true" size={16} />
-            ) : (
-              <ChevronDown aria-hidden="true" size={16} />
-            )}
-          </OctantButton>
-        </div>
-      )}
-      {installable === undefined ? null : (
-        <div aria-live="polite" className="first-run__install">
-          {install.state === "installing" ? (
-            <p className="setrow-hint">Installing {displayName}…</p>
-          ) : install.state === "failed" ? (
-            <OctantAlert tone="danger">{install.message}</OctantAlert>
+      icon={<ProviderGlyph displayName={displayName} driverKind={row.driverKind} size={18} />}
+      name={
+        <>
+          {displayName}
+          {expanded && version !== undefined ? (
+            <span className="first-run__version">
+              {update ? `${version} → ${latest}` : version}
+            </span>
           ) : null}
-        </div>
-      )}
+        </>
+      }
+      live={installable !== undefined}
+      quiet={account === undefined || off || row.installation === "not-installed"}
+      tone={failed === undefined ? (installing ? "progress" : tone) : "negative"}
+      note={
+        failed ??
+        (installing ? (
+          `Installing ${displayName}…`
+        ) : (
+          <>
+            {row.label}
+            {update && !expanded && !signsIn ? " · Update available" : null}
+            {installable === undefined ? null : ` · From\u00a0${INSTALLER_SITE[installable]}`}
+          </>
+        ))
+      }
+      control={
+        <>
+          {action === undefined ? null : (
+            <OctantButton
+              {...(action.expanded === undefined ? {} : { "aria-expanded": action.expanded })}
+              aria-label={action.name}
+              {...(action.description === undefined
+                ? {}
+                : { "aria-description": action.description })}
+              {...(icon ? { size: "icon", title: action.text } : {})}
+              disabled={action.disabled === true}
+              onClick={action.run}
+              type="button"
+              variant={action.quiet === true ? "ghost" : "secondary"}
+            >
+              {icon ? null : action.text}
+              {action.expanded === undefined ? null : action.expanded ? (
+                <ChevronUp aria-hidden="true" size={16} />
+              ) : (
+                <ChevronDown aria-hidden="true" size={16} />
+              )}
+            </OctantButton>
+          )}
+          {switches ? (
+            <OctantSwitch
+              checked={!off}
+              // Turned on, it is checked at once: held back then, it would drop the focus.
+              disabled={off ? busy : updating || signingIn}
+              label={displayName}
+              onCheckedChange={(on) => {
+                props.onHold();
+                if (!on) props.onExpandedChange(false);
+                onSetProviderEnabled(id, on);
+              }}
+            />
+          ) : null}
+        </>
+      }
+    >
       {signsIn && id !== undefined ? (
         <div className="first-run__connection first-run__sign-in">
           <AccountSignIn
@@ -474,27 +472,14 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
               {settingsAction}
             </ManageButton>
           )}
-          {props.onSetProviderEnabled === undefined ? null : (
-            <ManageButton
-              disabled={busy}
-              name={`Turn off ${displayName}`}
-              onClick={() => {
-                props.onHold();
-                props.onExpandedChange(false);
-                props.onSetProviderEnabled?.(id, false);
-              }}
-            >
-              Turn off
-            </ManageButton>
-          )}
         </div>
       ) : null}
       {props.feedback && !busy && setup?.message !== undefined ? (
-        <p className="first-run__connection-result setrow-hint" role="status">
+        <p className="first-run__connection-result" role="status">
           {setup.message}
         </p>
       ) : null}
-    </li>
+    </FirstRunRow>
   );
 }
 
@@ -509,9 +494,8 @@ function ManageButton(props: {
       aria-label={props.name}
       disabled={props.disabled === true}
       onClick={props.onClick}
-      size="sm"
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       {props.children}
     </OctantButton>
@@ -523,14 +507,6 @@ const INSTALL_NOTE =
 
 /** How many providers show before the rest fold. */
 const PROVIDERS_SHOWN = 5;
-
-const SUMMARY_ICONS = {
-  ready: CircleCheck,
-  checking: LoaderCircle,
-  "authority-unavailable": Unplug,
-  "none-configured": CircleDashed,
-  "action-required": TriangleAlert,
-} as const;
 
 /**
  * What continuing means while provider readiness is unknown.
@@ -577,250 +553,220 @@ function inHeldOrder(
  * provider registry is unreachable, it names the unknown instead of saying
  * no provider can answer.
  */
-export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProviderStepProps>(
-  function FirstRunProviderStep(props, ref) {
-    const { readiness, setup, onSetProviderEnabled } = props;
-    const [waiting, setWaiting] = useState<ProviderInstanceId>();
-    const [feedbackFor, setFeedbackFor] = useState<string>();
-    const [adding, setAdding] = useState<{
-      readonly preset?: NonNullable<AddProviderWizardProps["preset"]>;
-    }>();
-    const [readyWhenAdding, setReadyWhenAdding] = useState(false);
-    const [managing, setManaging] = useState<string>();
-    const [installedKind, setInstalledKind] = useState<ProviderDriverKind>();
-    const computer = thisComputerName(useHostPlatform());
-    const SummaryIcon = SUMMARY_ICONS[readiness.overall];
-    const caveat = readinessCaveat(readiness.overall, computer);
-    const [showAll, setShowAll] = useState(false);
-    // Turning a provider on changes its row's rank. Once the person has used a
-    // row, rows stay put, so the row under the pointer does not jump or fold
-    // out of sight.
-    const [heldOrder, setHeldOrder] = useState<ReadonlyArray<string>>();
-    const ordered = inHeldOrder(
-      [
-        ...readiness.providers.map((account): ProviderRow => ({
-          key: String(account.instanceId),
-          driverKind: account.driverKind,
-          displayName: account.displayName,
-          label: account.label,
-          installation: account.installation,
-          account,
-        })),
-        // Without the registry nothing is known about what is set up, so no
-        // kind can be called missing from it.
-        ...(setup === undefined ? [] : supportedRows(setup, readiness.providers, props.scanning)),
-      ],
-      heldOrder,
+export function FirstRunProviderStep(props: FirstRunProviderStepProps) {
+  const { readiness, setup, onSetProviderEnabled } = props;
+  const [waiting, setWaiting] = useState<ProviderInstanceId>();
+  const [feedbackFor, setFeedbackFor] = useState<string>();
+  const [adding, setAdding] = useState<{
+    readonly preset?: NonNullable<AddProviderWizardProps["preset"]>;
+  }>();
+  const [readyWhenAdding, setReadyWhenAdding] = useState(false);
+  const [managing, setManaging] = useState<string>();
+  const [installedKind, setInstalledKind] = useState<ProviderDriverKind>();
+  const computer = thisComputerName(useHostPlatform());
+  const caveat = readinessCaveat(readiness.overall, computer);
+  const [showAll, setShowAll] = useState(false);
+  const [explained, setExplained] = useState(false);
+  const explanation = useId();
+  // Turning a provider on changes its row's rank. Once the person has used a
+  // row, rows stay put, so the row under the pointer does not jump or fold
+  // out of sight.
+  const [heldOrder, setHeldOrder] = useState<ReadonlyArray<string>>();
+  const ordered = inHeldOrder(
+    [
+      ...readiness.providers.map((account): ProviderRow => ({
+        key: String(account.instanceId),
+        driverKind: account.driverKind,
+        displayName: account.displayName,
+        label: account.label,
+        installation: account.installation,
+        account,
+      })),
+      // Without the registry nothing is known about what is set up, so no
+      // kind can be called missing from it.
+      ...(setup === undefined ? [] : supportedRows(setup, readiness.providers, props.scanning)),
+    ],
+    heldOrder,
+  );
+  const shown = showAll ? ordered : ordered.slice(0, PROVIDERS_SHOWN);
+  const folded = ordered.length - PROVIDERS_SHOWN;
+  const installs =
+    props.onInstallProviderCli !== undefined &&
+    shown.some(
+      (row) =>
+        row.installation === "not-installed" && installableDriverKind(row.driverKind) !== undefined,
     );
-    const shown = showAll ? ordered : ordered.slice(0, PROVIDERS_SHOWN);
-    const folded = ordered.length - PROVIDERS_SHOWN;
-    const installs =
-      props.onInstallProviderCli !== undefined &&
-      shown.some(
-        (row) =>
-          row.installation === "not-installed" &&
-          installableDriverKind(row.driverKind) !== undefined,
-      );
-    const FoldIcon = showAll ? ChevronUp : ChevronDown;
-    const holdRows = () => setHeldOrder(ordered.map((row) => row.key));
-    const openWizard = (preset?: NonNullable<AddProviderWizardProps["preset"]>) => {
-      setFeedbackFor(undefined);
-      setReadyWhenAdding(readiness.overall === "ready");
-      setAdding(preset === undefined ? {} : { preset });
-    };
+  const FoldIcon = showAll ? ChevronUp : ChevronDown;
+  const holdRows = () => setHeldOrder(ordered.map((row) => row.key));
+  const openWizard = (preset?: NonNullable<AddProviderWizardProps["preset"]>) => {
+    setFeedbackFor(undefined);
+    setReadyWhenAdding(readiness.overall === "ready");
+    setAdding(preset === undefined ? {} : { preset });
+  };
 
-    // A kind with no account gets one from the scan that follows its install,
-    // and arrives switched off unless first run enables it. The person pressed
-    // Install to use it, so it is switched on when it arrives.
-    useEffect(() => {
-      if (installedKind === undefined) return;
-      const arrived = readiness.providers.find((entry) => entry.driverKind === installedKind);
-      if (arrived === undefined) return;
-      setInstalledKind(undefined);
-      if (arrived.state === "disabled") onSetProviderEnabled?.(arrived.instanceId, true);
-    }, [installedKind, onSetProviderEnabled, readiness.providers]);
+  // A kind with no account gets one from the scan that follows its install,
+  // and arrives switched off unless first run enables it. The person pressed
+  // Install to use it, so it is switched on when it arrives.
+  useEffect(() => {
+    if (installedKind === undefined) return;
+    const arrived = readiness.providers.find((entry) => entry.driverKind === installedKind);
+    if (arrived === undefined) return;
+    setInstalledKind(undefined);
+    if (arrived.state === "disabled") onSetProviderEnabled?.(arrived.instanceId, true);
+  }, [installedKind, onSetProviderEnabled, readiness.providers]);
 
-    return (
-      <div className="first-run__step first-run__provider-step">
-        <div className="first-run__intro">
-          <p>
-            {readiness.overall === "ready"
-              ? "You can change these connections in Settings."
-              : "A provider runs the models that answer you. One is enough."}
-          </p>
-          <OctantCollapsible
-            chevronSize={12}
-            className="setrow-more"
-            summary="How providers work"
-            summaryClassName="setrow-more__summary"
-          >
-            <p className="setrow-more__body">
-              Octant runs on {computer} and talks to the AI providers you choose. If Claude Code or
-              Codex is already installed, Octant enables it and you can turn it off later. Other
-              detected CLIs stay off until you enable them.{" "}
-              {setup === undefined ? null : (
-                <OctantButton
-                  className="first-run__fact-action"
-                  variant="link"
-                  type="button"
-                  onClick={props.onOpenProviderSettings}
-                >
-                  Provider settings
-                </OctantButton>
-              )}
-            </p>
-          </OctantCollapsible>
-        </div>
-
-        {/* The verdict speaks for the whole list rather than for one provider
-            in it, so it stands directly above the hairline-divided rows. */}
-        <section aria-label="Provider readiness" className="first-run__readiness">
-          <p className="first-run__summary" data-overall={readiness.overall} role="status">
-            <SummaryIcon aria-hidden="true" className="first-run__summary-icon" size={16} />
-            <span className="first-run__summary-headline">{readiness.headline}</span>
-            {/* What Install does is said once, before any of its buttons: under
-                each row it made three paragraphs of one list. */}
-            <span className="first-run__summary-detail">
-              {installs ? INSTALL_NOTE : readiness.detail}
-            </span>
-          </p>
-
-          <div className="first-run__button-row" data-foldable={folded > 0 || undefined}>
-            {/* The step's one filled button until a provider is ready; from
-                then on Continue leads, in the dialog's footer. */}
+  const { discoveryNotice } = props;
+  return (
+    <div className="first-run__step first-run__provider-step">
+      <div className="first-run__intro">
+        <p>A provider runs the models that answer you. One is enough.</p>
+        <OctantButton
+          aria-controls={explanation}
+          aria-expanded={explained}
+          onClick={() => setExplained((current) => !current)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          How it works
+        </OctantButton>
+        <p className="first-run__more" hidden={!explained} id={explanation}>
+          Octant runs on {computer} and talks to the AI providers you choose. If Claude Code or
+          Codex is already installed, Octant enables it and you can turn it off later. Other
+          detected CLIs stay off until you enable them.{" "}
+          {setup === undefined ? null : (
             <OctantButton
-              aria-label="Set up a provider"
-              disabled={setup?.busy || waiting !== undefined}
-              onClick={setup === undefined ? props.onOpenProviderSettings : () => openWizard()}
-              ref={ref}
-              size="sm"
+              className="first-run__fact-action"
+              variant="link"
               type="button"
-              variant={readiness.overall === "ready" ? "outline" : "default"}
+              onClick={props.onOpenProviderSettings}
             >
-              <Plus aria-hidden="true" size={16} />{" "}
-              <span>
-                Set up<span className="first-run__long-label"> a provider</span>
-              </span>
+              Provider settings
             </OctantButton>
-            {folded > 0 ? (
-              <OctantButton
-                aria-expanded={showAll}
-                disabled={showAll && waiting !== undefined}
-                aria-label={
-                  showAll
-                    ? "Fewer providers"
-                    : `${String(folded)} more ${folded === 1 ? "provider" : "providers"}`
+          )}
+        </p>
+      </div>
+
+      <section aria-label="Provider readiness" className="first-run__readiness">
+        {/* Each row says its own state, so the verdict for the list is for
+              those who do not see it. */}
+        <p className="sr-only" role="status">
+          {readiness.headline} {readiness.detail}
+        </p>
+        {ordered.length > 0 ? (
+          <ul className="first-run__rows" role="list">
+            {shown.map((row) => (
+              <FirstRunProviderRow
+                expanded={managing === row.key}
+                feedback={feedbackFor === row.key}
+                key={row.key}
+                onExpandedChange={(expanded) => setManaging(expanded ? row.key : undefined)}
+                onFeedback={() => setFeedbackFor(row.key)}
+                onHold={holdRows}
+                onInstalled={async () => {
+                  holdRows();
+                  // Look first: the scan points a provider whose saved
+                  // runtime is gone at the one just installed, and turning it
+                  // on is refused while its saved runtime is missing.
+                  await props.onRescan();
+                  if (row.account === undefined) setInstalledKind(row.driverKind);
+                  else onSetProviderEnabled?.(row.account.instanceId, true);
+                }}
+                onOpenProviderSettings={props.onOpenProviderSettings}
+                onSetUp={(type) =>
+                  openWizard({
+                    providerType: type,
+                    displayName: suggestedProviderName(type, setup?.instances ?? []),
+                    binaryPath:
+                      detectedBinaryPath(type, setup?.instances ?? [], setup?.discoverySnapshot) ??
+                      "",
+                  })
                 }
-                onClick={() => setShowAll((current) => !current)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <span>
-                  {showAll ? "Fewer" : `${String(folded)} more`}
-                  <span className="first-run__long-label">
-                    {" "}
-                    {showAll || folded !== 1 ? "providers" : "provider"}
-                  </span>
-                </span>
-                <FoldIcon aria-hidden="true" size={16} />
-              </OctantButton>
-            ) : null}
+                onWaitingChange={setWaiting}
+                row={row}
+                setup={setup}
+                waiting={waiting}
+                {...(onSetProviderEnabled === undefined ? {} : { onSetProviderEnabled })}
+                {...(props.onInstallProviderCli === undefined
+                  ? {}
+                  : { onInstallProviderCli: props.onInstallProviderCli })}
+                {...(props.onStopProviderCliInstall === undefined
+                  ? {}
+                  : { onStopProviderCliInstall: props.onStopProviderCliInstall })}
+              />
+            ))}
+          </ul>
+        ) : null}
+        <div className="first-run__under">
+          {folded > 0 ? (
             <OctantButton
-              className="first-run__rescan"
-              aria-label={props.scanning ? "Checking…" : "Check again"}
-              title={props.scanning ? undefined : `Check ${computer} again`}
-              disabled={props.scanning || waiting !== undefined}
-              onClick={props.onRescan}
-              size="sm"
+              aria-expanded={showAll}
+              aria-label={
+                showAll
+                  ? "Fewer providers"
+                  : `${String(folded)} more ${folded === 1 ? "provider" : "providers"}`
+              }
+              disabled={showAll && waiting !== undefined}
+              onClick={() => setShowAll((current) => !current)}
               type="button"
               variant="ghost"
             >
-              <RefreshCw aria-hidden="true" size={16} />
-              <span className="first-run__long-label">
-                {props.scanning ? "Checking…" : "Check again"}
-              </span>
+              {showAll ? "Fewer" : `${String(folded)} more`}
+              <FoldIcon aria-hidden="true" size={16} />
             </OctantButton>
-          </div>
-
-          {ordered.length > 0 ? (
-            <ul className="first-run__providers first-run__providers--flat" role="list">
-              {shown.map((row) => (
-                <FirstRunProviderRow
-                  expanded={managing === row.key}
-                  feedback={feedbackFor === row.key}
-                  key={row.key}
-                  onExpandedChange={(expanded) => setManaging(expanded ? row.key : undefined)}
-                  onFeedback={() => setFeedbackFor(row.key)}
-                  onHold={holdRows}
-                  onInstalled={async () => {
-                    holdRows();
-                    // Look first: the scan points a provider whose saved
-                    // runtime is gone at the one just installed, and turning it
-                    // on is refused while its saved runtime is missing.
-                    await props.onRescan();
-                    if (row.account === undefined) setInstalledKind(row.driverKind);
-                    else onSetProviderEnabled?.(row.account.instanceId, true);
-                  }}
-                  onOpenProviderSettings={props.onOpenProviderSettings}
-                  onSetUp={(type) =>
-                    openWizard({
-                      providerType: type,
-                      displayName: suggestedProviderName(type, setup?.instances ?? []),
-                      binaryPath:
-                        detectedBinaryPath(
-                          type,
-                          setup?.instances ?? [],
-                          setup?.discoverySnapshot,
-                        ) ?? "",
-                    })
-                  }
-                  onWaitingChange={setWaiting}
-                  row={row}
-                  setup={setup}
-                  waiting={waiting}
-                  {...(onSetProviderEnabled === undefined ? {} : { onSetProviderEnabled })}
-                  {...(props.onInstallProviderCli === undefined
-                    ? {}
-                    : { onInstallProviderCli: props.onInstallProviderCli })}
-                  {...(props.onStopProviderCliInstall === undefined
-                    ? {}
-                    : { onStopProviderCliInstall: props.onStopProviderCliInstall })}
-                />
-              ))}
-            </ul>
           ) : null}
-        </section>
-
-        {props.discoveryNotice === undefined ? null : (
-          <OctantAlert
-            className="first-run__notice"
-            tone={props.discoveryNotice.tone === "attention" ? "warning" : "neutral"}
+          <span className="first-run__gap" />
+          <OctantButton
+            disabled={setup?.busy || waiting !== undefined}
+            onClick={setup === undefined ? props.onOpenProviderSettings : () => openWizard()}
+            type="button"
+            variant="ghost"
           >
-            {props.discoveryNotice.message}
-          </OctantAlert>
-        )}
+            Set up a provider
+          </OctantButton>
+          <OctantButton
+            disabled={props.scanning || waiting !== undefined}
+            onClick={props.onRescan}
+            title={props.scanning ? undefined : `Check ${computer} again`}
+            type="button"
+            variant="ghost"
+          >
+            {props.scanning ? "Checking…" : "Check again"}
+          </OctantButton>
+        </div>
+      </section>
 
-        <OctantDialogPresence>
-          {setup === undefined || adding === undefined ? null : (
-            <AddProviderWizard
-              {...setup}
-              authentication={setup}
-              providerTypes={GENERAL_PROVIDER_TYPES}
-              onClose={() => {
-                setAdding(undefined);
-                if (!readyWhenAdding) props.onSetupClosed?.();
-              }}
-              {...(adding.preset === undefined ? {} : { preset: adding.preset })}
-            />
+      {/* Stays in view over the foot however long the list is, so what an
+            install does is read before the button that starts it. */}
+      {caveat === undefined && discoveryNotice === undefined && !installs ? null : (
+        <div className="first-run__notes">
+          {discoveryNotice === undefined ? null : (
+            <OctantAlert
+              layout="row"
+              tone={discoveryNotice.tone === "attention" ? "warning" : "neutral"}
+            >
+              {discoveryNotice.message}
+            </OctantAlert>
           )}
-        </OctantDialogPresence>
-        {caveat === undefined ? null : (
-          <p className="first-run__caveat" role="note">
-            {caveat}
-          </p>
+          {caveat === undefined ? null : <p role="note">{caveat}</p>}
+          {installs ? <p>{INSTALL_NOTE}</p> : null}
+        </div>
+      )}
+
+      <OctantDialogPresence>
+        {setup === undefined || adding === undefined ? null : (
+          <AddProviderWizard
+            {...setup}
+            authentication={setup}
+            providerTypes={GENERAL_PROVIDER_TYPES}
+            onClose={() => {
+              setAdding(undefined);
+              if (!readyWhenAdding) props.onSetupClosed?.();
+            }}
+            {...(adding.preset === undefined ? {} : { preset: adding.preset })}
+          />
         )}
-      </div>
-    );
-  },
-);
+      </OctantDialogPresence>
+    </div>
+  );
+}

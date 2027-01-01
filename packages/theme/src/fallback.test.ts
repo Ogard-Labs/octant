@@ -259,7 +259,7 @@ describe("theme fallback policy", () => {
           expect(tokens["accent"]).toBe(
             (dark ? DEFAULT_DARK_TOKENS : DEFAULT_LIGHT_TOKENS)["accent"],
           );
-          expect(tokens["accent"]).not.toBe(MONO_STYLE_TOKENS[mode]["accent"]);
+          // Controls are ink in both, so what Mono takes away is the ember.
           expect(tokens["warning-text"]).not.toBe(MONO_STYLE_TOKENS[mode]["warning-text"]);
         }
       });
@@ -348,16 +348,16 @@ describe("theme fallback policy", () => {
         semanticOverrides: [{ role: "floating", mode: "dark", color: "#312728" }],
       });
       expect(resolveEffectiveTokens(settings, true).surfaces.popup).toBe("#312728");
-      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#ffffff");
+      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#fffefe");
     });
 
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
       for (const [mode, id, base, card, composer, selected, popup] of [
-        ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2a2b2f", "#212228"],
+        ["dark", "system", "#131417", "#1a1b1f", "#1a1b1f", "#29292c", "#1f2025"],
         ["dark", "moss", "#0f1810", "#162017", "#162017", "#252d26", "#1c261d"],
         ["dark", "slate", "#0e161d", "#151e25", "#151e25", "#242c32", "#1a242c"],
         ["dark", "ink", "#05070a", "#0d1014", "#0d1014", "#1c1e21", "#13181c"],
-        ["light", "system", "#ffffff", "#f5f6f8", "#ffffff", "#e8e8e9", "#ffffff"],
+        ["light", "system", "#fdfcf9", "#f5f4ef", "#fffffe", "#e7e6e3", "#fffefe"],
         ["light", "octant", "#f2f1ed", "#ebe9e4", "#fefefd", "#dddcd7", "#fcfcfb"],
       ] as const) {
         const settings = makeSettings({ mode, [mode + "PresetId"]: id, presetContrast: 0 });

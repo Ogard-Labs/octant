@@ -25,44 +25,47 @@
     color-mix(in srgb, var(--octant-workspace-base) 10%, white),
     var(--octant-card-surface)
   );
-  --oct-bg: light-dark(#ffffff, #141519);
-  --oct-surface: light-dark(#f5f6f8, #1b1c21);
-  --oct-surface-warm: light-dark(#eceef2, #26272e);
-  --oct-fg: light-dark(#2a2d35, #d8dadf);
-  --oct-muted: light-dark(#4a4f5a, #a8abb4);
-  --oct-meta: light-dark(#646a76, #868a94);
-  --oct-border: light-dark(#dfe1e7, #2a2b32);
+  --oct-bg: light-dark(#fdfcf9, #131417);
+  --oct-surface: light-dark(#f5f4ef, #1a1b1f);
+  --oct-surface-warm: light-dark(#efede6, #24252a);
+  --oct-fg: light-dark(#37352f, #d8d7d3);
+  --oct-muted: light-dark(#55524a, #aaaaae);
+  --oct-meta: light-dark(#6b685f, #8f8f95);
+  --oct-border: light-dark(#e3e0d8, #292a2f);
   --oct-wash-ink: var(--oct-fg);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
      rows in palettes and pickers scroll under sticky chrome and a
      translucent tint would shift as content passes beneath it */
-  --oct-selection: light-dark(#e9ebf0, #2a2b32);
+  --oct-selection: light-dark(#ebe8e0, #292a2f);
 
-  /* Static Mono fallback for actions. The runtime theme owns the accent. */
-  --oct-accent: light-dark(#16181d, #eceef1);
-  --oct-accent-fg: light-dark(#16181d, #eceef1);
-  --oct-accent-on: light-dark(#ffffff, #141519);
-  --oct-accent-hover: light-dark(
-    color-mix(in oklab, var(--oct-accent), black 10%),
-    color-mix(in oklab, var(--oct-accent), white 12%)
-  );
-  --oct-accent-active: light-dark(
-    color-mix(in oklab, var(--oct-accent), black 18%),
-    color-mix(in oklab, var(--oct-accent), white 20%)
-  );
+  /* Ink for actions, the default accent. The runtime theme owns the accent. */
+  --oct-accent: light-dark(#1f1e1b, #f1f0ec);
+  --oct-accent-fg: light-dark(#1c1b18, #f4f3f0);
+  --oct-accent-on: light-dark(#ffffff, #17171a);
+  /* Toward the page, since ink is already at the end of its scale: black over
+     near-black changed nothing under the pointer. */
+  --oct-accent-hover: color-mix(in oklab, var(--oct-accent) 88%, var(--oct-bg));
+  --oct-accent-active: color-mix(in oklab, var(--oct-accent) 80%, var(--oct-bg));
+  /* Marks drawn over somebody's artwork: a layer's frame and handles, a link
+     being drawn, a note. The accent is ink, and ink is lost on an artboard of
+     its own lightness; this blue keeps 3:1 on a white one and on a black one,
+     and its own ink 4.5:1. */
+  --oct-artwork-mark: #3a6ae6;
+  --oct-artwork-mark-on: #ffffff;
 
   /* ── semantic ──
      The raw hues are the mixing source and are never used directly; each
      theme carries its own foreground, darkened for light and lifted for
      dark until it clears AA on that theme's ground. */
   --oct-success: #1a7f4e;
-  --oct-danger: #b72a2a;
-  --oct-success-fg: light-dark(#16744a, #46c08a);
-  --oct-danger-fg: light-dark(#b72a2a, #ff7a7a);
+  --oct-danger: #b5372f;
+  --oct-success-fg: light-dark(#277247, #8ad3a4);
+  --oct-danger-fg: light-dark(#b5372f, #f08c84);
   /* Work under way: a running turn, checks still running, a busy device. One
-     fixed blue, so the accent swatch never recolours a state. */
-  --oct-in-progress: light-dark(#1e5fae, #74b0f3);
+     calm blue, on its mark; only a thread's row in the sidebar says the word in
+     it too. */
+  --oct-in-progress: light-dark(#1f5ba6, #62a0e8);
 
   /* ── pull requests ──
      The host's own colours: open green, queued to merge amber, merged purple,
@@ -80,20 +83,20 @@
   --oct-link: light-dark(#0969da, #4493f8);
 
   /* ── a search hit ──
-     In light a marker pen's yellow behind the word, and a deeper one for the
-     hit a find stands on. One pair of fixed colours, whatever the theme's
-     warning hue: mixed from it the mark was brown. `LIGHT_SEARCH_HIT` in the
-     theme package is the same pair, for the editor and the terminal. Dark
-     keeps the wash each surface had. */
-  --oct-hit: light-dark(#ffe08a, color-mix(in srgb, var(--octant-warning-text) 26%, transparent));
-  --oct-hit-current: light-dark(#ffbf47, color-mix(in srgb, var(--oct-accent) 60%, transparent));
+     A marker pen's yellow behind the word, and a deeper one for the hit a
+     find stands on. One pair of fixed colours, whatever the theme's own hues:
+     mixed from its warning the mark was brown and said that something waits.
+     In dark the first is a wash the words are read through, and the words on
+     the second take the page's dark. `SEARCH_HIT` in the theme package is
+     the same pair, for the editor and the terminal. */
+  --oct-hit: light-dark(#ffe08a, color-mix(in srgb, #ffe08a 26%, transparent));
+  --oct-hit-current: light-dark(#ffbf47, #ffbf47);
+  --oct-hit-current-ink: light-dark(var(--octant-text-primary), var(--octant-workspace-base));
 
   /* ── tints ──
-     Light grounds need a stronger mix to register at all. */
-  --oct-accent-soft: light-dark(
-    color-mix(in oklab, var(--oct-accent) 30%, transparent),
-    color-mix(in oklab, var(--oct-accent) 16%, transparent)
-  );
+     The accent's is mixed from its ink, which is dark enough on a light page
+     to show at the same share. The others need a stronger mix there. */
+  --oct-accent-soft: color-mix(in oklab, var(--oct-accent-fg) 14%, transparent);
   --oct-success-soft: light-dark(
     color-mix(in oklab, var(--oct-success) 24%, transparent),
     color-mix(in oklab, var(--oct-success) 18%, transparent)
@@ -174,12 +177,19 @@
   --oct-type-section-head: var(--oct-text-2xs);
   --oct-type-row-label: var(--oct-text-detail);
   --oct-type-meta: var(--oct-text-xs);
-  /* A form control's height and the Settings column its fields and menus
-     share. Both grow with the interface size from 28px and 180px at the
-     default: held still, a 32px number stood taller than its field and menus
-     cut their own value. */
-  --oct-field-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));
+  /* The name at the top of every page, 26px at the default. */
+  --oct-type-page-title: round(calc(24 * var(--oct-text-step)), 1px);
+  /* The height of what stands in a row of settings (a field, a menu, a choice,
+     a button) and the column its fields and menus share. Both grow with the
+     interface size from 32px and 180px at the default: held still, a 32px
+     number stood taller than its field and menus cut their own value. */
+  --oct-field-height: max(32px, round(calc(30 * var(--oct-text-step)), 1px));
   --oct-control-column: max(180px, round(calc(167 * var(--oct-text-step)), 1px));
+  /* A row of settings, as tall with one line of words as with two: a label's
+     20px and a sentence's 18px between two pads of 10px. Density changes both
+     (octant-bridge.css). */
+  --oct-settings-section-row-h: 58px;
+  --oct-settings-row-pad: calc(var(--oct-space-1) * 2.5);
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
 
@@ -256,29 +266,26 @@
   --oct-section-y-desktop: 80px;
   --oct-section-y-tablet: 48px;
   --oct-section-y-phone: 32px;
-  /* Three numbers and the round exception. A control's outline (a button, a
-     field, a tab, a menu row, a chip, a track that groups controls) is the
-     small token; a container (a card, a menu, a dialog) is the medium one; the
-     composer's box is the extra-large one. A control inside a container at the medium
-     radius stands in by 4px, so the two corners are concentric. A part inside a
-     control takes the small radius less the padding between them, never below
-     2px. */
-  --oct-radius-sm: 8px;
-  --oct-radius-md: 12px;
-  --oct-radius-lg: 16px;
-  /* A dialog, a sheet and the prompt: one step above a menu's 16px. */
-  --oct-radius-xl: 20px;
+  /* Four numbers and the round exception, each tight: a window's tools have
+     crisp corners. A control's outline (a button, a field, a tab, a menu row, a
+     chip, a track that groups controls) is the small token; a panel that lies in
+     the page (a card, a list) the medium one; what floats (a menu, a popover)
+     the large one: its rows stand in by 4px and take the medium one, so the two
+     corners are concentric.
+     The message box, what is docked on it and a dialog take the extra-large
+     one. A part inside a control takes the small radius less the padding
+     between them, never below 2px. */
+  --oct-radius-sm: 6px;
+  --oct-radius-md: 8px;
+  --oct-radius-lg: 12px;
+  --oct-radius-xl: 14px;
   /* The soft shadow a floating object casts, as the side panel's sheet and
      Design Studio's bars do. Ink at 7% on light, black at 30% on dark. */
   --oct-shadow-float: 0 6px 24px -10px rgb(0 0 0 / 30%);
-  /* The composer's box, the one resting object that casts a shadow: the
-     float's own ink, drawn closer and shorter, so the box sits on the page
-     rather than hovering over the transcript. */
-  --oct-shadow-rest: 0 2px 12px -6px rgb(0 0 0 / 30%);
   --oct-border-faint: color-mix(in srgb, var(--oct-wash-ink) 5%, transparent);
-  /* An object resting inside a 12px well: a board card in its column. One
-     step under the well keeps the gap between the two corners even. */
-  --oct-radius-inset: 8px;
+  /* An object resting inside a panel: a board card in its column. One step
+     under the panel keeps the gap between the two corners even. */
+  --oct-radius-inset: 6px;
   /* Only what is inherently round: a switch, an avatar, a dot, a count, a
      meter, a slider thumb. A control never takes it. */
   --oct-radius-pill: 9999px;
@@ -318,7 +325,9 @@
      so the selected tab and its keyboard outline clear both edges. */
   --oct-sheet-top: 2px;
   --oct-pane-header-h: 42px;
-  --oct-workspace-tab-h: 32px;
+  /* A side panel tool's own bar, under the panel's tabs: 28px controls with 4px
+     over and under them. */
+  --oct-tool-bar-h: 36px;
   --oct-window-row-h: calc(var(--oct-sheet-top) + var(--oct-pane-header-h));
   /* A header outside the window's frame: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
@@ -341,27 +350,29 @@
      The row's words stand on the row inset, and the rows stand in from the
      popup's edge by the menu inset. Before these, each recipe sized its own
      row and the same line of text was 24, 26, 30 or 34px tall. */
-  --oct-menu-row-h: 32px;
+  --oct-menu-row-h: 28px;
   /* A row with a second line (a described choice). */
-  --oct-menu-row-two-h: 48px;
+  --oct-menu-row-two-h: 44px;
   --oct-menu-row-gap: var(--oct-space-2);
   /* A row's trailing column (a select's check mark): the inset, a 16px mark and the gap. */
   --oct-menu-row-trail: calc(
     var(--oct-menu-row-inset) + var(--oct-icon-md) + var(--oct-menu-row-gap)
   );
-  --oct-menu-row-inset: var(--oct-space-3);
+  --oct-menu-row-inset: var(--oct-space-2);
   --oct-menu-inset: var(--oct-space-1);
   /* The widest a menu grows. A row's second line wraps inside it; without a
      limit one long sentence stretched a menu across the window. */
   --oct-menu-max-w: 360px;
-  /* The three dialog widths: a confirm or a short form, a form with a
-     sentence-wide field or a list to search, and a chooser or a reader that
-     sets two readable columns side by side. */
+  /* The four dialog widths: a question or a short form, a form with a
+     sentence-wide field or a list to search, a chooser or a reader that sets
+     two readable columns side by side, and a workbench: a page of a document or
+     a picture. */
   --oct-dialog-sm: 440px;
   --oct-dialog-md: 560px;
   --oct-dialog-lg: 820px;
+  --oct-dialog-xl: 960px;
   /* From a dialog's edge to its words, on every side. */
-  --oct-dialog-inset: var(--oct-space-5);
+  --oct-dialog-inset: var(--oct-space-4);
   --oct-disabled-opacity: 0.75;
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
@@ -376,10 +387,9 @@
   --oct-icon-md: 16px;
   /* A box a 16px icon is centred in, not a drawing's size. */
   --oct-icon-lg: 20px;
-  /* The composer's measures. Its controls are one 28px cell in the field and in
-     the strip under it; Send is 32px in a field 52px tall, and the strip is
-     36px. A finger gets 44px of each, and the field and the strip grow to hold
-     it (.composer, below). */
+  /* The composer's measures. Its controls are one 28px cell in the row under
+     the prompt, where Send is 32px. A finger gets 44px of each, and the row
+     grows to hold it (.composer, below). */
   --oct-composer-cell: 28px;
   --oct-composer-inset: var(--oct-space-2);
   --oct-composer-gap: var(--oct-space-1);
@@ -388,22 +398,22 @@
      the word against the stroke. */
   --oct-icon-gap: 6px;
   --oct-composer-mark-gap: var(--oct-icon-gap);
-  /* What stands above a thread's composer: a card that asks, the line it folds
-     to and the composer's one message. A step narrower than the composer they
-     stand over, at every width: where there is no room for the step, 16px at
-     each side is left of it (maintainer decision, 2026-12-27). The percentage
-     is the container's, so a split's panes and the page follow one rule with no
-     breakpoint. */
-  --oct-foot-width: min(100% - var(--oct-space-8), 50% + 240px);
+  /* What stands over a thread's message box: a card that asks, the line it
+     folds to, what the thread has in hand, the composer's one message and the
+     list any of them opens. It comes out from behind the box as a drawer does,
+     a step narrower than it at every width (maintainer decision, 2026-12-27).
+     The step is the box's own corner, so the drawer's sides meet the box where
+     its top edge begins. */
+  --oct-foot-width: calc(100% - var(--oct-space-6));
   --oct-icon-mark: 32px;
 
   --oct-avatar-sm: 24px;
   --oct-avatar-md: 32px;
   --oct-avatar-lg: 44px;
 
-  /* the wash behind a modal. Dark needs more of it because the ground is
-     already dark and a weak scrim leaves the page competing with the dialog. */
-  --oct-scrim: light-dark(rgba(27, 27, 27, 0.18), rgba(0, 0, 0, 0.64));
+  /* the wash behind a modal: enough to set the window back, never so much that
+     the person loses where they were. Dark needs more of it. */
+  --oct-scrim: light-dark(rgba(27, 27, 27, 0.18), rgba(0, 0, 0, 0.46));
   /* the travelling highlight in a skeleton */
   --oct-sheen: light-dark(rgba(27, 27, 27, 0.07), rgba(240, 240, 240, 0.08));
   /* one indent step in a file tree */
@@ -422,11 +432,11 @@
      well, so the chart still separates in greyscale or for a viewer who
      cannot tell two hues apart.
 
-     Blue, orange, teal, rose, violet, green: the same values as
+     Blue, gold, teal, rose, violet, green: the same values as
      CHART_SERIES_HUES in @octant/theme, which the export and the agent's
-     preview read. No series is amber, which the warning tone keeps. */
+     preview read. No series is orange or rust, which the warning tone keeps. */
   --oct-series-1: light-dark(#1e5fae, #74b0f3);
-  --oct-series-2: light-dark(#b2511e, #ee8f63);
+  --oct-series-2: light-dark(#8a6d0f, #d9bd54);
   --oct-series-3: light-dark(#0f6f68, #45c8bc);
   --oct-series-4: light-dark(#a8324a, #f4809a);
   --oct-series-5: light-dark(#5b4bb0, #ab98f2);
@@ -565,7 +575,6 @@
 
 :root[data-octant-theme-mode="light"] {
   --oct-shadow-float: 0 4px 18px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
-  --oct-shadow-rest: 0 2px 12px -6px color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
 }
 
 /* An explicit choice on <html> overrides the OS. Because every colour is
@@ -641,7 +650,7 @@ p {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
-.code-board__status-option:has(:focus-visible) > span {
+.code-board__status-option:has(:focus-visible) > .code-board__status-face {
   outline: 2px solid var(--oct-focus-edge);
   outline-offset: -2px;
 }
@@ -849,9 +858,6 @@ html {
   display: flex;
   align-items: center;
   gap: var(--oct-space-5);
-}
-.row-wrap {
-  flex-wrap: wrap;
 }
 .row-between {
   display: flex;
@@ -1230,23 +1236,22 @@ html {
 }
 
 /* ─── callout ───────────────────────────────────────────────────────────
-   A notice is the in-page card (`.octant-card`, components.css), not a tinted
-   box, with a compact 8px by 12px inside. Its tone is its 16px icon in the
-   tone's ink and nothing else: no tinted fill, no coloured edge and no filled
-   dot behind the icon, for any tone, so a warning or an error reads as part
-   of the interface and not as a generic alert box.
-   The words are the primary ink; a second part (a reset time) is secondary.
-   The action is a small secondary button at the trailing edge. What a composer
-   has to say is not one of these but the pill at its box (`.thread-pill`). */
+   A notice is a line among the parts of its page, its panel or its dialog, and
+   never a box: its tone's 16px mark, its words and at most one action. Its tone
+   is that mark's ink and nothing else. The words are the primary ink; a second
+   part (a reset time) is secondary. The action is a small quiet button at the
+   trailing edge. What a composer has to say is not one of these but the pill at
+   its box (`.thread-pill`). */
 .callout {
   --callout-tone: var(--oct-meta);
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3);
+  align-items: flex-start;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding-block: var(--oct-space-1);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 .callout p {
   margin: 0;
@@ -1262,8 +1267,12 @@ html {
 .callout__actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: var(--oct-space-1);
+  /* The 24px buttons stand on the first line's middle. */
+  margin-block: calc((1lh - 24px) / 2);
   margin-inline-start: auto;
 }
 /* The tone's icon, in the tone's ink. A neutral notice states a fact, so its
@@ -1272,13 +1281,16 @@ html {
    signal. */
 .callout > svg {
   flex: 0 0 auto;
+  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
   color: var(--callout-tone);
 }
 .callout .callout-title {
   font-family: var(--oct-font-display);
   font-weight: var(--oct-weight-medium);
   color: var(--oct-fg);
-  margin-bottom: var(--oct-space-1);
+}
+.callout .callout-title:not(:last-child) ~ * {
+  color: var(--oct-fg-2);
 }
 .callout-accent,
 .callout[data-tone="accent"] {
@@ -1296,19 +1308,12 @@ html {
 .callout[data-tone="danger"] {
   --callout-tone: var(--oct-danger-fg);
 }
-/* The row layout is a notice inside a panel: one quiet line at the panel's own
-   inset, not a card. The icon is the tone's ink, the sentence is the secondary
-   ink, and the action sits after the words, wrapping under them when there is
-   no room, so nothing in it can overlap at any panel width. */
+/* The same line at a panel's own inset, in the secondary ink. The action sits
+   after the words, wrapping under them when there is no room, so nothing in it
+   can overlap at any panel width. */
 .callout--row {
-  gap: var(--oct-space-1) var(--oct-space-2);
   padding: var(--oct-space-2) var(--oct-space-3);
   color: var(--oct-fg-2);
-  align-items: flex-start;
-}
-/* The icon stands on the first line's middle, however many lines follow. */
-.callout--row > svg {
-  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
 }
 .callout--row .callout__actions {
   margin-inline-start: 0;
@@ -1536,25 +1541,23 @@ input.switch:checked::after {
 /* The Base UI switch adapter (.octant-switch) is sized and coloured here
    rather than by its utility classes: the utility track and thumb left the
    "on" thumb flush with the track's edge under a drop shadow, which read as
-   a clipped half-moon. A page-coloured thumb looked hollow when off, so the
-   neutral track carries a solid thumb: the ink in dark, white in light, where
-   a black knob made off the heaviest mark on a page. On fills the track and edge with `--oct-accent`
-   (Cobalt blue by default under Colour style, and the neutral primary ink
-   under Mono and Increased contrast) with the knob in `--oct-accent-on`.
+   a clipped half-moon. Off is the quiet state: a wash with a faint edge and a
+   solid knob in the meta ink, which is what finds it on any ground (4.5:1).
+   On fills the track and edge with `--oct-accent` (the ink by default) with
+   the knob in `--oct-accent-on`.
    Unfocused desktop windows step `--oct-accent` and `--oct-accent-on` back
    to neutral in `window-inactive.css`. Neither state carries a drop shadow on
    the thumb. */
 .octant-switch[data-slot="switch"] {
-  --oct-switch-knob: var(--octant-text-strong);
-  --oct-switch-off: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
-  width: 38px;
-  height: 22px;
-  /* The off edge is the strong divider: the strong border measured 1.65:1 on
-     a card in light, too faint to find an off switch. It is a border, not an
-     inset shadow: the track keeps no box-shadow so a focus halo cannot creep
-     back in (visual language contract). Both states keep the 1px border so
-     the knob's travel is the same; on paints it the fill colour. */
-  border: 1px solid var(--octant-divider-strong);
+  --oct-switch-knob: var(--oct-meta);
+  --oct-switch-off: var(--oct-fill-2);
+  width: 34px;
+  height: 20px;
+  /* The edge is a border, not an inset shadow: the track keeps no box-shadow
+     so a focus halo cannot creep back in (visual language contract). Both
+     states keep the 1px border so the knob's travel is the same; on paints it
+     the fill colour. */
+  border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-pill);
   background: var(--oct-switch-off);
   box-shadow: none;
@@ -1562,8 +1565,8 @@ input.switch:checked::after {
     background var(--oct-motion-base) var(--oct-ease-standard),
     border-color var(--oct-motion-base) var(--oct-ease-standard);
 }
-.octant-switch[data-slot="switch"]:focus-visible:not([data-checked]) {
-  background: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control-hover));
+.octant-switch[data-slot="switch"]:is(:hover, :focus-visible):not([data-checked]) {
+  background: var(--oct-fill-1);
 }
 .octant-switch[data-slot="switch"][data-checked] {
   background: var(--oct-accent);
@@ -1580,21 +1583,13 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
   --oct-accent: var(--octant-text-secondary);
   --oct-accent-on: var(--octant-workspace);
 }
-/* White on a mid grey, so off is told by its knob's place as on is. */
-html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"] {
-  --oct-switch-knob: var(--octant-workspace-base);
-  --oct-switch-off: color-mix(in srgb, var(--octant-divider-strong) 60%, var(--octant-control));
-}
-html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unchecked] {
-  background: var(--oct-switch-off);
-}
-/* Its off knob takes the muted ink there, so on stays the stronger state. */
-[data-octant-window-inactive="true"] .octant-switch[data-unchecked] {
-  --octant-text-strong: var(--octant-text-muted);
+/* A request for more contrast draws the edge of an off switch, not only its knob. */
+html[data-octant-increased-contrast="true"] .octant-switch[data-slot="switch"][data-unchecked] {
+  border-color: var(--octant-divider-strong);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: var(--oct-radius-pill);
   background: var(--oct-switch-knob);
   box-shadow: none;
@@ -1603,7 +1598,7 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
 }
 .octant-switch[data-slot="switch"][data-checked] > [data-slot="switch-thumb"] {
   background: var(--oct-accent-on);
-  translate: 18px 0;
+  translate: 16px 0;
 }
 /* Forced colours paint both fills Canvas by default, which left
    an empty outline that looked the same on and off: the mode menu's Strict
@@ -1948,44 +1943,6 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   color: var(--oct-success-fg);
 }
 
-/* ─── segmented control ─────────────────────────────────────────────── */
-/* The one enclosed track: the same 28px track of 24px items that
-   OctantToggleGroup draws by itself, for the markup that still names the
-   recipe (Agents, Automations, the Project and Rewind dialogs). */
-.segmented {
-  display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
-}
-/* inline-flex, not the button default, so a segment holding an icon centres it
-   instead of sitting it on the text baseline. Text segments are unaffected. */
-.segment {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--oct-space-1);
-  min-height: 24px;
-  padding-inline: var(--oct-space-2);
-  border: 0;
-  /* A segment sits inside the track's 2px of padding, so it takes the control
-     corner less that gap, never below 2px. */
-  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
-  background: transparent;
-  color: var(--oct-muted);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-}
-.segment:hover {
-  color: var(--oct-fg);
-}
-.segment[aria-pressed="true"] {
-  background: var(--oct-fill-2);
-  color: var(--oct-fg);
-}
-
 /* ─── meter ─────────────────────────────────────────────────────────── */
 .meter {
   height: 4px;
@@ -2264,9 +2221,10 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   box-shadow: 0 0 0 2px var(--oct-bg);
 }
 
-@keyframes oct-spin {
+/* A strip of eight drawings, one shown at a time. */
+@keyframes oct-dots {
   to {
-    transform: rotate(360deg);
+    transform: translateY(-100%);
   }
 }
 
@@ -2276,8 +2234,16 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
    and never repaints them. */
 
 .octant-spinner {
+  display: inline-block;
   flex: none;
-  animation: oct-spin var(--oct-motion-spin) linear infinite;
+  overflow: hidden;
+  width: 16px;
+  height: 16px;
+}
+.octant-spinner > svg {
+  display: block;
+  max-width: none;
+  animation: oct-dots var(--oct-motion-spin) steps(8) infinite;
 }
 
 /* A chord is set in the interface face, as a native menu sets its
@@ -2368,7 +2334,7 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
 /* Octant's own Reduce motion setting, as the system's below: a spinner turns
    slowly, since a frozen one reads as a hung app, and a live dot holds still,
    since the word beside it already says it is live. */
-html[data-octant-reduced-motion="true"] .octant-spinner {
+html[data-octant-reduced-motion="true"] .octant-spinner > svg {
   animation-duration: var(--oct-motion-crawl);
 }
 
@@ -2446,22 +2412,23 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 
 .octant-tooltip {
   max-width: min(280px, calc(100vw - 24px));
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2);
   /* The theme's own float, not the ink inverted: a white chip on a dark
-     window read as a browser tooltip, not part of the app. */
-  border: 1px solid var(--oct-border);
+     window read as a browser tooltip, not part of the app. It stays opaque:
+     one word is too small to be read through anything. */
   border-radius: var(--oct-radius-sm);
   background: var(--octant-float);
   color: var(--oct-fg);
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--octant-scrim) 20%, transparent),
-    0 8px 20px -10px color-mix(in srgb, var(--octant-scrim) 40%, transparent);
-  font-size: var(--oct-text-sm);
-  line-height: 1.25;
+  box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--octant-glass-edge);
+  outline-offset: -1px;
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }
-/* A tooltip whose words wrap is a tooltip card: the large corner a card
-   wears, where a one-line label keeps the small one. */
+/* A tooltip whose words wrap is a tooltip card: a popover's corner and room,
+   where a one-line label is small. */
 .octant-tooltip[data-wrapped="true"] {
+  padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-lg);
 }
 /* Above or below a picker a label may be as wide as the picker. Held to 280px,
@@ -2478,18 +2445,14 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
    label allows because it must lie over the sidebar. */
 .octant-tooltip--compact {
   padding: var(--oct-space-1) var(--oct-space-2);
-  font-size: var(--oct-text-detail);
-  line-height: 1.3;
+  font-size: var(--oct-text-xs);
+  line-height: 1.4;
 }
-/* Structured content gets the wider, roomier raised card. */
+/* Structured content gets the wider, roomier card, on the floats' glass
+   (components.css). */
 .octant-tooltip--card {
   max-width: min(320px, calc(100vw - 24px));
-  padding: var(--oct-space-3) 12px;
-  border-color: var(--oct-border);
-  background: var(--oct-surface);
-  color: var(--oct-fg);
-  border-radius: var(--oct-radius-lg);
-  box-shadow: var(--oct-elev-overlay, var(--oct-elev-raised));
+  padding: var(--oct-space-3);
 }
 
 /* The preview card is the tooltip card's interactive sibling: the same raised
@@ -2502,16 +2465,10 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 
 .octant-preview-card {
   max-width: min(320px, calc(100vw - 24px));
-  padding: var(--oct-space-3) 12px;
-  /* No border of its own: the overlay shadow already carries the hairline, and
-     the two together drew a double ring. */
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-float);
+  padding: var(--oct-space-3);
   color: var(--oct-fg);
-  box-shadow: var(--octant-shadow-overlay);
-  font-size: var(--oct-text-sm);
-  line-height: 1.25;
-  outline: none;
+  font-size: var(--oct-text-detail);
+  line-height: 1.4;
 }
 
 /* ─── modal ───────────────────────────────────────────────────────────
@@ -2656,10 +2613,9 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
-/* components.css draws the float; over a thread's text it is opaque. As wide
+/* components.css draws the float. As wide
    as its words, up to the stack's: a two-word notice filled 420px. */
 .toast {
-  --octant-float-glass: var(--octant-float);
   pointer-events: auto;
   justify-self: center;
   display: flex;
@@ -2669,7 +2625,7 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   padding: var(--oct-space-3);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-  color: var(--oct-muted);
+  color: var(--oct-fg-2);
 }
 .toast__icon {
   flex: none;
@@ -2709,13 +2665,13 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   display: flex;
   min-height: var(--oct-toast-control-h);
   align-items: center;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
 }
 .toast p {
-  margin: 2px 0 0;
+  margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -2932,12 +2888,16 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   padding: 12px 0 0;
   /* The last row and keyboard targets finish above the glass even though
      the scrollport continues under it. Chat inherits this from its wrapper. */
-  padding-bottom: calc(32px + var(--oct-composer-overlap, 0px));
-  scroll-padding-bottom: var(--oct-composer-overlap, 0px);
+  padding-bottom: calc(
+    32px + var(--oct-composer-overlap, 0px) + var(--oct-composer-rest-room, 0px)
+  );
+  scroll-padding-bottom: calc(
+    var(--oct-composer-overlap, 0px) + var(--oct-composer-rest-room, 0px)
+  );
   overflow: auto;
   overscroll-behavior: contain;
   /* Start fading at the same point even as the scrollport extends. This
-     also softens the text on native windows that omit the backdrop blur. */
+     also softens the text where an engine draws no backdrop blur. */
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -3331,76 +3291,45 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
    ══════════════════════════════════════════════════════════════════════ */
 
 /* ─── kanban ──────────────────────────────────────────────────────────
-   The state columns are soft wells: a faint tint of the text ink over
-   the workspace colour inside a hairline, with the head and the cards
-   resting in it. The lanes share the board's width and scroll sideways in
-   their own row when they do not fit (board.css), never the page. Project
-   grouping stacks full-width sections instead. */
+   The state columns are panes side by side, parted by one line from top to
+   foot, each under the slim heading bar every list has. They share the
+   board's width and scroll sideways in their own row when they do not fit
+   (board.css), never the page. Project grouping stacks sections instead. */
 .board {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
   align-items: stretch;
   overflow: visible;
 }
 .board[data-grouping="project"] {
   align-items: start;
 }
-.board:not([data-grouping="project"]) .board-col {
-  min-height: min(calc(100vh - 260px), 520px);
-}
 .board-col {
-  /* One definition of the well's paint, read by the head too so the sticky
-     head never shows as a patch of another colour. */
-  --board-well: color-mix(in oklab, var(--octant-text-strong) 3%, var(--octant-workspace));
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   max-height: 100%;
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--board-well);
 }
-/* Under Glass a lane's well is a step of ink on the coat, as a card is: mixed
-   into the opaque page colour it stood as four dark slabs on the grey glass
-   (packaged app, macOS 27, 2026-11-29). */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .board-col {
-  --board-well: color-mix(in oklab, var(--oct-wash-ink) 3%, transparent);
-}
-/* A see-through wash laid twice reads darker, so under Glass the head shows
-   the lane's own wash instead of a band of its own over it. */
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent
-  .board-col-head {
-  background: transparent;
-}
-/* A lane is named once, quietly: mark, label, count, no rule underneath.
-   The well and the cards carry the edges, so a rule under each head drew a
-   second grid inside every column. */
 .board-col-head {
   display: flex;
+  flex: none;
+  min-width: 0;
+  min-height: 32px;
   align-items: center;
   gap: var(--oct-space-2);
-  position: sticky;
-  top: 0;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
-  background: var(--board-well);
+  background: var(--oct-fill-4);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
 }
-/* A lane's name is the section-label step in the secondary ink; the count
-   ends the line at the lane's trailing edge. */
 .board-col-head > .oct-section-label {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
 }
 .board-col-head .count {
-  margin-left: auto;
+  flex: none;
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
 }
@@ -3409,56 +3338,39 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: 0;
   max-height: calc(100vh - 220px);
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  align-content: start;
   gap: var(--oct-space-2);
   padding: 0;
   scrollbar-width: thin;
 }
-/* An empty column still shows so the workflow stays legible, but four quiet
-   lines must not fill the window. */
-.board-col .surface-empty {
-  padding: var(--oct-space-5) var(--oct-space-3);
-}
 
 /* ─── board card ──────────────────────────────────────────────────────
-   Title first, then activity, then compact facts, then blocked/plan
-   reason. Every layer is readable on its own line so long text does not
-   push into neighbours. */
-/* A card is a flat object with its own hairline edge: on a board full of
-   them, a shadow under each one read as clutter, and a hover fill that
-   changed the ground made the lane flicker. Hover firms the edge instead. */
+   A quiet fill without an edge: title first, then what it does or waits for,
+   then one line of facts. */
 .board-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--oct-space-2);
   width: 100%;
   min-width: 0;
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-inset);
-  background: var(--octant-card);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-3);
   color: inherit;
   text-align: left;
   text-decoration: none;
 }
 .board-card:hover {
-  border-color: var(--octant-border-strong);
+  background: var(--oct-fill-2);
 }
 .board-card-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--oct-space-2);
   min-width: 0;
-}
-.board-card-eyebrow {
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .board-card-title {
   /* Two lines, then ellipsis — a long title must not make one card tower
@@ -3527,51 +3439,23 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* why a card cannot move — the one thing a triager needs and boards hide */
-.board-card-blocked {
-  display: block;
-  max-width: 100%;
-  min-width: 0;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-fg-strong);
-  font-family: var(--oct-font-transcript);
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ─── issue list ──────────────────────────────────────────────────────
    The same facts, one row per thread, for scanning rather than triaging. */
-.issuelist {
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  overflow: hidden;
-}
 .issuerow {
   display: flex;
   align-items: center;
   gap: var(--oct-space-3);
   width: 100%;
   min-width: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border: 0;
-  border-top: 1px solid var(--oct-border-soft);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
   background: none;
   color: inherit;
   text-align: left;
   text-decoration: none;
 }
-.issuerow:first-child {
-  border-top: 0;
-}
 .issuerow:hover {
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-hover);
 }
 .issuerow:active:not(:has(:is(button, a, [role="button"]):active)) {
   background: var(--oct-wash-pressed);
@@ -4696,8 +4580,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ─── composer ────────────────────────────────────────────────────────
    The message input: one line to write in, which grows with its content, over
-   a strip that says where the thread runs and how. */
-/* The composer is a flat box, one step from the surface behind it, with one
+   one row that says how the thread runs. */
+/* The composer is one sheet of glass over whatever is behind it, with one
    hairline. The hairline is an inset outline: it follows the rounded corner,
    stays out of layout, and leaves the box without a shadow. */
 .composer {
@@ -4740,7 +4624,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .composer-thread-drop-cue > span {
   padding: var(--oct-space-1) var(--oct-space-2);
   background: var(--octant-float);
-  border: 1px solid var(--octant-border-strong);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
@@ -4791,8 +4674,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 /* A picture greys the box it runs behind, so over one the hint keeps the
    stronger ink. */
-.shell-frame:has(
-    > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+:is(
+    .workspace[data-octant-scenery],
+    .shell-frame:has(
+      > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
+    )
   )
   .composer-input {
   --composer-hint: var(--octant-text-secondary);
@@ -4811,17 +4697,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
-   its own placeholder while empty. */
-octant-composer-input.composer-input {
+   its own placeholder while empty. A note's text is the same field, as a page. */
+octant-composer-input:is(.composer-input, .note-page__text) {
   position: relative;
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   cursor: text;
 }
-octant-composer-input.composer-input[data-empty="true"]::before {
+octant-composer-input:is(.composer-input, .note-page__text)[data-empty="true"]::before {
   position: absolute;
-  inset-inline: var(--oct-space-1);
+  inset-inline: var(--composer-inset, var(--oct-space-1));
   overflow: hidden;
   color: var(--composer-hint);
   content: attr(placeholder);
@@ -4856,14 +4742,15 @@ octant-composer-input.composer-input[disabled] {
    between them until the draft scrolls (composerEdgeFade.css). The parts keep
    their order in the page, so Tab still goes from the prompt to Send. */
 .thread-composer__surface:has(> .composer-row) {
+  --composer-part-column: 1 / -1;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   row-gap: var(--oct-space-1);
   padding: var(--oct-composer-pad);
 }
-.thread-composer__surface:has(> .composer-row) > * {
-  grid-column: 1 / -1;
+.thread-composer__surface > * {
+  grid-column: var(--composer-part-column, auto);
 }
 .thread-composer__surface:has(> .composer-row) > .composer-chips {
   padding: var(--oct-space-1) var(--oct-space-1) 0;
@@ -4872,6 +4759,7 @@ octant-composer-input.composer-input[disabled] {
   display: contents;
 }
 .composer-field:has(~ .composer-row) > .composer-field__prompt {
+  --composer-prompt-inset: calc(2 * var(--oct-space-1));
   order: 1;
   grid-column: 1 / -1;
   padding-inline: var(--oct-space-1);
@@ -4933,8 +4821,9 @@ octant-composer-input.composer-input[disabled] {
    pointer or while open; Send is the one that is filled: 32px, round, in the
    accent, and a quiet ink-8% tile with a secondary-ink arrow when there is
    nothing to send ("not yet", not broken). It grows a hair on hover, not under
-   reduced motion. Stop, in its place, is the ink instead: it ends the work, it
-   does not move it on. */
+   reduced motion. Stop, in its place, is a quiet tile with a strong square: it
+   ends the work and does not move it on, and a card that asks above it stays
+   the brightest thing there. */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions :is(button, [role="button"]) {
   min-height: var(--oct-composer-cell);
@@ -4996,6 +4885,12 @@ html[data-octant-reduced-motion="true"]
     transform: none;
   }
 }
+/* Send and Stop are their fill, which forced colours drop. */
+@media (forced-colors: active) {
+  .composer-field__actions button:is([data-variant="default"], [data-variant="ink"]) {
+    border: 1px solid;
+  }
+}
 /* The plus is a menu's trigger, which names no size: it is the one thing here. */
 .composer-field__attach :is(button, [role="button"]),
 .composer-field__actions button[data-size="icon"] {
@@ -5010,15 +4905,15 @@ html[data-octant-reduced-motion="true"]
   height: var(--oct-composer-send);
   min-height: var(--oct-composer-send);
 }
-/* The frame is the container the strip's width rules ask (a container cannot
+/* The frame is the container the row's width rules ask (a container cannot
    be restyled by its own query). */
 .composer-frame:not(.composer-frame--held) {
   container: composer-under / inline-size;
 }
-/* The box's one row under the prompt, in every composer: where the thread runs
-   from the left, how it runs at the right, and between them whatever is on that
-   a person would otherwise forget. It is one line; the place gives way first,
-   then the model's name, and the access level never. */
+/* The box's one row under the prompt, in every composer: whatever is on that a
+   person would otherwise forget from the left, and at the right the model and
+   the access level. It is one line; the model's name gives way, and the access
+   level never. */
 .composer-row {
   position: relative;
   display: flex;
@@ -5028,14 +4923,15 @@ html[data-octant-reduced-motion="true"]
   min-height: var(--oct-composer-send);
   color: var(--oct-meta);
 }
-/* A start screen says where and how the new thread runs on a line of its own
-   under the box: the place from the left, what the thread is and what it may do
-   at the right. It has no fill, so the box stays the one thing to write in, and
-   its first mark stands under the prompt's first letter. */
+/* A start screen says where the new thread will run on a tray that comes out
+   from under the box, as the drawer over a thread's box does over it: the place
+   from the left, and at the right what else it can be made as. */
 .composer-row[data-start] {
-  min-height: var(--oct-composer-cell);
-  margin-top: var(--oct-space-1);
-  padding-inline: var(--oct-composer-inset);
+  box-sizing: border-box;
+  width: var(--oct-foot-width);
+  min-height: 37px;
+  margin: calc(-1 * var(--oct-space-1) - 1px) auto 0;
+  padding: calc(var(--oct-space-1) + 1px) var(--oct-space-1) var(--oct-space-1);
 }
 .composer-row__where,
 .composer-row__how {
@@ -5046,6 +4942,15 @@ html[data-octant-reduced-motion="true"]
 }
 .composer-row__where {
   flex: 1 1 0;
+}
+/* With no place to name it holds the room and draws nothing. */
+.composer-row[data-start] > .composer-row__where:empty {
+  visibility: hidden;
+}
+/* The box lies over its tray, so its shadow falls there. */
+.thread-composer__surface:has(~ .composer-row[data-start]) {
+  position: relative;
+  z-index: 1;
 }
 .composer-row__how {
   flex: 0 1 auto;
@@ -5069,7 +4974,7 @@ html[data-octant-reduced-motion="true"]
 .composer-mark-place {
   display: contents;
 }
-/* A place the strip only names (a server's folder, a fixed model). */
+/* A place the row only names (a server's folder, a fixed model). */
 .composer-place {
   display: inline-flex;
   flex: 0 1 auto;
@@ -5092,7 +4997,7 @@ html[data-octant-reduced-motion="true"]
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.composer-row .composer-mark {
+.composer-row :is(.composer-mark, .composer-place) {
   flex: 0 1 auto;
   min-width: var(--oct-composer-cell);
 }
@@ -5120,24 +5025,19 @@ html[data-octant-reduced-motion="true"]
   min-width: 0;
   max-width: 220px;
 }
-.composer-row .composer-model-picker__level {
-  flex: none;
-}
-/* Where the strip is short of room its marks are glyphs: each keeps its name
-   for assistive technology and on hover. A start screen's line keeps its words
-   and is two lines instead: where the thread will run, then how. */
+/* Where the row is short of room its marks are glyphs: each keeps its name for
+   assistive technology and on hover. A start screen's line keeps its words and
+   is two lines instead: where the thread will run, then what it is. */
 @container composer-under (max-width: 600px) {
-  .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
+  .composer-row:not([data-start]) .composer-mark__name {
     display: none;
   }
-  .composer-row:not([data-start]) .composer-model-picker__level-what {
-    display: none;
-  }
-  .composer-row[data-start],
-  .composer-row[data-start] > .composer-row__how {
-    flex-wrap: wrap;
+  /* Glyphs give no way: the model's name is what is cut. */
+  .composer-row:not([data-start]) .composer-row__where {
+    flex: 1 0 auto;
   }
   .composer-row[data-start] {
+    flex-wrap: wrap;
     row-gap: 0;
   }
   .composer-row[data-start] > div {
@@ -5148,112 +5048,52 @@ html[data-octant-reduced-motion="true"]
     display: none;
   }
 }
-/* A phone's width. A thread's strip stays one line, and the level is in the
-   model's menu. Half a branch beside half a model told neither, so the place
-   gives way as a whole before the model loses a letter: with less room than its
-   words need, its name wraps under this one line, which cuts it off, and the
-   glyph stays where it was. What stands at the left joins the strip itself, so
-   one line shares out the room: first the place, then the marks' own margins,
-   then the model. */
+/* A phone's width: the level is in the model's menu alone, and the name takes
+   what room there is. */
 @container composer-under (max-width: 440px) {
-  .composer-row:not([data-start]) .composer-model-picker__level {
+  .composer-row:not([data-start]) .composer-model-picker__trigger-level {
     display: none;
   }
   .composer-row:not([data-start]) .composer-model-picker__trigger {
     max-width: none;
   }
-  .composer-row:not([data-start]) .composer-row__where {
-    display: contents;
+}
+/* One of several threads side by side can be narrower than a phone. The model is
+   its provider's mark there, which says more than a name cut to its first
+   letters, and the access level gives up its glyph and keeps its word. */
+@container composer-under (max-width: 290px) {
+  .composer-row:not([data-start])
+    .composer-model-picker__trigger-glyph
+    ~ .composer-model-picker__trigger-label {
+    display: none;
+  }
+  .composer-row:not([data-start]) .composer-model-picker__trigger {
+    min-width: var(--oct-composer-cell);
+    padding-inline: 0;
+  }
+}
+@container composer-under (max-width: 224px) {
+  .composer-row:not([data-start]) .checkout-composer-choice__trigger > svg {
+    display: none;
+  }
+}
+/* Narrower still, the row is a line of its own over the plus and Send. */
+@container composer-under (max-width: 190px) {
+  .thread-composer__surface > .composer-row {
+    order: 2;
+    grid-column: 1 / -1;
+  }
+  .composer-field:has(~ .composer-row) > .composer-field__attach {
+    order: 3;
   }
   .composer-row:not([data-start]) .composer-row__how {
-    margin-inline-start: auto;
-  }
-  /* The weights lie this far apart so that nothing is taken off the model while
-     these have room: a twentieth of a pixel cut its name. */
-  .composer-row:not([data-start]) .composer-row__where .composer-mark {
-    flex-shrink: 1000000;
-  }
-  .composer-row:not([data-start]) .composer-row__where > .composer-place {
-    flex: none;
-  }
-  .composer-row:not([data-start]) .composer-row__where > [data-place] {
-    --composer-place-cell: max(
-      var(--oct-composer-cell),
-      var(--oct-icon-md) + 2 * var(--oct-space-2)
-    );
-    flex: 0 1000000000 auto;
     flex-wrap: wrap;
-    place-content: flex-start;
-    row-gap: var(--oct-space-1);
-    min-width: var(--composer-place-cell);
-    height: var(--oct-composer-cell);
-    padding-inline-end: var(--oct-space-1);
-    border: 0;
-    overflow: hidden;
-  }
-  /* Each as tall as the line, so the glyph is centred in it and the name's own
-     line falls outside, a gap below: on half a pixel an edge that only touched
-     the cut showed in it. */
-  .composer-row:not([data-start]) .composer-row__where > [data-place] > * {
-    height: 100%;
-  }
-  .composer-row:not([data-start]) [data-place] > .composer-mark__name {
-    padding-block: calc((var(--oct-composer-cell) - 1lh) / 2);
-  }
-  /* The box keeps the room its name did not fit in, and that room is not the
-     button's. Its fill, its edge and what is pressed hang on the name: beside
-     the glyph the first stands round both, and from the line below the second
-     stands one line up, round the glyph alone. The other one is cut off. */
-  .composer-row:not([data-start]) .composer-row__where > button[data-place][data-variant="bare"] {
-    --composer-place-fill: transparent;
-    --composer-place-edge: none;
-    background: transparent;
-    outline: none;
-    isolation: isolate;
-    pointer-events: none;
-  }
-  .composer-row:not([data-start])
-    .composer-row__where
-    > button[data-place][data-variant="bare"]:hover {
-    --composer-place-fill: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
-  }
-  html[data-octant-input="keyboard"]
-    .composer-row:not([data-start])
-    .composer-row__where
-    > button[data-place][data-variant="bare"]:focus-visible {
-    --composer-place-edge: 2px solid var(--oct-focus-edge);
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name {
-    position: relative;
-    overflow: visible;
-    pointer-events: auto;
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::before,
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::after {
-    position: absolute;
-    z-index: -1;
-    background: var(--composer-place-fill);
-    border: var(--composer-place-edge);
-    border-radius: var(--oct-radius-sm);
-    content: "";
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::before {
-    inset-block: 0;
-    inset-inline: calc(
-        -1 * (var(--oct-space-2) + var(--oct-icon-md) + var(--oct-composer-mark-gap))
-      )
-      calc(-1 * var(--oct-space-1));
-  }
-  .composer-row:not([data-start]) button[data-place] > .composer-mark__name::after {
-    inset-block: calc(-100% - var(--oct-space-1)) calc(100% + var(--oct-space-1));
-    inset-inline-start: calc(-1 * var(--oct-space-2));
-    width: var(--composer-place-cell);
   }
 }
 /* One control size and one label size across the whole row. Measured before
    this rule, a single row carried heights of 26, 28 and 29 and label sizes of
    11, 11.5 and 13 — every control had been sized by whichever surface added
-   it, so the row read as a pile of parts rather than one strip. */
+   it, so the row read as a pile of parts rather than one line. */
 .composer-row,
 .composer-row * {
   font-size: var(--oct-text-xs);
@@ -5278,10 +5118,10 @@ html[data-octant-reduced-motion="true"]
   border-color: transparent;
   box-shadow: none;
 }
-/* Every control in the strip is one quiet treatment across Chat, Work and
+/* Every control in the row is one quiet treatment across Chat, Work and
    Code: the meta ink, no fill, no chevron, and a wash with the reading ink
    under the pointer and while what it opens is open. A surface may position
-   them, never restyle them. A filled button in the strip (Set up a provider)
+   them, never restyle them. A filled button in the row (Set up a provider)
    is the one thing the person has to do, and keeps its fill. */
 .composer-row :is(button:not([data-variant="default"], [data-variant="ink"]), [role="combobox"]) {
   gap: var(--oct-composer-mark-gap);
@@ -5299,8 +5139,8 @@ html[data-octant-reduced-motion="true"]
   background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   color: var(--oct-fg);
 }
-/* For a finger the strip is as tall as a target, so the fill stands inside it
-   and the target reaches past the fill to the strip's edges. */
+/* For a finger the row is as tall as a target, so the fill stands inside it
+   and the target reaches past the fill to the row's edges. */
 @media (pointer: coarse) {
   .composer-row button:is([data-variant="default"], [data-variant="ink"]) {
     position: relative;
@@ -5375,15 +5215,16 @@ html[data-octant-reduced-motion="true"]
 .composer-row .composer-option {
   flex: none;
 }
-/* A control of the row that stays on stands in the accent and keeps its fill
-   with no pointer on it: Coordinator changes what the page starts. */
+/* A control of the row that stays on keeps the accent's wash with no pointer on
+   it: Coordinator changes what the page starts. Its word is ink, which reads on
+   the box's glass in every theme where an accent does not. */
 .composer-row button[aria-pressed="true"] {
   background: var(--oct-accent-soft);
-  color: var(--oct-accent-fg);
+  color: var(--oct-fg-strong);
 }
 .composer-row button[aria-pressed="true"]:hover:not(:disabled) {
   background: color-mix(in oklab, var(--oct-accent-fg) 20%, transparent);
-  color: var(--oct-accent-fg);
+  color: var(--oct-fg-strong);
 }
 /* No control in the row carries a chevron: a label opens its menu without one. */
 .composer-row .checkout-composer-choice__chevron,
@@ -5405,7 +5246,7 @@ html[data-octant-reduced-motion="true"]
   opacity: 1;
 }
 
-/* With no provider to run on, setting one up is the strip's one filled
+/* With no provider to run on, setting one up is the row's one filled
    control, in the model's place. */
 .composer-row .composer-model-picker--empty {
   min-height: var(--oct-composer-cell);
@@ -5420,29 +5261,42 @@ html[data-octant-reduced-motion="true"]
 .thread-composer__surface > label {
   display: block;
 }
-/* A typeahead floats as a menu over the page, 4px from the box, as wide as
-   the box. Grown inside the box it pushed everything under it down the page:
-   the row under a start screen's box moved from y 278 to y 506 (maintainer
-   request, 2026-11-29). Under a thread it opens above the box, over the
-   transcript; where the box stands in the upper half of the window (a start
-   screen with its cards below) it opens below, over the page, as the
-   composer's other popups do (`sideWithRoom`, DESIGN.md › Menus). */
+/* A typeahead comes out from behind the box as the drawer's rows do: as wide as
+   they are, joined to the box, over whatever row stands there. Grown inside the
+   box it pushed everything under it down the page: the row under a start
+   screen's box moved from y 278 to y 506 (maintainer request, 2026-11-29).
+   Under a thread it opens above the box, over the transcript; where the box
+   stands in the upper half of the window (a start screen with its cards below)
+   it opens below, over the page, as the composer's other popups do
+   (`sideWithRoom`, DESIGN.md › Menus). The line at the joint is the box's own,
+   so the list's is cut off with the shadow it would cast on the box. */
 .composer > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead),
 .thread-composer__surface
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
   position: absolute;
   z-index: 30;
-  inset-inline: 0;
-  bottom: calc(100% + var(--oct-space-1));
+  bottom: calc(100% - 1px);
+  grid-column: auto;
+  inset-inline: var(--oct-space-3);
   margin: 0;
+  border-top-left-radius: var(--oct-radius-xl);
+  border-top-right-radius: var(--oct-radius-xl);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  clip-path: inset(-48px -48px 1px);
 }
 .thread-composer__surface[data-typeahead-side="bottom"]
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead) {
-  top: calc(100% + var(--oct-space-1));
+  top: calc(100% - 1px);
   bottom: auto;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: var(--oct-radius-xl);
+  border-bottom-right-radius: var(--oct-radius-xl);
+  clip-path: inset(1px -48px -48px);
 }
-/* The surface's blur makes it a layer of its own, so the typeahead's z-index
-   counts only inside it; what stands under the box comes later and painted
+/* The box is a layer of its own, so the typeahead's z-index counts only inside
+   it; what stands under the box comes later and painted
    through a typeahead opened below. Raised, the open box covers it. */
 .thread-composer__surface:has(
   > :is(.thread-mention__typeahead, .folderless-composer__command-typeahead)
@@ -5467,21 +5321,16 @@ html[data-octant-reduced-motion="true"]
   margin: 24px auto 12px;
 }
 
-/* One width for every composer: the reading measure, and in a split the
-   narrowest pane's room (SplitWorkspace publishes it), so composers side by
-   side are the same size rather than each filling its own pane. A start
+/* One width for every composer: the reading measure, so it ends on the edges
+   of the words over it, in a pane of a split as in a window of its own. A start
    screen's column takes it too, so its cards and suggestions end on the
-   composer's edges, and so does the stack of cards that ask above it. It is declared on each element that uses it because the
-   split's width is published below the shell. */
+   composer's edges, and so does the stack of cards that ask above it. */
 .composer.thread-composer,
 .composer-stack,
 .composer-notices--alone,
 .ask-stack,
 .welcome {
-  --oct-composer-width: min(
-    var(--oct-thread-measure, 680px),
-    var(--octant-split-composer-width, 100vw) - 40px
-  );
+  --oct-composer-width: var(--oct-thread-measure, 680px);
 }
 
 /* Every composer keeps the message surface distinct from what stands around
@@ -5506,50 +5355,151 @@ html[data-octant-reduced-motion="true"]
 .composer-frame--held {
   display: contents;
 }
-/* A neutral writing surface, independent of the denser approval cards.
-   Start opaque so engines without backdrop filters keep a readable field. */
-.thread-composer__surface {
+/* One glass at a thread's foot: the message box and the drawer over it. What
+   scrolls or is drawn behind it comes through as colour and never as words
+   (`--octant-foot-blur`). It starts opaque, so an engine
+   without backdrop filters keeps a readable field, and stays opaque under
+   reduced transparency, increased contrast and forced colours. Meta on it is
+   the secondary ink, the quietest that reads over any picture. What a start
+   screen sets under its box takes it too where a ground is drawn
+   (surface.css). */
+.thread-composer__surface,
+.composer-row[data-start],
+.composer-handoff,
+.composer-pills:has(.work-pill),
+.thread-pill:not(.work-pill),
+.ask-card:not(.canvas-choice *),
+.follow-up-card,
+:is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
+  :is(.code-home__project-setup, .new-thread-foot__pill) {
   --oct-meta: var(--octant-text-secondary);
+  background-color: var(--oct-composer-tint);
+}
+/* The box and each row of the drawer have one edge and one shadow. */
+.thread-composer__surface,
+.composer-row[data-start],
+.composer-handoff,
+.composer-pills:has(.work-pill),
+.thread-pill:not(.work-pill),
+.ask-card:not(.canvas-choice *),
+.follow-up-card {
   min-width: 0;
-  background: var(--oct-composer-tint);
   border: 0;
-  border-radius: var(--oct-radius-lg);
-  box-shadow: var(--oct-shadow-rest);
-  outline: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-xl);
+  box-shadow: var(--octant-shadow-card-float);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
 }
+/* The drawer: what a thread holds over its message box is one panel that comes
+   out from behind it, a row on a row. The lowest runs a pixel in under the box
+   and each runs a pixel in under the next, so every joint is one line. Only the
+   topmost row turns a corner: what has a row over it is told so here. */
+.composer.thread-composer,
+.ask-stack {
+  --oct-radius-drawer: var(--oct-radius-xl);
+}
+.ask-stack[data-asks] + .composer.thread-composer,
+.thread-composer > .follow-up-cards ~ *,
+.thread-composer > .thread-harness-steering:not(:empty) ~ *,
+.thread-composer .follow-up-card + .follow-up-card,
+.thread-composer .composer-handoff ~ *,
+.thread-composer .composer-pills:has(.work-pill) ~ .composer-notices {
+  --oct-radius-drawer: 0px;
+}
+.thread-composer .composer-handoff,
+.thread-composer .composer-pills:has(.work-pill),
+.thread-composer .thread-pill:not(.work-pill),
+.thread-composer .follow-up-card,
+.ask-stack .ask-card:not(.canvas-choice *),
+.ask-stack > .ask-fold {
+  border-radius: var(--oct-radius-drawer) var(--oct-radius-drawer) 0 0;
+}
+/* A start screen's tray, and its message as the tray's last bar. */
+.composer-row[data-start],
+.composer-row[data-start] + .composer-notices > .thread-pill {
+  border-radius: 0 0 var(--oct-radius-xl) var(--oct-radius-xl);
+}
+.composer-row[data-start]:has(+ .composer-notices[data-holds="something"]) {
+  border-radius: 0;
+}
+/* A list one of its rows opens is more of the same drawer: as wide, in the same
+   glass, and joined to the row that opened it, on which it casts nothing. The
+   glass reaches it through the floats' own two values, and a typeahead, which
+   comes out from behind the box, takes it the same way. */
+.folderless-composer__command-typeahead,
+.thread-mention__typeahead,
+.foot-list[data-slot="popover-content"] {
+  /* Where glass is off, the list is the row's own opaque colour. */
+  --octant-float: var(--oct-composer-tint);
+  --octant-float-glass: var(--octant-foot-glass);
+  --octant-float-blur: var(--octant-foot-blur);
+  box-shadow: var(--octant-shadow-card-float);
+}
+.foot-list[data-slot="popover-content"] {
+  width: var(--anchor-width);
+  max-width: var(--available-width);
+  padding: 0;
+  border-top-left-radius: var(--oct-radius-xl);
+  border-top-right-radius: var(--oct-radius-xl);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  clip-path: inset(-48px -48px 0);
+}
+.foot-list[data-slot="popover-content"][data-side="bottom"] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: var(--oct-radius-xl);
+  border-bottom-right-radius: var(--oct-radius-xl);
+  clip-path: inset(0 -48px -48px);
+}
+.composer-pills:has(.work-pill__open[data-popup-open]),
+.composer-notices > .thread-pill:has(> .composer-notice__more[data-popup-open]) {
+  --oct-radius-drawer: 0px;
+}
 .thread-composer__surface:where(:has(.composer-input:focus)) {
-  outline-color: color-mix(in srgb, var(--octant-text-strong) 17%, transparent);
+  outline-color: color-mix(in srgb, var(--octant-text-strong) 14%, transparent);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .thread-composer__surface {
-      background-color: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
-      backdrop-filter: blur(9px) saturate(140%);
+      :is(
+        .composer-row[data-start],
+        .composer-handoff,
+        .composer-pills:has(.work-pill),
+        .thread-pill:not(.work-pill),
+        .ask-card:not(.canvas-choice *),
+        :is(.thread-composer, .remote-workspace__proposals) .follow-up-card,
+        :is(.shell-frame:has(> .app-backdrop), .workspace[data-octant-scenery])
+          :is(.code-home__project-setup, .new-thread-foot__pill)
+      ) {
+      background-color: var(--octant-foot-glass);
+      backdrop-filter: var(--octant-foot-blur);
     }
 
-    /* Defocus the moving start artwork behind the writing line. Keep
-       the lighter glass for a thread that scrolls under its composer. */
+    /* The box's own glass is a layer behind what it holds. On the box itself it
+       would be all that a typeahead inside it could see, and the list over the
+       box could not be glass too. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-      .thread-composer__surface:has(~ .composer-row[data-start]) {
-      background-color: color-mix(in srgb, var(--oct-composer-tint) 64%, transparent);
-      backdrop-filter: blur(18px) saturate(110%);
+      .thread-composer__surface {
+      position: relative;
+      isolation: isolate;
+      background-color: transparent;
     }
-
-    /* Keep the picture visible behind the writing area. A denser lower
-       edge protects the smaller controls over bright or busy artwork. */
-    .shell--app-backdrop .thread-composer__surface {
-      background-image: linear-gradient(
-        to top,
-        color-mix(in srgb, var(--oct-composer-tint) 80%, transparent) 36px,
-        transparent 66px
-      );
+    html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .thread-composer__surface::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: inherit;
+      background-color: var(--octant-foot-glass);
+      backdrop-filter: var(--octant-foot-blur);
+      content: "";
+      pointer-events: none;
     }
 
     /* Only an unobstructed prompt can take text beneath it. Empty pending
        request and reference slots stay mounted between the two. The 24px
-       gap and 44px of the field: the text is gone before the strip, whose
+       gap and 44px of the field: the text is gone before the row, whose
        words would otherwise be read over it. Navigator's start page has no
        messages: its composer keeps all of its height under the list. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -5559,11 +5509,17 @@ html[data-octant-reduced-motion="true"]
       ):has(
         ~ .thread-composer
           > .composer-frame:first-child
-          > :is(.composer-handoff-said, .composer-handoff-said + .composer-pills:empty)
-          + .composer-notices:empty
+          > :is(
+            .composer-handoff-said,
+            .composer-handoff-said + .composer-pills[data-holds="nothing"]
+          )
+          + .composer-notices[data-holds="nothing"]
           + .thread-composer__surface
       ):not(
-        :has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)
+        :has(
+          ~ :not([data-holds="nothing"]) ~ .thread-composer,
+          ~ .thread-composer .composer-progress__line
+        )
       ):not(.navigator-panel--start *) {
       --oct-composer-overlap: 68px;
       --oct-composer-fade:
@@ -5572,14 +5528,27 @@ html[data-octant-reduced-motion="true"]
     }
   }
 }
-html[data-octant-increased-contrast="true"] .thread-composer__surface {
+html[data-octant-increased-contrast="true"]
+  :is(
+    .thread-composer__surface,
+    .composer-row[data-start],
+    .composer-handoff,
+    .composer-pills:has(.work-pill),
+    .thread-pill:not(.work-pill),
+    .follow-up-card
+  ) {
   outline-color: var(--octant-border-strong);
-  box-shadow: none;
 }
 @media (forced-colors: active) {
-  .thread-composer__surface {
+  :is(
+    .thread-composer__surface,
+    .composer-row[data-start],
+    .composer-handoff,
+    .composer-pills:has(.work-pill),
+    .thread-pill:not(.work-pill),
+    .follow-up-card
+  ) {
     outline-color: CanvasText;
-    box-shadow: none;
   }
 }
 /* Passing progress (sending, a response streaming, a provider check) is one
@@ -5612,7 +5581,9 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
    It is clipped, not removed: `display: none` took it out of the accessibility
    tree, and "Compacting session" was then never said while the tray was shown.
    Answered questions stay for the life of the thread, so over them the line is
-   drawn, in the room they leave (native-harness.css). */
+   drawn, in the room they leave (native-harness.css). A card that asks stands
+   there too, joined to the box. */
+.ask-stack[data-asks]:not([data-folded]) + .composer.thread-composer .composer-progress__line,
 .composer:has(> .composer-subagents, > .thread-harness-steering > :not(.thread-pill))
   .composer-progress__line {
   position: absolute;
@@ -5623,37 +5594,54 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   overflow: hidden;
   clip-path: inset(50%);
 }
-/* The boundary the next message will cross: the transcript's hairline, 16px
-   clear of whatever stands under it (12px here and the frame's 4px gap), as
-   the cards that ask are of the box. The transcript's own row margin is
-   dropped so that figure is the only one. */
+/* The boundary the next message will cross is a row of the drawer: from which
+   model to which, and what that means for the next message on a line of its own.
+   In the transcript the same words stand on a hairline once it is crossed. */
 .composer-handoff {
-  min-width: 0;
-  margin-bottom: var(--oct-space-3);
+  box-sizing: border-box;
+  width: var(--oct-foot-width);
+  margin: 0 auto calc(-1 * var(--oct-space-1) - 1px);
+  padding: var(--oct-space-2) var(--oct-space-3);
 }
 .composer-handoff > .transcript-handoff {
+  align-items: stretch;
+  gap: 2px;
   margin: 0;
 }
+.composer-handoff .transcript-handoff__rule::before,
+.composer-handoff .transcript-handoff__rule::after {
+  content: none;
+}
+.composer-handoff .transcript-handoff__content {
+  justify-content: flex-start;
+}
+.composer-handoff .transcript-handoff__lead {
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+.composer-handoff .transcript-handoff__note {
+  max-width: none;
+  padding-inline-start: calc(var(--oct-icon-md) + var(--oct-space-2));
+  text-align: start;
+  text-wrap: pretty;
+}
 /* The one shape for everything at a thread's foot that is a single line: what
-   the composer has to say, and a request the person folded away. The request
-   card's fill and one hairline, flat, 30px high with round ends, centred, as
-   wide as its words and never wider than a card that asks. The words are cut
-   at their end; what they say in full is one press away. */
+   the composer has to say, and a request the person folded away. A bar of the
+   drawer, 34px high: its mark and words from the left, what can be pressed at
+   the right. The words are cut at their end; what they say in full is one press
+   away. */
 .thread-pill {
   display: flex;
   box-sizing: border-box;
-  width: fit-content;
+  width: var(--oct-foot-width);
   min-width: 0;
-  max-width: var(--oct-foot-width);
-  height: 30px;
+  height: 34px;
   align-items: center;
   gap: var(--oct-space-2);
   margin-inline: auto;
-  padding-inline: var(--oct-space-2) var(--oct-space-3);
+  padding-inline: var(--oct-space-3);
   color: var(--octant-text-secondary);
-  background: var(--octant-decision-surface);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-pill);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-leading-body);
@@ -5673,6 +5661,10 @@ html[data-octant-increased-contrast="true"] .thread-composer__surface {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
 }
+/* 8px with the space between the two, as the mark stands from the title. */
+.thread-pill__detail {
+  margin-inline-start: var(--oct-space-1);
+}
 /* A plain sentence with no leading words is read in the reading ink. */
 .composer-notice > .thread-pill__words:not(:has(> .thread-pill__title)) {
   color: var(--oct-fg);
@@ -5691,30 +5683,23 @@ html[data-octant-reduced-motion="true"] .thread-pill {
     animation: none;
   }
 }
-html[data-octant-increased-contrast="true"] .thread-pill {
-  border-color: var(--octant-border-strong);
-}
-@media (forced-colors: active) {
-  .thread-pill {
-    border-color: CanvasText;
-  }
-}
-/* What the thread has in hand, one pill beside the other: its agents, its
-   tasks, what an idle thread waits on and the messages in its queue. The row
-   is centred over the box, no wider than a card that asks, and wraps. The
-   sections only name their pills for assistive technology and draw no box. */
+/* What the thread has in hand, one pill beside the other on one bar of the
+   drawer: its agents, its tasks, what an idle thread waits on and the messages
+   in its queue. The bar wraps where they do not all fit. The sections only name
+   their pills for assistive technology and draw no box. */
 .composer-pills {
   display: flex;
   box-sizing: border-box;
-  max-width: var(--oct-foot-width);
+  width: var(--oct-foot-width);
   flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--oct-space-2);
+  align-items: center;
+  gap: var(--oct-space-1);
   min-width: 0;
   margin-inline: auto;
 }
-.composer-pills:has(.thread-pill) {
-  margin-bottom: var(--oct-space-1);
+.composer-pills:has(.work-pill) {
+  margin-bottom: calc(-1 * var(--oct-space-1) - 1px);
+  padding: var(--oct-space-1);
 }
 .composer-pills:empty {
   display: none;
@@ -5722,8 +5707,10 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .composer-pills > :is(.thread-message-queue, .thread-background-work) {
   display: contents;
 }
-.composer-pills .thread-pill {
+.composer-pills .work-pill {
+  width: auto;
   max-width: 100%;
+  height: 26px;
   margin-inline: 0;
 }
 .composer-pills > :not(.thread-pill, .thread-message-queue, .thread-background-work),
@@ -5733,9 +5720,10 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 }
 /* The whole pill opens: its button is the pill's room, and its wash is the
    pill's, so nothing inside it reads as a second button. An action keeps its
-   own round fill at the pill's end. */
+   own fill at the pill's end. */
 .work-pill {
   padding-inline: 0;
+  border-radius: var(--oct-radius-sm);
 }
 .work-pill > .work-pill__open {
   display: inline-flex;
@@ -5744,11 +5732,11 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   flex: 0 1 auto;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-inline: var(--oct-space-2) var(--oct-space-3);
+  padding-inline: var(--oct-space-2);
   color: inherit;
   background: none;
   border: 0;
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   font: inherit;
   text-align: start;
   cursor: default;
@@ -5758,7 +5746,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   color: var(--composer-notice-tone);
 }
 .work-pill > .work-pill__open > .octant-spinner {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 .work-pill:has(> .work-pill__open:is(:hover, [data-popup-open])) {
   background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));
@@ -5766,12 +5754,11 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 .work-pill:has(> button + button) > .work-pill__open {
   padding-inline-end: var(--oct-space-1);
 }
-/* The composer's one message, 8px clear of the box: this margin and the
-   frame's 4px gap. Its tone is its glyph's ink and nothing else, and its
-   controls sit 4px inside the pill's round end, as round as it is. */
+/* The composer's one message, the bar next to the box. Its tone is its glyph's
+   ink and nothing else, and its controls stand at the bar's end. */
 .composer-notices {
   min-width: 0;
-  margin-bottom: var(--oct-space-1);
+  margin-bottom: calc(-1 * var(--oct-space-1) - 1px);
 }
 .composer-notices:empty {
   display: none;
@@ -5785,13 +5772,13 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 }
 /* Under a start screen's line, where nothing stands above the box. */
 .composer-row[data-start] + .composer-notices {
-  margin-block: var(--oct-space-1) 0;
+  margin-block: calc(-1 * var(--oct-space-1) - 1px) 0;
 }
 .composer-notice {
   --composer-notice-tone: var(--oct-meta);
 }
 .composer-notice[data-tone="warning"] {
-  --composer-notice-tone: var(--octant-warning-text);
+  --composer-notice-tone: var(--oct-fg-strong);
 }
 .composer-notice[data-tone="danger"] {
   --composer-notice-tone: var(--oct-danger-fg);
@@ -5800,12 +5787,14 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   color: var(--composer-notice-tone);
 }
 .composer-notice:has(> button:last-child) {
-  padding-inline-end: 4px;
+  padding-inline-end: var(--oct-space-1);
+}
+.composer-notice > .thread-pill__words {
+  margin-inline-end: auto;
 }
 .composer-notice > button:not(.work-pill__open) {
-  min-width: 22px;
-  height: 22px;
-  border-radius: var(--oct-radius-pill);
+  min-width: 24px;
+  height: 24px;
   font-size: var(--oct-text-xs);
 }
 .composer-notice > button + button {
@@ -5834,17 +5823,16 @@ html[data-octant-increased-contrast="true"] .thread-pill {
     content: "";
   }
 }
-/* The empty prompt's offer of the reply's suggested next message: the mark,
-   the message on one line cut at its end, and 8px after its last word the key
-   that takes it, which drops its words before the message gives up half its
-   room. */
+/* The empty prompt's offer of the reply's suggested next message: the message
+   on one line cut at its end, and 8px after its last word the key that takes
+   it. */
 .composer-field__prompt:has(.composer-suggestion) {
   position: relative;
 }
 .composer-suggestion {
   position: absolute;
   top: calc((var(--oct-composer-send) - var(--oct-composer-line)) / 2);
-  inset-inline: var(--oct-space-1);
+  inset-inline: var(--composer-prompt-inset, var(--oct-space-1));
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
@@ -5853,7 +5841,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
-  container-type: inline-size;
   pointer-events: none;
 }
 /* Faded as a whole, a step under the hint an empty box shows, so it cannot be
@@ -5867,9 +5854,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 }
 :root[data-octant-increased-contrast="true"] .composer-suggestion {
   opacity: 1;
-}
-.composer-suggestion__mark {
-  flex: none;
 }
 .composer-suggestion__text {
   min-width: 0;
@@ -5886,21 +5870,16 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   font-size: var(--oct-text-detail);
   pointer-events: auto;
 }
-@container (width < 320px) {
-  .composer-suggestion__to {
-    display: none;
-  }
-}
 /* The thread's info panel, opened from the plus menu, above the composer's
    leading edge. Its rows (access details, credential commands, provider cloud
    sessions, continuing elsewhere) used to sit at four places on the thread
    page, two of them outside the reading column. Neither wrapper draws a box:
-   the panel is placed on the frame, and its button stands in the strip. */
+   the panel is placed on the frame, and its button stands in the row. */
 .composer-info,
 .thread-info {
   display: contents;
 }
-/* A held thread has no strip, so what waits for the person stands on a line of
+/* A held thread has no row, so what waits for the person stands on a line of
    its own. */
 .composer-frame--held > .composer-info {
   position: relative;
@@ -6911,10 +6890,8 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   background-size: 22px 22px;
 }
 
-/* A card is glass over the person's ground. It carries a
-   transcript, so it takes the thick step of the ladder: a thicker glass is
-   both more opaque and more diffuse, which is what keeps running text
-   readable as the panel carries more weight. */
+/* A card is a window on the person's ground. It wears the shared glass
+   (.octant-glass, components.css), as the bars and the sheets do. */
 .zen-el {
   position: absolute;
   left: calc(var(--x, 0) * 1px);
@@ -6923,18 +6900,12 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   z-index: var(--z, 1);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--oct-glass-stroke);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  box-shadow: var(--oct-elev-raised);
   overflow: hidden;
 }
 /* Elevation says "this floats over that". Nothing on a wall is over anything,
    so a tiled card carries its hairline and no shadow; an arranged card still
    floats and keeps the shadow. */
 .zen-surface[data-layout="wall"] .zen-el {
-  /* The pane's edge is its hairline outline (zen.css), not a shadow, so a
-     tiled pane keeps it. */
   box-shadow: none;
 }
 .zen-el-head {
@@ -6943,7 +6914,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   gap: var(--oct-space-2);
   min-height: var(--oct-pane-header-h);
   padding-inline: var(--oct-space-4) var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-soft);
+  border-bottom: 1px solid var(--oct-hairline);
   cursor: grab;
   /* The card's name is the one label that says which thread this is. It was
      set in the editor face at the metadata size in the muted ink, which is
@@ -7021,7 +6992,7 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   display: none;
 }
 .zen-el[data-locked="true"] {
-  border-style: dashed;
+  outline-style: dashed;
 }
 
 .zen-notes textarea {
@@ -7065,10 +7036,9 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   text-align: center;
 }
 .zen-timer-clock {
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-3xl);
+  font-size: var(--oct-text-2xl);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-strong);
+  font-weight: var(--oct-weight-medium);
   line-height: 1;
   color: var(--oct-fg-strong);
 }
@@ -7077,19 +7047,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
 }
 .zen-timer[data-status="completed"] .zen-timer-clock {
   color: var(--oct-success-fg);
-}
-.zen-timer-bar {
-  height: 3px;
-  margin: var(--oct-space-3) 0;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fg-soft);
-  overflow: hidden;
-}
-.zen-timer-bar span {
-  display: block;
-  height: 100%;
-  width: calc(var(--v, 0) * 100%);
-  background: var(--oct-accent);
 }
 .zen-timer-acts {
   display: flex;
@@ -7123,16 +7080,12 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-2);
-  border: 1px solid var(--oct-glass-stroke-strong);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  box-shadow: var(--oct-elev-raised);
 }
 .zen-bar-sep {
   width: 1px;
   align-self: stretch;
   margin-inline: var(--oct-space-1);
-  background: var(--oct-glass-stroke-strong);
+  background: var(--oct-hairline);
 }
 /* collapsed to a small bar — the bar's own minimised state */
 .zen-pill {
@@ -7145,141 +7098,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   align-items: center;
   gap: var(--oct-space-1);
   padding: var(--oct-space-1);
-  border: 1px solid var(--oct-glass-stroke-strong);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  box-shadow: var(--oct-elev-raised);
-}
-
-/* ─── the material ────────────────────────────────────────────────────
-   Zen is the desktop's one surface with a ground behind it, so it is the
-   one that wears glass. Every Zen rule above paints an opaque fill
-   and this block pours the tint over it, in that order: the blur is the
-   whole point, and where the engine cannot draw one the text would land
-   on the person's photograph directly.
-
-   Thickness follows how much text a surface carries. A card holds a
-   transcript and takes the thick step; the floating chrome takes the
-   chrome step. The head is a lighter pour of the card's own tint rather
-   than a second pane, so a card reads as one piece of glass.
-
-   Every glass surface pours its tint over the floor, in that order, so
-   the person's dimming dial is never the only thing standing between
-   body text and a photograph. Measured against a pure white ground in
-   the dark theme with dimming at zero, the tint alone leaves ink at
-   2.97:1; over the floor it reads 8.36:1. A dark ground is unaffected —
-   the floor is already darker than what is behind it — so the material
-   loses nothing where the reference grounds actually sit. */
-/* A card that asked for the glass variant. The recipe hands over an
-   unpainted section and names the material; the fill, the fallback, and both
-   opt-outs live here with the surfaces that already wear it, so the ladder
-   keeps one definition. A panel carries running text — sliders, labels, a
-   picker — so it takes the same thick step a card does. */
-[data-slot="card"][data-variant="glass"] {
-  background: var(--oct-surface);
-  box-shadow: 0 0 0 1px var(--oct-glass-stroke);
-}
-
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .zen-el {
-    /* Two layers: the tint is an image over the floor's colour, because the
-       `background` shorthand takes only one <color> and silently drops the
-       whole declaration when given two. */
-    background-color: var(--oct-glass-floor);
-    background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
-    backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-  }
-  .zen-bar,
-  .zen-pill {
-    background-color: var(--oct-glass-floor);
-    background-image: linear-gradient(var(--oct-glass-chrome), var(--oct-glass-chrome));
-    backdrop-filter: blur(var(--oct-glass-blur-chrome)) saturate(150%);
-  }
-  [data-slot="card"][data-variant="glass"] {
-    background-color: var(--oct-glass-floor);
-    background-image: linear-gradient(var(--oct-glass-thick), var(--oct-glass-thick));
-    backdrop-filter: blur(var(--oct-glass-blur-thick)) saturate(150%);
-  }
-}
-
-/* Reduced transparency, as an app setting or an OS preference, takes the
-   material back off. The ground stays; the panels over it go solid. */
-html[data-octant-reduced-transparency="true"] .zen-el,
-html[data-octant-reduced-transparency="true"] .zen-bar,
-html[data-octant-reduced-transparency="true"] .zen-pill,
-html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="glass"] {
-  border-color: var(--oct-border);
-  background: var(--oct-surface);
-  backdrop-filter: none;
-}
-html[data-octant-reduced-transparency="true"] .zen-el-head {
-  border-bottom-color: var(--oct-border-soft);
-  background: var(--oct-surface-warm);
-}
-/* The glass ring is a translucent ink meant to catch a ground through it.
-   Over an opaque fill it nearly disappears, so the card takes the ordinary
-   hairline back. */
-html[data-octant-reduced-transparency="true"] [data-slot="card"][data-variant="glass"] {
-  box-shadow: 0 0 0 1px var(--oct-border);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .zen-el,
-  .zen-bar,
-  .zen-pill,
-  [data-slot="card"][data-variant="glass"] {
-    border-color: var(--oct-border);
-    background: var(--oct-surface);
-    backdrop-filter: none;
-  }
-  .zen-el-head {
-    border-bottom-color: var(--oct-border-soft);
-    background: var(--oct-surface-warm);
-  }
-  [data-slot="card"][data-variant="glass"] {
-    box-shadow: 0 0 0 1px var(--oct-border);
-  }
-}
-
-/* A person's message over the application ground is dense, so a picture never
-   runs through its text, and an ink wash under window glass. Neither blurs:
-   replies stay on the page beside it. */
-@media (prefers-reduced-transparency: no-preference) {
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell--app-backdrop
-    .turn-user
-    .bubble {
-    background: color-mix(in srgb, var(--turn-bubble) 84%, transparent);
-  }
-  html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    .shell--material-translucent:not(.shell--app-backdrop)
-    .turn-user
-    .bubble {
-    background: var(--octant-card);
-  }
-}
-
-/* Zen's panes and a glass card take the same dense fill, except on a Zen
-   ground the pane can show through itself without a backdrop filter: a
-   picture it draws its own blurred copy of (the application's picture or
-   photo included), or a colour that is already smooth (zen-surface.css). */
-html[data-octant-desktop-window="true"]
-  :is(.zen-el, .zen-bar, .zen-pill, [data-slot="card"][data-variant="glass"]):not(
-    .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"]) *
-  ) {
-  background: color-mix(in srgb, var(--octant-float) 96%, transparent);
-  backdrop-filter: none;
-}
-
-/* Research cards share the same plain-ground desktop fill so they skip a
-   redundant backdrop-filter pass when no picture or smooth ground is behind
-   them. Kept separate from the selector above to preserve its exact form. */
-html[data-octant-desktop-window="true"]
-  .zen-research:not(
-    .zen-surface:is([data-glass-ground="picture"], [data-glass-ground="smooth"]) *
-  ) {
-  background: color-mix(in srgb, var(--octant-float) 96%, transparent);
-  backdrop-filter: none;
 }
 
 /* ─── composer autocomplete ───────────────────────────────────────────
@@ -7892,6 +7710,27 @@ html[data-octant-desktop-window="true"]
     margin-top: var(--oct-space-3);
   }
 
+  /* A row that only tells takes no room for a control. */
+  .setrow-control:empty {
+    display: none;
+  }
+
+  /* A switch is no wider than a word, so it stays at the row's end; so does the
+     button on a row that starts with a picture. */
+  .setrow:has(> .setrow-control > .octant-switch__frame:only-child) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setrow:has(> .setrow-control > .octant-switch__frame:only-child) > .setrow-control,
+  .setrow[data-lead="true"] > .setrow-control {
+    grid-row: 1 / -1;
+    align-self: center;
+    justify-self: end;
+    margin-top: 0;
+  }
+  .setrow:has(> .setrow-control > .octant-switch__frame:only-child) > .setrow-control {
+    grid-column: 2;
+  }
+
   /* Identity and controls share the first row; observation remains one line. */
   .provrow {
     grid-template-columns: auto 16px minmax(0, 1fr) auto;
@@ -8190,7 +8029,7 @@ html[data-octant-desktop-window="true"]
      surface that stills all of its own motion (the remote shell and pairing
      set one iteration on everything inside them) would otherwise stop it
      after a single turn. */
-  html .octant-spinner {
+  html .octant-spinner > svg {
     animation-duration: var(--oct-motion-crawl) !important;
     animation-iteration-count: infinite !important;
   }
@@ -8221,7 +8060,7 @@ html[data-octant-reduced-motion="true"] *::after {
   animation-iteration-count: 1;
   transition-duration: 0.01ms;
 }
-html[data-octant-reduced-motion="true"] .octant-spinner {
+html[data-octant-reduced-motion="true"] .octant-spinner > svg {
   animation-duration: var(--oct-motion-crawl);
   animation-iteration-count: infinite;
 }

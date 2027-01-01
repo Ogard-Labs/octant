@@ -17,7 +17,7 @@ import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
-import { AskCard, AskCardHead, AskWell } from "./AskCard";
+import { AskAnswers, AskCard, AskCardHead, AskWell } from "./AskCard";
 import { OutsideContentNote } from "./OutsideContentNote";
 import { t, tShared } from "../language/translate";
 
@@ -190,15 +190,15 @@ export function NativeHarnessLostApprovalCard(props: {
       <Text style={caption}>{MOBILE_COPY.approvalLostDetail}</Text>
       <AskWell copyable value={nativeHarnessApprovalCall(props.approval)} />
       {props.onResume === undefined ? null : (
-        <View style={styles.resume}>
+        <AskAnswers>
           <ToolButton
+            ask
             busy={props.busy}
             label={props.busy ? MOBILE_COPY.harnessResuming : MOBILE_COPY.harnessResume}
             onPress={props.onResume}
-            primary
             testID="mobile-native-harness-resume"
           />
-        </View>
+        </AskAnswers>
       )}
       {props.note === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={caption}>
@@ -218,5 +218,4 @@ const styles = StyleSheet.create({
     rowGap: 12,
     marginTop: mobileSpacing.xs,
   },
-  resume: { flexDirection: "row", justifyContent: "flex-end" },
 });

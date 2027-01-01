@@ -339,10 +339,7 @@ function ThreadCanvasItem({
         <Pressable
           accessibilityRole="button"
           onPress={() => props.onOpenCanvases(String(item.canvasId))}
-          style={[
-            styles.openChip,
-            { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-          ]}
+          style={[styles.openChip, { backgroundColor: colors.surface, borderColor: colors.edge }]}
         >
           <Icon color={colors.textSecondary} name="layers-outline" size={14} />
           <Text numberOfLines={1} style={[styles.openLabel, { color: colors.textPrimary }]}>

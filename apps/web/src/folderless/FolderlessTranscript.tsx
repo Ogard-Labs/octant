@@ -560,7 +560,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {question}
                 </OctantButton>
@@ -780,6 +780,11 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
               }}
               actions={messageActions}
               onAction={onAction}
+              words={
+                delivery !== undefined || sentBy !== undefined || userContent === undefined
+                  ? undefined
+                  : { kind: "prompt", text: userContent.body }
+              }
             >
               <MessageArticle
                 label={
@@ -869,6 +874,9 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
             {(() => {
               const attempts = turn.attempts.map((attempt, index) => {
                 const reply = attempt.responseRefs[0] ?? attempt.researchRef;
+                const words = UNFINISHED.has(attempt.outcome)
+                  ? undefined
+                  : attemptReplyText(attempt, contentById);
                 return (
                   <TurnActionMenu
                     key={attempt.id}
@@ -888,6 +896,11 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                     actions={replyActions}
                     label="Reply actions"
                     onAction={onAction}
+                    words={
+                      words === undefined
+                        ? undefined
+                        : { kind: "note", text: words, steps: attempt.toolSteps }
+                    }
                   >
                     <AttemptBlock
                       readOnly={props.readOnly === true}
@@ -1037,6 +1050,13 @@ function FolderlessDetachedRangeEnd(props: {
     </div>
   );
 }
+
+/** An attempt that may still say more: its reply is not yet one to keep. */
+const UNFINISHED: ReadonlySet<FolderlessAttempt["outcome"]> = new Set([
+  "queued",
+  "streaming",
+  "waiting",
+]);
 
 /**
  * Per-message secondary actions. Each is a proposal: the renderer never
@@ -1375,7 +1395,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
       ? { ...THREAD_STATUS_PRESENTATION.limited, label: usageLimitLabels[usageLimit.kind] }
       : heldOn === undefined
         ? undefined
-        : NEEDS_YOU_PRESENTATION[heldOn];
+        : NEEDS_YOU_PRESENTATION;
   // A limited attempt parks as waiting with the provider's fact beside it;
   // the composer's usage-limit strip offers Resume now while it is the tail,
   // so the transcript offers retry only on an older parked attempt.
@@ -1429,6 +1449,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         <TurnHeader
           outcome={props.attempt.outcome}
           held={held}
+          askedByCard={!props.readOnly && held === NEEDS_YOU_PRESENTATION}
           startedAt={props.attempt.createdAt}
           step={runningStepTitle(toolActivity)}
         />

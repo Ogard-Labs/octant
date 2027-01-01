@@ -25,7 +25,6 @@ import {
   type QuestionFileTarget,
 } from "./QuestionFiles";
 import { validateQuestionnaireAnswer } from "@octant/domain";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { AskAnswer, AskCardError, AskCardHead, useAskPlace } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Pencil, Rows2, Square } from "../ui/icons";
@@ -486,7 +485,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                     {/* The space keeps the tag a separate word in the option's name; flex draws none. */}
                     {option.recommended === true ? " " : null}
                     {option.recommended === true ? (
-                      <OctantBadge variant="accent">Recommended</OctantBadge>
+                      <span className="oct-meta">Recommended</span>
                     ) : null}
                   </span>
                   {option.description === undefined ? null : (
@@ -495,11 +494,13 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
                     </span>
                   )}
                 </span>
-                {single ? (
+                {/* Shown all at once, an option leads with its own radio or box,
+                    which already says it is chosen. */}
+                {!paged && questions.length > 1 ? null : single ? (
                   <OptionCheck />
-                ) : paged || questions.length === 1 ? (
+                ) : (
                   <OptionKey index={optionIndex} />
-                ) : null}
+                )}
               </>
             );
             return (
@@ -695,23 +696,21 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
           {onLastStep ? commentField : null}
         </div>
       </div>
-      {/* The count at the foot's start, the answers at its end: the way out,
-          then Back, then the one that moves on. */}
       <div className="ask-card__foot">
-        {/* Where the set stands, as a count: a row of dots read as a loading
-            sign. Back and Next reach every question. */}
-        {paged ? (
-          <span className="questionnaire__count">
-            <span className="visually-hidden">Question </span>
-            {`${step + 1} of ${questions.length}`}
-          </span>
-        ) : null}
         <div className="ask-card__answers">
           {props.onDismiss === undefined ? null : (
             <AskAnswer disabled={busy} onClick={props.onDismiss} tone="way-out">
               Dismiss
             </AskAnswer>
           )}
+          {/* Where the set stands, as a count beside the buttons that move it: a
+              row of dots read as a loading sign. */}
+          {paged ? (
+            <span className="questionnaire__count">
+              <span className="visually-hidden">Question </span>
+              {`${step + 1} of ${questions.length}`}
+            </span>
+          ) : null}
           {paged && step > 0 ? (
             <AskAnswer disabled={busy} movesStep onClick={() => goTo(step - 1)} tone="quiet">
               Back

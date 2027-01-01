@@ -4,6 +4,7 @@ import { useVisibleRefresh } from "../../../polling/useVisibleRefresh";
 import { threadListId } from "../../homeListRows";
 import { LOADING, readyReading, type HomeRow, type HomeWidgetReading } from "../reading";
 import type { HomeReadSources, HomeSharedReads } from "./sources";
+import { absoluteDay } from "../../../lib/relativeTime";
 
 const ContinueCheckpoint = lazy(() => import("./ContinueCheckpoint"));
 const ContinueHandover = lazy(() => import("./ContinueHandover"));
@@ -58,7 +59,7 @@ export function useHandoversReading(
           tone: "neutral",
           label: "Thread checkpoint",
           title: item.title,
-          meta: ["From " + item.from, new Date(item.takenAt).toLocaleDateString()],
+          meta: ["From " + item.from, absoluteDay(item.takenAt)],
           controls: createElement(
             Suspense,
             { fallback: null },

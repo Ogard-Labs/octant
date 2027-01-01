@@ -232,18 +232,18 @@ describe("Browser prompt on the phone", () => {
   });
 
   it.each([
-    ["a sign-in", { signIn: { reason: "Log in" } }, "key-outline"],
-    ["a secret", { secretInput: { label: "Vendor password" } }, "key-outline"],
-    ["a script", { script: { source: "step();" } }, "shield-checkmark-outline"],
-    ["an upload", { upload: upload.upload }, "shield-checkmark-outline"],
-  ])("heads %s with the icon the desktop card uses", async (_ask, extra, icon) => {
+    ["a sign-in", { signIn: { reason: "Log in" } }, "Browser sign-in"],
+    ["a secret", { secretInput: { label: "Vendor password" } }, "Browser secret"],
+    ["a script", { script: { source: "step();" } }, "Browser script permission"],
+    ["an upload", { upload: upload.upload }, "Browser upload approval"],
+  ])("heads %s with what it is, in words", async (_ask, extra, words) => {
     const transport: MobileRemoteTransport = {
       hostId: "00000000-0000-4000-8000-0000000000aa",
       authenticatedFetch: async () => Response.json([{ ...upload, upload: undefined, ...extra }]),
     };
     const container = await mount({ transport, actsAsHostPerson: true });
     const card = container.querySelector('[data-testid="mobile-browser-approval"]');
-    expect(card?.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe(icon);
+    expect(card?.textContent?.startsWith(words)).toBe(true);
   });
 
   it("waits for the computer to say an ask moved while its stream is open, and looks every two seconds once it drops", async () => {

@@ -5,6 +5,7 @@ import type {
 } from "@octant/contracts";
 import { Camera, ChevronRight } from "../ui/icons";
 import { CheckoutTurnChangedFilesCard } from "./CheckoutTurnChangedFilesCard";
+import { clockTime } from "../lib/relativeTime";
 
 export function CheckoutTurnReviewPreviewCard(props: {
   readonly proof?: ThreadFinishedReceipt | undefined;
@@ -45,12 +46,7 @@ export function CheckoutTurnReviewPreviewCard(props: {
               {capture === undefined ? null : (
                 <>
                   {" · "}
-                  <time dateTime={capture.capturedAt}>
-                    {new Date(capture.capturedAt).toLocaleTimeString([], {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </time>
+                  <time dateTime={capture.capturedAt}>{clockTime(capture.capturedAt)}</time>
                 </>
               )}
             </span>
@@ -64,7 +60,7 @@ export function CheckoutTurnReviewPreviewCard(props: {
                 <p>
                   {capture.final ? "Final" : "Latest"} snapshot ·{" "}
                   <time dateTime={capture.capturedAt} title={capture.baseline}>
-                    {new Date(capture.capturedAt).toLocaleTimeString()}
+                    {clockTime(capture.capturedAt)}
                   </time>
                 </p>
                 {capture.changedFiles.total === 0 ? (

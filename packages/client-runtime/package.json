@@ -144,6 +144,7 @@
     "./person-memory-client": "./src/personMemoryClient.ts",
     "./sandbox-restrictions-client": "./src/sandboxRestrictionsClient.ts",
     "./todo-client": "./src/todoClient.ts",
+    "./saved-note-client": "./src/savedNoteClient.ts",
     "./octant-instructions-client": "./src/octantInstructionsClient.ts",
     "./review-flows-client": "./src/reviewFlowsClient.ts",
     "./protected-files-client": "./src/protectedFilesClient.ts",

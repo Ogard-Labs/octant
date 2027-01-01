@@ -1,3 +1,4 @@
+import { commandIcon } from "./commandIcon";
 import { describe, expect, it, vi } from "vitest";
 import { RefreshCw } from "../ui/icons";
 import {
@@ -405,6 +406,19 @@ describe("the destination, sidebar and dock commands", () => {
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.
     expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "To-dos"]);
+  });
+
+  it("offers a new note and a new prompt beside a new to-do", () => {
+    const run = { onNewTodo: vi.fn(), onNewNote: vi.fn(), onNewPrompt: vi.fn() };
+    const commands = buildOctantCommands(sources(run));
+    const made = commands.filter((command) => command.id.startsWith("workspace:new-"));
+    expect(made.map((command) => [command.title, command.group])).toEqual([
+      ["New to-do", "Actions"],
+      ["New note", "Actions"],
+      ["New prompt", "Actions"],
+    ]);
+    expect(made.every((command) => commandIcon(command) !== undefined)).toBe(true);
+    expect(filterOctantCommands(commands, "new prompt")[0]?.title).toBe("New prompt");
   });
 
   it("offers no Settings page for an integration that is switched off", () => {

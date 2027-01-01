@@ -354,7 +354,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       >
         {/* None yet is the group's first row, over Add a search service: as a
             group of its own it stood as a second box under one heading. */}
-        <div className="setgroup">
+        <div className="setgroup web-search-settings__services">
           {draft.backends.length === 0 ? (
             <SettingsEmptyRow>None added. Octant has no web search of its own.</SettingsEmptyRow>
           ) : (

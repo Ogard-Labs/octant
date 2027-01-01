@@ -111,7 +111,11 @@ describe("Code operation approval view controller", () => {
     expect(html).toContain('id="approve"');
     expect(html).toContain("Show authority details");
     expect(html).toContain("Permission requested");
-    expect(html).toContain('class="heading-icon" aria-hidden="true"');
+    // What is asked, then the facts, then the answers with the way out first.
+    const order = ['id="message"', 'id="detail"', 'id="identity"', 'id="digests"', 'id="cancel"'];
+    const places = [...order, 'id="approve"'].map((part) => html.indexOf(part));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((left, right) => left - right));
     expect(html).toContain("overflow-wrap:anywhere");
     expect(html).toContain(".actions{display:flex");
     expect(html).toContain("disabled>Allow</button>");

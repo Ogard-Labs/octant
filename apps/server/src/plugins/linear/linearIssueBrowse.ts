@@ -15,6 +15,7 @@ import {
   LINEAR_ISSUE_SET_STATE_OPERATION,
   LINEAR_ISSUE_WORKFLOW_OPERATION,
   type LinearIssueDetail,
+  type LinearIssuePriority,
   type LinearIssueFilterOption,
   type LinearIssueFilterOptions,
   type LinearIssueListFilter,
@@ -81,6 +82,7 @@ const ISSUE_QUERY = `query IssueDetail($id: String!) {
     project { id }
     state { name type }
     assignee { name }
+    priority
     comments(first: 10) {
       nodes {
         body
@@ -103,6 +105,7 @@ const ISSUE_BY_IDENTIFIER_QUERY = `query IssueByIdentifier($teamKey: String!, $n
       project { id }
       state { name type }
       assignee { name }
+      priority
       comments(first: 10) {
         nodes {
           body
@@ -335,6 +338,15 @@ function readFirstIssueDetail(body: unknown): LinearIssueDetail | undefined {
   return isRecord(first) ? readIssueDetailNode(first) : undefined;
 }
 
+/** Linear numbers its priorities; 0, the first here, means that none is set. */
+const PRIORITIES: ReadonlyArray<LinearIssuePriority | undefined> = [
+  undefined,
+  "urgent",
+  "high",
+  "medium",
+  "low",
+];
+
 function readIssueDetailNode(
   issue: Record<string, unknown> | undefined,
 ): LinearIssueDetail | undefined {
@@ -345,8 +357,10 @@ function readIssueDetailNode(
   const description = boundUtf8(descriptionSource, ISSUE_BODY_MAX_BYTES);
   const comments = readIssueComments(issue.comments);
   if (comments === undefined) return undefined;
+  const priority = typeof issue.priority === "number" ? PRIORITIES[issue.priority] : undefined;
   return {
     ...row,
+    ...(priority === undefined ? {} : { priority }),
     description: description.text,
     descriptionTruncated: description.truncated,
     comments,

@@ -126,8 +126,8 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
           await expect
             .poll(() =>
               pool
-                .locator("meter")
-                .evaluateAll((meters) => meters.map((m) => m.getAttribute("value"))),
+                .getByRole("meter")
+                .evaluateAll((meters) => meters.map((m) => m.getAttribute("aria-valuenow"))),
             )
             .toEqual(["66", "18"]);
           await pool.locator("time").first().waitFor();

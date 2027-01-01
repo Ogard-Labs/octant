@@ -8,6 +8,8 @@ The maintainer's wishes about how Settings looks and is ordered. Decisions about
 behaviour, permission and data stand in the text below.
 
 - Settings is as see-through as every other page (2026-12-27).
+- The list of its pages stands where the threads do, and the threads are back
+  when it closes (2026-12-30).
 - A page holds the settings of one question. No page is endless, and none is
   made for one or two settings (2026-11-26).
 - No page is named after the built-in harness, since such settings reach every
@@ -25,31 +27,41 @@ behaviour, permission and data stand in the text below.
 
 ## Settings beside the threads
 
-Settings is a page in the window's stage, like the Inbox: the rail and the
-sidebar stay beside it and keep working (maintainer decision, 2026-12-23). It
-has two parts, the list of its pages and the open page. Settings is a region
-named **Settings**, not a dialog: no scrim, no focus trap, and no close button
-of its own.
+Settings is a page in the window's stage, like the Inbox, and the rail beside it
+keeps working (maintainer decision, 2026-12-23). It has two parts, the list of
+its pages and the open page. The list stands in the sidebar, in the threads'
+place and in their form: the search on top, then the pages (maintainer decision,
+2026-12-30). The threads stay behind it as they were, with their scroll, their
+folds and what was typed in their search. Settings is a region named
+**Settings**, not a dialog: no scrim, no focus trap, and no close button of its
+own.
+
+Where no sidebar stands beside it, hidden or a phone's drawer, the list is in
+the page itself. Hiding or showing the sidebar moves the list, and the control
+that had the keyboard keeps it. Where no rail stands beside the list, the
+person's face is at its foot as it is under the threads, since that is what
+opened it.
 
 **Opening.** Settings opens from the account menu, the command palette, a link
 to a page or a row, and in the desktop app from the application menu. It opens
 on the page last used in this window, else on General; a link opens its own page
 and row, and a menu still open anywhere in the window closes. While it is open
 the rail marks the account face, whose menu holds Settings, and no destination
-or thread row as the current place. Focus goes to the row a link names, else to
+as the current place. Focus goes to the row a link names, else to
 the search field, or in one column to the title, so a phone's keyboard stays
 down.
 
-**Leaving.** A thread row, a place in the rail or the sidebar, New thread,
-Home and every other shortcut that shows something leave Settings and go there.
-Escape and the window's Back go back to what Settings was opened over, with
-focus on the control that opened it: a thread with its draft and selection, a
-page, Zen or the Usage page. Settings is a step in the
+**Leaving.** A place in the rail and every shortcut that shows something, New
+thread and Home among them, leave Settings and go there. The shortcut for the
+threads' search opens the search window, since the field it otherwise goes to is
+out of sight. Escape and the window's Back go back to what Settings was opened
+over, with focus on the control that opened it: a thread with its draft and
+selection, a page, Zen or the Usage page. Settings is a step in the
 [window's history](workspace-presentation.md#icon-rail-and-window-controls), so
-Forward opens it again. Escape works only while focus is inside Settings, and a
-press on a page's words or empty ground keeps it there: it closes an open menu,
-list or dialog, then clears a search, then leaves. A send
-that finishes by itself never takes the person out of Settings.
+Forward opens it again. Escape works only while focus is in Settings, its list in
+the sidebar included, and a press on a page's words or empty ground keeps it
+there: it closes an open menu, list or dialog, then clears a search, then leaves.
+A send that finishes by itself never takes the person out of Settings.
 
 **What it covers.** The threads under Settings stay as they are: drafts,
 panels and running tools keep their place, out of sight and out of reach. A
@@ -77,10 +89,11 @@ field goes on showing after they were saved are not unsaved: the row's own Saved
 mark says so, and a form that keeps showing what it saved marks itself with
 `data-text-saved`.
 
-**Width.** How much room Settings has depends on the sidebar, the side panel and
-a split, so its layout follows Settings' own width, never the window's. The open
-page gets the larger part and a readable column. Where there is no room for
-both, the two take turns: the list is Settings' index, and a page replaces it
+**Width.** With its list in the sidebar the open page has the rest of the window
+and a readable column in it. With the list in the page, how much room there is
+depends on the side panel and a split, so the layout follows Settings' own width,
+never the window's, and the open page gets the larger part. Where there is no
+room for both, the two take turns: the list is Settings' index, and a page replaces it
 with **Back to Settings** before its title. Settings then opens on its index
 until a page has been used in this window. A search shows the field with its
 results under it and no index. Making Settings wider or narrower keeps the page,
@@ -110,39 +123,59 @@ column. It marks the section in view as the page scrolls, and a link opens any
 folded section before scrolling to it. Nothing it does moves the page. In a
 narrower Settings the search and the page's tabs do its work.
 
+Every page is drawn one way. It has one title size and no line under the title
+that explains the page; only a page of another computer's settings says there
+whose they are. A section is a heading and its rows with room between them and no
+line, and 40px to the next (maintainer decision, 2026-12-31). The lines come back
+with increased contrast and forced colors. At the default interface size a field, menu, choice or button
+is 32px high (the long lists of keys and limits keep 28px) and a switch is 34 by
+20px. A select's list hangs from the select's end, so the controls' edge holds,
+and is as wide as its longest choice and never narrower than the select; a list
+whose choices say what they do keeps its own width. A notice or a failure is a
+line among the rows, with its tone's mark and its button where a row's control
+is, never a box. A page with nothing on it yet is one tall row: its mark, its
+title, one sentence and the button that starts it.
+
 ## Groups and pages
 
-**Appearance** opens on **Theme**: Dark, Light and System, each shown as what it
-gives, and System says which it follows now. **Accent** keeps the selected
-colour in view, also one that is not among the first. **Theme accent** shows and
-restores the preset's own colour. The row's sentence says what the chosen accent
-does, follow the theme or replace its own colour. **All colors** reveals the
-full palette. Custom seed swatches keep their hex readouts and a one-click
-Reset. **Transparency** is one choice of Off, Sidebar and Window, whose sentence
-says what shows through now.
+**Appearance** is chosen by eye, and what is chosen first stands first: the
+theme, the scenery, the glass and the accent, then density and depth, then
+**Colors** and accessibility (maintainer decision, 2026-12-30).
 
-A background is chosen by eye, from a still of what each kind gives, drawn by
-that background's own renderer: **None**, **Pictures**, **Your photo**,
-**Pixels**, **ASCII** and **Flowing**. **None** gives the plain page and keeps
-every other choice, and picking a tile again brings back what it last drew
-([Application ground](application-ground.md)). What tunes the chosen one stands
-in one **Adjust** fold, and a renderer loads when its tile is first drawn.
+- **The theme** is three pictures of a small window, **System**, **Light** and
+  **Dark**, each in the colours its own preset paints, over the scenery in use
+  and with as much glass as the window has. They show what every choice below
+  them makes, so the page needs no sample of its own.
+- **Scenery** is a tile for each landscape, **Your photo** and **None**, each a
+  still drawn by the renderer the window uses. **More backgrounds** is a fold
+  with the rest, the drawn ones and the picture catalogue, and its closed row
+  names the one in use. **None** gives the plain page and keeps every other
+  choice, and picking a tile again brings back what it last drew ([Application
+  ground](application-ground.md)). The rows under the tiles are only the ones
+  the chosen background can use: **Dots**, **Strength**, **Motion**, **Show
+  behind** and the **Effect** fold. **Show behind** is two small windows drawn
+  with the chosen ground: **Everything**, the standard, first, and **Message
+  box** second. The ring says which tile is in use, so no
+  saved mark stands beside a set of pictures.
+- **Glass** is one slider, from none to the thinnest coat the text on it can
+  stand, and its sentence says what shows through now or why nothing can.
+  **Glass area** is the sidebar or the whole window, and is there while there
+  is glass.
+- **Accent** keeps the selected colour in view, also one that is not among the
+  first. **Theme accent** shows and restores the preset's own colour. The row's
+  sentence says what the chosen accent does, follow the theme or replace its own
+  colour. **All colors** reveals the full palette. Custom seed swatches keep
+  their hex readouts and a one-click Reset.
 
-A live workspace preview shows what the choices make, at the current interface
-and reading sizes. New interfaces start at 14px. Keep saved sizes, weights,
-density and font choices, including a saved 13px size. Editor, terminal and
-transcript sizes stay independent. The sample has the parts the real workspace
-has, in the same order. It follows the real theme, scheme, transparency and
-background as they are chosen, and draws the chosen background with the renderer
-the window uses, so what is seen is what the workspace gets. A person chooses
-which screen it shows (**Start screen** or **Thread**) and its size, and it has
-no Light, Dark or Glass switch of its own. Reduced transparency and increased
-contrast keep the sample opaque. In a narrow preview, start with the
-conversation so the saved controls are in reach. **Full preview** expands the
-sample without saving a preference. **Compact preview** folds it back. The fonts
-are set on the Text tab alone, so one choice has one place. Sidebar's Thread
-rows editor is the sidebar dialog's editor on the page. The preview shows Sample
-or Your threads, and the editor has Compact, Default and Detailed layouts, +
+Every slider in Settings is one row of dots, filled up to where it stands, with
+its value at the row's end.
+
+New interfaces start at 14px. Keep saved sizes, weights, density and font
+choices, including a saved 13px size. Editor, terminal and transcript sizes stay
+independent, and the fonts are set on the Text tab alone, so one choice has one
+place. Sidebar's Thread rows editor is the sidebar dialog's editor on the page,
+drawn as the page's own rows with no box round it. The preview shows Sample or
+Your threads, and the editor has Compact, Default and Detailed layouts, +
 Spacer, Row height, Copy from the other list and Reset. The preview shares the
 sidebar row, typography and density. A disabled suggestion switch names the
 setting that enables it in the same row, including for keyboard and touch users.
@@ -212,12 +245,13 @@ answers keeps the linked row in view as the parts above it fill in, until the
 person scrolls or presses something, and a row whose control is not ready takes
 focus itself.
 
-- **General** holds your identity, app updates, whether the desktop app keeps
-  running and opens at login, what the quit shortcut asks, and the default
-  folder. The background service is on This computer.
-- **Appearance** holds the theme, the window's glass, the background (its kinds,
-  the live preview, its Adjust fold and where it shows), accessibility, and
-  theme import and export.
+- **General** holds, in this order, who you are, whether the desktop app keeps
+  running and opens at login and what the quit shortcut asks, the default
+  folder, app updates and the built-in workspaces. The background service is on
+  This computer.
+- **Appearance** holds the theme, the scenery (what it is, how it is drawn and
+  where it shows), the window's glass, the accent, density and depth, the colors
+  (presets, contrast, style and the theme file), and accessibility.
 - **Text** holds Typography (the interface, code and terminal fonts) and Reading
   (transcript text size and width).
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
@@ -363,7 +397,7 @@ any of its four limits open the switch in Experimental.
 **Data & storage** opens on **Your data**: **Data folder**, **Backup**,
 **Restore** and **Export my data**. Backup's sentence names the newest backup's
 date and size once there is one, read from the backups on the computer and not
-from the last button press. Its name is optional, beside **Create backup**, and
+from the last button press. Its name is optional, which that sentence says too, and
 a name the host would refuse is said under the field while the person types: a
 name is lowercase letters, digits and dashes and starts with a letter or a
 digit, since it becomes part of a file's name. **Data folder**, in Octant's
@@ -396,24 +430,28 @@ as it is true, and settings that could not be read again say so above them, with
 **Retry**; how many agents may run at once is on Limits), ahead of the
 background service (see below).
 
-General opens on Your identity (the profile: Name, Email and Avatar color, all
-optional, which the section says), then **Hide account emails and usernames**
-(off by default, kept on this device only): when it is on, every place this
-window draws an account email, username or signed-in name shows a placeholder of
-similar width instead of the value. Click the placeholder, or press Enter or
-Space, to reveal it; it hides again when that control loses focus, including
-when its popover closes. The real value is not in the page, its title or its
-accessible name while it is masked, so copying and a screen reader cannot read
-it. Stored accounts, what agents see, and other computers stay as they are. The
-profile editor's own fields stay editable so a name or address can still be
-typed. The account face draws the person glyph instead of initials while names
-are hidden; a photo they imported is left. **Your instructions** (a multi-line
-field with its count, limit, a likely-secret warning, and Save, read-only where
-the window cannot change it) and Orchestration, the same field for coordinator
-threads ([Octant instructions](octant-instructions.md#settings)), open
-Instructions. **Hide account emails and usernames** remains independent of the
-[Broadcast display policy](secret-guard.md#broadcast-display-masking). Broadcast
-is off by default. Its [transcript](secret-guard.md#transcript-rendering),
+General opens on who you are, with no heading: the profile is one row with the
+face, the name (**Your profile** until there is one) and **Edit**, then **Hide
+account emails and usernames**. Edit unfolds Name, Email, Picture and, until
+there is a picture, Avatar color as rows under it, all optional, and becomes
+**Done**; a link or a search result for the profile opens them. **Hide account
+emails and usernames** is off by default and kept on this device only: when it
+is on, every place this window draws an account email, username or signed-in
+name shows a placeholder of similar width instead of the value. Click the
+placeholder, or press Enter or Space, to reveal it; it hides again when that
+control loses focus, including when its popover closes. The real value is not in
+the page, its title or its accessible name while it is masked, so copying and a
+screen reader cannot read it. Stored accounts, what agents see, and other
+computers stay as they are. The profile's own fields stay editable so a name or
+address can still be typed. The profile row's face and the account face draw the
+person glyph instead of initials while names are hidden; a photo they imported
+is left. **Your instructions** (a multi-line field with its count, limit, a
+likely-secret warning, and Save, read-only where the window cannot change it)
+and Orchestration, the same field for coordinator threads ([Octant
+instructions](octant-instructions.md#settings)), open Instructions. **Hide
+account emails and usernames** remains independent of the [Broadcast display
+policy](secret-guard.md#broadcast-display-masking). Broadcast is off by default.
+Its [transcript](secret-guard.md#transcript-rendering),
 [terminal](secret-guard.md#terminal-rendering), [diff
 preview](secret-guard.md#diff-previews) and [file preview, Usage and
 Settings](secret-guard.md#file-previews-and-settings) rendering scopes have no
@@ -741,8 +779,8 @@ row says who is signed in, its detail page offers sign out and sign in again,
 and its configuration fixes the base URL and asks for no key. The instances,
 commands, and credentials are the same on every page. A setting lives on the
 page of the thing it changes, and a moved setting keeps answering links to its
-old page. Appearance holds the look (theme, window glass, accessibility and the
-background), Text typography and reading, and Sidebar five groups: **Layout**
+old page. Appearance holds the look (theme, scenery, glass, colors and
+accessibility), Text typography and reading, and Sidebar five groups: **Layout**
 (width, the icon rail and plan usage at its foot), **Thread list** (Headings in
 the thread list, off by default; **Thread groups** ([Thread
 groups](workspace.md#thread-groups), off until the person turns it on or chooses
@@ -773,14 +811,10 @@ comes with a switch that is off, such as the two under Thread groups, or one on
 another tab, as Usage's preferences are while Requests is in front. A page of
 one place says nothing in view and keeps the scope for a screen reader.
 
-The background's starter pictures are one fold, whose closed row names the
-picture in use, and what tunes it stands in **Adjust**. The starter set menu
-gains a "From plugins" group, each entry named with its plugin, while installed,
-trusted and enabled plugins offer grounds; a pick is copied and saved once.
-Importing a theme file whose photo is not on this computer leaves the photo out
-and says so in one line under the import buttons. A Pixels ground showing
-another scene drops the dead photo quietly, since it draws no photo. Rows in
-Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
+Importing a theme file whose photo is not on this
+computer leaves the photo out and says so in one line under the import buttons.
+A drawn background showing another scene drops the dead photo quietly, since it
+draws no photo. Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
 sentence only when its label and control do not already say it, and never one
 that restates them. **Details** (`more`) is for a whole further fact with a
 consequence, never for one clause that belongs in the sentence or nowhere. It is
@@ -1064,7 +1098,8 @@ key. This computer's own facts are its state, its address and who can reach it;
 every other address, the certificate and its fingerprint wait behind **Other
 addresses and certificate**. A control's accessible name has the device's name.
 
-A paired browser's Computer settings uses the same rows, followed by New device
+A paired browser's Computer settings uses the same rows, flat on the page with no
+box around them, followed by New device
 and Every device. Signing out the others, pausing and revoking every device each
 say what they do to this browser. **Sign out all other devices** and its
 confirmation say which browser stays paired. When the current session matches an
@@ -1159,9 +1194,9 @@ the computer itself, and a paired browser shows one line saying so.
 - **Accept** leads the page, and only while there is something to answer. The
   same questions stand as a notice in any other page of a desktop window, and
   not as both at once.
-  - **Accept a new iPhone or iPad?** says when it asked, with **Enter its
-    code…** and **Not mine**. It names what the device is, never what it calls
-    itself, and no code is on this screen. The dialog behind the first has a
+  - **Accept a new iPhone or iPad?** says when it asked, with **Not mine**
+    and **Enter its code…**. It names what the device is, never what it calls
+    itself, and no code is on this screen. The dialog behind the second has a
     field for the eight digits on the other device's screen and says that only
     the Octant app there shows them. It sends them by itself half a second after
     the eighth, and stays open when a code is wrong.
@@ -1317,7 +1352,11 @@ failed) beside the answers. A row's small add form (Add folder, Block a tool,
 Let a credential through, a service address) is `SettingsAddField` in the row
 itself, and a refused entry's reason stands under its field, also for a path or
 address the field can never hold, never in a notice under the section. A form
-with more than two fields opens in `SettingsFormDialog` instead.
+with more than two fields that a row opens on demand opens in
+`SettingsFormDialog` instead. A form that stands on a page, such as adding a
+server, plugin or marketplace to Claude Code or Codex, is setting rows
+(`SettingField`): each field's name, its hint and the field at the row's end. It
+ends in `SettingsFormFoot`, with what is wrong and the button that goes on.
 
 Keybindings have their own destination. Each area (App, Threads, Composer,
 Files, Review, Terminal) is a section of its own, one of the page's **On this
@@ -1353,8 +1392,11 @@ are on Threads.
 Ready providers open onto a bounded model list with search, shown counts, and
 shared visibility switches. Routine connection diagnostics and capabilities use
 a separate disclosure; setup and authentication guidance remains visible. A
-destructive group is its own section at the end of its page. A number is the
-shared field (`oct-field`), and the arrow keys step it. A preset choice shows a
+destructive group is its own section at the end of its page, with no box: its
+rows look like any others and the red is on the button. A number is the shared
+field (`oct-field`) with its unit inside it, so a press on the unit puts the
+caret in the number; the note on its range stands under the field, and the arrow
+keys step it. A preset choice shows a
 sample drawn from the preset's own tokens, so a theme can be seen before it is
 chosen. Every control uses the owned Octant/shadcn adapter and either saves
 immediately or uses a compact Save action for a compound form. Save controls
@@ -1396,9 +1438,9 @@ General's **What a check sends** says what an update check sends. Text's **Code
 typography**, **Terminal typography** and each **Custom font stack** are folds,
 and so is Appearance's **Theme file**. A pasted theme that is refused (not JSON,
 too large or not a theme) says why under the field, which is marked invalid,
-until the text changes. **Reset theme** acts, like theme import and export on
-the same page, on the whole theme: the look, the background and the fonts. It
-acts at once and offers **Undo** in the window's notice ("Theme reset"), which
+until the text changes. **Reset theme** stands beside Appearance's title and
+acts, like theme import and export on the same page, on the whole theme: the
+look, the background and the fonts. It acts at once and offers **Undo** in the window's notice ("Theme reset"), which
 puts the whole theme back as it was. Installed skills and collision diagnostics
 scroll within a bounded collection while search, counts, and Show all stay in
 reach.
@@ -1411,13 +1453,13 @@ other part that leaves the computer: it runs only on a button press, says it sen
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
-Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
+**Colors** has the light and the dark preset and a continuous **Contrast** slider (`0–100`, default `50`)
 for built-in presets that softens or sharpens borders, controls, and muted text
 while holding enabled labels at 4.5:1 on the workspace, selected tool, popup,
 cards and opaque composer. Increased contrast disables this slider. Density and
 [Depth](../../DESIGN.md#depth) are described in [DESIGN.md:
 Appearance](../../DESIGN.md#appearance). Settings saved before Depth existed are
-Flat. Changing depth leaves layout, density and transparency intact. A Custom
+Flat. Changing depth leaves layout, density and glass intact. A Custom
 preset per mode has no slider: it starts with readable Ground, Ink and Accent
 seeds and has a contrast step of Soft, Standard or Firm. A refused edit shows
 the failing role, a colour sample and its contrast ratio while keeping the last
@@ -1436,9 +1478,9 @@ providers and endpoints**. On Accounts the providers found on this computer come
 first. Being found only orders the list: nothing is chosen for the person. The
 page's **Add provider** and first run open on Accounts; **Add endpoint** opens
 on the endpoint side. Either side opens with nothing chosen and Next off until a
-card is chosen. A provider's own **Add account** opens the same dialog titled
+provider is chosen. A provider's own **Add account** opens the same dialog titled
 with that provider's name, with the provider chosen and on the step after it,
-Connect; Back still reaches the cards. On Verify the account name, instructions
+Connect; Back still reaches the list. On Verify the account name, instructions
 and selectable command identify the sign-in. Codex, Claude Code subscriptions,
 both Google account choices for Antigravity and [supported separate ACP
 accounts](runtime-acp.md#separate-acp-account-sign-in) offer **Sign in** here
@@ -1463,7 +1505,8 @@ Provider and skill lists say how many are ready. On Providers & Models a
 provider is one row: its mark (the licensed bundled mark, or a monogram when
 there is none, never an approximation of a brand mark), its name, its state, its
 switch and the way in (`aria-expanded`). A provider a person opens becomes the
-page, with every control and fact. **Providers** (Back), the row's own control,
+page, with every control and fact, and says nothing about the other providers.
+**Providers** (Back), the row's own control,
 or Escape returns to the list and puts focus back on that control. The page
 opens at most one row by itself, in place in the list, the first that needs
 attention (a sign-in, or a binary the scan found for a broken runtime), and none
@@ -1568,59 +1611,6 @@ one state. An opened skill says in one sentence whether it is in use and where
 it comes from; whether the person reviewed and trusted it, its size and its
 identifier live behind Details.
 
-The usage records open on requests, input, output, and how the tokens were
-counted (**Exact**, **Estimated**, **Corrected later**, **Out of date**, **Not
-counted**; the filter **Token count** uses the same words, and a kind of request
-is named in words too). A thread nothing was counted for says so across its row,
-and that it failed when it did; one missing figure is a dash. The Activity
-section draws a chart above the daily, weekly, or cumulative breakdown table. A
-missing report leaves a gap marked **No report**. A reported zero is a reading
-and keeps its mark. Every count on the Usage pages is written in one form. The
-thread table shares readings with Thread info. Input cache hit, speed, and first
-token are columns when measured. Opening a row lists that thread's turns.
-Reasoning, cache, execution time, and latency are in Operational details. The
-standalone Usage destination also exposes provider capacity independently of
-ledger loading. Each provider window leads with its remaining percentage and an
-accessible meter, followed by its reset countdown. Account, model, and
-provider-instance scopes remain distinct. An elapsed reset shows Awaiting
-updated limits until a fresh reading arrives; it never implies refilled
-capacity. On Usage each provider leads with a large share left, taken from its
-reading closest to running out and naming that window (and the account, where
-accounts pool; never an average), with an arrow when spending is ahead of or
-behind an even pace over the window. Each bar carries a pace marker where even
-spending would be now (on a bar of what is left, the elapsed share measured from
-the full end), and a forecast: what comes back and when ("+30% back in 1d 1h"),
-and whether the share left lasts until the reset or runs out about when, at the
-pace up to the reading. The forecast uses only the used share, the window's
-length as its name states it, its reset time and when it was read. A window with
-no reset shows neither; a window whose length is not named (monthly, overage,
-request and token buckets) gets only what comes back; a spent window and the
-first twentieth of a window get no pace; and a reading kept after a failed
-refresh, whether the host reported the failure or the refresh request itself
-failed, gets only the marker. The forecast works from the unrounded share; only
-what is shown is rounded down. A window the provider flags exhausted while extra
-usage is still allowed (pay as you go, overage) reads 0% left and is not called
-a limit reached. When the provider stops an account and flags every window, the
-headline names the window with the least left, and says No window reported full
-when each still has a share. No plan size, vendor usage endpoint or credential
-is involved. A provider with more than one account on this computer reads as one
-row: each limit window shows every account in it, ordered by which refills
-first, and names the soonest reset. There is no averaged share, since Octant
-does not know each account's plan size; an account with no reading for a window,
-including one that has not reported yet, is labelled No reading, never zero, and
-is not listed again under Not reporting limits; an account the provider says is
-spent says Limit reached, keeping the share a window still reports beside it
-("Limit reached · 60% of this window left"), since Codex flags the account
-rather than the window that ran out; a reading whose reset passed says Awaiting
-updated limits; and the row says each account is counted on its own, because
-Octant has no account identity to tell that two entries are one account. A
-provider pools only when it has a window to draw, so an account that reports
-only an account-wide limit keeps its own row and warning. Only accounts of one
-service pool: Claude Code, Codex, OpenCode, Devin and Mistral Vibe. Two
-OpenAI-compatible, Anthropic-compatible or Azure Foundry endpoints keep their
-own rows, since one protocol is often two services with their own quotas. Each
-account's full reading sits behind **Each account**.
-
 ## Skills & connectors, and Usage cards
 
 **Skills & connectors** has five tabs: **Connectors** (the curated catalog,
@@ -1635,7 +1625,9 @@ holds it now. **Skills** lists discovered `SKILL.md` skills and the **Skill
 folders**, with no Marketplace view. A connector row says what the service is,
 from the bundled list's own description. An installed item or a found server
 says where it comes from instead, or its category where that differs from the
-fold it sits in. The list has one **Filter** menu (Kind, State and, with more
+fold it sits in. A service's mark is drawn bare and in the words' ink, under the
+fold's own mark, in every colour style. A switch ends its row, on these pages as
+on every other: what else a row offers stands before it. The list has one **Filter** menu (Kind, State and, with more
 than one, Provider). A row says **High authority** in words only on an item that
 has it, and the level of the others is kept for assistive technology. A search
 or filter that leaves nothing says **No tools match.** with **Clear search**
@@ -1654,8 +1646,9 @@ account on a Chat thread outside a Project), the main action is "Allow all tools
 of this server", the detail says a server is asked about once, and a local
 window also offers "Allow only this tool". For a network server on a thread that
 has read outside content the action is "Allow this server in this thread", and
-the detail says why. Otherwise it is "Approve once". Not built yet: the mobile
-approval card does not show these choices. Settings › Permissions lists those
+the detail says why. Otherwise it is "Approve once". The phone's card
+shows the same choices, and offers "Allow only this tool" where its session
+acts as the host's own person. Settings › Permissions lists those
 answers by Project, each with Revoke, under **What you have allowed**, beside
 Remembered websites. Taking a remembered answer back narrows what an agent may
 do, so **Forget** and **Revoke** there run at once. Settings › Threads shows the
@@ -2117,38 +2110,94 @@ The Usage destination opens local provider history by default when that host
 supports it. Its sources are named for what a person reads: **Spending** is the
 providers' own history on this computer, with cost. **Requests** shows the
 requests and tokens Octant counted itself. **Turn health** shows how turns went.
+In Settings the three are tabs in the page's bar, with the tab's own tools at
+its end, and each opens on its figures in columns parted by room, on an
+880px column. The last column holds what is
+left of the plan where a provider has reported it: the account closest to
+running out, a meter for each window, from the reading the app already has.
 Spending and Requests stay separate. Requests and Turn health cover the Projects
-open in the window. When that is not all of them, one line under the tabs names
-those they cover, or says that none is open, and an empty Requests page never
-says that nothing was recorded. Their totals are never added. Spending opens on
-Tokens when no model used in the period has a price Octant knows, and says once
-that the cost is unknown. A measure the person picks stays. Overview then offers
-**See plan limits**, which such an account is billed by, and a figure no
-provider reported says "Not reported" and never leads. How exact the Requests
-totals are is said in words ("13 exact · 1 estimated"), and when every request
-was exact it says **All measured exactly**. Requests' filters read their empty
-value as **Any provider**, **Any model**, **Any computer**. A period change
-replaces the query, cancels the previous read, and cannot render a late result
-under the new period. A refresh keeps the previous reading visible. Resumable
-imports continue in bounded batches; read errors and hard limits remain visibly
-partial.
+open in the window. When that is not all of them, one line over the figures
+names those they cover, or says that none is open, and an empty Requests page
+never says that nothing was recorded. Their totals are never added. Spending
+opens on Tokens when no model used in the period has a price Octant knows, and
+says once that the cost is unknown. A measure the person picks stays. The
+chart's heading then offers **See plan limits**, which such an account is billed
+by, and a figure no provider reported says "Not reported" and never leads. How
+exact the Requests totals are is said in words ("13 exact · 1 estimated"), and
+nothing is said when every request was exact, which the mark beside the figures
+explains. Requests' filters read their empty value as **Any provider**, **Any
+model**, **Any computer**. A period change replaces the query, cancels the
+previous read, and cannot render a late result under the new period. A refresh
+keeps the previous reading visible. Resumable imports continue in bounded
+batches; read errors and hard limits remain visibly partial.
 
 Under **Requests**, **Threads** shows [each thread's
 readings](provider-usage.md#context-and-usage-accounting) in a table, with
 **Show turns** and **Hide turns**. Turn costs distinguish estimates from
 provider reports.
 
+The usage records open on requests, input, output, and how the tokens were
+counted (**Exact**, **Estimated**, **Corrected later**, **Out of date**, **Not
+counted**; the filter **Token count** uses the same words, and a kind of request
+is named in words too). A thread nothing was counted for says so across its row,
+and that it failed when it did; one missing figure is a dash. **Tokens a day**
+draws a column of dots for each day, week or running total, above the same
+readings in a table. A missing report leaves a gap marked **No report**. A
+reported zero is a reading and keeps its mark. Every count on the Usage pages is
+written in one form. The thread table shares readings with Thread info. Input
+cache hit, speed, and first token are columns when measured. Opening a row lists
+that thread's turns. Reasoning, cache, execution time, and latency are in
+Operational details.
+
 **Provider limits** is the third choice (`Limits`) beside `Cost` and `Tokens`
 under Spending, where a period does not apply, and pools a provider's accounts
 across this computer and directly paired computers that share their readings
-with this window. The **Environments** menu chooses which computers to show.
-Each quota window states its name, remaining share, pace trend and forecast,
-with an even-pace marker and the accounts' countdowns. Each account's full
-reading is behind **Each account**. The same sign-in on two computers counts
-twice because Octant does not match account identities across computers. A
-disconnected computer keeps its last reading marked **Stale** while the view is
-open. A missing reading is **Unavailable**. Refused access clears the computer's
-reading.
+with this window. The **Environments** menu chooses which computers to show. The
+same sign-in on two computers counts twice because Octant does not match account
+identities across computers. A disconnected computer keeps its last reading
+marked **Stale** while the view is open. A missing reading is **Unavailable**.
+Refused access clears the computer's reading.
+
+Each limit is one row in the same four places: its name, a
+[meter](../../DESIGN.md#figures-meters-and-charts) of what is left, that share
+in words, and when it resets, with the full date in the tooltip. Account, model,
+and provider-instance scopes remain distinct. An elapsed reset shows Awaiting
+updated limits until a fresh reading arrives; it never implies refilled
+capacity. On Usage each provider's heading ends with the reading closest to
+running out, naming that window (and the account, where accounts pool; never an
+average), with an arrow when spending is ahead of or behind an even pace over
+the window. A line through the meter marks where even spending would be now (on
+a meter of what is left, the elapsed share measured from the full end), and
+under it stands whether the share left lasts until the reset or runs out about
+when, at the pace up to the reading. The forecast uses only the used share, the
+window's length as its name states it, its reset time and when it was read. A
+window with no reset, or whose length is not named (monthly, overage, request
+and token buckets), shows neither; a spent window and the first twentieth of a
+window get no forecast; and a reading kept after a failed refresh, whether the
+host reported the failure or the refresh request itself failed, gets only the
+line. The forecast works from the unrounded share; only what is shown is rounded
+down. A window the provider flags exhausted while extra usage is still allowed
+(pay as you go, overage) reads 0% left and is not called a limit reached. When
+the provider stops an account and flags every window, the headline names the
+window with the least left, and says No window reported full when each still has
+a share. No plan size, vendor usage endpoint or credential is involved.
+
+A provider with more than one account on this computer reads as one: each limit
+window has a row for every account in it, ordered by which refills first. There
+is no averaged share, since Octant does not know each account's plan size; an
+account with no reading for a window, including one that has not reported yet,
+is labelled No reading, never zero, and is not listed again under Not reporting
+limits; an account the provider says is spent says Limit reached, keeping the
+share a window still reports under it ("60% of this window left"), since Codex
+flags the account rather than the window that ran out; a reading whose reset
+passed says Awaiting updated limits; and the heading says each account is
+counted on its own, because Octant has no account identity to tell that two
+entries are one account. A provider pools only when it has a window to draw, so
+an account that reports only an account-wide limit keeps its own row and
+warning. Only accounts of one service pool: Claude Code, Codex, OpenCode, Devin
+and Mistral Vibe. Two OpenAI-compatible, Anthropic-compatible or Azure Foundry
+endpoints keep their own rows, since one protocol is often two services with
+their own quotas. Each account's full reading sits behind **Each account**.
 
 Settings › Usage leads with Spending. Its preferences stand below, in
 **Preferences**, shown under Spending alone (under Requests where the host has
@@ -2162,7 +2211,7 @@ Delete. Filters that match nothing keep the filters where they stand and say
 last update, Octant health's peaks) uses the short date, the full date in the
 tooltip. History has the total, the provider list and a daily chart. A period
 with no recorded request says so once, as one line (**No usage in this
-period.**) in place of the total, Totals and the breakdown, with Source coverage
+period.**) in place of the figures and the breakdown, with Source coverage
 kept below it; where no provider with a history on this computer is set up, it
 offers **Open Providers & Models**, since that is what would change it. A read
 that failed with nothing to show says so once (**History could not be read.**)
@@ -2188,17 +2237,17 @@ be told from every other provider's on every bundled theme, with red-green
 colour blindness too, since any two can meet ([Colour
 roles](../../DESIGN.md#colour-roles-and-surfaces)). Providers without a colour
 of their own share one part, named **Other** when there are several. Under Mono,
-increased contrast and forced colours the parts differ in ink or texture, the
-same for a provider in every period. Ticks start at zero and cover the largest
-day. A tick or cost under a cent keeps enough digits to distinguish it from
+increased contrast and forced colours the parts differ in ink or in a check, the
+same for a provider in every period. The scale covers the largest
+day. A figure or cost under a cent keeps enough digits to distinguish it from
 zero. Pointing at a day or focusing it shows its readings, and the plot never
 moves for it. The plot is one tab stop. The arrow keys, Home and End move
 between days, Escape closes the readout, and each day's mark is named with its
 readings.
 
-Totals hold processed tokens, input cache hit rate and estimated cache savings,
-and **Tokens by type** alone splits the total into input, cache read, cache
-write and output, so no figure stands twice under two names. Input already
+The figures hold processed tokens, input cache hit rate and estimated cache
+savings, and **Tokens by type** alone splits the total into input, cache read,
+cache write and output, so no figure stands twice under two names. Input already
 includes cache reads and writes, so input no request measured by type is its own
 part (Input not broken down); a type nobody measured reads Unavailable, and a
 partly measured one says how many requests measured it. There is no cost split
@@ -2210,44 +2259,46 @@ can be opened. Unknown prices and missing quota measurements are unavailable,
 never zero. API estimates, provider-recorded costs, pricing revisions, and
 measured-record coverage remain distinguishable.
 
-One line on each of the three sources says what it counts, since their figures
-for the same work differ, and inside Requests the thread table and Top consumers
-each say how they add up. Other explanations open on hover or a press: where the
-history comes from, that costs are in USD and are not a subscription invoice,
-and what provider limits include. A state of the read itself (reading, failed,
-incomplete, no source) and the count of unpriced requests stay on the page.
+Each tab's bar has a mark that says what it counts, since the three figures for
+the same work differ, and inside Requests the thread table and Top consumers
+each say how they add up. Other explanations open on hover or a press: that
+costs are in USD and are not a subscription invoice, and what provider limits
+include. A state of the read itself (reading, failed, incomplete, no source) and
+the count of unpriced requests stay on the page.
 
 Turn health is the third source, offered when the host answers turn diagnostics.
 It reads how turns went across every provider and mode ([architecture: reading
 how turns went](provider-usage.md#context-and-usage-accounting)) and has its own
-Range (24 hours to all recorded turns), Mode, Provider, and Trend-by controls.
-It leads with typical output speed, typical wait for the first token, finished
-share and failed turns. **More turn metrics** shows turn count, stopped turns,
-turns cut at the output limit, tool failure rate, slow first token, typical and
-slow turn length, retries, provider-reported cost and likely cache misses. For a
-bounded range each reading shows its change against the same span before, toned
-by which way is good. The charts have hover readings and a table. They cover How
-turns ended (finished, stopped and failed, by day or hour, with the share that
-failed or stopped; a stop is a person's own choice and is never drawn as a
-failure); Speed over time (typical first token and speed); Model comparison
-(typical and p95 first token and speed); and What fails most (failed turns by
-cause, failing tools): a failing tool is ranked by the share of its calls that
-failed. A tool is named as a thread names it, never by the name its server gives
-it, in the tables too. A tile's change is shown only beside the reading whose
-span it was measured against. The details are: Turn health by model with p50 and
-p95 first-token, speed, and turn length, its rarer figures (input cache hit,
-tool failures, retries, likely misses, cost); Turns by day or hour with every
-bucket's turns, failures, stops, tool failures, retries, first token, and speed;
-Failures by cause with the newest redacted message; Tools, most failures first;
-Retries, limits, and waits; Turns to investigate, whose Open button leaves Usage
-for that thread; Likely prompt-cache misses, worded as a likelihood; and Octant
-health, a restart note with **Show as charts** (memory in use, event-loop
-stalls, longest stall, slow database statements, request p95, database size,
-each with its peak and when) and **Show as a table**, both closed at first. A
-figure no turn measured is left out or reads Unavailable, never zero. A range
-with no turns says so. **Copy** takes the whole report as JSON for offline
-analysis. Whatever a table cuts is whole in its tooltip, and a table too wide
-for the window scrolls inside its group, never the page. Every Usage table,
+Range (24 hours to all recorded turns) in the bar, with Mode, Provider and
+Trend-by behind **Filters**, which says how many are on. It leads with typical
+output speed, typical wait for the first token, finished share and failed turns.
+**More turn metrics** shows turn count, stopped turns, turns cut at the output
+limit, tool failure rate, slow first token, typical and slow turn length,
+retries, provider-reported cost and likely cache misses. For a bounded range
+each reading shows its change against the same span before, toned by which way
+is good. The charts have hover readings and a table. They cover **Turns a day**
+(finished, stopped and failed, by day or hour; a stop is a person's own choice
+and is never drawn as a failure); **Day by day** (typical first token, typical
+speed and the share that failed or stopped, each on its own scale); Model
+comparison (typical and p95 first token and speed, as ranked rows with their
+figures); and What fails most (failed turns by cause, failing tools): a failing
+tool is ranked by the share of its calls that failed. A tool is named as a
+thread names it, never by the name its server gives it, in the tables too. A
+figure's change is shown only beside the reading whose span it was measured
+against. The details are: Turn health by model with p50 and p95 first-token,
+speed, and turn length, its rarer figures (input cache hit, tool failures,
+retries, likely misses, cost); **Every day in a table** with every bucket's
+turns, failures, stops, tool failures, retries, first token, and speed; Failures
+by cause with the newest redacted message; Tools, most failures first; Retries,
+limits, and waits; Turns to investigate, whose Open button leaves Usage for that
+thread; Likely prompt-cache misses, worded as a likelihood; and Octant health, a
+restart note with **Show as charts** (memory in use, event-loop stalls, longest
+stall, slow database statements, request p95, database size, each with its peak
+and when, or the reading under the pointer) and **Show as a table**, both closed
+at first. A figure no turn measured is left out or reads Unavailable, never
+zero. A range with no turns says so. **Copy** takes the whole report as JSON for
+offline analysis. Whatever a table cuts is whole in its tooltip, and a table too
+wide for the window scrolls inside its group, never the page. Every Usage table,
 chart and drill-down names a model in words, as the composer names one no
 catalogue has described ("atlas-large" reads "Atlas Large"), with the id in its
 tooltip. The Model filter takes the id. A note every turn of a thread shares (as
@@ -2258,7 +2309,7 @@ The following canonical map applies to the Usage flow and its Settings entry:
 | Capability      | Canonical owner                                                             | Source of truth                                 | Allowed variants                                                                | Verification                                 |
 | --------------- | --------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------- |
 | Table Selection | UsageWorkspace, ProviderUsageHistoryWorkspace, and TurnDiagnosticsWorkspace | Usage contracts and this document               | Read-only model/day/detail tables; no bulk selection                            | Usage component tests and narrow rendered QA |
-| Select/Listbox  | OctantSelectField and OctantToggleGroup                                     | Shared UI adapters                              | Select fields for filters, period and measure; a toggle group for the source    | Shared-control and Usage interaction tests   |
+| Select/Listbox  | OctantSelectField and OctantToggleGroup                                     | Shared UI adapters                              | Select fields for filters, period and measure; tabs for the source              | Shared-control and Usage interaction tests   |
 | Date            | ProviderUsageHistoryWorkspace period controls                               | LocalUsageHistoryRequest                        | Last 24 hours, 7, 30, and 90 days; explicit viewing timezone                    | Range and stale-response tests               |
 | Form            | UsageDashboard filters and shared field adapters                            | UsageQueryFilter                                | App-owned validation; retained filter values                                    | UsageDashboard tests                         |
 | Scrollbar       | Usage workspace viewport and table scroll regions                           | usageWorkspace.css and providerUsageHistory.css | One page scroller; horizontal table overflow and disclosed chart-data scrolling | Narrow viewport and keyboard QA              |

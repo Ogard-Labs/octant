@@ -513,13 +513,14 @@ the model at another size.
   words, but only to the endpoint the person chose. Revisit if a default
   hosted third-party search provider ships. A tool the thread was not offered
   refuses as `tool-unavailable` without reaching policy or a person. A harness
-  `bash`, `goal-check`, or `diagnostics` command on an approval-gated or auto-accept-edits Code
-  thread runs on the `proxied` OS level: the OS rules deny it direct egress and
+  `bash`, `goal-check`, or `diagnostics` command on an approval-gated or
+  auto-accept-edits Work or Code thread runs on the `proxied` OS level: the OS
+  rules deny it direct egress and
   open only its launch's loopback proxy, its environment names that proxy, and
   the host proxy decides each outside connection by the thread's and Project's
   per-host rules, with expiry and learn-mode proposals a person confirms. A
   launch whose proxy or start record is missing never runs its command. Full
-  access keeps `allow`, and Plan, Work, Chat, and a child without network
+  access keeps `allow`, and Plan, Chat, and a child without network
   authority keep `none`. [Harness tool egress rules](network-egress.md#harness-tool-egress-rules)
   owns the design. `nativeHarnessEgress.hostile.test.ts` holds the
   adversarial proofs, including its `commands on proxied network` probes under
@@ -872,10 +873,10 @@ the model at another size.
   navigation row carries `awaitingInput` with the `approval` kind, Chat's carries
   it with `executing` false and the `approval` kind, and Code's carries
   `awaitingInput` with `executing` false and `awaitingKind` naming what a live
-  turn asks, its provider's question (`user-input`) included, so the sidebar mark and
-  the pane header say what the thread asks of the person (**Permission** or
-  **Input**, not **Working**) and the thread's attention signal reads "Waiting for your
-  approval". The pending-requests read lists it as a `lead-approval` row (see
+  turn asks, its provider's question (`user-input`) included, so the sidebar row, and
+  in a split the pane's header, say **Needs you** and not **Working**, the row's name
+  says what it asks for (permission or input), and the thread's attention signal reads
+  "Waiting for your approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
   choices, host ticks, and outside-content note as the Agents tab. Deny comes
@@ -909,8 +910,8 @@ the model at another size.
   navigation row carries `awaitingInput` with `executing` false and
   `awaitingKind` naming the wait (`approval` or `user-input`) for any turn
   parked on a question this process can still answer, so a Chat question,
-  the lead's or a provider's, reads **Input** in the sidebar
-  mark, the pane header, and the Inbox. A Work lead's question waits in
+  the lead's or a provider's, reads as waiting for input in the sidebar row's
+  name and the Inbox, and in a split the pane's header says **Needs you**. A Work lead's question waits in
   `NativeHarnessQuestionStore`: Work's board files the thread under Needs you
   and its navigation row carries `awaitingInput` with the `user-input` kind,
   exactly as for a pending Work question (a pending Work request, then the

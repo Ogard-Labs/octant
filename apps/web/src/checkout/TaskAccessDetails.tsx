@@ -263,7 +263,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
                       <OctantButton
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         onClick={recover(limit.recovery)}
                       >
                         {limit.recovery === "provider-settings"
@@ -286,7 +286,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
                 <OctantButton
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={context.onOpenProtectedFiles}
                 >
                   Protected file guidance
@@ -310,7 +310,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
             <OctantButton type="button" size="sm" variant="ghost" onClick={close}>
               Close access details
             </OctantButton>
-            <OctantButton type="button" size="sm" variant="outline" onClick={read.refresh}>
+            <OctantButton type="button" size="sm" variant="secondary" onClick={read.refresh}>
               Refresh access report
             </OctantButton>
           </div>

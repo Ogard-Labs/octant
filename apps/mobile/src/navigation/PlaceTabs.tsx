@@ -35,7 +35,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
           paddingHorizontal: 6,
           borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         selected: {
@@ -51,7 +51,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
           alignItems: "center",
           justifyContent: "center",
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         disabled: { opacity: 0.45 },

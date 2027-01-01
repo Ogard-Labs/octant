@@ -31,6 +31,10 @@ import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-s
 
 const sharedStylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
+const componentsStylesheet = readFileSync(
+  resolve(import.meta.dirname, "../styles/components.css"),
+  "utf8",
+);
 const sheetStylesheet = readFileSync(
   resolve(import.meta.dirname, "../styles/side-panel-sheet.css"),
   "utf8",
@@ -797,38 +801,34 @@ describe("the Environment card", () => {
     expect(screen.getByText("Live files")).toBeVisible();
   });
 
-  it("keeps the inspector on the opaque workspace surface with one quiet edge", () => {
-    const card =
-      dockStylesheet.match(/\n\.floating-environment \{([^}]*background[^}]*)\}/)?.[1] ?? "";
-    expect(card).toMatch(/background:\s*var\(--workspace-tool-surface\)/);
-    expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
-    expect(card).toMatch(/box-shadow:\s*none/);
-    expect(card).toMatch(/backdrop-filter:\s*none/);
+  it("is one of the app's floats as a card, and a plain page of what it stands in otherwise", () => {
+    // In the lists of the shared material, so it never drifts from a menu or a
+    // popover, also where the glass is off.
+    const lists = [...componentsStylesheet.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => /\.floating-environment--card\b/.test(selector ?? ""))
+      .map(([, selector, body]) => ({ selector: selector ?? "", body: body ?? "" }));
+    expect(lists.length).toBeGreaterThanOrEqual(3);
+    for (const { selector } of lists) expect(selector).toMatch(/\[data-slot="popover-content"\]/);
+    expect(lists[0]?.body).toMatch(/background:\s*var\(--octant-float-glass\)/);
+    expect(lists[0]?.body).toMatch(/backdrop-filter:\s*var\(--octant-float-blur\)/);
     expect(
-      ruleBody(
-        dockStylesheet,
-        '.floating-environment:not([data-pinned="true"], [data-placement="tools"])',
-      ),
-    ).toMatch(/outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/);
+      ruleBody(dockStylesheet, ".floating-environment:not(.floating-environment--card)").trim(),
+    ).toBe("background: var(--workspace-tool-surface);");
   });
 
-  it("stands in the tools' column as one of the panel's pages, at a width its rows still read in", () => {
-    const page = ruleBody(dockStylesheet, '.floating-environment[data-placement="tools"]');
-    expect(page).toMatch(/border-radius:\s*0/);
-    expect(page).not.toMatch(/outline|box-shadow/);
+  it("stands in the tools' column at a width its rows still read in", () => {
     // Label and value stay within reach of each other however wide the column
-    // is, and a phone's whole width is filled.
+    // is, and where the sheet is as wide as the window that width is filled.
     expect(ruleBody(dockStylesheet, ".floating-environment__body > *")).toMatch(
-      /max-width:\s*31rem/,
+      /max-width:\s*40rem/,
     );
-    // A phone is hardly wider, so there they end where the header does.
+    // There they end where the header does: short of it they read as cut off.
     expect(sheetStylesheet).toMatch(
-      /@media \(max-width: 480px\) \{\s*\.floating-environment \.floating-environment__body > \* \{\s*max-width: none;/,
+      /@media \(max-width: 680px\) \{(?:(?!\n\}).)*\.floating-environment \.floating-environment__body > \* \{\s*max-width: none;/s,
     );
   });
 
-  it("stands an unpinned inspector clear of the pane as a card, and a pinned one against the thread on a line", () => {
-    // Both took the same track at full height, so the pin changed one hairline.
+  it("stands unpinned as a card under the thread's header, and pinned as a column of the pane on a line", () => {
     const card = ruleBody(
       dockStylesheet,
       `.floating-environment:is(
@@ -838,17 +838,27 @@ describe("the Environment card", () => {
     );
     expect(card).toMatch(/align-self:\s*start/);
     expect(card).toMatch(
-      /max-height:\s*calc\(100% - var\(--oct-space-2\) - var\(--oct-space-3\)\)/,
+      /max-height:\s*calc\(100% - var\(--oct-space-1\) - var\(--oct-space-3\)\)/,
     );
     expect(card).toMatch(
-      /margin:\s*var\(--oct-space-2\) var\(--oct-space-2\) var\(--oct-space-3\) 0/,
+      /margin:\s*var\(--oct-space-1\) var\(--oct-space-3\) var\(--oct-space-3\) 0/,
+    );
+    // The header keeps the pane's whole width over a card, so its buttons stay
+    // under the pointer that opened it.
+    const shared = sharedStylesheet.replace(/\s+/g, " ");
+    expect(shared).toMatch(
+      /\.floating-environment--card\) > :is\(\.workspace-pane__header, [^{]*\{ grid-column: 1 \/ -1; \}/,
+    );
+    expect(shared).toMatch(
+      /\.floating-environment--card\) > \.workspace-pane__header \{ grid-row: 1; \}/,
     );
     const flat = dockStylesheet.replace(/\s+/g, " ");
     expect(flat).toMatch(
       /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] \{ border-inline-start: 1px solid var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
     );
+    // No row of it stands on the landscape at the thread's foot.
     expect(flat).toMatch(
-      /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] > \.floating-environment__controls \{ border-bottom-color: var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
+      /\.workspace\[data-octant-scenery\] [^{]*> \.floating-environment__body \{ margin-bottom: var\(--oct-scenery-foot-h\); \}/,
     );
   });
 
@@ -914,7 +924,7 @@ describe("the side panel's stylesheet", () => {
     expect(
       ruleBody(
         dockStylesheet,
-        ".dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty)",
+        '.dock-tile__bar:not([data-has-controls]):has(.dock-tile__lead-slot[data-holds="nothing"])',
       ),
     ).toMatch(/display:\s*none/);
   });
@@ -922,33 +932,27 @@ describe("the side panel's stylesheet", () => {
   it("leaves Browser navigation independent of compact tool headers", () => {
     const rail = dockStylesheet.match(/\.right-utility-dock__tool\s+:is\(([^)]*)\)\s*\{([^}]*)\}/);
     expect(rail).not.toBeNull();
-    for (const toolbar of [
-      ".code-file-explorer__head",
-      ".code-delivery-pane__toolbar",
-
-      ".side-chat__header",
-    ]) {
+    for (const toolbar of [".code-delivery-pane__toolbar", ".side-chat__header"]) {
       expect(rail?.[1]).toContain(toolbar);
     }
-    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
+    expect(rail?.[2]).toMatch(/min-height:\s*var\(--oct-tool-bar-h\)/);
     expect(rail?.[2]).toMatch(/background:\s*transparent/);
   });
 
-  it("aligns tool and thread tabs while reserving room for the close button", () => {
+  it("draws one tab everywhere: only the open one is filled, and its close never moves it", () => {
     const selected = ruleBody(
       sharedStylesheet,
       '.content-tab:has([role="tab"][aria-selected="true"])',
     );
-    expect(selected).toMatch(/background:\s*var\(--oct-fill-1\)/);
+    expect(selected).toMatch(/background:\s*var\(--oct-wash-selected\)/);
     expect(selected).not.toMatch(/box-shadow/);
-    expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/background:\s*var\(--oct-fill-4\)/);
-    expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/height:\s*28px/);
-    // Browser pages keep the smaller tab. Only the two top strips align.
+    const rest = ruleBody(sharedStylesheet, ".content-tab");
+    expect(rest).toMatch(/background:\s*transparent/);
+    expect(rest).toMatch(/height:\s*28px/);
+    expect(rest).toContain("max-width: 216px;");
     const paneTab = ":is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab";
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+216px/);
-    expect(ruleBody(sharedStylesheet, paneTab)).toContain("max-width: 216px;");
     expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*88px/);
-    expect(ruleBody(sharedStylesheet, paneTab)).toContain("height: var(--oct-workspace-tab-h);");
     const sidePanelTab = ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab");
     // A tool tab is as wide as its whole name, up to the shared 216px.
     expect(sidePanelTab).toContain("width: auto;");
@@ -958,23 +962,23 @@ describe("the side panel's stylesheet", () => {
         '.workspace-content-tabs .content-tab:has([aria-selected="true"])',
       ),
     ).toContain("flex-shrink: 0.25;");
-    expect(
-      ruleBody(sharedStylesheet, ".side-panel-bar__tabs .content-tab > .content-tab__close"),
-    ).toContain("width: 24px;");
-    // The close sits above the tab button. Its width and inset must fit
-    // inside the label's reserved end padding even when a tool is narrow.
-    expect(ruleBody(sharedStylesheet, `${paneTab} > .content-tab__select`)).toContain(
-      "padding: 0 var(--oct-space-8) 0 var(--oct-space-2);",
+    // The close stands over the tab's own button, 20px wide and 4px from its
+    // edge, so it fits in the 28px a name leaves free at its end.
+    expect(ruleBody(sharedStylesheet, ".content-tab > .content-tab__select")).toContain(
+      "padding: 0 calc(var(--oct-space-1) * 7) 0 var(--oct-tab-pad);",
     );
-    const close = ruleBody(sharedStylesheet, `${paneTab} > .content-tab__close`);
-    expect(close).toContain("width: 22px;");
+    const close = ruleBody(sharedStylesheet, ".content-tab > .content-tab__close");
+    expect(close).toContain("position: absolute;");
+    expect(close).toContain("width: 20px;");
     expect(close).toContain("right: var(--oct-space-1);");
-    // The long selector wraps onto two lines in the formatted sheet.
-    expect(
-      sharedStylesheet.match(
-        /:is\(\.workspace-content-tabs, \.side-panel-bar__tabs\)\s+\.content-tab:has\(\[role="tab"\]\[aria-selected="true"\]\)\s*\{([^}]*)\}/,
-      )?.[1],
-    ).toMatch(/box-shadow:\s*inset 0 0 0 1px/);
+    // A tool's tab keeps the same room on both sides. Its close comes over the
+    // end of the name, which fades out from under it.
+    expect(ruleBody(sharedStylesheet, ".content-tab--tool > .content-tab__select")).toContain(
+      "padding-inline-end: var(--oct-tab-pad);",
+    );
+    expect(sharedStylesheet).toMatch(
+      /\.content-tab--tool:is\([^{]*\.content-tab__label \{\s*mask-image: linear-gradient\(to left, transparent/,
+    );
     expect(ruleBody(dockStylesheet, ".side-panel-tab")).toBe("");
     expect(dockStylesheet).not.toMatch(/\.side-panel-tab\s*>\s*\.content-tab__select/);
     // Bottom hairlines retract 1px from vertical pane seams so intersections never double-brighten.

@@ -135,43 +135,53 @@ export function toolDisplayName(toolName: string): string {
   return INTERNAL_NAME.test(name) ? words(name) : name;
 }
 
-const COUNT_WORDS: Readonly<Record<ToolKind, readonly [string, string]>> = {
-  command: ["command", "commands"],
-  read: ["read", "reads"],
-  edit: ["edit", "edits"],
-  search: ["search", "searches"],
-  web: ["web request", "web requests"],
-  mcp: ["connector call", "connector calls"],
-  agent: ["agent", "agents"],
-  artifact: ["artifact call", "artifact calls"],
-  other: ["other call", "other calls"],
+const counted = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** What a number of calls of one kind did. Files are the calls' own, counted once each. */
+const DID: Readonly<Record<ToolKind, (count: number) => string>> = {
+  command: (count) => `ran ${counted(count, "command", "commands")}`,
+  read: (count) => `read ${counted(count, "file", "files")}`,
+  edit: (count) => `edited ${counted(count, "file", "files")}`,
+  search: (count) => `searched ${counted(count, "time", "times")}`,
+  web: (count) => `made ${counted(count, "web request", "web requests")}`,
+  mcp: (count) => `made ${counted(count, "connector call", "connector calls")}`,
+  agent: (count) => `started ${counted(count, "agent", "agents")}`,
+  artifact: () => "worked on an artifact",
+  other: (count) => `used ${counted(count, "other tool", "other tools")}`,
 };
 
-export interface ToolKindCount {
-  readonly kind: ToolKind;
-  readonly count: number;
+/** A finished call, with the file it read or changed when its record names one. */
+export interface FinishedToolCall {
+  readonly toolName: string;
+  readonly file?: string | undefined;
 }
 
-/** Counts by kind, most frequent first, ties in first-seen order. */
-export function countToolKinds(toolNames: ReadonlyArray<string>): ReadonlyArray<ToolKindCount> {
-  const counts = new Map<ToolKind, number>();
-  for (const name of toolNames) {
-    const kind = toolKind(name);
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+/**
+ * What finished calls did, in the order each kind of work began: "Read 1 file,
+ * edited 2, ran 1 command". A file read or changed twice is one file, and a
+ * second count of files beside the first leaves the word out.
+ */
+export function finishedToolCallsSentence(calls: ReadonlyArray<FinishedToolCall>): string {
+  const done = new Map<ToolKind, { readonly files: Set<string>; unnamed: number }>();
+  for (const call of calls) {
+    const kind = toolKind(call.toolName);
+    const work = done.get(kind) ?? { files: new Set<string>(), unnamed: 0 };
+    if (call.file === undefined) work.unnamed += 1;
+    else work.files.add(call.file);
+    done.set(kind, work);
   }
-  return [...counts.entries()]
-    .map(([kind, count]) => ({ kind, count }))
-    .sort((a, b) => b.count - a.count);
-}
-
-/** "11 tool calls: 4 commands, 5 reads, 2 edits" */
-export function toolCallsAccessibleName(toolNames: ReadonlyArray<string>): string {
-  const total = toolNames.length;
-  const head = `${total} ${total === 1 ? "tool call" : "tool calls"}`;
-  const parts = countToolKinds(toolNames).map(
-    ({ kind, count }) => `${count} ${COUNT_WORDS[kind][count === 1 ? 0 : 1]}`,
-  );
-  return parts.length === 0 ? head : `${head}: ${parts.join(", ")}`;
+  let countsFiles = false;
+  const parts = [...done].map(([kind, { files, unnamed }]) => {
+    const count = files.size + unnamed;
+    if (kind === "other" && done.size === 1) return `used ${counted(count, "tool", "tools")}`;
+    const ofFiles = kind === "read" || kind === "edit";
+    const short = ofFiles && countsFiles;
+    countsFiles = ofFiles;
+    return short ? `${kind === "read" ? "read" : "edited"} ${count}` : DID[kind](count);
+  });
+  const sentence = parts.join(", ");
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
 }
 
 /** The argument each kind of call is about, in the order providers name it. */

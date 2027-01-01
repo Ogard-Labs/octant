@@ -3,7 +3,7 @@ import type { PullRequestStateKind } from "../checkout/pullRequestState";
 import type { IconComponent } from "../ui/icons";
 import { memo, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown } from "../ui/icons";
-import { compactRelativeTimeLabel } from "../lib/relativeTime";
+import { compactRelativeTimeLabel, absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import {
   OctantMenuCheckboxItem,
@@ -22,9 +22,8 @@ import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 
 /**
- * The list the pull-request and issue places share: two-line rows, a slim group
- * head and the header's icon menus. Both lists draw the same row so a person
- * learns one list.
+ * The list the pull-request and issue places share: two-line rows and the bar's
+ * menus. Every such list draws the same row so a person learns one list.
  */
 
 export interface WorkListState {
@@ -51,9 +50,9 @@ export interface WorkListRowProps {
    * request is `!12`, a Linear issue `ENG-12`.
    */
   readonly reference?: string;
-  /** At the trailing edge of the title line: what needs attention, if anything. */
+  /** Between the title and the age: a fact that stands in a column of its own. */
   readonly trailing?: ReactNode;
-  /** After the age on the meta line: quiet marks such as a linked thread. */
+  /** At the end of the meta line: quiet marks such as a linked thread. */
   readonly extras?: ReactNode;
   /** Text only a screen reader gets: the facts the row leaves out of sight. */
   readonly description?: string;
@@ -76,18 +75,20 @@ export interface WorkListRowProps {
 }
 
 function formatAt(value: string): string {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
+  return absoluteTimeFormatter.format(value);
 }
 
 /**
- * One item: the title, then one quiet line of where it lives and how old it
- * is. The row is the only control; what opening it does is the caller's.
+ * One item: the title over one quiet line of what it is called and where it
+ * lives, and its age in a column at the row's end. The row is the only
+ * control; what opening it does is the caller's.
  */
 export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
   const { Icon } = props.state;
   const at = props.updatedAt ?? props.openedAt;
   const forgeState = props.state.forgeState ?? props.state.tone;
+  const reference =
+    props.reference ?? (props.number === undefined ? null : `#${String(props.number)}`);
   const selection =
     props.selection === "pressed"
       ? { "aria-pressed": props.selected }
@@ -95,7 +96,7 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
   const button = (
     <OctantButton
       {...selection}
-      className="work-list__row"
+      className="work-list__row work-list__row--item"
       onClick={() => props.onSelect(props.id)}
       type="button"
       variant="bare"
@@ -113,31 +114,28 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
       <span className="work-list__title" title={props.title}>
         {props.title}
       </span>
-      <span className="work-list__status-cell">{props.trailing}</span>
       <span className="work-list__meta">
+        {reference === null ? null : (
+          <span className="work-list__meta-text work-list__number">{reference}</span>
+        )}
         {props.repository === undefined ? null : (
-          <span className="work-list__meta-text">{props.repository}</span>
+          <span className="work-list__meta-text work-list__repository">{props.repository}</span>
         )}
-        <span className="work-list__meta-text">{props.author}</span>
-        {at === undefined ? null : (
-          <time
-            className="work-list__meta-text"
-            dateTime={at}
-            title={props.updatedAt === undefined ? `Opened ${formatAt(at)}` : formatAt(at)}
-          >
-            {compactRelativeTimeLabel(at)}
-          </time>
-        )}
+        <span className="work-list__meta-text work-list__author">{props.author}</span>
         {props.extras}
       </span>
-      {/* An identifier is a name, not a count of the state, so it keeps the
-          meta ink and the glyph alone carries the colour. */}
-      <span
-        className="work-list__number"
-        {...(props.number === undefined ? {} : { "data-forge-state": forgeState })}
-      >
-        {props.reference ?? (props.number === undefined ? null : `#${String(props.number)}`)}
-      </span>
+      {props.trailing === undefined ? null : (
+        <span className="work-list__status-cell">{props.trailing}</span>
+      )}
+      {at === undefined ? null : (
+        <time
+          className="work-list__age"
+          dateTime={at}
+          title={props.updatedAt === undefined ? `Opened ${formatAt(at)}` : formatAt(at)}
+        >
+          {compactRelativeTimeLabel(at)}
+        </time>
+      )}
       {props.description === undefined ? null : (
         <span className="sr-only">{props.description}</span>
       )}
@@ -163,29 +161,6 @@ export function WorkList(props: { readonly ariaLabel?: string; readonly children
   );
 }
 
-/** A repository's slim header: its name, the count, any marks, then its menu. */
-export function WorkListGroup(props: {
-  readonly title: string;
-  readonly count: number;
-  /** Quiet marks beside the count, such as a permission that is on. */
-  readonly marks?: ReactNode;
-  /** The group's "..." menu, at the trailing edge. */
-  readonly menu?: ReactNode;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <section aria-label={props.title} className="work-list__group">
-      <div className="work-list__group-head">
-        <h2 className="work-list__group-title">{props.title}</h2>
-        <span className="oct-meta work-list__group-count">{props.count}</span>
-        {props.marks}
-        {props.menu}
-      </div>
-      {props.children}
-    </section>
-  );
-}
-
 /**
  * A header icon button that opens a menu, with a tooltip. `active` puts a dot
  * on it: a narrowing filter or a permission that is on says so while the menu
@@ -203,7 +178,7 @@ export function WorkListMenuTrigger(props: {
     return (
       <OctantMenuTrigger
         aria-label={props.label}
-        className={`${octantButtonClassName({ variant: "outline", size: "default" })} work-list__icon-button`}
+        className={`${octantButtonClassName({ variant: "secondary", size: "default" })} work-list__icon-button`}
       >
         {props.children}
         <span>{props.word}</span>

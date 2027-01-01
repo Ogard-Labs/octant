@@ -1,5 +1,6 @@
 import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { useDiffDisplay } from "./diffDisplayMask";
+import { FileGlyph } from "./FileGlyph";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { DiffStat } from "../ui/DiffStat";
 import {
@@ -318,7 +319,8 @@ function ReviewWindow(
           <ul className="code-pr-review__files">
             {review.files.map((file) => (
               <li key={file.path}>
-                <span>{display.text(file.path)}</span>
+                <FileGlyph path={display.text(file.path)} />
+                <span className="code-pr-review__path">{display.text(file.path)}</span>
                 <span className="code-pr-review__muted">
                   <DiffStat additions={file.additions} deletions={file.deletions} />
                 </span>
@@ -859,7 +861,12 @@ function CreatePullRequest(
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
           <p>Plan access is read-only. Pull request creation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
-            <OctantButton onClick={props.onOpenModeMenu} size="sm" type="button" variant="outline">
+            <OctantButton
+              onClick={props.onOpenModeMenu}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
               Change access
             </OctantButton>
           )}

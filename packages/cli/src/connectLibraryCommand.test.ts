@@ -440,7 +440,7 @@ describe("octant connect library", () => {
   it("lists what takes room, and says from when on little is left", async () => {
     const shown = await run({ do: "status", json: false }, [low]);
     expect(shown.stdout).toContain("Space used        82.0 MB of 100.0 MB, nearly full");
-    expect(shown.stdout).toContain("18.0 MB is left for your artifacts.");
+    expect(shown.stdout).toContain("18.0 MB is left on Octant Connect.");
     expect(shown.stdout).toContain("See what takes it with `octant connect library room`.");
 
     const listed = await run({ do: "room", json: false }, [ok(low, { room })]);

@@ -20,7 +20,7 @@ it("shows every area of the app that has a scene", () => {
   expect([...areas].filter((area) => !shown.has(area))).toEqual([]);
 });
 
-it("stays short enough to be drawn twice on every pull request", () => {
+it("stays short enough to be drawn on every pull request", () => {
   // At the ceiling, a new surface takes the place of a picture that says less.
   expect(CHOSEN_PICTURES.length).toBeLessThanOrEqual(160);
 });

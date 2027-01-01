@@ -495,7 +495,7 @@ describe("Project window BrowserWindow construction", () => {
       capability: "A".repeat(43),
       windowId: "00000000-0000-4000-8000-000000000201",
       preloadPath: "/app/preload.mjs",
-      browserWindow: { backgroundColor: "#141519", frame: true },
+      browserWindow: { backgroundColor: "#131417", frame: true },
     };
     expect(
       createMainBrowserWindowOptions({

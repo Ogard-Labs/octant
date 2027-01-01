@@ -8,7 +8,7 @@ import type {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { Check, Circle, LoaderCircle, Minus, Worktree, X, type IconComponent } from "../ui/icons";
+import { Check, Circle, StateWorking, Minus, Worktree, X, type IconComponent } from "../ui/icons";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
 
 export function trackWorktreeLaunch(
@@ -54,7 +54,7 @@ type StepStatus =
 
 const STEP_ICON = {
   Pending: Circle,
-  Running: LoaderCircle,
+  Running: StateWorking,
   Done: Check,
   Skipped: Minus,
   Cancelled: Minus,

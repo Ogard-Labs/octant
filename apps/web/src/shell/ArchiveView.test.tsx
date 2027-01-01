@@ -105,7 +105,7 @@ describe("ArchiveView", () => {
     // A row names its Project behind the Project's mark; a thread in none names no mark.
     const markOf = (name: RegExp) =>
       screen.getByRole("button", { name }).querySelector(".project-mark");
-    expect(markOf(/Archived implementation/)).toHaveTextContent("OC");
+    expect(markOf(/Archived implementation/)).toHaveAttribute("data-scene");
     expect(markOf(/Archived brief/)).toBeNull();
 
     const choose = async (project: string) => {

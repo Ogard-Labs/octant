@@ -461,7 +461,7 @@ export function MachineConnectionsMap({
           ) : null}
           {node.kind === "this-computer"
             ? node.origin !== undefined
-              ? `Remote access · ${node.pathLabel}`
+              ? `Remote access: ${node.pathLabel}`
               : "Remote access off"
             : connectionWords(node)}
         </p>

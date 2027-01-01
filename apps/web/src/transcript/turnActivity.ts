@@ -250,39 +250,6 @@ export function fileEditsIn(activity: TurnActivity): number {
   ).length;
 }
 
-/**
- * One quiet line for a settled turn's machinery, e.g. "12 tool calls · 4 files
- * edited". Empty when there is nothing to fold.
- */
-export function settledTurnActivitySummary(activity: TurnActivity): string {
-  const toolCalls = activity.rows.filter((row) => row.kind === "tool").length;
-  const filesEdited = fileEditsIn(activity);
-  const tasks = activity.rows.filter((row) => row.kind === "task").length;
-  const thinking = activity.reasoning.trim().length > 0;
-  const parts: string[] = [];
-  if (toolCalls > 0) {
-    parts.push(`${toolCalls} ${toolCalls === 1 ? "tool call" : "tool calls"}`);
-  }
-  if (filesEdited > 0) {
-    parts.push(`${filesEdited} ${filesEdited === 1 ? "file edited" : "files edited"}`);
-  }
-  if (tasks > 0 && toolCalls === 0) {
-    parts.push(`${tasks} ${tasks === 1 ? "task" : "tasks"}`);
-  }
-  if (thinking && (parts.length === 0 || (toolCalls === 0 && filesEdited === 0))) {
-    parts.push("Thinking");
-  }
-  const runtimeTurns = activity.runtimeTurns ?? 0;
-  if (runtimeTurns > 0) {
-    parts.push(
-      runtimeTurns === 1
-        ? "Continued after background work"
-        : `Continued ${runtimeTurns} times after background work`,
-    );
-  }
-  return parts.join(" · ");
-}
-
 function runningTool(activity: TurnActivity | undefined) {
   if (activity === undefined) return undefined;
   for (let index = activity.rows.length - 1; index >= 0; index -= 1) {

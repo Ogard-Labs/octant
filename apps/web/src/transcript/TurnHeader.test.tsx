@@ -32,22 +32,33 @@ describe("TurnHeader", () => {
     },
   );
 
-  it.each(["approval", "user-input"] as const)(
-    "says a turn held on an %s needs you, and draws no live line",
-    (ask) => {
-      const at = { held: NEEDS_YOU_PRESENTATION[ask], startedAt: "2026-01-02T03:04:05.000Z" };
-      const { container } = render(
-        <>
-          <TurnHeader outcome="running" {...at} />
-          <TurnLiveLine outcome="running" {...at} />
-        </>,
-      );
-      expect(screen.getByRole("status")).toHaveTextContent("Needs you");
-      expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
-      expect(screen.queryByText("Working")).not.toBeInTheDocument();
-      expect(container.querySelector(".octant-spinner")).toBeNull();
-    },
-  );
+  it("says a turn held on the person's answer needs them, and draws no live line", () => {
+    const at = { held: NEEDS_YOU_PRESENTATION, startedAt: "2026-01-02T03:04:05.000Z" };
+    const { container } = render(
+      <>
+        <TurnHeader outcome="running" {...at} />
+        <TurnLiveLine outcome="running" {...at} />
+      </>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Needs you");
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
+    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(container.querySelector(".octant-spinner")).toBeNull();
+  });
+
+  it("leaves the words to the card that asks, and still tells a screen reader", () => {
+    const held = NEEDS_YOU_PRESENTATION;
+    const { container, rerender } = render(
+      <TurnHeader askedByCard held={held} outcome="running" />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Needs you");
+    expect(screen.getByRole("status")).toHaveClass("visually-hidden");
+    expect(container.querySelector(".turn-header")).toBeNull();
+
+    // Nobody but a card says it for a turn that ended another way.
+    rerender(<TurnHeader askedByCard outcome="failed" />);
+    expect(screen.getByText("Failed")).toBeVisible();
+  });
 
   describe("a running turn", () => {
     const startedAt = "2026-01-02T03:04:05.000Z";
@@ -176,16 +187,12 @@ describe("TurnHeader", () => {
         unmount();
       }
       const { container } = render(
-        <TurnLiveLine
-          held={NEEDS_YOU_PRESENTATION["user-input"]}
-          outcome="running"
-          startedAt={startedAt}
-        />,
+        <TurnLiveLine held={NEEDS_YOU_PRESENTATION} outcome="running" startedAt={startedAt} />,
       );
       expect(container).toBeEmptyDOMElement();
     });
 
-    it("draws its mark and word in the in-progress blue, 12px clear of the reply above", () => {
+    it("draws its mark in the in-progress blue and its word in ink, 12px clear of the reply above", () => {
       runningAt(5);
       render(<TurnLiveLine outcome="running" startedAt={startedAt} step="Read" />);
       const word = screen.getByText("Working");
@@ -194,7 +201,7 @@ describe("TurnHeader", () => {
       expect(word.closest(".turn-live-line")).not.toBeNull();
       const css = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
       expect(css).toMatch(/\n\.turn-live-line \{\s*margin-block-start: var\(--oct-space-3\);\s*\}/);
-      expect(css).toMatch(/\n\.turn-header__live-word \{\s*color: var\(--oct-in-progress\);\s*\}/);
+      expect(css).toMatch(/\n\.turn-header__live-word \{\s*color: var\(--oct-fg-2\);\s*\}/);
     });
 
     it("keeps the plain line for a turn with no start time", () => {

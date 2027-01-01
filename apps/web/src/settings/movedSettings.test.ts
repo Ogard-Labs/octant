@@ -376,6 +376,11 @@ const PAGES_BEFORE_THE_SEVEN_GROUPS = {
 const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "appearance.fonts": "appearance.typography.ui.family",
   "appearance.scheme.backdrop": "app-background",
+  "app-background-characters": "app-background",
+  "app-background-character-pattern": "app-background",
+  "app-background-character-density": "app-background",
+  "app-background-character-speed": "app-background",
+  "app-background-photo-opacity": "app-background-strength",
   "computer-use-permission-actions": "computer-use-setup",
   "harness-computer": "orchestration-computer",
   "thread-provider-icons": "sidebar-activity-rows",
@@ -449,7 +454,7 @@ describe("a link written for an earlier Settings layout", () => {
         if (
           resolved === undefined ||
           publishedLink({ section: resolved.section.id, setting: resolved.settingId }).setting !==
-            setting
+            (ROWS_TAKEN_IN[setting] ?? setting)
         )
           lost.push(`${page}/${setting}`);
       }

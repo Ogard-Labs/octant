@@ -8,7 +8,10 @@ export interface ToolButtonProps {
   readonly onPress: () => void;
   readonly primary?: boolean;
   readonly destructive?: boolean;
-  readonly tonal?: boolean;
+  /** The answer that lets waiting work go on. Nothing else is ember. */
+  readonly ask?: boolean;
+  /** Words alone, for the way out beside a filled answer. */
+  readonly quiet?: boolean;
   readonly busy?: boolean;
   readonly disabled?: boolean;
   readonly accessibilityLabel?: string;
@@ -19,13 +22,15 @@ const android = Platform.OS === "android";
 
 /** The whole target takes a tap. Only the content-sized face carries a fill. */
 export function ToolButton(props: ToolButtonProps) {
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const disabled = props.disabled === true || props.busy === true;
   const ink = props.destructive
     ? colors.danger
-    : props.primary
-      ? colors.proceedLabel
-      : colors.textPrimary;
+    : props.ask
+      ? colors.askInk
+      : props.primary
+        ? colors.proceedLabel
+        : colors.textPrimary;
   return (
     <Pressable
       accessibilityLabel={props.accessibilityLabel ?? props.label}
@@ -41,13 +46,18 @@ export function ToolButton(props: ToolButtonProps) {
         <View
           style={[
             styles.face,
-            props.destructive
-              ? { borderColor: colors.danger, borderWidth: StyleSheet.hairlineWidth }
-              : props.primary
-                ? { backgroundColor: colors.proceedFill }
-                : props.tonal
-                  ? { backgroundColor: colors.control }
-                  : { borderColor: colors.hairlineStrong, borderWidth: StyleSheet.hairlineWidth },
+            {
+              backgroundColor: props.ask
+                ? colors.askFill
+                : props.primary
+                  ? colors.proceedFill
+                  : props.quiet
+                    ? "transparent"
+                    : colors.control,
+            },
+            increasedContrast && !props.quiet
+              ? { borderColor: colors.hairlineStrong, borderWidth: StyleSheet.hairlineWidth }
+              : null,
             disabled ? styles.disabled : pressed && !android ? styles.pressed : null,
           ]}
         >
@@ -55,7 +65,7 @@ export function ToolButton(props: ToolButtonProps) {
             style={[
               mobileTypography.detail,
               styles.label,
-              { color: ink, fontWeight: props.primary ? "600" : "500" },
+              { color: ink, fontWeight: props.primary || props.ask ? "600" : "500" },
             ]}
           >
             {props.label}

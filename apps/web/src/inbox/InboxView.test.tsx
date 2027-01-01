@@ -88,6 +88,14 @@ function decisionClients() {
   };
 }
 
+/** Opens the bar's Filter and picks one of its choices. */
+async function pickFilter(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(screen.getByRole("button", { name: /^Filter/ }));
+  await user.click(await screen.findByRole("menuitemradio", { name }));
+}
+
+const needsYou = () => screen.getByRole("region", { name: "Needs you" });
+
 describe("InboxView decisions", () => {
   it("previews a numbered choice and sends it only after Reply", async () => {
     const user = userEvent.setup();
@@ -173,7 +181,7 @@ describe("InboxView decisions", () => {
     await user.keyboard("Use branch 2");
     await user.click(screen.getByRole("tab", { name: /Linear/ }));
     expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
-    await user.click(screen.getByRole("tab", { name: /Needs you/ }));
+    await user.click(screen.getByRole("tab", { name: "Threads" }));
     expect(screen.getByRole("textbox")).toHaveValue("Use branch 2");
     await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(clients.checkoutThreadClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
@@ -238,10 +246,11 @@ describe("InboxView workflow questions", () => {
 
     // One set of choices is open at a time: the decision leads, the question folds.
     await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("2");
-    expect(screen.getByRole("button", { name: /Decide/ })).toHaveTextContent("2");
+    expect(needsYou()).toHaveTextContent(/^Needs you2/);
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    expect(await screen.findByRole("menuitemradio", { name: /^All/ })).toHaveTextContent("2");
+    expect(screen.getByRole("menuitemradio", { name: /Decide/ })).toHaveTextContent("2");
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /triage.*Send the reply\?/ }));
 
     const row = screen.getByRole("group", { name: "triage asks: Send the reply?" });
@@ -282,16 +291,18 @@ describe("InboxView Project icon", () => {
   it("draws the Project's image on the decision when the host has an icon", async () => {
     const { container } = inbox(iconSourceFor([pendingIds.project]).source);
     await waitFor(() =>
-      expect(container.querySelector(".pending-request__head img.project-icon")).not.toBeNull(),
+      expect(container.querySelector(".waiting-line__project img.project-icon")).not.toBeNull(),
     );
   });
 
-  it("shows the Project initials when the host has no icon", async () => {
+  it("shows the Project's own mark when the host has no icon", async () => {
     const { fetcher, source } = iconSourceFor([]);
     const { container } = inbox(source);
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-    expect(container.querySelector(".pending-request__head img.project-icon")).toBeNull();
-    expect(container.querySelector(".pending-request__head .project-mark")).toHaveTextContent("OC");
+    expect(container.querySelector(".waiting-line__project img.project-icon")).toBeNull();
+    expect(
+      container.querySelector(".waiting-line__project .project-mark[data-scene]"),
+    ).not.toBeNull();
   });
 });
 
@@ -353,13 +364,13 @@ describe("InboxView triage", () => {
         onOpenThread={vi.fn()}
       />,
     );
-    const project = within(screen.getByRole("region", { name: "Octant" }));
-    expect(project.getAllByText("Octant")).toHaveLength(1);
+    const project = within(needsYou());
+    expect(project.getAllByText("Octant")).toHaveLength(2);
     expect(project.getByRole("button", { name: decision.threadTitle })).toBeVisible();
     const folded = project.getByRole("button", { name: /Quarterly report/, expanded: false });
     const foldedTitle = project.getByRole("button", { name: other.threadTitle });
     expect(folded).not.toContainElement(foldedTitle);
-    expect(folded).toHaveTextContent(decision.text);
+    expect(folded).toHaveAccessibleName(`Answer ${other.threadTitle} ${decision.text}`);
     foldedTitle.focus();
     await user.keyboard("{Enter}");
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(other);
@@ -409,22 +420,25 @@ describe("InboxView triage", () => {
     const access = { ...decisionsFixture({ requests: [decision, earlier] }), onOpenSource };
     render(<InboxView {...props} decisionAccess={access} />);
     expect(screen.getByText("Update report")).toBeVisible();
-    expect(screen.getByText(suggestion.text)).toBeVisible();
-    expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent("From replies");
+    const suggested = screen.getByRole("region", { name: "Suggested" });
+    expect(suggested).toHaveTextContent(suggestion.text);
+    expect(suggested).toHaveTextContent("From replies");
     await user.click(screen.getByRole("button", { name: /Should I open the pull request now/ }));
-    expect(screen.getByRole("button", { name: /Earlier turn/ })).toHaveTextContent(earlier.text);
+    expect(screen.getByRole("button", { name: /Earlier turn/ })).toHaveAccessibleName(
+      `Answer ${earlier.threadTitle} Earlier turn ${earlier.text}`,
+    );
     await user.click(screen.getByRole("button", { name: /Earlier turn/ }));
     const card = within(screen.getByRole("group", { name: "Fix the parser asks you to decide" }));
     await user.click(card.getByRole("button", { name: "Summary" }));
     expect(card.getByRole("button", { name: "Summary", expanded: true })).toBeVisible();
     await user.click(card.getByRole("button", { name: "View original" }));
     expect(onOpenSource).toHaveBeenCalledWith(earlier);
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    const decide = screen.getByRole("button", { name: /Decide/ });
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const decide = await screen.findByRole("menuitemradio", { name: /Decide/ });
     expect(decide).toHaveTextContent("3");
     await user.click(decide);
     expect(screen.queryByText("Update report")).not.toBeInTheDocument();
-    expect(screen.getByText(suggestion.text)).toBeVisible();
+    expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent(suggestion.text);
   });
 
   it("counts a suggestion under its own heading, never beside Needs you", () => {
@@ -438,7 +452,7 @@ describe("InboxView triage", () => {
         onOpenThread={vi.fn()}
       />,
     );
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("Needs you 1");
+    expect(needsYou()).toHaveTextContent(/^Needs you1/);
 
     rerender(
       <InboxView
@@ -448,7 +462,7 @@ describe("InboxView triage", () => {
       />,
     );
     // Only the suggestion is left: no heading stands over nothing.
-    expect(screen.queryByRole("tab", { name: /Needs you/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent(suggestion.text);
   });
 
@@ -486,7 +500,8 @@ describe("InboxView triage", () => {
         onOpenThread={vi.fn()}
       />,
     );
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
+    // What another computer asks is counted by its own heading.
+    expect(needsYou()).toHaveTextContent(/^Needs you1/);
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
     expect(screen.queryByText("Duplicate approval")).not.toBeInTheDocument();
     const deferred = screen.getByRole("region", { name: "Later" });
@@ -500,8 +515,7 @@ describe("InboxView triage", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("lab", decision.threadId);
     await user.click(remote.getByRole("button", { name: "Open thread" }));
     expect(onOpen).toHaveBeenCalledTimes(2);
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    await user.click(screen.getByRole("button", { name: /Decide/ }));
+    await pickFilter(user, /Decide/);
     expect(screen.queryByText("Not connected")).not.toBeInTheDocument();
     expect(screen.queryByText(later.text)).not.toBeInTheDocument();
     expect(screen.getByText(decision.text)).toBeVisible();
@@ -524,28 +538,23 @@ describe("InboxView triage", () => {
     expect(screen.getByText("Requests unavailable")).toBeVisible();
     expect(screen.queryByText(decision.text)).toBeNull();
     expect(screen.queryByRole("button", { name: decision.threadTitle })).toBeNull();
-    // A count of zero is not drawn.
-    expect(screen.getByRole("tab", { name: "Needs you" })).toBeVisible();
 
     const waiting = [{ ...host, title: "Current title", threadId: decision.threadId }];
-    // Only the other computer asks: its row stands right under Needs you, whose
-    // count is its own, with no second heading to leave the first one empty.
+    // Only the other computer asks: its rows have the one heading.
     rerender(
       <InboxView
         {...props}
         decisionAccess={{ ...access, paired: { asks: [], waiting, onOpen: paired.onOpen } }}
       />,
     );
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("1");
-    expect(
-      within(screen.getByRole("region", { name: "Other computers" })).getByText("Current title"),
-    ).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Other computers" })).toBeNull();
+    const others = screen.getByRole("region", { name: "Other computers" });
+    expect(others).toHaveTextContent(/^Other computers1/);
+    expect(within(others).getByText("Current title")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull();
     rerender(
       <InboxView {...props} decisionAccess={{ ...access, paired: { ...paired, asks, waiting } }} />,
     );
     expect(screen.queryByText(decision.threadTitle)).toBeNull();
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("1");
     await user.click(screen.getByRole("button", { name: /^Current title/ }));
     expect(paired.onOpen).toHaveBeenCalledExactlyOnceWith("lab", decision.threadId);
   });
@@ -563,22 +572,25 @@ describe("InboxView triage", () => {
     expect(screen.getByText(decision.text)).toBeVisible();
   });
 
-  it("shows only decisions once Decide is chosen, with the counts on the chips", async () => {
+  it("shows only decisions once Decide is chosen, with the counts in the Filter menu", async () => {
     const user = userEvent.setup();
     const source = decisionSource(decisionClients(), [codeDecision(), workChildApproval()]);
     render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
     await screen.findByRole("group", { name: "Quarterly report has an agent waiting for you" });
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    expect(screen.getByRole("button", { name: /Decide/ })).toHaveTextContent("1");
-    expect(screen.getByRole("button", { name: /Stuck/ })).toHaveTextContent("1");
-    await user.click(screen.getByRole("button", { name: /Decide/ }));
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    expect(await screen.findByRole("menuitemradio", { name: /Stuck/ })).toHaveTextContent("1");
+    // A window that cannot read the finished threads offers no filter for them.
+    expect(screen.queryByRole("menuitemradio", { name: /Finished/ })).toBeNull();
+    const decide = screen.getByRole("menuitemradio", { name: /Decide/ });
+    expect(decide).toHaveTextContent("1");
+    await user.click(decide);
     expect(screen.getByRole("group", { name: "Fix the parser asks you to decide" })).toBeVisible();
     expect(
       screen.queryByRole("group", { name: "Quarterly report has an agent waiting for you" }),
     ).not.toBeInTheDocument();
-    // A window that cannot read the finished threads offers no filter for them.
-    expect(screen.queryByRole("button", { name: /Finished/ })).toBeNull();
+    // The button says that the list is narrowed.
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
   });
 
   it("has no Needs you heading over the finished threads alone", async () => {
@@ -591,24 +603,25 @@ describe("InboxView triage", () => {
         onOpenThread={vi.fn()}
       />,
     );
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    await user.click(screen.getByRole("button", { name: /Finished/ }));
-    expect(screen.queryByRole("tab", { name: /Needs you/ })).not.toBeInTheDocument();
+    expect(needsYou()).toBeVisible();
+    await pickFilter(user, /Finished/);
+    expect(screen.queryByRole("region", { name: "Needs you" })).not.toBeInTheDocument();
   });
 
-  it("heads each Project group with its count and its urgent count", async () => {
+  it("lists every Project's waits in one list, urgent first, each naming its Project", async () => {
     const source = decisionSource(decisionClients(), [
-      decodeThreadPendingRequest({ ...codeDecision(), urgent: true }),
       workChildApproval(),
+      decodeThreadPendingRequest({ ...codeDecision(), urgent: true }),
     ]);
     render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
-    const group = await screen.findByRole("region", { name: "octant" });
-    // With one group its count is the tab's own, so only the urgent part stands in the heading.
-    expect(within(group).getByRole("heading")).toHaveTextContent(/octant1 urgent$/);
-    expect(screen.getByRole("tab", { name: "Needs you 2" })).toBeVisible();
-    expect(screen.queryByText(/waiting on you/)).toBeNull();
+    await screen.findByRole("group", { name: "Fix the parser asks you to decide" });
+    const rows = within(needsYou()).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(/Fix the parser.*Urgent/);
+    for (const row of rows) expect(within(row).getByText("octant")).toBeVisible();
+    // The Project is a column of the row, never a heading over it.
+    expect(screen.queryByRole("heading", { name: /octant/ })).toBeNull();
   });
 });
 
@@ -622,7 +635,7 @@ describe("InboxView waiting subagents", () => {
     const row = await screen.findByRole("group", {
       name: "Quarterly report has an agent waiting for you",
     });
-    expect(within(row).getByText("Research agent needs your approval")).toBeInTheDocument();
+    expect(within(row).getByText(/Research agent needs your approval/)).toBeInTheDocument();
     expect(within(row).getByText("octant")).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Fix the parser asks you to decide" })).toBeVisible();
     expect(
@@ -739,9 +752,7 @@ describe("InboxView", () => {
     const onStartThread = vi.fn();
     render(<InboxView attentionItems={[]} onStartThread={onStartThread} onOpenThread={vi.fn()} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Threads that need an answer or an approval show here.",
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing needs you");
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalledOnce();
   });
@@ -814,7 +825,7 @@ describe("InboxView", () => {
     const user = userEvent.setup();
     expect(screen.queryByRole("link")).toBeNull();
     const github = await screen.findByRole("tab", { name: /GitHub.*1 unseen.*1 assigned issue/ });
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Threads" })).toHaveAttribute("aria-selected", "true");
     await user.click(github);
     expect(await screen.findByRole("link", { name: /Fix inbox/ })).toBeVisible();
     await user.keyboard("{ArrowRight}");
@@ -834,7 +845,7 @@ describe("InboxView", () => {
     }
   });
 
-  it("gives the GitHub tab the same Filter as Needs you, narrowing to what is unseen", async () => {
+  it("gives the GitHub tab the same Filter as Threads, narrowing to what is unseen", async () => {
     const item = (number: number, title: string) => ({
       category: "issue" as const,
       owner: "octant",
@@ -870,14 +881,7 @@ describe("InboxView", () => {
     const title = unread.querySelector(".work-list__title");
     expect(dot?.nextElementSibling).toBe(title);
 
-    const toggle = screen.getByRole("button", { name: "Inbox filters" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await user.click(toggle);
-    // Filter says the bar it opened is open, and names it.
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const bar = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
-    expect(bar).toContainElement(screen.getByRole("group", { name: "Filter GitHub work" }));
-    await user.click(screen.getByRole("button", { name: /^Unseen/ }));
+    await pickFilter(user, /^Unseen/);
     expect(screen.queryByRole("link", { name: /Read already/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Not read yet/ })).toBeVisible();
   });
@@ -1028,7 +1032,7 @@ describe("InboxView page", () => {
       const line = screen.getByText(/Wednesday/);
       expect(line).toHaveTextContent(/November/);
       expect(line).not.toHaveTextContent(/waiting/);
-      expect(screen.getByRole("tab", { name: "Needs you 1" })).toBeVisible();
+      expect(needsYou()).toHaveTextContent(/^Needs you1/);
     } finally {
       vi.useRealTimers();
     }
@@ -1039,7 +1043,6 @@ describe("InboxView page", () => {
     // No heading stands over nothing.
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.getAllByText("Nothing needs you")).toHaveLength(1);
-    expect(screen.getByText("Threads that need an answer or an approval show here.")).toBeVisible();
     expect(document.querySelector(".surface-header__detail")).toBeNull();
   });
 
@@ -1058,7 +1061,7 @@ describe("InboxView page", () => {
     }
   });
 
-  it("refreshes from the page's head, which says when it last read", async () => {
+  it("refreshes from the page's head, whose Refresh says when it last read", async () => {
     const load = vi.fn(async () => ({
       kind: "assigned-work" as const,
       page: { items: [], freshness: { status: "fresh" as const } },
@@ -1069,7 +1072,9 @@ describe("InboxView page", () => {
     const refresh = screen.getByRole("button", { name: "Refresh Inbox" });
     expect(refresh.closest(".surface__head")).not.toBeNull();
     expect(container.querySelectorAll('button[aria-label^="Refresh"]')).toHaveLength(1);
-    expect(await screen.findByText(/^Updated /)).toBeVisible();
+    await waitFor(() =>
+      expect(refresh).toHaveAttribute("title", "Refresh Inbox · Updated just now"),
+    );
     await userEvent.click(refresh);
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });
@@ -1160,7 +1165,7 @@ describe("InboxView page", () => {
       </PlanUsageProvider>
     );
     render(page([{ window: "five_hour", status: "allowed", utilization: 0.4, observedAt }]));
-    await waitFor(() => expect(screen.getByRole("region", { name: "Needs you" })).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("region", { name: "Threads" })).toBeVisible());
     expect(screen.queryByRole("region", { name: "Plan usage" })).toBeNull();
     expect(screen.queryByText("Claude Max")).toBeNull();
   });
@@ -1238,7 +1243,7 @@ describe("InboxView page", () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it("reads title, Needs you, GitHub in that order", async () => {
+  it("reads title, Threads, GitHub in that order", async () => {
     render(
       <InboxView
         attentionItems={[]}
@@ -1250,12 +1255,12 @@ describe("InboxView page", () => {
       />,
     );
     const title = screen.getByRole("heading", { level: 1, name: "Inbox" });
-    const needs = screen.getByRole("tab", { name: /Needs you/ });
+    const threads = screen.getByRole("tab", { name: "Threads" });
     const github = screen.getByRole("tab", { name: /GitHub/ });
     const follows = (a: Element, b: Element) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(title, needs)).toBe(true);
-    expect(follows(needs, github)).toBe(true);
+    expect(follows(title, threads)).toBe(true);
+    expect(follows(threads, github)).toBe(true);
     await userEvent.click(github);
     await screen.findByText("Nothing is assigned to you.");
   });

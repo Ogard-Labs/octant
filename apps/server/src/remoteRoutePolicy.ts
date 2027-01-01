@@ -219,8 +219,9 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   "/api/terminal-sessions/list",
   "/api/terminal-sessions/history",
   "/api/person-memory/commands",
-  // The person's own to-do list: every change.
+  // The person's own to-do list, and the notes and prompts beside it: every change.
   "/api/todos/commands",
+  "/api/todos/notes/commands",
   // Filing threads in the person's own folders and changing those folders; the
   // route refuses any principal that does not act as the host's person.
   "/api/thread-folders/commands",
@@ -1620,6 +1621,12 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   {
     kind: "exact" as const,
     path: "/api/todos",
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/todos/notes",
     methods: ["GET"] as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },

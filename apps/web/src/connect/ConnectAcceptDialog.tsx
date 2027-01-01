@@ -142,7 +142,7 @@ function ConnectAcceptDialog(props: {
       />
       {gone ? (
         <OctantDialogFooter>
-          <OctantButton onClick={props.onAnswered} type="button" variant="outline">
+          <OctantButton onClick={props.onAnswered} type="button" variant="secondary">
             Close
           </OctantButton>
         </OctantDialogFooter>
@@ -181,14 +181,14 @@ function ConnectAcceptDialog(props: {
             </OctantFieldDescription>
           </OctantFieldGroup>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onLater} type="button" variant="outline">
+            <OctantButton onClick={props.onLater} type="button" variant="secondary">
               Not now
             </OctantButton>
             <OctantButton
               disabled={busy}
               onClick={() => void notMine()}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Not mine
             </OctantButton>

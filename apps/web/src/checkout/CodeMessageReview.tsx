@@ -8,6 +8,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import type { CodeMessageReviewRequest } from "./codeReviewNavigation";
 import { parseUnifiedDiff } from "./unifiedDiff";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 interface Props {
   readonly client: Pick<CheckoutThreadClient, "readChangesSinceMessage">;
@@ -69,7 +70,7 @@ export function CodeMessageReview({ client, view, request, onFullReview }: Props
     <section className="code-diff-pane" aria-label="Changes since this message">
       <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <h1>Changes since this message</h1>
-        <OctantButton size="sm" variant="outline" type="button" onClick={onFullReview}>
+        <OctantButton size="sm" variant="secondary" type="button" onClick={onFullReview}>
           Full review
         </OctantButton>
       </header>
@@ -100,7 +101,9 @@ function Snapshot({
         {" → "}
         <span>
           Snapshot <code>{result.tree.slice(0, 8)}</code> at{" "}
-          <time dateTime={result.capturedAt}>{new Date(result.capturedAt).toLocaleString()}</time>
+          <time dateTime={result.capturedAt}>
+            {absoluteTimeFormatter.format(result.capturedAt)}
+          </time>
         </span>
         <br />
         Changes may include edits by other people or agents.

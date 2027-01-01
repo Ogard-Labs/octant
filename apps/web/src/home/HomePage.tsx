@@ -21,6 +21,7 @@ import { waitingRequestCount } from "./homeOutline";
 import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
 import { HomeWidgetGallery } from "./sections/HomeWidgetGallery";
 import type { HomeReadSources } from "./sections/reads/sources";
+import { HomeScenery } from "../theme/Scenery";
 
 export interface HomePageProps {
   readonly sources: HomeReadSources;
@@ -150,10 +151,11 @@ export function HomePage(props: HomePageProps) {
             onChange: (source) => change({ ...choices, activity: { ...activity, source } }),
           },
   };
-  return (
+  const page = (
     <Surface
       ariaLabel="Home"
       className="home-page"
+      foot={arranging ? "Home shows a section when it has something in it." : props.scope}
       header={
         arranging ? (
           <>
@@ -188,17 +190,21 @@ export function HomePage(props: HomePageProps) {
                     onClick={() => (galleryOpen ? closeGallery() : setGalleryOpen(true))}
                     ref={addRef}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     <Plus aria-hidden="true" size={16} />
                     Add a widget
                   </OctantButton>
-                  <OctantButton onClick={() => switchArranging(false)} ref={doneRef} type="button">
+                  <OctantButton
+                    onClick={() => switchArranging(false)}
+                    ref={doneRef}
+                    type="button"
+                    variant="secondary"
+                  >
                     Done
                   </OctantButton>
                 </>
               }
-              detail="Drag a section to move it. Home shows a section when it has something in it."
               title="Customize Home"
               titleRef={titleRef}
             />
@@ -273,9 +279,12 @@ export function HomePage(props: HomePageProps) {
           )
         }
       />
-      {arranging || props.scope === undefined ? null : (
-        <p className="home-page__scope oct-meta">{props.scope}</p>
-      )}
     </Surface>
+  );
+  return (
+    <>
+      <HomeScenery />
+      {page}
+    </>
   );
 }

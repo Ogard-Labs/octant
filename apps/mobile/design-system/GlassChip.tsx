@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Text } from "../src/ui/Text";
-import { GlassSurface } from "./GlassSurface";
 import { radii, typography } from "./tokens";
 import { useTheme } from "./theme";
 
@@ -14,7 +13,7 @@ export interface GlassChipProps {
   readonly trailing?: ReactNode;
 }
 
-// The pill is about 32pt tall; the slop reaches the 44pt minimum without
+// The chip is about 32pt tall; the slop reaches the 44pt minimum without
 // changing how the chip looks or the room around it.
 const CHIP_HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
 
@@ -29,16 +28,20 @@ export function GlassChip(props: GlassChipProps) {
       style={props.style}
       testID={props.testID}
     >
-      <GlassSurface
-        contentStyle={styles.content}
-        material={active ? "thick" : "thin"}
-        radius={radii.pill}
+      <View
+        style={[
+          styles.content,
+          {
+            backgroundColor: active ? colors.controlPressed : colors.control,
+            borderColor: colors.edge,
+          },
+        ]}
       >
-        <Text style={[styles.label, { color: active ? colors.textPrimary : colors.textSecondary }]}>
+        <Text style={[styles.label, { color: active ? colors.textStrong : colors.textSecondary }]}>
           {props.label}
         </Text>
         {props.trailing}
-      </GlassSurface>
+      </View>
     </Pressable>
   );
 }
@@ -49,8 +52,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   label: {
     fontSize: typography.caption.fontSize,

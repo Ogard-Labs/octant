@@ -73,7 +73,6 @@ function WayBack(props: ConnectionProps & { readonly kind: MobileHostHealthKind 
       accessibilityLabel={`${label} ${pairAgain ? "with" : "to"} ${props.hostLabel}`}
       accessory="none"
       icon={pairAgain ? "qr-code-outline" : "refresh-outline"}
-      iconTone={colors.paletteGreen}
       label={label}
       labelTone={colors.accent}
       last
@@ -122,14 +121,12 @@ export function ConnectionSummary(
           detail={detail}
           detailLines={4}
           icon="desktop-outline"
-          iconTone={
+          iconColor={
             tone === "negative"
               ? colors.danger
               : tone === "held"
                 ? colors.warning
-                : kind === "ready"
-                  ? colors.paletteGreen
-                  : colors.textTertiary
+                : colors.textSecondary
           }
           label={connectionLabel(kind)}
           last={transport !== undefined}
@@ -193,7 +190,6 @@ export function ConnectionHealth(
     <ListSection testID={`mobile-computer-health-${hostId}`}>
       <ListRow
         icon="link-outline"
-        iconTone={colors.paletteTeal}
         label={t("Pairing")}
         detail={
           kind === "unauthorized"
@@ -205,7 +201,6 @@ export function ConnectionHealth(
       />
       <ListRow
         icon="desktop-outline"
-        iconTone={colors.paletteBlue}
         label={t("Connection")}
         detail={
           kind === "ready" && props.through !== undefined
@@ -216,15 +211,9 @@ export function ConnectionHealth(
           tone === "negative" ? colors.danger : tone === "held" ? colors.warning : undefined
         }
       />
-      <ListRow
-        icon="chatbubbles-outline"
-        iconTone={colors.palettePurple}
-        label={t("Thread sync")}
-        detail={sync}
-      />
+      <ListRow icon="chatbubbles-outline" label={t("Thread sync")} detail={sync} />
       <ListRow
         icon="notifications-outline"
-        iconTone={colors.paletteOrange}
         label={t("Last thread notification")}
         detail={
           transport === undefined || !mobileNotificationPort.available
@@ -241,7 +230,6 @@ export function ConnectionHealth(
           accessory="none"
           disabled={refreshing}
           icon="refresh-outline"
-          iconTone={colors.paletteGreen}
           label={t("Refresh")}
           labelTone={colors.accent}
           last

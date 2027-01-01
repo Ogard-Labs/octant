@@ -22,17 +22,16 @@ import { inShard, picturesOf, visualShard, visualShots, WIDE } from "./sceneList
 import type { SceneMeta, VisualShot } from "./sceneList";
 
 /**
- * Draws the key screens in a pinned Chromium, fails on a broken one, and
- * compares each picture with the same scene drawn from a second checkout by
- * that checkout's own code. Both are drawn in one run on one machine, so only
- * the code can differ, and the repository keeps no pictures. Gated like the
- * other rendered checks, so ordinary local unit runs do not launch a browser.
- * See DESIGN.md Enforcement for how an intended change is approved.
+ * Draws the key screens in a pinned Chromium and fails on a broken one. Given a
+ * second checkout, it also draws each scene by that checkout's own code and
+ * shows the two beside each other. Both are drawn in one run on one machine, so
+ * only the code can differ, and the repository keeps no pictures. Gated like
+ * the other rendered checks, so ordinary local unit runs do not launch a
+ * browser. See DESIGN.md Enforcement.
  *
  *   OCTANT_VISUAL_CHECK=1        run
  *   OCTANT_VISUAL_BASE           the folder of the checkout to compare with, its dependencies
  *                                installed; without it the screens are checked for breakage only
- *   OCTANT_VISUAL_ACCEPT=1       pass with visible differences, never with a broken screen
  *   OCTANT_VISUAL_SCENES=all     draw every scene, not only the chosen pictures
  *   OCTANT_VISUAL_SHARD          make only one part of the drawings, e.g. "1/2"
  *   OCTANT_QA_ARTIFACTS          where the pictures and the report go
@@ -195,7 +194,7 @@ const READING_CHECKS = [
 ];
 
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
-  "draws the key screens whole, and the way the base draws them",
+  "draws the key screens whole",
   { timeout: 610_000 },
   async () => {
     const shard = visualShard(process.env.OCTANT_VISUAL_SHARD);
@@ -384,7 +383,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
       /** Draws and measures one scene of this checkout, with the checks some scenes have of their own. */
       const drawHead = (shot: VisualShot, shotFailures: string[]) =>
         inScene(origin, shot, shotFailures, async (page) => {
-          // Measured, not compared, so no label can approve one (layoutFaults.test-support.ts).
+          // Measured, not compared: a fault is one however the screen looks (layoutFaults.test-support.ts).
           shotFailures.push(...(await page.evaluate(findLayoutFaults)));
           const actual = shot.picture ? await picture(page) : undefined;
           for (const size of shot.measureAt) {
@@ -513,7 +512,8 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               const transcript = document.querySelector(".transcript-scroll");
               if (!field || !transcript) throw new Error("Missing thread or composer");
               const measure = () => ({
-                filter: getComputedStyle(field).backdropFilter,
+                // The box's glass is a layer behind what it holds.
+                filter: getComputedStyle(field, "::before").backdropFilter,
                 overlap:
                   transcript.getBoundingClientRect().bottom - field.getBoundingClientRect().top,
               });
@@ -526,13 +526,16 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
             expect(glass.clear.filter).toContain("blur(");
             expect(glass.clear.overlap).toBeGreaterThan(0);
           }
+          // Over artwork the box is glass: a tone of its own, and what lies behind it soft.
           if (shot.scene === "thread-ground-everywhere") {
-            const controls = await page.evaluate(() => {
+            const glass = await page.evaluate(() => {
               const field = document.querySelector(".thread-composer__surface");
               if (!field) throw new Error("Missing composer over artwork");
-              return getComputedStyle(field).backgroundImage;
+              const { backdropFilter, backgroundColor } = getComputedStyle(field, "::before");
+              return { backdropFilter, backgroundColor };
             });
-            expect(controls).toContain("linear-gradient(");
+            expect(glass.backdropFilter).toContain("blur(");
+            expect(glass.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
           }
           return actual;
         });
@@ -629,7 +632,6 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               : `The base has no scene list to draw from, so nothing was compared. ${checkedAlone}`,
         broken: broken.toSorted(),
         changes: changes.toSorted((a, b) => a.name.localeCompare(b.name)),
-        accepted: process.env.OCTANT_VISUAL_ACCEPT === "1",
       };
       await writeFile(
         resolve(artifacts, `summary-${String(shard.index)}.md`),

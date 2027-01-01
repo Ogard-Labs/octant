@@ -11,10 +11,12 @@
  * The widths mirror the tab recipe in `styles.css` and `dock.css`.
  */
 export const SIDE_PANEL_TAB = {
-  /** Leading inset, the 16px mark, the gap after it, and the close's room. */
-  namedChrome: 8 + 16 + 8 + 32,
+  /** The inset at each end, the 16px mark and the gap after it. */
+  namedChrome: 10 + 16 + 6 + 10,
+  /** The close's own room, where no pointer can bring it over the name. */
+  closeRoom: 18,
   maxWidth: 216,
-  iconWidth: 32,
+  iconWidth: 28,
   gap: 4,
   /** The menu that holds the tabs that do not fit: the bar's 28px icon button. */
   moreWidth: 28,
@@ -31,8 +33,9 @@ export type SidePanelTabFit =
    */
   | { readonly kind: "overflow"; readonly shown: number; readonly named: boolean };
 
-export function namedTabWidth(labelWidth: number): number {
-  return Math.min(SIDE_PANEL_TAB.maxWidth, SIDE_PANEL_TAB.namedChrome + Math.ceil(labelWidth));
+export function namedTabWidth(labelWidth: number, touch = false): number {
+  const chrome = SIDE_PANEL_TAB.namedChrome + (touch ? SIDE_PANEL_TAB.closeRoom : 0);
+  return Math.min(SIDE_PANEL_TAB.maxWidth, chrome + Math.ceil(labelWidth));
 }
 
 function rowWidth(widths: ReadonlyArray<number>): number {
@@ -49,22 +52,25 @@ export function fitSidePanelTabs(input: {
   readonly available: number;
   readonly labelWidths: ReadonlyArray<number>;
   readonly selectedIndex: number;
+  /** A touch screen, where every named tab keeps its close beside the name. */
+  readonly touch?: boolean;
 }): SidePanelTabFit {
   const { available, labelWidths, selectedIndex } = input;
+  const named = (labelWidth: number) => namedTabWidth(labelWidth, input.touch === true);
   if (available <= 0 || labelWidths.length === 0) return { kind: "names" };
-  if (rowWidth(labelWidths.map(namedTabWidth)) <= available) return { kind: "names" };
+  if (rowWidth(labelWidths.map(named)) <= available) return { kind: "names" };
   const icons = labelWidths.map(() => SIDE_PANEL_TAB.iconWidth);
   const selectedLabel = labelWidths[selectedIndex];
   if (selectedLabel !== undefined) {
     const withName = icons.map((width, index) =>
-      index === selectedIndex ? namedTabWidth(selectedLabel) : width,
+      index === selectedIndex ? named(selectedLabel) : width,
     );
     if (rowWidth(withName) <= available) return { kind: "icons", named: true };
   }
   if (labelWidths.length === 1) return { kind: "icons", named: false };
   // The slot the open tool takes is kept for the widest name, so choosing
   // another tool never changes how many tabs stay in the strip.
-  const widestNamed = Math.max(...labelWidths.map(namedTabWidth));
+  const widestNamed = Math.max(...labelWidths.map(named));
   const namedShown = iconsBeside(available, widestNamed);
   if (namedShown >= 1) {
     return { kind: "overflow", shown: Math.min(labelWidths.length - 1, namedShown), named: true };
@@ -72,7 +78,7 @@ export function fitSidePanelTabs(input: {
   // No icon stays beside a name: the open tool's own name and the menu.
   if (
     selectedLabel !== undefined &&
-    rowWidth([namedTabWidth(selectedLabel), SIDE_PANEL_TAB.moreWidth]) <= available
+    rowWidth([named(selectedLabel), SIDE_PANEL_TAB.moreWidth]) <= available
   ) {
     return { kind: "overflow", shown: 0, named: true };
   }

@@ -110,7 +110,7 @@ function SuggestionCard(props: {
     <View
       style={[
         styles.preview,
-        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.border },
+        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.edge },
       ]}
       testID={props.testID}
     >
@@ -285,7 +285,6 @@ export function NativeHarnessFollowUps(props: {
               label={MOBILE_COPY.followUpOpen}
               onPress={() => props.onOpenThread(started)}
               testID="mobile-native-harness-follow-up-open"
-              tonal
             />
           )}
         </View>

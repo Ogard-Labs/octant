@@ -311,9 +311,11 @@ loads (four folders above each module), and talks to the owner over the
 authenticated native pipe. `octant server start|stop|restart|status|enable|
 disable|logs|run` and `octant web [--no-open]` run there; `web` attaches to a
 running host only and sends the bridge secret only to the address the native
-host-info projection names for the owner the pipe authenticated. Every other
-command, `--pair`, and the headless `install|upgrade|uninstall`
-refuse by name on Windows.
+host-info projection names for the owner the pipe authenticated. The
+headless commands `octant server install|upgrade|rollback|uninstall` and `octant
+up|update|rollback|uninstall|doctor` run there too
+([Windows headless host](#windows-headless-host)). Every other command and
+`--pair` refuse by name on Windows.
 
 - **Browser.** A launch link opens through
   `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler <link>`,
@@ -362,11 +364,11 @@ refuse by name on Windows.
 
 5. An installer, Authenticode signing, and a signed update feed that builds
    on the Linux signed-feed trust root once that path has been exercised on a
-   real image; the unsigned QA ZIP stays QA-only. Partly built (maintainer
-   request, 2026-11-15: build it now, with the signing certificate in Azure).
-   The installer and signing are built and the feed is signed and published;
-   the app does not read the Windows feed yet, because the Linux path it
-   builds on has not been exercised on a real image. Detail below.
+   real image; the unsigned QA ZIP stays QA-only. Built (maintainer
+   request, 2026-11-15: build it now, with the signing certificate in Azure):
+   the installer and signing, the signed and published feed, and the app's
+   update from it, which installs only when the person asks. No signed release
+   has been checked on a real Windows machine yet. Detail below.
 
 ## Windows installer and signing
 
@@ -651,7 +653,6 @@ paths and server/member P-256 identity. A missing trusted helper leaves
 the credential store unavailable. Native CI exercises synthetic targets on an
 ephemeral Windows runner. Complete foreground boot and lifecycle composition,
 owner-presence unlock and Windows app packaging remain separate work.
-Work and Code below Full access remain refused until their native confinement boundary is proven.
 
 ## Windows headless host
 

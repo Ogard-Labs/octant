@@ -4,6 +4,7 @@ import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-t
 import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { HostFileView, type HostFileAnswer } from "../checkout/HostFileView";
 import { pathBasename } from "../lib/fileName";
 import type { CitedFile } from "../markdown/citedFile";
@@ -119,6 +120,7 @@ export function FolderlessCitedFilesViewer(props: FolderlessCitedFilesViewerProp
       <PanelTabStrip className="code-files-viewer__tabs" label="Open files" selectedId={activeHost}>
         {hostFiles.map((tab, index) => (
           <PanelTab
+            icon={<FileGlyph path={tab.answer.path} />}
             id={display.enabled ? `host-${index}` : tab.answer.path}
             key={tab.answer.path}
             label={pathBasename(display.text(tab.answer.path))}

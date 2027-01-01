@@ -676,7 +676,7 @@ function PairedComputers({
       <OctantDialogFooter
         {...(codeMissing ? { reason: "Paste a pairing code.", reasonId: codeReasonId } : {})}
       >
-        <OctantButton type="button" variant="outline" onClick={onCancel}>
+        <OctantButton type="button" variant="secondary" onClick={onCancel}>
           Cancel
         </OctantButton>
         <OctantButton

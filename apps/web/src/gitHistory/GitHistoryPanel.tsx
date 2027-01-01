@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { GitHistoryReader } from "@octant/plugin-host/ports/git-history";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -8,18 +8,27 @@ import type { GitHistoryPage, GitHistoryQuery } from "@octant/contracts/git-hist
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { RefreshCw, Search, X } from "../ui/icons";
 import { OctantInput } from "../ui/base/OctantInput";
+import { ReviewViewShownContext } from "../checkout/reviewToolbarSlot";
+import { useNarrowerThan } from "../lib/useElementWidth";
+import { useDockBarControls } from "../shell/dockBarControls";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { CommitCells } from "./CommitCells";
 import { CommitDetail } from "./CommitDetail";
 import { layoutCommitGraph } from "./commitGraph";
 import "./git-history.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { interfaceLocale } from "../theme/interfaceLocale";
 
+const ROW = 32;
 /**
- * The first lane's centre: its 4px dot starts on the pane's 12px inset, where
- * the toolbar and the status line start.
+ * The first lane's centre: its dot starts on the pane's 12px inset, where the
+ * toolbar and the status line start. Lanes stand whole pixels apart, so every
+ * line is as sharp as the one beside it.
  */
 const GRAPH_INSET = 16;
+const LANE = 12;
+const GRAPH_MAX = 160;
+/** From this width of the pane the list keeps its place beside an open commit. */
+const BESIDE_FROM = 840;
 const EMPTY_COMMITS: GitHistoryPage["commits"] = [];
 
 export interface GitHistoryPanelProps {
@@ -34,6 +43,13 @@ export interface GitHistoryPanelProps {
  */
 function isWorkingBranch(ref: string): boolean {
   return /^refs\/(heads|remotes\/[^/]+)\/octant\/(agent-run\/|handover\/|move-)/.test(ref);
+}
+
+/** One line between two commits: straight down its lane, or one bend into another. */
+function edgePath(fromX: number, fromY: number, toX: number, toY: number): string {
+  if (fromX === toX) return `M ${fromX} ${fromY} V ${toY}`;
+  const middle = (fromY + toY) / 2;
+  return `M ${fromX} ${fromY} C ${fromX} ${middle} ${toX} ${middle} ${toX} ${toY}`;
 }
 
 export function GitHistoryPanel(props: GitHistoryPanelProps) {
@@ -53,6 +69,27 @@ function BoundHistory(props: GitHistoryPanelProps) {
   const restoreFocus = useRef(false);
   const request = useRef<AbortController | undefined>(undefined);
   const scroller = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLElement>(null);
+  const beside = !useNarrowerThan(pane, BESIDE_FROM);
+  const listed = selected === undefined || beside;
+  const shown = useContext(ReviewViewShownContext);
+  const readAgain = () => setRefresh((value) => value + 1);
+  const hosted =
+    useDockBarControls(
+      shown && listed
+        ? [
+            {
+              kind: "button",
+              id: "history-refresh",
+              label: "Refresh history",
+              icon: RefreshCw,
+              onSelect: readAgain,
+              // The bar's last, after an open commit's menu, as over the working tree.
+              order: 1,
+            },
+          ]
+        : [],
+    ) !== undefined;
   const query = useMemo(
     (): Extract<GitHistoryQuery, { kind: "history" }> => ({
       kind: "history",
@@ -138,12 +175,14 @@ function BoundHistory(props: GitHistoryPanelProps) {
     }
     return { graph: laidOut, lanes: maxWidth };
   }, [commits]);
-  const graphWidth = search === "" ? Math.min(160, Math.max(40, lanes * 14 + GRAPH_INSET + 8)) : 40;
-  const spacing = Math.min(14, (graphWidth - GRAPH_INSET - 8) / Math.max(1, lanes - 1));
+  const lanesWide = search === "" ? lanes - 1 : 0;
+  const graphWidth = Math.min(GRAPH_MAX, GRAPH_INSET * 2 + lanesWide * LANE);
+  const room = (GRAPH_MAX - GRAPH_INSET * 2) / Math.max(1, lanesWide);
+  const spacing = Math.min(LANE, room < 1 ? room : Math.floor(room));
   const virtual = useVirtualizer({
     count: commits.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => 40,
+    estimateSize: () => ROW,
     overscan: 12,
     initialRect: { width: 640, height: 480 },
   });
@@ -173,11 +212,14 @@ function BoundHistory(props: GitHistoryPanelProps) {
     [page?.refs],
   );
   return (
-    <section className="git-history" aria-label="Git history">
-      <div className="git-history__list" hidden={selected !== undefined}>
-        {/* One toolbar row: search takes the width, then the branch and
-            Refresh. Three rows (a full-width select, a Refresh word, a field
-            with a Search button) took 150px before the first commit. */}
+    <section
+      aria-label="Git history"
+      className="git-history git-history--commits"
+      data-reading={selected === undefined ? undefined : "true"}
+      ref={pane}
+    >
+      <div className="git-history__list" hidden={!listed}>
+        {/* One toolbar row: search takes the width, then the branch. */}
         <form
           className="git-history__toolbar git-history__search"
           noValidate
@@ -222,13 +264,11 @@ function BoundHistory(props: GitHistoryPanelProps) {
               options={options}
             />
           </div>
-          <OctantIconButton
-            disabled={busy}
-            label="Refresh history"
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            <RefreshCw aria-hidden="true" size={16} />
-          </OctantIconButton>
+          {hosted ? null : (
+            <OctantIconButton disabled={busy} label="Refresh history" onClick={readAgain}>
+              <RefreshCw aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
         </form>
         <div className="git-history__status" role="status">
           {busy
@@ -247,7 +287,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
         {message === undefined ? null : (
           <OctantAlert
             className="git-history__notice"
-            onRetry={() => (page?.nextCursor ? void loadMore() : setRefresh((value) => value + 1))}
+            onRetry={() => (page?.nextCursor ? void loadMore() : readAgain())}
             retryDisabled={busy}
             tone="danger"
           >
@@ -298,23 +338,33 @@ function BoundHistory(props: GitHistoryPanelProps) {
                 if (commit === undefined || drawing === undefined) return null;
 
                 return (
-                  <tr key={commit.oid} data-selected={selection.current === commit.oid}>
+                  <tr
+                    className="git-history__row"
+                    data-selected={selected === commit.oid ? "true" : undefined}
+                    key={commit.oid}
+                  >
                     <td className="git-history__graph">
-                      <svg aria-hidden="true" width={graphWidth} height={40}>
+                      <svg aria-hidden="true" width={graphWidth} height={ROW}>
                         {search === ""
                           ? drawing.edges.map((edge, index) => (
                               <path
                                 key={index}
                                 data-lane={edge.toLane % 4}
-                                d={`M ${GRAPH_INSET + edge.fromLane * spacing} ${edge.from * 40} L ${GRAPH_INSET + edge.toLane * spacing} ${edge.to * 40}`}
+                                d={edgePath(
+                                  GRAPH_INSET + edge.fromLane * spacing,
+                                  edge.from * ROW,
+                                  GRAPH_INSET + edge.toLane * spacing,
+                                  edge.to * ROW,
+                                )}
                               />
                             ))
                           : null}
                         <circle
                           data-lane={drawing.lane % 4}
                           cx={search === "" ? GRAPH_INSET + drawing.lane * spacing : GRAPH_INSET}
-                          cy={20}
-                          r={commit.oid === page?.head ? 4 : 3}
+                          cy={ROW / 2}
+                          data-head={commit.oid === page?.head ? "true" : undefined}
+                          r={4}
                         />
                       </svg>
                     </td>
@@ -328,38 +378,19 @@ function BoundHistory(props: GitHistoryPanelProps) {
                           setSelected(commit.oid);
                         }}
                         title={commit.subject}
+                        aria-current={selected === commit.oid ? "true" : undefined}
                         aria-label={`Open commit ${commit.oid.slice(0, 7)}: ${commit.subject}`}
                       >
-                        <span className="git-history__commit-subject">{commit.subject}</span>
-                        <span className="git-history__meta">
-                          {(page?.refs ?? [])
-                            .filter(
-                              (ref) =>
-                                ref.oid === commit.oid &&
-                                !isWorkingBranch(ref.name) &&
-                                // The remote's pointer to its own main branch, listed beside it.
-                                !/^refs\/remotes\/[^/]+\/HEAD$/.test(ref.name),
-                            )
-                            .map((ref) => (
-                              <span className="git-history__ref" key={ref.name} title={ref.name}>
-                                {ref.name.replace(/^refs\/(heads|remotes|tags)\//, "")}
-                              </span>
-                            ))}
-                          <span className="git-history__author" title={commit.author}>
-                            {commit.author}
-                          </span>
-                          <time
-                            className="git-history__date"
-                            dateTime={commit.authoredAt}
-                            title={commit.authoredAt}
-                          >
-                            {new Date(commit.authoredAt).toLocaleDateString(interfaceLocale, {
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </time>
-                          <span className="git-history__sha">{commit.oid.slice(0, 7)}</span>
-                        </span>
+                        <CommitCells
+                          commit={commit}
+                          refs={(page?.refs ?? []).filter(
+                            (ref) =>
+                              ref.oid === commit.oid &&
+                              !isWorkingBranch(ref.name) &&
+                              // The remote's pointer to its own main branch, listed beside it.
+                              !/^refs\/remotes\/[^/]+\/HEAD$/.test(ref.name),
+                          )}
+                        />
                       </OctantButton>
                     </td>
                   </tr>
@@ -398,10 +429,13 @@ function BoundHistory(props: GitHistoryPanelProps) {
       </div>
       {selected === undefined ? null : (
         <CommitDetail
+          key={selected}
           reader={props.reader}
           threadId={props.threadId}
           checkoutId={props.checkoutId}
           oid={selected}
+          subject={commits.find((commit) => commit.oid === selected)?.subject ?? ""}
+          beside={beside}
           onBack={() => {
             restoreFocus.current = true;
             setSelected(undefined);

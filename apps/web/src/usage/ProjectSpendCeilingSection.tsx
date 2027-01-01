@@ -182,7 +182,7 @@ export function ProjectSpendCeilingSection(props: {
             value={period}
           />
         )}
-        <OctantButton disabled={controls.submitDisabled} type="submit" variant="outline">
+        <OctantButton disabled={controls.submitDisabled} type="submit" variant="secondary">
           {ceilingSet ? "Raise Project ceiling" : "Set Project ceiling"}
         </OctantButton>
         {ceilingSet ? (

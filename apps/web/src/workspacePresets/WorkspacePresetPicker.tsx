@@ -53,7 +53,7 @@ export function WorkspacePresetPicker(props: WorkspacePresetPickerProps) {
         {props.presets.map((preset) => (
           <li key={String(preset.id)}>
             {/* The whole row is the control, as the template row under it is. A
-                small outlined "Apply" pill at the row's end was one more shape
+                small "Apply" pill at the row's end was one more shape
                 on a page of rows, and a far smaller thing to hit. */}
             <OctantButton
               aria-label={`Apply ${preset.displayName}`}

@@ -40,7 +40,7 @@ import {
 import { DesktopPrototypeSurface } from "../canvas/blocks/DesktopPrototypeSurface";
 import { getInjectedHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Maximize2, Minimize2, Play, Square } from "../ui/icons";
+import { Maximize2, Minimize2, Play, Stop } from "../ui/icons";
 
 /**
  * The turn whose tool calls' apps a surface draws, and the host it reaches
@@ -511,7 +511,7 @@ export default function ConnectorAppView(props: {
               type="button"
               variant="ghost"
             >
-              <Square aria-hidden="true" size={16} />
+              <Stop aria-hidden="true" size={16} weight="fill" />
               Stop
             </OctantButton>
           ) : (

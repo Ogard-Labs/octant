@@ -59,7 +59,8 @@ it is earlier with its range, coverage and time, and the surface reads again
 at once.
 
 Context usage is a circular used-versus-available meter on
-the active thread's composer; opening it shows an authoritative breakdown
+the active thread's composer once the window fills up, and a row of its plus menu
+before that ([context meter](thread-view.md#context-meter)); opening it shows an authoritative breakdown
 popover without a further provider call, and Inspect context opens the
 composition inspector for pin, exclude, and rebuild. Each of those commands
 (`update-context-overrides` and `rebuild-context-plan` on `/api/context/commands`)
@@ -722,6 +723,14 @@ workspace names no Project, so its route's Project is used. Turns and run time c
 `spend.turn-recorded@1` facts, one per admitted turn or child run, charged its
 actual admitted-to-settled time; a turn still in flight counts its elapsed time,
 and a turn a host exit interrupted records nothing.
+
+**A token ceiling stops work when the budget is used up, not when one turn ran
+long** (maintainer decision, 2027-01-01). A turn that used more than its bound
+counts in full, and the next turn is refused only when what is left cannot cover
+its own bound, so the last turn can end over the budget, as it can with money.
+Not built: today one turn past its bound is recorded as an overrun, and every
+later turn is refused until the person raises or clears the ceiling, also with
+budget left.
 
 A money budget is whole US cents (`costBudgetUsdCents`); a raise must be
 strictly above the current budget and cannot add money to a ceiling that has

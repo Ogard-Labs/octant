@@ -644,8 +644,9 @@ cannot be read hands a switch the raw selection, as before.
   passes 65% of the point and swapped in at a later step boundary, so no step
   waits for it; a step that reaches the point first summarizes as above.
 - **Settings**: under **Compact threads on a provider's agent**, the runtimes' own settings,
-  through the existing route that lists other tools' servers (local-window only
-  today) (`kind: "compaction-defaults"`). Claude Code is read per enabled
+  through the existing route that lists other tools' servers, for a local window
+  or a device the host's own person paired (`kind: "compaction-defaults"`).
+  Claude Code is read per enabled
   account, from the folder that account's launch uses (an added, API-key or
   gateway account's own folder; the person's sign-in from their
   `CLAUDE_CONFIG_DIR`, else `~/.claude` and `~/.claude.json`): its switch,

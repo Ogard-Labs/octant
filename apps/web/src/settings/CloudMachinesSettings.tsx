@@ -19,6 +19,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingsEmptyRow, SettingsFold } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export type CloudMachinesClient = Required<
   Pick<ServerProjectsClient, "cloudMachinesRead" | "cloudMachinesCommand">
@@ -62,8 +63,7 @@ function isLive(machine: CloudMachine): boolean {
 }
 
 function seen(at: string): string {
-  const time = new Date(at);
-  return Number.isNaN(time.getTime()) ? at : time.toLocaleString();
+  return absoluteTimeFormatter.format(at);
 }
 
 /**

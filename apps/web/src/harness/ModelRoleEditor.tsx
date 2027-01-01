@@ -51,6 +51,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
     return (
       <tr
         className="model-role-row"
+        data-chosen={candidates.length > 0 ? "true" : undefined}
         data-focused={row.focused === true ? "true" : "false"}
         data-setting-id={row.settingId}
         ref={row.ref}

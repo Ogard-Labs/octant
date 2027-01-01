@@ -109,6 +109,7 @@ import {
   CodePlannerView,
   CheckoutThreadFollowUpUpdated,
   CheckoutThreadFollowUpView,
+  CheckoutThreadOpenFollowUps,
   type ProjectId,
   type CodeOperationCommand,
   CheckoutConversationPage,
@@ -392,6 +393,12 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
    * non-local client composites can report unavailability honestly.
    */
   readBranchesToPush?(signal?: AbortSignal): Promise<CodeBranchesToPushView>;
+  /**
+   * Read every visible active checkout thread whose follow-up is currently
+   * open in one request. Returns `undefined` against an older host that
+   * answers 404 so callers can degrade cleanly.
+   */
+  listOpenFollowUps?(signal?: AbortSignal): Promise<CheckoutThreadOpenFollowUps | undefined>;
   readFollowUp(threadId: ThreadId): Promise<CheckoutThreadFollowUpView>;
   executeFollowUp(command: CodeFollowUpCommand): Promise<CheckoutThreadFollowUpUpdated>;
   /**
@@ -585,6 +592,8 @@ export function createCheckoutThreadClient(
   let hostReadsWorktreeCleanup = true;
   /** False once this host has refused the approval-answers word, so later reads send one request. */
   let hostReadsApprovalAnswers = true;
+  /** False once an older host answers 404 to the batch open follow-ups read. */
+  let hostListsOpenFollowUps = true;
   /**
    * A read that carries approvals, saying this client shows what each can be
    * answered with, which an older client's strict decoder would refuse.
@@ -1130,6 +1139,20 @@ export function createCheckoutThreadClient(
         { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
         decodeHostAnswer(CodeBranchesToPushView),
       );
+    },
+    async listOpenFollowUps(signal) {
+      if (!hostListsOpenFollowUps) return undefined;
+      const response = await requestRaw(
+        fetch,
+        new URL("/api/code/follow-ups", options.baseUrl).toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+      );
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
+        hostListsOpenFollowUps = false;
+        return undefined;
+      }
+      return readJsonAnswer(response, decodeHostAnswer(CheckoutThreadOpenFollowUps));
     },
     readFollowUp(threadId) {
       try {

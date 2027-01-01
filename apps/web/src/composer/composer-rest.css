@@ -1,0 +1,94 @@
+/* In a pane of a split the person is not in, the message box is one line on the
+   same glass: what it asks for, or the draft's first line, and at its end
+   whether files wait with the draft and the mark of whose thread it is. The
+   words keep the place they have in the whole box. */
+@property --oct-composer-rest-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* The transcript keeps the room the box gives up at its own foot, so the words
+   stand still when the box opens or closes. Only the two scrollers read it: a
+   value that every part of a long thread inherited would restyle all of it. */
+.transcript-scroll,
+.conversation-workspace__conversation:has(> .transcript-scroll) {
+  --oct-composer-rest-room: inherit;
+}
+
+.composer[data-resting="true"] {
+  .thread-composer__surface {
+    display: flex;
+    height: 40px;
+    align-items: center;
+    gap: var(--oct-space-3);
+    padding: 0 var(--oct-space-4) 0 var(--oct-space-3);
+    cursor: text;
+  }
+
+  .thread-composer__surface > :not(.composer-field, .composer-rest),
+  .composer-field > :not(.composer-field__prompt),
+  .composer-suggestion {
+    display: none;
+  }
+
+  .thread-composer__surface > .composer-field {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    padding: 0;
+  }
+
+  .composer-field > .composer-field__prompt {
+    padding: 0;
+  }
+
+  .composer-field__prompt::before,
+  .composer-field__prompt::after {
+    content: none;
+  }
+
+  octant-composer-input.composer-input {
+    height: var(--oct-composer-line);
+    min-height: 0;
+    padding-block: 0;
+    overflow: hidden;
+    mask: none;
+    white-space: nowrap;
+  }
+
+  /* A draft longer than the line fades out where it is cut. */
+  octant-composer-input.composer-input:not([data-empty="true"]) {
+    mask-image: linear-gradient(
+      to right,
+      var(--oct-fg) calc(100% - var(--oct-space-8)),
+      transparent
+    );
+  }
+
+  /* A suggested message is offered where the person writes. */
+  octant-composer-input.composer-input[data-suggested="true"][data-empty="true"]::before {
+    content: attr(placeholder);
+  }
+}
+
+/* Drawn in the line alone, so the whole box measures the same with it. */
+.composer-rest {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+}
+
+.composer[data-resting="true"] .composer-rest {
+  display: inline-flex;
+}
+
+.composer-rest__files {
+  display: none;
+}
+
+.thread-composer__surface:has(> .attachment-strip, > .composer-chips) .composer-rest__files {
+  display: inline-flex;
+}

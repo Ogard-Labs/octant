@@ -48,17 +48,24 @@ setting up a provider in Settings or adding one in the dialog. **Change** and
 a second Enter answers nothing. The host saves the outcome only when the person
 finishes or skips.
 
-The Project step offers the Projects the person already has in one shared
-select. A Project added from the step becomes the chosen one.
+The Project step offers the Projects the person already has as rows, one of them
+marked, with **No Project** among them where it is allowed. A long list folds.
+A Project added from the step becomes the chosen one.
 
-The readiness view says what a thread needs: the Project, the model, which names
+Setup is one panel. The person's own [landscape](application-ground.md#landscapes) stands at its
+left, or across its top in a narrow window, with the steps on it, in the same
+points of light the window has, and thins out into the page. The steps' names stay readable over every landscape, theme and
+scheme.
+
+First thread says what a thread needs, one row each: the Project, the model, which names
 its provider, and the access new threads start with, each with **Change**, or
-**Set up** while it is missing. Hosts that allow private drafts start with **No
+**Set up** while it is missing. Under the rows stands a message box, where the person can write the first message
+at once. Hosts that allow private drafts start with **No
 Project** and offer a folder as an option ([First run](#first-run)). The
 question about updates comes before what is optional, because its answer is the
 one on this step a person must see. **Your other devices** opens signing in to
 [Octant Connect](octant-connect.md#where-it-appears), in a window on that
-computer. **Optional setup** is last.
+computer. **Optional setup** opens a page of its own, with **Back** to this one.
 
 ## First-run provider folder scan
 
@@ -574,7 +581,8 @@ of the work, where the host knows it.
   it says it could not read what waits, with **Try again**.
 - _Not set up._ A source the person can connect or fix from here (a signed-out
   GitHub, a sign-in that needs secure storage) gets the same one line with its
-  step. What this window can never read (no desktop app, a remote window) is
+  step, last on the page: under the narrow column, or under the lists where that
+  column would hold nothing else. What this window can never read (no desktop app, a remote window) is
   left to Customize to say.
 - _Settled or refused rows._ A refusal, or how a request left, is said in its
   own row.
@@ -667,7 +675,8 @@ A request's row names the thread, its Project and what is asked (several
 questions asked at once say the first and how many follow, never their headers
 alone), with at most two answers: **Deny** and **Allow once**, or a question's
 two short choices. The title opens the thread. A worker's line names its
-coordinator. Anything a row cannot hold whole (more choices, a decision's
+coordinator. An approval's line is the whole ask with its line breaks, the lines
+under a question included. Anything a row cannot hold whole (more choices, a decision's
 options, a reply, a waiting subagent, an agent's own harness approval, a
 question that asks for a secret, words that have to be cut) offers **Answer…**,
 which opens the thread; a decision's line is its question, and choosing among
@@ -810,7 +819,7 @@ offers **Open**.
 and four at most, and is on Home only while the provider reports one. Each names
 the provider, the window, what is left of it, and its reset when reported. The
 drawn and the announced value both measure what is left. An exhausted window
-says **limit reached**. It reads the window's one plan reading, which the rail
+says **Limit reached**. It reads the window's one plan reading, which the rail
 already holds, so it asks the host nothing more and always agrees with it. The
 heading opens Settings › Usage.
 
@@ -870,7 +879,8 @@ repositories and then Linear, the most recently updated first. **New issues**
 lists the same issues newest first by when each was opened, from the same fetch.
 A host that predates the opening date, or one that could not read it, leaves an
 issue undated. It follows the dated ones, so no issue is dropped for a date the
-host did not send. Picking an issue starts New thread with it attached as the
+host did not send. A Linear issue has the mark its state has on the Issues page,
+green only once somebody has started it. Picking an issue starts New thread with it attached as the
 thread's Create from. The heading opens the Issues page, or Linear's issues when
 GitHub is off, since the Issues page cannot show Linear's rows. With neither
 GitHub nor Linear on there is nothing to list, which Customize says ("GitHub and
@@ -1152,7 +1162,8 @@ section holds every pin.
 
 **Customize Home** offers **Add a widget** and **Done**, and **Reset** while the
 order is the person's own. Focus goes to Done on the way in and back to
-Customize Home on the way out.
+Customize Home on the way out. The page's foot says that Home shows a section
+when it has something in it.
 
 Every section stands in its column while the page is arranged; one with nothing
 in it says why in its one empty sentence. What a section holds stays in view but
@@ -1204,8 +1215,9 @@ to Add.
 
 **Yours** lists personal widgets and pinned artifact blocks and offers **Make a
 widget**. **Octant** lists built-in widgets. Each group puts the widgets still
-available to add first. A widget shows a small picture of itself, its name, a
-short description and **Add**, or that it is on Home. The picture is drawn from
+available to add first, under the bar a page's part has. A widget shows a small
+picture of itself on the one quiet ground it has, its name, a short description
+and **Add**, or that it is on Home. The picture is drawn from
 words Octant ships and never from the person's own data. **Delete** in Yours
 removes a personal widget from both Yours and Home. Search matches a widget's
 name, read label or source. **Clear search** empties the field and keeps focus
@@ -1251,7 +1263,7 @@ never name a thread.
 
 The [Inbox](workspace.md#inbox-page) lists each decision, waiting subagent and
 agent's own harness approval once. Subagent requests open in Agents and agent
-approvals in their thread. The **Needs you** tab opens one set of choices at a
+approvals in their thread. The **Threads** tab opens one set of choices at a
 time. Choosing an option previews it until **Reply** sends it. The filters
 (**All**, **Urgent**, **Decide**, **Stuck**, **Finished**, each with its count)
 narrow that tab. Urgent is the decisions marked urgent, Decide every decision,
@@ -1259,11 +1271,9 @@ proposal and workflow question, Stuck every other approval, question and waiting
 subagent, and Finished the [finished threads](workspace.md#inbox-finished) the
 Board lists. A filter with nothing stays in place with a count of 0, and its
 list says so in one line. Assigned GitHub and Linear work have their own tabs. A
-due follow-up shows under All only. The waiting items are grouped under their
-Project, with waits that belong to no Project under "No Project". A group
-holding an urgent item that is not deferred comes first, then the group that has
-waited longest; inside a group urgent items lead, then the oldest, then deferred
-ones, urgent or not. The choice lives in the open Inbox and is not remembered. A
+due follow-up shows under All only. The waiting items are one list, each naming
+its Project: urgent items lead, then the oldest, then deferred ones, urgent or
+not. The choice lives in the open Inbox and is not remembered. A
 finished turn is never counted by the page, the Inbox's tile or the dock badge.
 All lists it after the requests, with its own count, and its one-shot banner is
 unchanged. The list is read at a local window or a paired device, which reads
@@ -1275,9 +1285,9 @@ approval or sign-in card) as `WaitingAskRow`s: the thread, the Project, the
 wait, one line of what is asked and the detail its card shows. A row offers the
 ask's two plain answers only when the host marks it answerable in place, which
 the host does for no kind today because each ask's card shows more than its row
-(a Browser row names its profile and whether a terminal asked), and **Open
-thread** always; on Home these rows follow the requests in the same section, and
-the Inbox files them under their Project and counts them under All and Stuck,
+(a Browser row names its profile and whether a terminal asked), and otherwise
+**Answer…**, which opens the thread; on Home these rows follow the requests in the same section, and
+the Inbox lists them among the requests and counts them under All and Stuck,
 except a memory or routine proposal, which the person decides and Decide lists.
 Each ask's thread counts once toward the Inbox's count. Code's Board, the
 command palette and the Review page list requests only. What the list includes
@@ -1298,10 +1308,18 @@ child's Agents tab). A waiting subagent gets one **Review request** command and
 no Approve or Deny; an agent's own approval, or a Work agent's own question,
 is only its thread's row, which opens the thread, and so is an approval to
 enter or leave Plan, or one whose host does not say it approves one tool call.
-Each other approval also gets **Approve** and **Deny** commands, so typing
-"approve" finds them; they answer through the mode's own approval command
-without opening the thread,
-and a refusal shows as a notice. A question's choices are not listed, so its row
+Each other approval also gets a **Deny** command, and an **Approve** command
+when its row says the whole ask: one line of at most 64 characters that names a
+tool Octant knows and its call. That row wraps and is never cut. A longer ask,
+one with line breaks, a question of Octant's own, a connector's tool, a call
+under an agent's own title, a file in Work, which is named without its folder,
+and one the host hid part of (a path, an address, a secret, files it did not
+list) get no Approve, because an answer covers what the
+person was shown. Typing
+"approve" then finds the thread's row, which opens the thread at its card. Deny
+stays for each of them, since it grants nothing and the turn goes on. Both answer
+through the mode's own approval command without opening the thread, and a refusal
+shows as a notice. A question's choices are not listed, so its row
 opens the thread. A decision has one row (Enter opens the thread) and one
 command per option, titled with the option's words and the thread, so typing an
 option finds it (its detail is part of the command's detail text, and there is
@@ -1317,9 +1335,9 @@ thread](#new-thread): one question and one composer. With no Project it asks
 "What are we building today?"; with one chosen it asks "What should we build in
 **Octant**?", where the name is the Project's picker. A surface that has fixed
 its Project names it the same way without a picker. A long name is shortened and
-stays whole for assistive technology. **None** as the background's Source on
-Settings › Appearance gives the plain page, and picking a source again brings
-back what it last drew ([Application ground](application-ground.md)). An empty
+stays whole for assistive technology. The page is open to the
+[picture behind the window](application-ground.md), which is chosen in Settings ›
+Appearance, and **None** there gives the plain page. An empty
 Code Project conversation renders the same headline, and outside sessions
 discovered in the folder appear in a quiet, dismissible strip above the
 composer.
@@ -1466,9 +1484,9 @@ original kind. A model chosen on **Model** updates that default. The draft can
 also use the first selectable model without saving a new preference.
 
 Save warnings, **Skip setup** and the page's action stay in view while the page
-scrolls. Each page has one main action. On Providers that is **Set up a
-provider** until a provider is ready, and Continue from then on. **Check again**
-repeats the check.
+scrolls. Each page has one main action. On Providers Continue takes the accent once a
+provider is ready; until then a row's own button leads. **Set up a provider** and
+**Check again**, which repeats the check, stand under the list.
 
 The Project step offers active folders in a single list. It leaves out Chat
 Projects, hidden private folders and disabled kinds. An existing folder keeps
@@ -1478,7 +1496,7 @@ A newly added folder becomes the first task's Project. Where supported,
 **No Project** clears the folder selection.
 
 A missing prerequisite on the readiness view gets a **Set up** button and the
-heading names what is missing. The primary action offers **Start a thread** when
+line under the title names what is missing. The primary action offers **Start a thread** when
 the model and destination are usable.
 Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
@@ -1486,13 +1504,13 @@ the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-With a selected Project and model, **Choose a first message** offers three editable
-starting points for the selected workspace. Code can suggest reviewing recent
-changes when a connected repository is known. Choosing a suggestion previews
-the text. Selecting it
-again clears it. Going back clears the choice, and a different Project or
-folder binding never inherits it. **Start a thread** opens the chosen Project’s
-draft with the selected text, if any. Only sending the draft starts a run.
+The message box on First thread takes a first message in the person's own words. With a
+selected Project and model it also offers three starting points for the selected
+workspace. Code can suggest reviewing recent changes when a connected repository is
+known. Choosing one writes it in the box, where it can be edited. A different
+Project or folder binding never inherits a suggestion. **Start a thread** opens the draft with
+what the box holds, if anything, and a draft without a Project holds it too. The page says that nothing is sent until the person presses Send in
+the draft.
 
 **Your other devices** is offered in a window on the computer itself; a paired
 browser and the managed Nightly do not show it. It says what **Octant Connect**
@@ -1508,7 +1526,9 @@ nobody has accepted. Nothing is contacted before the person presses a button
 there, and until it is opened it says nothing about signing in. The rules are
 in [Octant Connect](octant-connect.md#where-it-appears).
 
-**Optional setup** groups the remaining choices. Opening one keeps its siblings
+**Optional setup** groups the remaining choices on a page behind First thread, which
+says that none of them is needed for a first thread and that all are in Settings
+later. **Back** returns. Opening one keeps its siblings
 and their selections intact. **Computer use** shows the current desktop status;
 opened, it shows the same guided permissions and working test as Settings.
 Merely opening it requests no access. Progress survives relaunch.
@@ -1542,14 +1562,14 @@ narrow or very short window every step, answer and the footer can still be
 reached, by scrolling the dialog where it has to.
 
 The Providers step says what a provider is and that one is enough, or, once one
-is ready, that the connections can be changed in Settings. **How providers
-work** explains that Octant runs on this computer, first run enables a detected
+is ready, that the connections can be changed in Settings. **How it
+works** explains that Octant runs on this computer, first run enables a detected
 Claude Code or Codex, and other detected CLIs stay off until the person turns
 them on. A summary names what works ("Claude Code is ready", or "2 providers are
 ready: Claude Code and Codex"; "can answer" when one of them is degraded), or
 says "No provider is set up yet". Controls keep their full accessible names in a
 narrow dialog. **Check again** names the computer in its description. **How
-providers work** keeps a route to Provider settings when account setup opens in
+it works** keeps a route to Provider settings when account setup opens in
 place. The version a check reported is shown while Manage is open.
 
 The list is every provider Octant supports, on a new computer too: the accounts
@@ -1557,7 +1577,7 @@ the host holds, then the kinds it holds none of. Ready providers come first,
 then degraded providers that can answer, installed ones that are off, then the
 rest. A provider that is on and needs attention comes ahead of those that are
 off or missing. Among the kinds with no account, those Octant can install lead,
-then those a scan found. The rest of a long list is behind **N more providers**.
+then those a scan found. The rest of a long list is behind **N more**.
 Once the person has used a row, rows keep their places until they leave the
 step, so the row never jumps or folds out of sight, and an account that arrives
 for a kind takes that kind's row.
@@ -1566,31 +1586,31 @@ Each row names the provider and says its state in the words of Settings ›
 Providers & Models. The state says what is missing, and one button says what to
 do about it, its accessible name ending in the provider's:
 
-| The row                                                                         | Its button                                                        |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Not installed, and Octant can install it                                        | **Install**, **Stop** while it runs, **Try again** when it failed |
-| Found by a scan, with no account                                                | **Set up**, which opens the account wizard on that kind           |
-| Any other kind with no account                                                  | **Set up**, which opens its page in Settings                      |
-| Off                                                                             | **Turn on**                                                       |
-| On, and its own command signs it in                                             | **Sign in**                                                       |
-| On                                                                              | **Manage**                                                        |
-| With the host's provider registry available, **Set up a provider** opens the    |
-| account wizard in place. Cancelling returns to Providers. An enabled Codex      |
-| account or Claude Code subscription that needs authentication offers **Sign     |
-| in**. The same sign-in is available when connecting a new account. The          |
-| provider's own sign-in flow opens in the browser. After authentication Octant   |
-| checks that account's connection. A pending sign-in keeps competing checks and  |
-| updates unavailable. **Manage** offers **Check connection**, **Update CLI** for |
-| supported runtimes, the page in Settings that holds the remedy when there is    |
-| one, and **Turn off**. Each action                                              |
+| The row                                  | What it offers                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| Not installed, and Octant can install it | **Install**, **Stop** while it runs, **Try again** when it failed |
+| Found by a scan, with no account         | **Set up**, which opens the account wizard on that kind           |
+| Any other kind with no account           | **Set up**, which opens its page in Settings                      |
+| With an account                          | A switch that turns it on or off                                  |
+| On, and its own command signs it in      | **Sign in**, beside the switch                                    |
+| On                                       | **Manage**, a chevron beside the switch                           |
 
+With the host's provider registry available, **Set up a provider** opens the
+account wizard in place. Cancelling returns to Providers. An enabled Codex
+account or Claude Code subscription that needs authentication offers **Sign
+in**. The same sign-in is available when connecting a new account. The
+provider's own sign-in flow opens in the browser. After authentication Octant
+checks that account's connection. A pending sign-in keeps competing checks and
+updates unavailable. **Manage** offers **Check connection**, **Update CLI** for
+supported runtimes, and the page in Settings that holds the remedy when there is
+one. Each action
 targets the named account. A cached newer version can be shown before the
 update. Setup never starts an update on its own.
 
 Other sign-in methods and credential, model, connection and compatibility
 problems link to Providers & Models. If the account wizard is unavailable,
 **Set up a provider** opens Settings. These links change no configuration. A missing
-runtime that is off has no Turn on. The state is
+runtime that is off has no switch. The state is
 Ready, a problem word (No models, Sign-in required, Credential unavailable,
 Unreachable, Incompatible, Degraded, Checking, Not checked), or for a provider
 that is off: Installed when the latest scan found it, Not installed only
@@ -1599,7 +1619,7 @@ Off otherwise. A kind with no account reads Installed, Checking, Not installed
 or Not set up by the same rule. A Not installed row for Claude Code, Codex or
 Google Antigravity offers **Install**, and names after its state where the
 installer comes from ("Not installed · From claude.ai"). What Install does is
-said once for the list, in the summary above the buttons: "Install runs the
+said once for the list, above the page's buttons: "Install runs the
 maker's own installer on this computer as you, then turns the provider on.
 Octant cannot check the installer." While it runs the row says "Installing
 Codex…" and offers **Stop**, and once it is installed first run looks again,
@@ -1630,5 +1650,5 @@ Models.
   `packages/domain/src/homeSectionsPolicy.test.ts`.
 - Visual scenes of the real components: `new-thread`, `new-thread-no-project`, `home-page`,
   `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`,
-  `home-cards`, `home-more-widgets` and `ground-characters-quiet-home`, in light
+  `home-cards`, `home-more-widgets` and `ground-pixels-quiet-home`, in light
   and dark at 1280px and, where narrow, 760px.

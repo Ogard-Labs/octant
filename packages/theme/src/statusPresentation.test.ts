@@ -52,14 +52,14 @@ describe("status presentation", () => {
     }
     expect(STATUS_TONE_ROLE).toEqual({
       held: "warning-text",
-      progress: "palette-blue",
+      progress: "progress-text",
       positive: "success-text",
       negative: "danger-text",
       neutral: "text-muted",
     });
   });
 
-  it("holds amber for what waits on the person and blue for work under way", () => {
+  it("holds the one warm colour for what waits on the person and ink for work under way", () => {
     expect(THREAD_STATUS_PRESENTATION.working.tone).toBe("progress");
     expect(THREAD_STATUS_PRESENTATION.attention.tone).toBe("held");
     expect(THREAD_STATUS_PRESENTATION.limited.tone).toBe("held");
@@ -83,7 +83,7 @@ describe("status presentation", () => {
     expect(DIFF_MARK_PRESENTATION.renamed.tone).toBe("neutral");
   });
 
-  it("spends amber only on a state that waits on the person", () => {
+  it("spends the held tone only on a state that waits on the person", () => {
     const held = TABLES.flatMap(([table, entries]) =>
       Object.entries(entries)
         .filter(([, entry]) => entry.tone === "held")
@@ -102,7 +102,7 @@ describe("status presentation", () => {
     );
   });
 
-  it("calls running work Working, in one blue with one glyph, whatever runs", () => {
+  it("calls running work Working, in one tone with one glyph, whatever runs", () => {
     const working = { tone: "progress", glyph: "spinner", label: "Working" };
     expect(THREAD_STATUS_PRESENTATION.working).toEqual(working);
     expect(WORK_GROUP_PRESENTATION.working).toEqual(working);

@@ -423,7 +423,7 @@ function SignOutButton(props: {
                 disabled={connect.busy}
                 onClick={() => setRecovery(undefined)}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Cancel
               </OctantButton>

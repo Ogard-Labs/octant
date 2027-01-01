@@ -204,7 +204,7 @@ export function CloudEntries(props: Listing & Place) {
         <div className="flex flex-wrap gap-2">
           {cursor && (
             <OctantButton
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 setPage(undefined);
                 setCursor(undefined);
@@ -215,7 +215,7 @@ export function CloudEntries(props: Listing & Place) {
           )}
           {page.cursor && (
             <OctantButton
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 setPage(undefined);
                 setCursor(page.cursor);

@@ -18,7 +18,7 @@ import {
 } from "@octant/domain/activity-range-policy";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { interfaceLocale } from "../theme/interfaceLocale";
+import { formatClockTime, formatDateTime } from "../theme/timestampFormat";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -725,24 +725,14 @@ function ActivityRecordsDialog(props: {
   );
 }
 
-const recordTimes = {
-  today: new Intl.DateTimeFormat(interfaceLocale, { timeStyle: "short" }),
-  thisYear: new Intl.DateTimeFormat(interfaceLocale, {
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    month: "short",
-  }),
-};
-
 /** When a record happened: the time today, the day too before that, and the year only for another year. */
 function recordTimeLabel(occurredAt: string): string {
   const at = new Date(occurredAt);
   const now = new Date();
-  if (at.toDateString() === now.toDateString()) return recordTimes.today.format(at);
-  return (
-    at.getFullYear() === now.getFullYear() ? recordTimes.thisYear : absoluteTimeFormatter
-  ).format(at);
+  if (at.toDateString() === now.toDateString()) return formatClockTime(at, { timeStyle: "short" });
+  return at.getFullYear() === now.getFullYear()
+    ? formatDateTime(at, { day: "numeric", hour: "numeric", minute: "2-digit", month: "short" })
+    : absoluteTimeFormatter.format(at);
 }
 
 function ActivityRecordRow(props: {

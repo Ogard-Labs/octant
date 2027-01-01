@@ -8,7 +8,7 @@ export function unavailable(
   reason: string,
   title = toolCannotOpen(tool),
 ) {
-  return <ToolUnavailable reason={reason} title={title} tool={tool} />;
+  return <ToolUnavailable reason={reason} title={title} />;
 }
 export function loading(title: string) {
   return <OctantEmpty state="loading" title={`Loading ${title}`} />;

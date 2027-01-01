@@ -236,7 +236,7 @@ describe("Review beside the active thread", () => {
       within(files)
         .getAllByRole("button")
         .map((entry) => entry.textContent),
-    ).toEqual(["Mchanged: src/index.ts+1−1", "Anew: README.md+1"]);
+    ).toEqual(["changed: src/index.ts+1−1M", "new: README.md+1A"]);
     expect(screen.getByRole("heading", { name: "Local changes" })).toBeVisible();
     await waitFor(() =>
       expect(fixture.options?.original).toBe("const answer = 41;\nexport { answer };"),
@@ -262,7 +262,7 @@ describe("Review beside the active thread", () => {
     for (const name of ["Unified", "Side by side", "Ignore whitespace"])
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh review" })).toBeVisible();
-    expect(await screen.findByText(/2 files changed/)).toBeVisible();
+    expect(await screen.findByText(/^2 files$/)).toHaveTextContent("2 files changed");
     expect(screen.getByRole("button", { name: /Checkout changes only/ })).toBeInTheDocument();
   });
 

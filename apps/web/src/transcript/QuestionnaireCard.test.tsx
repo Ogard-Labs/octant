@@ -762,15 +762,15 @@ describe("one question at a time or all at once", () => {
         screen.getByRole("form", { name: "Questionnaire" }).querySelectorAll(".ask-card__answer"),
       ).map((answer) => [answer.textContent, answer.getAttribute("data-variant")]);
     expect(answers()).toEqual([
-      ["Dismiss", "ghost"],
+      ["Dismiss", "secondary"],
       ["Back", "secondary"],
-      ["Next", "solid"],
+      ["Next", "ask"],
     ]);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(answers()).toEqual([
-      ["Dismiss", "ghost"],
+      ["Dismiss", "secondary"],
       ["Back", "secondary"],
-      ["Send answers", "solid"],
+      ["Send answers", "ask"],
     ]);
     expect(screen.getByRole("button", { name: "Send answers" })).toHaveAttribute("type", "submit");
   });
@@ -812,8 +812,9 @@ describe("one question at a time or all at once", () => {
     const count = () => container.querySelector(".questionnaire__count");
     expect(screen.queryByRole("group", { name: "Questions" })).not.toBeInTheDocument();
     expect(count()).toHaveTextContent("Question 1 of 3");
-    // It opens the foot, at the answers' own line.
-    expect(count()?.parentElement).toHaveClass("ask-card__foot");
+    // It stands among the answers, beside the buttons that step.
+    expect(count()?.parentElement).toHaveClass("ask-card__answers");
+    expect(count()?.nextElementSibling).toHaveTextContent("Next");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(count()).toHaveTextContent("Question 3 of 3");

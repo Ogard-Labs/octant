@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { IconButton } from "../shell/IconButton";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { OctantKbd } from "../ui/base/OctantKbd";
+import { OctantEnterKey, OctantKbd } from "../ui/base/OctantKbd";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -37,8 +37,8 @@ import { HOVER_PRESSED_NOTE, Section, Specimen, StateRow } from "./Specimen";
 const BUTTON_VARIANTS = [
   "default",
   "solid",
+  "ask",
   "destructive",
-  "outline",
   "secondary",
   "ghost",
   "link",
@@ -72,12 +72,18 @@ function Buttons() {
       ))}
       <Specimen
         adapters={["OctantButton"]}
-        props={`variant="outline" size="icon-xs | icon-sm | icon"`}
+        props={`variant="secondary" size="icon-xs | icon-sm | icon"`}
         note="the recipe's own icon sizes; the shell icon button follows"
       >
         <div className="gallery-row">
           {ICON_SIZES.map((size) => (
-            <OctantButton aria-label={size} key={size} size={size} type="button" variant="outline">
+            <OctantButton
+              aria-label={size}
+              key={size}
+              size={size}
+              type="button"
+              variant="secondary"
+            >
               <Bell aria-hidden="true" size={16} />
             </OctantButton>
           ))}
@@ -92,7 +98,7 @@ function Buttons() {
           Bare button
         </OctantButton>
       </Specimen>
-      {(["default", "outline", "secondary", "ghost", "destructive"] as const).map((variant) => (
+      {(["default", "secondary", "ghost", "destructive"] as const).map((variant) => (
         <StateRow
           cells={[
             {
@@ -382,6 +388,21 @@ function Fields() {
           value={stepperAtMin}
         />
       </Specimen>
+      <Specimen
+        adapters={["OctantNumberFieldBox"]}
+        props={`field suffix="px"`}
+        note="a Settings row's number: the unit inside the box, no buttons"
+      >
+        <OctantNumberStepper
+          field
+          label="Reading width"
+          max={24}
+          min={8}
+          onChange={setStepper}
+          suffix="px"
+          value={stepper}
+        />
+      </Specimen>
       <StateRow
         cells={[
           { state: "unchecked", children: <OctantCheckbox aria-label="Unchecked" /> },
@@ -562,7 +583,7 @@ function Labels() {
         </div>
       </Specimen>
       <Specimen
-        adapters={["OctantKbd"]}
+        adapters={["OctantKbd", "OctantEnterKey"]}
         props={`form="cap | bare"; decorative hides it where the control already says the chord`}
         note="a chord: a boxed cap in a sentence or a field, a bare hint at the end of a row"
       >
@@ -572,6 +593,9 @@ function Labels() {
           </span>
           <span className="oct-row-detail">
             New thread <OctantKbd form="bare">⌘N</OctantKbd>
+          </span>
+          <span className="oct-row-detail">
+            Open <OctantEnterKey />
           </span>
         </div>
       </Specimen>

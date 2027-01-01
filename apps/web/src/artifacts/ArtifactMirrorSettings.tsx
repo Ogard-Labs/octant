@@ -4,9 +4,8 @@ import type {
   ArtifactMirrorProjectStatus,
   ArtifactMirrorSettings as MirrorSettings,
 } from "@octant/contracts/artifact-mirror";
-import { ChevronDown, ChevronUp } from "../ui/icons";
-import { useState } from "react";
-import { SurfaceSection } from "../surface/SurfaceHeader";
+import { Check, ChevronDown, ChevronUp } from "../ui/icons";
+import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -23,6 +22,8 @@ export interface ArtifactMirrorSettingsProps {
   readonly onChangeAutoCommit: (autoCommit: boolean) => void;
   readonly onChooseFolderAgain: (status: ArtifactMirrorProjectStatus, folder: string) => void;
 }
+
+const DEFAULT_REPOSITORY_FOLDER = "docs/artifacts";
 
 const TIERS = [
   {
@@ -45,7 +46,8 @@ const TIERS = [
 ];
 
 /**
- * Choosing whether artifacts become files, and where.
+ * Choosing whether artifacts become files, and where: one line in the page's
+ * foot that says what is chosen now, and opens its settings in place.
  *
  * The wording says what each tier costs as well as what it gives, because the
  * one thing a person can get wrong here is assuming the folder is the artifact.
@@ -61,46 +63,49 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
   const folder = folderDraft ?? (fallback?.kind === "global-folder" ? fallback.canonicalRoot : "");
   const directory =
     directoryDraft ??
-    (fallback?.kind === "project-repository" ? fallback.relativeDirectory : "docs/artifacts");
-  const current = selected ?? fallback?.kind ?? "internal-only";
+    (fallback?.kind === "project-repository"
+      ? fallback.relativeDirectory
+      : DEFAULT_REPOSITORY_FOLDER);
+  const current = fallback?.kind ?? "internal-only";
+  const chosen = selected ?? current;
   const changed =
-    current !== fallback?.kind ||
+    chosen !== fallback?.kind ||
     (fallback.kind === "global-folder" && fallback.canonicalRoot !== folder.trim()) ||
     (fallback.kind === "project-repository" && fallback.relativeDirectory !== directory.trim());
   const ready =
-    current === "internal-only" ||
-    (current === "global-folder" ? !!folder.trim() : !!directory.trim());
+    chosen === "internal-only" ||
+    (chosen === "global-folder" ? !!folder.trim() : !!directory.trim());
+  const canApply = !!fallback && !props.busy && changed && ready;
   const notMirrored = props.projects.filter(
     (status) => status.outcome === "refused" || status.outcome === "failed",
   );
 
+  const fieldId = useId();
+  const bodyId = useId();
+
   return (
-    <SurfaceSection className="artifact-mirror" label="File mirroring">
-      <div className="surface-row">
-        <div className="surface-row__copy">
-          <span className="oct-row-label">
-            {TIERS.find((tier) => tier.kind === (fallback?.kind ?? "internal-only"))?.label}
-          </span>
-          <span className="oct-row-detail">
-            Octant keeps artifact history. A mirrored file is a copy for other tools.
-          </span>
-        </div>
-        <div className="surface-row__control">
-          <OctantButton
-            aria-expanded={open}
-            aria-label={open ? "Hide file mirroring settings" : "Configure file mirroring"}
-            onClick={() => setOpen((currentOpen) => !currentOpen)}
-            type="button"
-            variant="ghost"
-          >
-            {open ? (
-              <ChevronUp aria-hidden="true" size={16} />
-            ) : (
-              <ChevronDown aria-hidden="true" size={16} />
-            )}
-            {open ? "Hide" : "Configure"}
-          </OctantButton>
-        </div>
+    <section aria-label="File mirroring" className="artifact-mirror">
+      <div className="artifact-mirror__line">
+        <span className="artifact-mirror__name">File mirroring</span>
+        <span className="artifact-mirror__now">
+          {TIERS.find((tier) => tier.kind === current)?.label}
+        </span>
+        <OctantButton
+          aria-controls={open ? bodyId : undefined}
+          aria-expanded={open}
+          aria-label={open ? "Hide file mirroring settings" : "Configure file mirroring"}
+          onClick={() => setOpen((currentOpen) => !currentOpen)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {open ? "Hide" : "Configure"}
+          {open ? (
+            <ChevronDown aria-hidden="true" size={16} />
+          ) : (
+            <ChevronUp aria-hidden="true" size={16} />
+          )}
+        </OctantButton>
       </div>
 
       {notMirrored.length === 0 ? null : (
@@ -119,7 +124,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
       )}
 
       {open ? (
-        <div className="artifact-mirror__body">
+        <div className="artifact-mirror__body" id={bodyId}>
           <p className="artifact-mirror__note">
             Octant keeps every artifact and its history itself. A mirrored file is a copy for other
             tools: deleting one does not delete the artifact, and editing one changes nothing until
@@ -134,7 +139,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
               const next = value[0];
               if (next) setSelected(next);
             }}
-            value={[current]}
+            value={[chosen]}
           >
             {TIERS.map((tier) => (
               <OctantToggleGroupItem
@@ -142,50 +147,56 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
                 key={tier.kind}
                 value={tier.kind}
               >
+                <span aria-hidden="true" className="artifact-mirror__check">
+                  {chosen === tier.kind ? <Check size={16} /> : null}
+                </span>
                 <span className="artifact-mirror__tier-body">
-                  <span className="artifact-mirror__tier-label">{tier.label}</span>
-                  <span className="artifact-mirror__tier-detail">{tier.detail}</span>
+                  <span className="oct-row-label">{tier.label}</span>
+                  <span className="oct-meta">{tier.detail}</span>
                 </span>
               </OctantToggleGroupItem>
             ))}
           </OctantToggleGroup>
 
-          <label className="artifact-mirror__field">
-            <span>Folder</span>
-            <OctantInput
-              className="input"
-              disabled={props.busy || current !== "global-folder"}
-              onChange={(event) => setFolder(event.target.value)}
-              placeholder="/Users/you/Artifacts"
-              value={folder}
-            />
-          </label>
-
-          <label className="artifact-mirror__field">
-            <span>Folder inside the repository</span>
-            <OctantInput
-              className="input"
-              disabled={props.busy || current !== "project-repository"}
-              onChange={(event) => setDirectory(event.target.value)}
-              placeholder="docs/artifacts"
-              value={directory}
-            />
-          </label>
-
-          <OctantButton
-            type="button"
-            variant="outline"
-            disabled={!fallback || props.busy || !changed || !ready}
-            onClick={() => {
-              if (current === "internal-only") props.onChangeDestination({ kind: current });
-              if (current === "global-folder")
-                props.onChangeDestination({ kind: current, canonicalRoot: folder.trim() });
-              if (current === "project-repository")
-                props.onChangeDestination({ kind: current, relativeDirectory: directory.trim() });
+          <form
+            className="artifact-mirror__field"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!canApply) return;
+              if (chosen === "internal-only") props.onChangeDestination({ kind: chosen });
+              if (chosen === "global-folder")
+                props.onChangeDestination({ kind: chosen, canonicalRoot: folder.trim() });
+              if (chosen === "project-repository")
+                props.onChangeDestination({ kind: chosen, relativeDirectory: directory.trim() });
             }}
           >
-            Apply destination
-          </OctantButton>
+            {chosen === "internal-only" ? null : (
+              <>
+                <label className="oct-row-label" htmlFor={fieldId}>
+                  {chosen === "global-folder" ? "Folder" : "Folder inside the repository"}
+                </label>
+                <OctantInput
+                  disabled={props.busy}
+                  id={fieldId}
+                  key={chosen}
+                  onChange={(event) =>
+                    chosen === "global-folder"
+                      ? setFolder(event.target.value)
+                      : setDirectory(event.target.value)
+                  }
+                  placeholder={
+                    chosen === "global-folder" ? "/Users/you/Artifacts" : DEFAULT_REPOSITORY_FOLDER
+                  }
+                  value={chosen === "global-folder" ? folder : directory}
+                />
+              </>
+            )}
+            <OctantButton disabled={!canApply} type="submit" variant="secondary">
+              Apply destination
+            </OctantButton>
+          </form>
+
           <label className="artifact-mirror__auto-commit check">
             <OctantCheckbox
               checked={props.settings?.autoCommit === true}
@@ -199,17 +210,17 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
           </label>
 
           {props.message === undefined ? null : (
-            <p className="artifact-mirror__message" role="status">
+            <p className="artifact-mirror__note" role="status">
               {props.message}
             </p>
           )}
 
-          <p aria-live="polite" className="artifact-mirror__saved">
+          <p aria-live="polite" className="artifact-mirror__note">
             {props.busy ? "Saving…" : changed ? "Changes not applied" : "Current destination"}
           </p>
         </div>
       ) : null}
-    </SurfaceSection>
+    </section>
   );
 }
 
@@ -234,12 +245,10 @@ function RefusedProjectMirror(props: {
   return (
     <li className="artifact-mirror__refusal">
       <span className="oct-row-label">{status.projectName}</span>
-      <span className="oct-row-detail">
+      <span className="oct-meta">
         {status.detail ?? "The last change in this Project was not mirrored."}
       </span>
-      {storedFolder === undefined ? null : (
-        <span className="oct-row-detail">Folder: {storedFolder}</span>
-      )}
+      {storedFolder === undefined ? null : <span className="oct-meta">Folder: {storedFolder}</span>}
       {storedFolder === undefined ? null : choosing ? (
         <form
           className="artifact-mirror__refusal-choice"
@@ -260,7 +269,6 @@ function RefusedProjectMirror(props: {
                 : "Folder for every Project without its own"}
             </span>
             <OctantInput
-              className="input"
               disabled={props.busy}
               onChange={(event) => setFolder(event.target.value)}
               placeholder="/Users/you/Artifacts"

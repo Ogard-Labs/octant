@@ -3689,6 +3689,54 @@ CREATE INDEX validation_evidence_authority_idx
     // the saved settings.
     sql: "SELECT 1;",
   },
+  {
+    version: 158,
+    name: "accept_landscape_backgrounds",
+    // Changes no table. The theme's application background gains three scenes
+    // and `strength`. An older build refuses both; advancing the version makes
+    // that build refuse the store instead of calling it damaged.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 159,
+    name: "accept_sea_landscapes",
+    // Changes no table. The theme's application background gains two scenes, the
+    // lighthouse and under the sea, that an older build refuses as it did the
+    // three before them.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 160,
+    name: "accept_linked_pull_requests",
+    // Changes no table. A thread's record gains the pull requests a person
+    // linked to it by hand, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of losing the thread.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 161,
+    name: "accept_saved_notes",
+    // Changes no table. The person's notes and prompts are events an older build
+    // does not know; advancing the version makes that build refuse the store
+    // instead of failing to read its journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 162,
+    name: "add_checkout_evidence_threads",
+    // The threads a Code text was sent for. No event names a typed answer, or a
+    // message that was reworded or refused before its turn, so a purge could
+    // not tell whose they were.
+    sql: `
+      CREATE TABLE checkout_evidence_thread_store (
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        content_id TEXT NOT NULL CHECK(length(trim(content_id)) > 0),
+        PRIMARY KEY (thread_id, content_id)
+      ) STRICT, WITHOUT ROWID;
+      CREATE INDEX checkout_evidence_thread_content_idx
+        ON checkout_evidence_thread_store(content_id);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

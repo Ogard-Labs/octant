@@ -22,7 +22,7 @@
 }
 
 .connect-room__list > .crow + .crow {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .connect-room__list > p {
@@ -50,7 +50,7 @@
   margin: 0;
   padding-block-start: var(--oct-space-3);
   padding-inline-end: calc(24px + var(--oct-space-2));
-  border-block-start: 1px solid var(--oct-hairline);
+  border-block-start: 1px solid var(--oct-part-line);
   color: var(--octant-text-secondary);
   font-size: var(--oct-type-meta);
 }

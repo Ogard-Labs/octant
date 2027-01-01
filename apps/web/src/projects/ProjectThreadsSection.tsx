@@ -98,9 +98,9 @@ export function ProjectThreadsSection(props: { readonly project: ProjectSummary 
       aria-label={`Threads and recent activity in ${props.project.name}`}
       className="project-overview__threads"
     >
-      <header className="project-overview__threads-header">
-        <h2>Threads</h2>
-        {count === undefined ? null : <p>{count}</p>}
+      <header className="page-section__head project-overview__threads-header">
+        <h2 className="page-section__name">Threads</h2>
+        {count === undefined ? null : <span className="oct-meta page-section__count">{count}</span>}
       </header>
       <ProjectThreadList
         {...(actions === undefined ? {} : { actions })}

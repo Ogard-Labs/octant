@@ -1,21 +1,20 @@
 /**
- * Brand-adjacent fallback colors for provider glyphs.
+ * The colours of providers' logos.
  *
  * These are owned by the theme package so components do not hardcode
  * per-provider colors. Callers can still override a kind with
  * `--octant-glyph-<kind>`.
  *
  * A provider whose own mark is black or white (an ink mark with no colour of
- * its own) is left out on purpose: it draws in the text ink, which is its
- * colour. OpenAI's is one: Codex and its image model had a green here, and the
- * mark drew green in the model picker beside its white original (maintainer
- * request, 2026-12-09). The renderer drops every colour under the Mono style,
- * where a logo is an ink mark like any other glyph.
+ * its own) is left out on purpose: it draws in the ink of the words beside it,
+ * which is its colour. OpenAI's is one: Codex and its image model had a green
+ * here, and the mark drew green in the model picker beside its white original
+ * (maintainer request, 2026-12-09).
  */
 
 export const PROVIDER_GLYPH_COLOR_FALLBACKS: Readonly<Record<string, string>> = {
-  claude: "#d9885a",
-  "anthropic-compatible": "#d9885a",
+  claude: "#d97757",
+  "anthropic-compatible": "#d97757",
   copilot: "#8957e5",
   gemini: "#5b8def",
   antigravity: "#4285f4",
@@ -32,19 +31,16 @@ export const PROVIDER_GLYPH_COLOR_FALLBACKS: Readonly<Record<string, string>> = 
   "gemini-native-image": "#5b8def",
 };
 
-export function providerGlyphColorForKind(
-  driverKind: string,
-  fallback = "var(--octant-text-secondary)",
-): string {
+/** The colour a provider's logo is drawn in; undefined for one that is ink by design. */
+export function providerGlyphColorForKind(driverKind: string): string | undefined {
   const color = PROVIDER_GLYPH_COLOR_FALLBACKS[driverKind];
-  return `var(--octant-glyph-${driverKind}, ${color ?? fallback})`;
+  return color === undefined ? undefined : `var(--octant-glyph-${driverKind}, ${color})`;
 }
 
 /**
- * Hues for a provider's usage marks (a rail ring, a limit bar) where its logo
- * is an ink mark by its owner's design. Such a logo has no glyph colour, so
- * without this table its usage would draw in the same grey as every other
- * ink-mark provider and two accounts could not be told apart at a glance.
+ * Hues for a provider's limit bars on the phone where its logo is an ink mark
+ * by its owner's design. Such a logo has no glyph colour, so without this table
+ * its bars would draw in the same grey as every other ink-mark provider's.
  */
 export const PROVIDER_USAGE_COLOR_FALLBACKS: Readonly<Record<string, string>> = {
   codex: "#10a37f",
@@ -67,23 +63,6 @@ export const PROVIDER_HISTORY_COLOR_FALLBACKS: Readonly<
   "oh-my-pi": { light: "#b64f8a", dark: "#e677b6" },
   pi: { light: "#1668ff", dark: "#4f8ef7" },
 };
-
-/** Whether a provider's usage marks have a hue of their own. */
-export function providerHasUsageColor(driverKind: string): boolean {
-  return (
-    PROVIDER_USAGE_COLOR_FALLBACKS[driverKind] !== undefined ||
-    PROVIDER_GLYPH_COLOR_FALLBACKS[driverKind] !== undefined
-  );
-}
-
-export function providerUsageColorForKind(
-  driverKind: string,
-  fallback = "var(--octant-text-secondary)",
-): string {
-  const color =
-    PROVIDER_USAGE_COLOR_FALLBACKS[driverKind] ?? PROVIDER_GLYPH_COLOR_FALLBACKS[driverKind];
-  return `var(--octant-glyph-${driverKind}, ${color ?? fallback})`;
-}
 
 /** A provider's colour in the history chart; undefined for one with no hue there. */
 export function providerHistoryColorForKind(driverKind: string): string | undefined {

@@ -302,7 +302,7 @@ export function useFailingChecksReading(
                   onClick={() => onOpenRoutine?.(String(automation.id))}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Open automation
                 </OctantButton>
@@ -314,7 +314,7 @@ export function useFailingChecksReading(
                   onClick={() => onStartFix(row)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Start a fix
                 </OctantButton>

@@ -1093,9 +1093,8 @@ runs, not when it was recorded.
     A page whose developer tools someone else attached is left alone: touch and
     color scheme are refused there (`Browser automation control is already in
     use`), a size still applies. The person sees the page at the emulated size
-    until it is restored. A paired device resizes and emulates as a local
-    window does (maintainer decision, 2026-11-12; not built yet: today it
-    cannot), and Plan
+    until it is restored. A device the host's own person paired resizes and
+    emulates as a local window does (maintainer decision, 2026-11-12), and Plan
     access refuses it ([Plan access](#plan-access)).
 - Rationale: emulation is optional fields on `resize` rather than a separate
   operation. The operation already means "change how the page is sized, and
@@ -1922,14 +1921,14 @@ Several threads of one Project may each drive their own page at the same time.
 
 ## Bounded page scripts
 
-`run-script` reaches the same owned native page as the fixed actions when a
-local Code or Work thread has Full access, or holds a scoped script permission
-(Work at Full access: maintainer request, 2026-11-12). It
-takes `source` and the
-`expectedObservationRevision` from a fresh page read. It opens no page or
-profile and takes no additional script approval at Full access. Existing site,
-profile, model, window, Project and thread authority still apply. Headless,
-paired, routine, managed-subagent and terminal-grant callers are refused. Work
+`run-script` reaches the same owned page as the fixed actions, in the desktop
+app or headless, when a local Code or Work thread has Full access, or holds a
+scoped script permission (Work at Full access: maintainer request, 2026-11-12).
+It takes `source` and the `expectedObservationRevision` from a fresh page read.
+It opens no page or profile and takes no additional script approval at Full
+access. Existing site, profile, model, window, Project and thread authority
+still apply. Paired, routine, managed-subagent and terminal-grant callers are
+refused. Work
 below Full access outside Strict runs it with no card, as Code does
 (maintainer decision, 2026-12-07); where its Strict cannot be read it asks Code's one-use
 script permission below (under

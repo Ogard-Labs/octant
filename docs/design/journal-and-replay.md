@@ -380,6 +380,32 @@ flowchart LR
   writes the released-turn records, so nothing is removed while a run may
   still act; [Workflows](workflows.md#purge-and-erasure) owns those steps.
 
+## Changing a stored shape
+
+- **New data is an optional field** on the event that exists. Its comment says what a
+  record without it means.
+- **A second version** (`name@2`) is written only when the first cannot hold the fact,
+  when an older build would read the record wrongly, or under the next rule. The first
+  stays readable, and is still written where it fits, unless the owning page says
+  otherwise.
+- **An older build refuses a field or an event it does not know,** so choose by who
+  will hold the new data. Where only some stores ever will, write `name@2`, so the
+  others still open in the older build. Where most will, a migration that changes no
+  table raises the store version, so that build refuses the whole store and says why.
+- **History stays as written.** A shape that changed is upgraded when it is read, and a
+  retired event name stays registered. Only a confirmed purge, a named compaction or a
+  store upgrade with its verified backup changes what is stored.
+- **A setting** is an optional field in the host's settings, and a missing one means
+  its default. One with its own structure, or its own rule for who may change it, is a
+  journaled document of its own, with a version and named refusals. The route or the
+  store checks who is asking.
+- **A change names the version it was made on.** A stale one is refused by name and
+  writes nothing.
+- **Every attempt at one act carries the same id,** and the host takes the act once.
+- **A new block or field in an artifact** comes with a new artifact version number
+  instead, so an older Octant refuses it by name
+  ([Artifact enhancements](artifact-enhancements.md)).
+
 ## Code cache, journal writes, and projections
 
 - **Compiled code cache.** The host and the desktop app keep V8's compiled
@@ -1176,8 +1202,9 @@ flowchart LR
   person checks GitHub and says it went through (`completed`), it did not
   (`failed`), or just stops waiting (`interrupted`). That is the
   `resolve-unconfirmed-step` operation: never gated, since it changes nothing
-  on GitHub, but accepted only from the person at a local window (an agent or
-  a paired device is refused), only for the thread's own still-unconfirmed
+  on GitHub, but accepted only from the person, at a local window or on a
+  device they paired (an agent or any other device is refused), only
+  for the thread's own still-unconfirmed
   update or merge, after the same Project access check as any operation. The
   runtime-work record and the operation result are journaled, and a repeat
   on a step already settled is refused as stale.
@@ -1255,7 +1282,8 @@ flowchart LR
   interrupted reply. The thread waits for its person, with the reason in the
   restart notice, when Settings › Threads › Continue after
   restart is off; the thread's own switch is off (`restartContinuationOff` on
-  the Chat or Work thread, set only at a local window); its own continuations
+  the Chat or Work thread, set only by the person, at a local window or on a
+  device they paired); its own continuations
   were cut off twice (the same per-thread crash-loop store as Code, keyed by
   thread id, which is unique across modes); its provider keeps its own
   conversation and the cut-off turn carries no resume cursor; the Work turn was
@@ -1476,7 +1504,7 @@ flowchart LR
   as recovery. Hidden windows stop recovery timers. In-memory approval
   services publish both creation and settlement, including expiry and
   cancellation; the notice carries no approval body or authority. A notice
-  arriving during a read earns one trailing read. Consumers without the Machine feed retain their bounded polling fallback. A device the host says acts as its own person (a phone or browser it paired at Full) may follow the same feed over the remote listener (maintainer decision, 2026-12-13). The frames stay metadata only (topics, sequence and epoch, never a thread, Project or body), so they say nothing its own list reads would not. The stream ends with the device session (a revoke, expiry or lock) and when the client leaves the foreground. A host holds at most eight remote followers and answers a ninth busy (503), so local windows keep their slots. Every other device session and every agent grant is refused (403) and keeps its bounded polling. A paired device re-reads a list at most once per five seconds per computer while notices keep coming; the first notice is read at once. No answer is compressed. A running turn's start time and latest step (a tool name and one
+  arriving during a read earns one trailing read. Consumers without the Machine feed retain their bounded polling fallback. A device the host says acts as its own person (a phone or browser it paired at Full) may follow the same feed over the remote listener (maintainer decision, 2026-12-13). The frames stay metadata only (topics, sequence and epoch, never a thread, Project or body), so they say nothing its own list reads would not. The stream ends with the device session (a revoke, expiry or lock) and when the client leaves the foreground. A host holds at most eight remote followers and answers a ninth busy (503), so local windows keep their slots. Every other device session and every agent grant is refused (403) and keeps its bounded polling. A paired device re-reads a list at most once per five seconds per computer while notices keep coming; the first notice is read at once. An answer is packed only through Connect or a public entrance ([Octant Connect](octant-connect.md#reaching-a-computer-when-away)). A running turn's start time and latest step (a tool name and one
   redacted, truncated argument, or a wait on approval or an answer) ride on the
   same Chat, Work, and Code navigation rows as `executing`, optional and absent
   together outside a live turn. They are held in memory by one process-local

@@ -50,13 +50,13 @@
   --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
   --octant-stage-page: var(--octant-panel-opaque);
-  /* A surface that holds running text (a thread pane or destination page over
-     an application ground) lays one uniform veil over the ground so the
-     background glows gently across the whole surface with no center-column
-     band or seam (maintainer request, 2026-12-07). The ground says how thick:
-     as thin as its own brightness and the theme's quiet ink allow
-     (readingVeil.ts), and 82% until it has. Reduced transparency and increased
-     contrast step back to 100%. */
+  /* What the panes beside the stage stand on (see "What stands beside the
+     stage" below). */
+  --octant-side-ground: var(--octant-ground-opaque);
+  /* How much of the page's own colour lies over a ground where something is
+     read (ground.css). The ground says it: as little as its own brightness and
+     the theme's quietest ink allow (readingVeil.ts), and 82% until it has.
+     Reduced transparency and increased contrast step back to 100%. */
   --octant-reading-surface-keep: var(--octant-ground-veil, 82%);
   /* The sidebar lets through a little over half of what a page does, so narrow
      navigation rows stay razor-sharp over busy backgrounds: 90% where a page
@@ -86,10 +86,9 @@
    than 90% in dark and 92% in light, so the window stays glass rather than
    nearly opaque; the theme provider writes it per level, and the fallbacks are
    the dark defaults. No pane paints another coat: stacked they made about 93%.
-   Everything that sits on them is an ink wash with no blur: the packaged
-   window's material is not re-blurred by a backdrop filter, so a blur here lays
-   a second copy of the coat under the surface. A picture's veil is the one
-   place a further tint is kept, so what lies over the picture stays readable. */
+   Everything that lies flat on them is an ink wash with no blur: nothing
+   sharp is behind it to calm. A picture's veil is the one place a further tint
+   is kept, so what lies over the picture stays readable. */
 /* Sidebar-only transparency: let the desktop show softly behind the icon rail
    and sidebar at the person's chosen Opacity while the workspace stays
    solid and opaque (maintainer request, 2026-12-07). */
@@ -115,16 +114,14 @@
     color-mix(in srgb, var(--octant-workspace) 88.3%, transparent)
   );
   --octant-panel-surface: transparent;
-  /* The pane line is a step stronger on glass, and translucent, so it reads at
-     one strength over whatever the window shows. */
-  --octant-pane-line-ink: 12%;
-  --octant-pane-line-under: transparent;
+  /* The page is painted under them already, so a pane beside the stage is a
+     tint over it: a coat of its own would close the glass. */
+  --octant-side-ground: light-dark(rgb(45 36 20 / 6%), rgb(0 0 0 / 28%));
   /* The coat alone, which a start screen's stage lays half of over its picture
      (surface.css). Half of the denser ground would draw every picture fainter. */
   --octant-veil-surface: var(--octant-workspace-translucent);
   --octant-card: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
   --card: var(--octant-card);
-  --octant-outline-rest: var(--octant-card);
 }
 
 .shell.shell--material-translucent[data-octant-sidebar-vibrancy="subtle"] {
@@ -144,8 +141,8 @@
 }
 
 /* Over a ground in the desktop app a card is near opaque even under Glass: a
-   4% ink wash let the field of characters read through the text on it, and the
-   packaged window has no blur to calm it, full screen included. The card keeps
+   4% ink wash let the ground read through the text on it, and a card on a page has no blur of
+   its own to calm it. The card keeps
    its one step of ink, mixed into the page colour at 94%. */
 html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
@@ -158,7 +155,6 @@ html[data-octant-desktop-window="true"]:not(
     transparent
   );
   --card: var(--octant-card);
-  --octant-outline-rest: var(--octant-card);
 }
 
 /* Glass: over a bright desktop the quiet inks fall under 4.5:1, so under Glass
@@ -225,18 +221,15 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   --octant-panel-opaque: var(--octant-workspace-base);
   --octant-stage-ground: var(--octant-panel-opaque);
   --octant-panel-surface: var(--octant-panel-opaque);
-  /* The window is opaque here, so it takes the Glass-off tones: the pane line
-     mixed into the page's colour at the Glass-off step, and a pane's veil in
-     the page's colour, where the coat it is made of on glass would let a
+  --octant-side-ground: var(--octant-ground-opaque);
+  /* The window is opaque here, so it takes the Glass-off tones: a pane's veil
+     in the page's colour, where the coat it is made of on glass would let a
      picture through. */
-  --octant-pane-line-ink: initial;
-  --octant-pane-line-under: initial;
   --octant-veil-surface: initial;
   --octant-sidebar-keep: 100%;
   --octant-reading-surface-keep: 100%;
   --octant-card: inherit;
   --card: inherit;
-  --octant-outline-rest: initial;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -252,14 +245,12 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     --octant-panel-opaque: var(--octant-workspace-base);
     --octant-stage-ground: var(--octant-panel-opaque);
     --octant-panel-surface: var(--octant-panel-opaque);
-    --octant-pane-line-ink: initial;
-    --octant-pane-line-under: initial;
+    --octant-side-ground: var(--octant-ground-opaque);
     --octant-veil-surface: initial;
     --octant-sidebar-keep: 100%;
     --octant-reading-surface-keep: 100%;
     --octant-card: inherit;
     --card: inherit;
-    --octant-outline-rest: initial;
   }
 }
 
@@ -334,7 +325,7 @@ html[data-octant-native-host="true"] .shell-frame__window-row-drag {
 
 /* A page's header stands in the row too. Its controls are the pages' own, so
    they are named by what they are rather than each by the class. */
-.surface__head :is(button, a, input, select, label),
+:is(.surface__head, .settings-view__page-bar) :is(button, a, input, select, label),
 .window-no-drag,
 .window-no-drag * {
   -webkit-app-region: no-drag;
@@ -515,8 +506,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     var(--octant-navigator-width);
 }
 
-/* A pane of its own beside the stage, parted from it by one line that runs the
-   window's height. */
+/* A pane of its own beside the stage, the window's whole height. */
 .shell-frame > .navigator-side-panel {
   display: flex;
   min-width: 0;
@@ -527,7 +517,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-top: var(--octant-stage-top, 0px);
   overflow: hidden;
   border-left: 1px solid var(--octant-pane-line, var(--oct-border));
-  background: var(--octant-pane-fill);
+  background: var(--octant-side-fill, var(--octant-pane-fill));
 }
 
 .shell-frame > .navigator-side-panel[hidden] {
@@ -571,6 +561,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   overflow: hidden;
 }
 
+.sidebar-rail__places {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+
 /* The destinations scroll above a foot (plan usage, the account face) that stays put. One
    column scrolled as a whole, so in a short window the foot was out of reach
    and the last destination was cut through its icon by the window's bottom
@@ -598,17 +597,59 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     transparent
   );
 }
+/* A finger has 44px of each: the button and half the room on both sides. */
+@media (pointer: coarse) {
+  .sidebar-rail__scroll {
+    gap: var(--oct-space-2);
+  }
+}
 
 .sidebar-rail__scroll::-webkit-scrollbar {
   display: none;
 }
 
 .sidebar-rail__foot {
+  position: relative;
   display: flex;
+  width: 100%;
   flex: none;
   flex-direction: column;
   align-items: center;
   gap: var(--oct-space-1);
+  margin-top: auto;
+}
+
+/* With the list hidden the rail floats: two pieces of the floats' glass on what
+   the stage stands on, the places and what is the person's own. The glass is
+   drawn behind the faces and not around them, so they keep the heights they
+   have beside the list, and a count may step past its edge. */
+.sidebar-rail:not(.sidebar-rail--beside) {
+  --sidebar-rail-ground: var(--octant-float);
+}
+
+.sidebar-rail:not(.sidebar-rail--beside) .sidebar-rail__column {
+  overflow: visible;
+}
+
+.sidebar-rail:not(.sidebar-rail--beside) :is(.sidebar-rail__places, .sidebar-rail__foot)::before {
+  position: absolute;
+  inset: var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-lg);
+  outline: 1px solid var(--octant-glass-edge);
+  outline-offset: -1px;
+  background: var(--octant-float-glass);
+  backdrop-filter: var(--octant-float-blur);
+  box-shadow: var(--octant-shadow-pop);
+  content: "";
+  pointer-events: none;
+}
+
+.sidebar-rail:not(.sidebar-rail--beside) .sidebar-rail__foot::before {
+  inset-block: calc(-1 * var(--oct-space-1));
+}
+
+.sidebar-rail__foot > * {
+  position: relative;
 }
 
 /* The button is its 36px face, and the 4px gap between buttons keeps 40px
@@ -659,7 +700,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-strong);
 }
 
-/* How many wait, a 16px pill in the accent that steps past the face's upper
+/* How many wait, a 16px pill in the ember of what waits that steps past the face's upper
    corner, so it covers no more than a corner of the glyph. It grows toward the
    glyph, and its end keeps 2px to the rail's edge. */
 .sidebar-rail__badge {
@@ -672,9 +713,9 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   place-items: center;
   padding-inline: 4px;
   border-radius: var(--oct-radius-pill);
-  background: var(--primary);
+  background: var(--octant-warning-text);
   box-shadow: 0 0 0 2px var(--sidebar-rail-ground);
-  color: var(--primary-foreground);
+  color: var(--octant-workspace);
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
@@ -687,8 +728,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   box-shadow: 0 0 0 1px var(--sidebar-rail-ground);
 }
 
-/* What a Project's threads come to, on its mark's corner: amber where one
-   asks, green where one is done and unread, the accent while one works. */
+/* What a Project's threads come to, on its mark's corner: ember where one
+   asks, green where one is done and unread, ink while one works. */
 .sidebar-rail__state {
   position: absolute;
   top: 4px;
@@ -866,15 +907,42 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   white-space: nowrap;
 }
 
-/* An outline button rests clear on the list's ground, as on a float: the
-   page's ground drew it as a black slab on the dark sidebar. */
 .sidebar__primary {
-  --octant-outline-rest: transparent;
   display: flex;
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
+}
+
+/* Settings' list of pages, in the threads' place while Settings is open. It
+   has the threads' own insets, so the search and every row stand where theirs
+   did. */
+.sidebar__settings {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 0 var(--oct-space-3) var(--oct-space-2);
+}
+
+.shell--rail-beside.shell-frame > .sidebar > .sidebar__settings {
+  padding-inline-start: var(--oct-space-1);
+}
+
+.sidebar__settings-list {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.sidebar__primary[hidden],
+.sidebar__projects-pane[hidden],
+.sidebar__settings[hidden] {
+  display: none;
 }
 
 .sidebar--projects {
@@ -887,6 +955,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .shell-frame > .sidebar > .sidebar__primary > .sidebar__content {
+  container: sidebar-list / inline-size;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -895,7 +964,28 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding: 0 var(--oct-space-3) var(--oct-space-2);
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+}
+
+/* Beside the rail no line parts the two, so the list starts right after it. */
+.shell--rail-beside.shell-frame > .sidebar > .sidebar__primary > .sidebar__content {
+  padding-inline-start: var(--oct-space-1);
+}
+
+/* What scrolls in the column reaches into the room beside the rows, and its
+   scrollbar stands there: a row is as wide as the search over it whether the
+   system draws a scrollbar, floats one or draws none. */
+.sidebar__content :is(.sidebar-navigation, .project-nav__list, .sidebar-live-dock),
+.sidebar__content > .sidebar-search-results {
+  margin-inline-end: calc(-1 * var(--oct-space-3));
+}
+
+.sidebar__content > .sidebar__browse > .sidebar-navigation {
+  padding-inline-end: var(--oct-space-3);
+}
+
+.sidebar__content :is(.project-nav__list, .sidebar-live-dock) > *,
+.sidebar__content > .sidebar-search-results > * {
+  inline-size: 100cqi;
 }
 
 .sidebar__projects-pane {
@@ -993,13 +1083,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   }
 }
 
-.sidebar__primary-actions {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
 /* Space separates the navigation actions from the Project tree. A rule here
    reads as a third section boundary in a rail that already has section
    headings, and it is the only horizontal line in the sidebar. */
@@ -1022,49 +1105,67 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: calc(var(--oct-nav-inset) - 1px);
 }
 
-/* The mode switch shares the first rail button's centre. New thread and
-   the optional search field keep the list's text and action insets. */
+/* The list's head: the search with New thread beside it, and under them the
+   view's own row. The list scrolls on its own below it. */
 .sidebar__head {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--oct-space-1);
   min-width: 0;
-  margin-bottom: var(--oct-space-2);
+  margin-bottom: var(--oct-space-1);
 }
 
 .sidebar__head-row {
   display: flex;
   min-width: 0;
-  min-height: var(--oct-nav-row-h);
-  align-items: center;
-  gap: var(--oct-space-1);
-  /* Align the search glyph and trailing edge with the navigation rows below. */
-  padding-inline: calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-}
-
-.sidebar__head-row > .sidebar__primary-actions,
-.sidebar__head-mode > .sidebar__primary-actions {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-.sidebar__head-row .shell-icon-button,
-.sidebar__head-mode .shell-icon-button {
-  width: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
-/* The view pills row starts at its own inset and keeps full trailing width. */
-.sidebar__head-scope {
-  min-height: var(--oct-nav-row-h);
-  padding-inline: 0;
+/* Level with Home, the first face of the rail beside it. The search is a plain
+   row, and its two buttons are glyphs on the same ground: the last one's glyph
+   ends where the rows under it do. */
+.sidebar__find {
+  --oct-rail-button-h: 28px;
+  min-height: var(--oct-rail-face-h);
+  gap: 2px;
+  padding-inline-end: calc(
+    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
+}
+
+.sidebar__find :is(.shell-icon-button, .code-project-views__filter) {
+  flex: none;
+  color: var(--oct-fg-2);
+}
+
+.sidebar__find :is(.shell-icon-button, .code-project-views__filter):is(:hover, [data-popup-open]) {
+  color: var(--oct-fg);
+}
+
+/* New thread's own edge beside it: unseen here, drawn where edges are. */
+.sidebar__list-menu > .code-project-views__filter {
+  border: 1px solid transparent;
+}
+
+/* Home takes the rail's current face. */
+.sidebar__find > button[aria-current="page"] {
+  background: var(--oct-wash-selected);
+}
+
+.sidebar__list-menu {
+  display: flex;
+  flex: none;
+}
+
+.sidebar__list-menu:is(:empty, [hidden]) {
+  display: none;
 }
 
 /* With no scope handed up the row holds nothing and takes no room. */
-.sidebar__head-scope:not(:has(> :not(.sidebar__head-scope-slot:empty))) {
+.sidebar__head-scope:has(> [data-holds="nothing"]) {
   display: none;
 }
 
@@ -1077,89 +1178,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* Home in the head takes the rail's current face. */
-.sidebar__head-mode [data-navigation-id="home"][aria-current="page"] {
-  background: var(--oct-wash-selected);
-  color: var(--oct-fg-strong);
-}
-
-/* Row 1 of the sidebar head: mode switcher on the left, Search (and Home when
-   no rail stands beside) on the right so neither floats with empty space
-   across from it. */
-.sidebar__head-mode {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  min-height: var(--oct-rail-face-h);
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
-  padding-inline-end: calc(
-    var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
-}
-
-.sidebar__head-mode > .sidebar__primary-actions {
-  flex: 1 1 auto;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.sidebar__head-mode .sidebar__primary-actions .sidebar__search-toggle {
-  display: inline-flex;
-  flex: 0 1 auto;
-  width: auto;
-  margin-inline-end: auto;
-  padding-inline: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
-}
-
-/* Open, the field takes the word's room and the actions keep theirs. */
-.sidebar__primary-actions > .sidebar__head-row {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0;
-}
-
-.sidebar__primary-actions > .sidebar__head-row ~ .sidebar__search-toggle {
-  flex: none;
-  margin-inline-end: 0;
-}
-
-.sidebar__head-mode .sidebar__search-toggle span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The icon pair has no inset of its own: its first glyph stands the tray's 2px
-   and half the segment's room for the glyph into it. */
-.sidebar__head-mode:has(> .modeswitch) {
-  padding-inline-start: calc(
-    var(--oct-nav-inset) - 2px - (var(--oct-tray-segment-h) - var(--oct-icon-md)) / 2
-  );
-}
-
-.sidebar__head-mode > :is(.modeswitch, .mode-trigger) {
-  flex: none;
-  width: auto;
-}
-
-.sidebar__head-mode > .mode-trigger .mode-switcher__context {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-}
-
-.sidebar__head-mode > .mode-trigger .mode-caret {
-  margin-left: 0;
-}
-
-/* The Project scope takes the room the switch leaves, and its name truncates
-   inside its chip; its glyph, its chevron and the view control beside it never
-   shrink. Empty, the slot takes no room. */
+/* The view's name takes the room its controls leave and truncates there; the
+   controls never shrink. Empty, the slot takes no room. */
 .sidebar__head-scope-slot {
   display: flex;
   flex: 1 1 auto;
@@ -1185,22 +1205,22 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: contents;
 }
 
-/* The thread search is the first row's field, always shown: its glyph and
-   "Search threads" at rest on the ground, a quiet fill while it is used. It
-   was a 28px square at rest while the scope shared its row (2026-12-07 to
-   2026-12-10). The glyph stands 6px into the field, on the rows' text edge. */
+/* The search: a field with no fill of its own, so at rest it reads as one of
+   the list's rows. It takes a row's wash under the pointer and the app's own
+   edge under the keyboard, and its glyph stands on the rows' text edge. It is
+   as tall as the buttons beside it, in the room of a row. */
 .sidebar-search {
   position: relative;
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
+  min-height: var(--oct-nav-row-h);
   align-items: center;
-  container-type: inline-size;
 }
 
 .sidebar-search__icon {
   position: absolute;
-  inset-inline-start: calc((var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
+  inset-inline-start: var(--oct-nav-inset);
   color: var(--oct-meta);
   pointer-events: none;
 }
@@ -1209,102 +1229,39 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  min-height: var(--oct-rail-button-h);
+  min-height: 28px;
+  font-size: var(--oct-type-row-label);
   line-height: var(--oct-line-label);
-  padding-block: var(--oct-space-1);
-  padding-inline-start: var(--oct-rail-button-h);
-  padding-inline-end: var(--oct-space-2);
+  padding-block: 0;
+  /* From the glyph to Clear, which the field holds once there is text. */
+  padding-inline: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2) - 1px)
+    calc(24px + var(--oct-space-2));
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
+  background: transparent;
   color: var(--octant-text-primary);
   text-overflow: ellipsis;
+}
+
+.sidebar-search__field:hover {
+  background: var(--oct-wash-hover);
 }
 
 .sidebar-search__field::placeholder {
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-.sidebar__head-row[data-search-open="true"] .sidebar-search__field {
-  /* The open field keeps a quiet fill after focus leaves it: text held in a
-     field with no face read as a label lying in the head. */
-  background: var(--oct-fill-4);
-}
-
-.sidebar__head-row[data-search-open="true"] .sidebar-search__field:focus-visible {
-  background: var(--oct-fill-3);
-}
-
-.sidebar-search__field:hover {
-  border-color: transparent;
-  background: var(--oct-fill-4);
-}
-
-.sidebar-search__field:focus-visible {
-  border-color: var(--oct-hairline-strong);
-  background: var(--oct-fill-3);
-}
-
-/* Room for the shortcut hint while the open field is empty. */
-.sidebar__head-row[data-search-open="true"]
-  .sidebar-search:has(.sidebar-search__hint)
-  .sidebar-search__field {
-  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-4));
-}
-
-/* The key that finds a thread, shown in the open field while it is empty and
-   only when there is room for it; long modifier labels ("Ctrl+Shift+K")
-   never clutter the head at rest. */
-.sidebar-search__hint {
+/* Clear stands in the field's end, 24px inside its 28px, so the field never
+   changes size as it fills. */
+.sidebar-search > button {
+  --oct-rail-button-h: 24px;
   position: absolute;
-  inset-inline-end: var(--oct-space-2);
-  opacity: 0;
-  pointer-events: none;
+  inset-inline-end: var(--oct-space-1);
 }
 
-.sidebar__head-row[data-search-open="true"] .sidebar-search__hint {
-  opacity: 0.75;
-}
-
-/* The hint shows only beside the whole placeholder: the glyph's 28px, "Search
-   threads" (104px at 13px, 112px in the narrow window's larger face) and the
-   hint's 48px. Measured with the hint's room always kept, the open field left
-   7px for text at 760 and read "Search thre". */
-@container (max-width: 187px) {
-  .sidebar-search__hint {
-    display: none;
-  }
-
-  .sidebar__head-row[data-search-open="true"]
-    .sidebar-search:has(.sidebar-search__hint)
-    .sidebar-search__field {
-    padding-inline-end: var(--oct-space-2);
-  }
-}
-
-/* Clear stands at the open field's end once there is text: 24px, inside the
-   field's 28px, so the field never changes size as it fills, and the typed
-   text runs from the glyph to it. The head's own 28px icon-button size is set
-   on the same class, and the shared icon button's own 28px rule outranks a
-   two-class rule (measured: Clear drew 28x28 over the glyph), so this rule
-   names the row, the field and the button. */
-.sidebar__head-row .sidebar-search .shell-icon-button.sidebar-search__clear {
-  position: absolute;
-  inset-inline-end: 2px;
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
-}
-
-.sidebar__head-row[data-search-open="true"]
-  .sidebar-search:has(.sidebar-search__clear)
-  .sidebar-search__field {
-  padding-inline-end: calc(24px + var(--oct-space-2));
-}
-
-/* While the field holds text its results stand where the list stood. The list stays drawn underneath, hidden, so each Project's fold
-   and the view it reports to the search are kept. */
+/* While the field holds text its results stand where the list stood. The list
+   stays drawn underneath, hidden, so each Project's fold and the view it
+   reports to the search are kept. */
 .sidebar__browse {
   display: contents;
 }
@@ -1336,18 +1293,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    margin on the row's first button sent the button to the other edge. */
 .project-nav__quiet-head > .project-section__header-actions {
   margin-inline-start: auto;
-}
-
-.project-nav__list-switch {
-  flex: 0 0 auto;
-}
-
-/* Square glyph buttons. The recipe's text padding made each 32px wide, and
-   at a narrow sidebar width the row no longer fit beside the views. */
-.project-nav__list-switch {
-  display: inline-flex;
-  gap: var(--oct-space-1);
-  padding: 0;
 }
 
 /* Every control in the toolbar row is a 28px hit area on the 4px grid, with
@@ -1487,8 +1432,7 @@ html[data-octant-density="compact"]
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-snug)), 1px);
 }
 
-/* The Project's mark on a row is as tall as the glyphs on its line. Its two
-   letters are decoration beside the name that follows them. */
+/* The Project's mark on a row is as tall as the glyphs on its line. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) {
   --project-mark-size: 16;
 }
@@ -1659,11 +1603,30 @@ html[data-octant-density="compact"]
   :is(
     .sidebar-navigation__thread-project,
     .sidebar-navigation__thread-checkout,
-    .sidebar-navigation__thread-environment,
     .sidebar-navigation__thread-issue-run
   ) {
+  flex: 1000000 1 0;
+  max-width: max-content;
+}
+
+/* The computer's name is whole or gone, so it fills out after the others: with
+   an equal share it stood as a gap beside an issue key cut to its number. */
+:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail)
+  .sidebar-navigation__thread-environment {
   flex: 1000 1 0;
   max-width: max-content;
+}
+
+/* Under a title with the Project's mark before it, the line's first words
+   start where the title does. */
+.sidebar-navigation__thread-copy[data-title-after-mark="true"]
+  > .sidebar-navigation__thread-context
+  > :is(
+    .sidebar-navigation__thread-environment,
+    .sidebar-navigation__thread-pr,
+    .sidebar-navigation__thread-count
+  ):first-child {
+  column-gap: var(--oct-space-2);
 }
 
 .sidebar-navigation__thread-project-icon {
@@ -1816,15 +1779,14 @@ html[data-octant-density="compact"]
   white-space: nowrap;
 }
 
-/* A Project's mark: its own icon, or two letters on a rounded square in the
-   Project's colour, so it is the same colour everywhere. It is the one colour
-   a row spends besides its state. One fill serves both schemes: dark enough
-   for the white letters, and clear of a light and a dark ground alike. The
-   letters follow the mark's size. */
+/* A Project's mark: its own icon, or a small landscape in the Project's colour,
+   so it is the same picture everywhere. It is the one colour a row spends
+   besides its state. */
 .project-mark,
 .project-icon {
-  width: calc(var(--project-mark-size, 16) * 1px);
-  height: calc(var(--project-mark-size, 16) * 1px);
+  --project-mark-box: calc(var(--project-mark-size, 16) * 1px);
+  width: var(--project-mark-box);
+  height: var(--project-mark-box);
   flex: none;
   border-radius: 4px;
 }
@@ -1835,45 +1797,99 @@ html[data-octant-density="compact"]
   object-fit: contain;
 }
 
+/* The landscape: a sun over a horizon, and its light on what lies before it. One
+   drawing serves both schemes, since its sky is clear of a light and a dark
+   ground alike. Every edge stands on a whole pixel, and a mark of 32px is the one
+   of 16px at twice the pixel. Where the sun stands and what is beside it is the
+   scene (projectMarkLook.ts), so two Projects of one colour are told apart. */
 .project-mark {
   --project-mark-fill: oklch(0.54 0.14 var(--project-mark-hue));
-  --project-mark-ink: white;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--project-mark-fill);
-  color: var(--project-mark-ink);
-  font-family: var(--oct-font-display);
-  --oct-type-project-mark: min(var(--oct-text-xs), var(--oct-icon-xs));
-  font-size: var(--oct-type-project-mark);
-  font-weight: var(--oct-weight-strong);
-  letter-spacing: 0;
-  line-height: 1;
-  /* A line that may break anywhere put one letter under the other. */
-  white-space: nowrap;
+  --project-mark-land: oklch(from var(--project-mark-fill) 0.33 0.08 h);
+  --project-mark-light: oklch(from var(--project-mark-fill) 0.72 0.12 h);
+  --project-mark-sun: oklch(from var(--project-mark-fill) 0.95 0.05 h);
+  --mark-pixel: max(1px, round(down, calc(var(--project-mark-box) / 16), 1px));
+  --mark-horizon: round(calc(var(--project-mark-box) * 0.66), var(--mark-pixel));
+  --mark-sun-size: max(
+    calc(4 * var(--mark-pixel)),
+    calc(2 * round(calc(var(--project-mark-box) * 0.17), var(--mark-pixel)))
+  );
+  --mark-sun-left: round(
+    calc(var(--project-mark-box) * var(--mark-sun-at) - var(--mark-sun-size) / 2),
+    var(--mark-pixel)
+  );
+  --mark-sun-at: 0.64;
+  --mark-sun-top: calc(var(--mark-horizon) - var(--mark-sun-size) - var(--mark-pixel));
+  --mark-scene: linear-gradient(transparent 0 0);
+  display: inline-block;
+  background:
+    linear-gradient(var(--project-mark-light) 0 0) no-repeat var(--mark-sun-left)
+      calc(var(--mark-horizon) + 2 * var(--mark-pixel)) / var(--mark-sun-size) var(--mark-pixel),
+    linear-gradient(var(--project-mark-light) 0 0) no-repeat 0 var(--mark-horizon) / 100%
+      var(--mark-pixel),
+    linear-gradient(var(--project-mark-land) 0 0) no-repeat 0 var(--mark-horizon),
+    var(--mark-scene),
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat
+      calc(var(--mark-sun-left) + var(--mark-pixel)) var(--mark-sun-top) /
+      calc(var(--mark-sun-size) - 2 * var(--mark-pixel)) var(--mark-sun-size),
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat var(--mark-sun-left)
+      calc(var(--mark-sun-top) + var(--mark-pixel)) / var(--mark-sun-size)
+      calc(var(--mark-sun-size) - 2 * var(--mark-pixel)),
+    var(--project-mark-fill);
+  /* It is a picture, as an icon beside it is. */
+  forced-color-adjust: none;
 }
 
-/* The initials are part of a fixed-size icon. Scaling them with the text
-   would let them overlap the Project name at larger interface sizes. A pair
-   keeps a sixteenth of the mark clear on each side (1px at 16): each wide
-   letter in it (ProjectMark.tsx) takes 15% off, or "WE" ran to the edge and
-   "WM" over it. From 20px up the letters grow slower than the mark, so a large
-   one has air around them. */
-.project-mark__letters {
-  --project-mark-fit: calc(1 - var(--project-mark-wide, 0) * 0.15);
-  display: block;
-  scale: calc(
-    min(var(--project-mark-size, 16) * 0.05, 0.4 + var(--project-mark-size, 16) * 0.025) *
-      var(--project-mark-fit)
-  );
+.project-mark[data-scene="sun-left"] {
+  --mark-sun-at: 0.33;
+}
+
+/* Half of the sun is under the horizon. */
+.project-mark[data-scene="dusk"] {
+  --mark-sun-at: 0.5;
+  --mark-sun-top: calc(var(--mark-horizon) - var(--mark-sun-size) / 2 - var(--mark-pixel));
+}
+
+.project-mark[data-scene="noon"] {
+  --mark-sun-at: 0.5;
+  --mark-sun-top: calc(2 * var(--mark-pixel));
+}
+
+/* What rises from the land stands in steps of two pixels. */
+.project-mark[data-scene="hill"] {
+  --mark-sun-at: 0.69;
+  --mark-scene:
+    linear-gradient(var(--project-mark-land) 0 0) no-repeat 0
+      calc(var(--mark-horizon) - 2 * var(--mark-pixel)) /
+      round(calc(var(--project-mark-box) * 0.44), var(--mark-pixel)) 100%,
+    linear-gradient(var(--project-mark-land) 0 0) no-repeat 0
+      calc(var(--mark-horizon) - 4 * var(--mark-pixel)) /
+      round(calc(var(--project-mark-box) * 0.26), var(--mark-pixel)) 100%;
+}
+
+/* A small moon, high up, and two stars. */
+.project-mark[data-scene="night"] {
+  --mark-sun-size: calc(4 * var(--mark-pixel));
+  --mark-sun-at: 0.7;
+  --mark-sun-top: calc(2 * var(--mark-pixel));
+  --mark-scene:
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat
+      round(calc(var(--project-mark-box) * 0.18), var(--mark-pixel))
+      round(calc(var(--project-mark-box) * 0.18), var(--mark-pixel)) / var(--mark-pixel)
+      var(--mark-pixel),
+    linear-gradient(var(--project-mark-sun) 0 0) no-repeat
+      round(calc(var(--project-mark-box) * 0.38), var(--mark-pixel))
+      round(calc(var(--project-mark-box) * 0.42), var(--mark-pixel)) / var(--mark-pixel)
+      var(--mark-pixel);
 }
 
 /* A thread with no Project draws the folder glyph alone, never scaled: a 16px
    drawing fills the tile, so the tile would only be an edge around it. */
 .project-mark[data-neutral="true"] {
   --project-mark-size: 16;
-  background: transparent;
+  display: inline-flex;
+  background: none;
   color: var(--oct-meta);
+  forced-color-adjust: auto;
 }
 
 /* A mark in a line of words, before the Project's name: 12px, as on a row. */
@@ -1898,9 +1914,9 @@ html[data-octant-density="compact"]
 }
 
 /* The state is its mark in its tone and its word. The word takes the state's
-   ink only where something waits on the person or went wrong (Needs you,
-   Limited, Failed); a running or finished turn keeps the ink of the line, so
-   a list of them stays quiet. The word and the row's name carry the state, so
+   ink where something waits on the person or went wrong (Needs you, Limited,
+   Failed) and, at the line's own weight, where a turn is running; a finished
+   one keeps the ink of the line, so a list of them stays quiet. The word and the row's name carry the state, so
    the colour is never the only signal. In a layout the state opens the second
    line and the time closes it; without one the word ends that line where the
    provider's mark otherwise stands. */
@@ -1986,11 +2002,18 @@ html[data-octant-density="compact"]
   font-size: var(--oct-type-meta);
 }
 
+/* A computer after the state keeps its glyph whole: the dot's room comes on top
+   of the glyph's, or a full line cut the glyph in half. */
+.sidebar-navigation__thread-state[data-leads="true"]
+  + .sidebar-navigation__thread-environment:not([data-display="name-only"]) {
+  min-width: calc(16px + var(--oct-space-3));
+}
+
 /* The labelled state's mark and word; the time after them stays a time. */
 .sidebar-navigation__thread-state-word {
   display: inline-flex;
   align-items: center;
-  gap: var(--oct-icon-gap);
+  gap: var(--oct-space-1);
 }
 
 .sidebar-navigation__thread-state-time {
@@ -2005,8 +2028,8 @@ html[data-octant-density="compact"]
   font-weight: var(--oct-weight-medium);
 }
 
-/* A running turn's word takes its mark's blue at the line's own weight, so what
-   is under way is found by its colour without speaking up like an ask. */
+/* A running turn's word and time take its mark's blue at the line's own weight,
+   so what is under way is found by its colour without speaking up like an ask. */
 .sidebar-navigation__thread-state-word[data-activity="working"],
 .sidebar-navigation__thread-state-word[data-activity="working"]
   ~ .sidebar-navigation__thread-state-time {
@@ -2039,6 +2062,13 @@ html[data-octant-density="compact"]
   flex: none;
   align-items: center;
   margin-inline-start: auto;
+}
+
+/* A pinned thread's own mark, in the ink of the line it stands on. */
+.sidebar-navigation__thread-pin {
+  display: inline-flex;
+  flex: none;
+  color: var(--oct-meta);
 }
 
 /* Provider identity sits small at the end of the row's last line. It is stable
@@ -2125,13 +2155,6 @@ html[data-octant-density="compact"]
   flex: none;
 }
 
-/* The issue's key fills out before the computer's name does. */
-.project-nav[data-activity-feed]
-  .sidebar-navigation__thread-detail
-  > .sidebar-navigation__thread-issue-run {
-  flex: 1000000 1 0;
-}
-
 .project-nav[data-activity-feed] .sidebar-navigation__thread-copy,
 .sidebar-navigation__thread-copy[data-resting] {
   container: thread-row / inline-size;
@@ -2196,9 +2219,15 @@ html[data-octant-density="compact"]
 }
 
 /* A row in the foot is running or put away: its heading says so, and the title
-   stays as quiet as a row with nothing to say until it is the open one. */
+   stays as quiet as a row with nothing to say until it is the open one. A
+   running thread in a group of the person's says so with its mark. */
 .sidebar-live-dock
   .sidebar-navigation__thread:not([aria-current="page"])
+  .sidebar-navigation__thread-title,
+.thread-folder__rows
+  .sidebar-navigation__thread:not([aria-current="page"]):has(
+    .sidebar-navigation__thread-state-word[data-activity="working"]
+  )
   .sidebar-navigation__thread-title {
   color: var(--oct-muted);
   font-weight: var(--oct-weight-regular);
@@ -2486,16 +2515,18 @@ html[data-octant-density="compact"]
 }
 
 /* The window's frame. The rail and the list stand on the sidebar's ground and
-   the stage (the thread, Environment, the dock's tiles and the bottom panel) on
-   the page's, both painted once by the shell. They meet at one hairline that
-   runs the window's height, and nothing is framed: the stage has no inset, no
-   corner and no shadow at the window's edges (maintainer decision, 2026-12-23,
-   over the sheet of 2026-12-02). Its columns are flat panes that share their
-   edges with no gap and one 1px line between two neighbours, drawn by whichever
-   lies below or to the right of the edge. Each pane's header is the stage's top
-   row, which starts 2px down so it stands on the line of the window's own
-   controls. The application ground lies over the page's paint and under
-   everything else. A narrow window keeps its overlay drawer and has no line. */
+   the thread and its pages on the page's, both painted once by the shell. What
+   opens beside the stage (tools, the bottom panel, Navigator) takes the
+   sidebar's tone, so a pane is told from its neighbour by its ground and
+   nothing is framed: the stage has no inset, no corner and no shadow at the
+   window's edges (maintainer decision, 2026-12-23, over the sheet of
+   2026-12-02). Its columns are flat panes that share their edges with no gap.
+   The line between two of them is clear until more contrast is asked for, and
+   is drawn by whichever lies below or to the right of the edge. Each pane's
+   header is the stage's top row, which starts 2px down so it stands on the line
+   of the window's own controls. The application ground lies over the page's
+   paint and under everything else. A narrow window keeps its overlay drawer and
+   has no line. */
 /* Registered so the stage's left edge travels as the sidebar slides; an
    unregistered custom property flips at the first frame. */
 @property --octant-rendered-sidebar-width {
@@ -2515,23 +2546,12 @@ html[data-octant-density="compact"]
      lie over it; the shell has to hold that level itself, or the paint drops
      below the shell's own background.
 
-     The pane line is the one colour the stage's left edge and every divider on
-     it take. It is a share of the ink, not the theme's border: on a near-black
-     preset the border is a shade off the page and the panes ran together, and
-     under Window glass it is lost on the tint. With the window opaque it is
-     mixed into the page's opaque colour instead of left translucent: over the
-     page and a picture a translucent line read two different strengths. Under
-     Glass it is 12% over the ground (see the one-coat rule above). */
+     Panes are parted by their tones and their room, not by lines: the stage has
+     the page's tone and everything beside it the sidebar's. The one colour that
+     every divider between panes takes is clear, and a line again where more
+     contrast is asked for. A border keeps it in forced colours too. */
   .shell.shell-frame {
-    --octant-stage-edge-ink: 9%;
-    --octant-pane-line: color-mix(
-      in oklab,
-      var(--octant-text-strong)
-        calc(
-          var(--octant-pane-line-ink, var(--octant-stage-edge-ink)) * var(--oct-contrast-scale, 1)
-        ),
-      var(--octant-pane-line-under, var(--octant-panel-opaque))
-    );
+    --octant-pane-line: transparent;
   }
 
   /* The stage's edges are said here once, for the line, the panes and an
@@ -2546,10 +2566,6 @@ html[data-octant-density="compact"]
       var(--octant-rail-offset, 0px) + var(--octant-rendered-sidebar-width)
     );
     isolation: isolate;
-  }
-
-  html[data-octant-theme-mode="light"] .shell.shell-frame {
-    --octant-stage-edge-ink: 14%;
   }
 
   html[data-octant-increased-contrast="true"] .shell.shell-frame {
@@ -2601,6 +2617,9 @@ html[data-octant-density="compact"]
   }
 
   .shell-frame.shell--sidebar-collapsed .primary-workspace-layer .surface__head,
+  .shell-frame.shell--sidebar-collapsed
+    .settings-layer
+    :is(.settings-view__page-bar, .settings-view__list-head),
   .shell-frame.shell--sidebar-collapsed
     .primary-workspace-layer
     .workspace-pane[data-top-left-pane="true"]
@@ -2689,10 +2708,11 @@ html[data-octant-density="compact"]
     }
   }
 
-  /* The one line between the sidebar and the stage, from the window's top to its
-     foot. It is drawn above the stage's content so a pane never covers it, and
-     under the sidebar's grab edge, whose line lights on the same pixels. A
-     border rather than a fill, so forced colours keeps it. */
+  /* The edge between the sidebar and the stage, from the window's top to its
+     foot: clear, and a line where more contrast is asked for. It is drawn above
+     the stage's content so a pane never covers it, and under the sidebar's grab
+     edge, whose line lights on the same pixels. A border rather than a fill, so
+     forced colours keeps it. */
   .shell-frame::after {
     position: absolute;
     z-index: 3;
@@ -2711,21 +2731,14 @@ html[data-octant-density="compact"]
     border-right: 0;
   }
 
-  /* The roof of Home starts 8px inside its 36px face. Keep the line
-     level with the roof even when the list beside the rail is hidden. */
+  /* Beside the list the rail shares its ground, and alone it floats, so no line
+     parts it from either. */
   .shell-frame > .sidebar-rail {
     position: relative;
   }
 
-  .shell-frame > .sidebar-rail::after {
-    position: absolute;
-    top: calc(var(--oct-window-row-h) + var(--oct-space-2));
-    right: 0;
-    bottom: var(--oct-space-2);
-    width: 1px;
-    background: var(--oct-hairline);
-    content: "";
-    pointer-events: none;
+  .shell-frame > .sidebar-rail:not(.sidebar-rail--beside) {
+    overflow: visible;
   }
 
   /* The stage is a stacking context of its own, so a page that rises over the
@@ -2799,13 +2812,32 @@ html[data-octant-density="compact"]
     margin-left: -4px;
   }
 
-  /* The panel's tools are panes of their own (see dock.css). Before any tool
-     is open the panel shows its overview cards, and those sit on one pane. */
-  .shell-frame .right-utility-dock:not(:has(.dock-tiles))::before {
+  /* What stands beside the stage (the tools, the bottom panel, Navigator's
+     pane) is read on the sidebar's tone: the page lies between two of them and
+     needs no line to part it. A part inside that paints the page's own colour
+     paints this tone, and each pane lays it once. */
+  .shell-frame :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
+    --octant-side-fill: var(--octant-side-ground);
+    --octant-panel-opaque: var(--octant-ground-opaque);
+    --octant-panel-surface: transparent;
+    --octant-pane-fill: none;
+    --octant-workspace: var(--octant-ground-opaque);
+    --octant-workspace-base: var(--octant-ground-opaque);
+    --octant-app-background: var(--octant-ground-opaque);
+    --octant-surface-canvas: var(--octant-ground-opaque);
+    --oct-bg: var(--octant-ground-opaque);
+    --octant-terminal-well: transparent;
+    --workspace-tool-surface: transparent;
+    --workspace-tool-chrome: transparent;
+    --workspace-tool-raised: color-mix(in srgb, var(--octant-ground-opaque) 95%, var(--oct-fg));
+    --workspace-tool-selected: color-mix(in srgb, var(--octant-ground-opaque) 89%, var(--oct-fg));
+  }
+
+  .shell-frame .right-utility-dock__surface::before {
     position: absolute;
     z-index: -1;
-    inset: 0;
-    background: var(--octant-pane-fill);
+    inset: calc(-1 * var(--octant-stage-top)) 0 0;
+    background: var(--octant-side-fill);
     content: "";
     pointer-events: none;
   }
@@ -2858,7 +2890,7 @@ html[data-octant-density="compact"]
      reach 4px above its box. */
   .shell-frame .bottom-utility-panel {
     overflow: visible;
-    background: var(--octant-pane-fill);
+    background: var(--octant-side-fill);
   }
 
   .shell-frame .bottom-utility-panel::after {
@@ -2908,7 +2940,7 @@ html[data-octant-density="compact"]
     background: var(--octant-float-glass);
     backdrop-filter: var(--octant-float-blur);
     box-shadow: var(--octant-shadow-pop);
-    outline: 1px solid var(--oct-hairline);
+    outline: 1px solid var(--octant-glass-edge);
     outline-offset: -1px;
   }
 
@@ -2996,9 +3028,14 @@ html[data-octant-density="compact"]
      toolbar row, and the window paints the page's ground from edge to edge. Its
      panes are clear everywhere, so with the window opaque the layer paints the
      page over a picture; under Glass both rows stay clear, or the page's coat
-     would lie there twice. */
+     would lie there twice. A ground behind everything shows here as in a wider
+     window, under the veil every page lays over it. */
   .shell-frame > .workspace-layer {
     background: var(--octant-panel-surface);
+  }
+
+  .shell--app-backdrop.shell-frame > .workspace-layer {
+    background: transparent;
   }
 
   .shell-frame > .sidebar {
@@ -3042,6 +3079,12 @@ html[data-octant-density="compact"]
 
   .sidebar--projects > .sidebar__primary {
     display: none;
+  }
+
+  /* One scroller here, it keeps a scrollbar's room, so the search never changes
+     width with how many rows are under it. */
+  .shell-frame > .sidebar > .sidebar__primary > .sidebar__content {
+    scrollbar-gutter: stable;
   }
 
   .projects-directory__dismiss {
@@ -3379,21 +3422,32 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   min-height: 0;
 }
 
+/* Tabs, drawn on the tray every choice of a few stands on. */
 .create-from-popup__tabs {
+  display: flex;
   flex: 0 0 auto;
   align-self: stretch;
-  margin: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1);
+  margin: var(--oct-space-1);
+  padding: 2px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-tray);
 }
 
-.create-from-popup__tabs > .segment {
+.create-from-popup__tab {
   flex: 1 1 0;
   height: 24px;
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
+  color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
 }
 
-.create-from-popup__tabs > .segment[aria-selected="true"] {
-  background: var(--oct-fill-2);
+.create-from-popup__tab:hover {
+  color: var(--oct-fg);
+}
+
+.create-from-popup__tab[aria-selected="true"] {
+  background: var(--oct-tray-thumb);
+  box-shadow: var(--oct-tray-thumb-shadow);
   color: var(--oct-fg);
 }
 
@@ -3822,14 +3876,6 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   flex: 0 0 auto;
 }
 
-.middle-truncated-text {
-  display: inline-flex;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
 .middle-truncated-text__head {
   min-width: 0;
   overflow: hidden;
@@ -3890,7 +3936,7 @@ form > .attachment-strip.folder-composer-adapter__attachments {
 }
 
 .pull-request-chip[data-checks="pending"] .pull-request-chip__checks {
-  color: var(--oct-in-progress);
+  color: var(--oct-fg-2);
 }
 
 .pull-request-chip__checks::before {

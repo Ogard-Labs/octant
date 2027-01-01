@@ -9,6 +9,7 @@ import { createDesktopContinuationClient } from "@octant/client-runtime/continue
 import type { AccessActivityPort } from "@octant/client-runtime/access-activity-client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { History, Smartphone } from "../ui/icons";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import type { PhoneLocation } from "./PhoneContinuation";
@@ -167,28 +168,34 @@ export default function ChoosePhone({
           </p>
           <p>Keep Octant open on the unlocked phone. You have one minute to accept there.</p>
           {draft?.trim() && (
-            <label>
+            <label className="continuation-dialog__tick">
               <OctantCheckbox
                 disabled={sending}
                 checked={includeDraft}
                 onChange={(event) => setIncludeDraft(event.target.checked)}
-              />{" "}
+              />
               Include draft text
             </label>
           )}
           {phones ? (
-            <div className="continuation-dialog__input-choice">
+            <div className="octant-options">
               {phones.map(({ deviceId, name }) => (
                 <OctantButton
+                  className="octant-option"
+                  data-acts=""
                   key={deviceId}
                   disabled={sending}
-                  variant="secondary"
+                  size={null}
+                  variant="bare"
                   onClick={() => void offer(deviceId, name)}
                 >
-                  {name}
-                  {phones.some((other) => other.deviceId !== deviceId && other.name === name)
-                    ? " · " + deviceId.slice(0, 8)
-                    : ""}
+                  <Smartphone aria-hidden="true" size={16} />
+                  <span className="octant-option__text">
+                    {name}
+                    {phones.some((other) => other.deviceId !== deviceId && other.name === name)
+                      ? " · " + deviceId.slice(0, 8)
+                      : ""}
+                  </span>
                 </OctantButton>
               ))}
             </div>
@@ -199,8 +206,8 @@ export default function ChoosePhone({
       )}
       {/* A design is a place on a Canvas, not a Project and view to remember. */}
       {workspace && onResume && !sending && !notice && location.canvas === undefined && (
-        <>
-          <label>
+        <section className="continuation-dialog__later">
+          <label className="continuation-dialog__tick">
             <OctantCheckbox
               disabled={updating}
               checked={workspace.enabled}
@@ -212,7 +219,7 @@ export default function ChoosePhone({
                   else setNotice("Couldn’t update workspace history.");
                 });
               }}
-            />{" "}
+            />
             Remember Project and view until Octant restarts
           </label>
           {workspace.enabled && (
@@ -222,26 +229,34 @@ export default function ChoosePhone({
             </p>
           )}
           {recent && (
-            <OctantButton
-              variant="secondary"
-              disabled={updating}
-              onClick={async () => {
-                setUpdating(true);
-                const result = await client.resume(recent.requestId);
-                if (active.current !== client) return;
-                setUpdating(false);
-                if (!result) {
-                  setNotice("This view is no longer available.");
-                  return;
-                }
-                onClose();
-                onResume(result);
-              }}
-            >
-              Resume {recent.view} from {recent.device} · {recent.title}
-            </OctantButton>
+            <div className="octant-options">
+              <OctantButton
+                className="octant-option"
+                data-acts=""
+                size={null}
+                variant="bare"
+                disabled={updating}
+                onClick={async () => {
+                  setUpdating(true);
+                  const result = await client.resume(recent.requestId);
+                  if (active.current !== client) return;
+                  setUpdating(false);
+                  if (!result) {
+                    setNotice("This view is no longer available.");
+                    return;
+                  }
+                  onClose();
+                  onResume(result);
+                }}
+              >
+                <History aria-hidden="true" size={16} />
+                <span className="octant-option__text">
+                  Resume {recent.view} from {recent.device} · {recent.title}
+                </span>
+              </OctantButton>
+            </div>
           )}
-        </>
+        </section>
       )}
       <OctantDialogFooter>
         {notice && (stage === "expired" || stage === "ready") ? (
@@ -249,7 +264,7 @@ export default function ChoosePhone({
             {stage === "expired" ? "Offer again" : "Try again"}
           </OctantButton>
         ) : null}
-        <OctantButton variant="outline" onClick={onClose}>
+        <OctantButton variant="secondary" onClick={onClose}>
           Close
         </OctantButton>
       </OctantDialogFooter>

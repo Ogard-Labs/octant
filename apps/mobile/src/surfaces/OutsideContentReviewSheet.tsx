@@ -64,7 +64,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
         },
         list: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           overflow: "hidden",
@@ -78,7 +78,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
         },
         rowDivided: {
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
+          borderTopColor: colors.edge,
         },
         rowText: { flex: 1, gap: 2 },
         sourceLabel: {

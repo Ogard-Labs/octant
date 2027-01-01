@@ -99,6 +99,29 @@ Project names before they are appended, and it is
 never sent to a model except as the prompt of a thread the person starts.
 Person memory does not read to-dos.
 
+## What a note and a prompt hold
+
+Notes and prompts live beside the to-dos, on the same list host. A note is a
+text to come back to; a prompt is a text to send again, to any agent.
+
+- **Title:** one line, at most 280 characters.
+- **Text:** at most 20,000 characters. A note may be only its title. A prompt
+  without text, or with only spaces, is refused as `malformed`.
+- **Projects and tags:** as on a to-do, under the same bounds.
+
+They have no state, order or thread links. The list gives the most recently
+changed first. It holds at most 1,000 notes and prompts, with at most 2,500,000
+characters of text together, so that the whole list fits one answer to a paired
+computer (16 MiB). Adding past either bound, or an edit that would pass the
+second, is refused as `list-full`; an edit that shortens a text is always taken.
+An import that joins two lists may pass the first. Such a list, like one of
+to-dos, is still read, so the person can cut it down.
+
+Their words are treated as a to-do's are: secret redaction applies to the title,
+text, tags and Project names before they are appended, person memory does not
+read them, and nothing reaches a model until the person puts it in a message and
+sends it.
+
 ## Where the list lives
 
 Each list has one **list host**.
@@ -110,14 +133,15 @@ Each list has one **list host**.
 - **Choosing.** Settings › Data & storage › Keep the list on offers this computer
   and computers paired directly with this window. A saved computer without
   a usable pairing remains visible with instructions to pair directly. For now
-  the choice can change only while this host's own list is empty; moving a
-  list from one host to another is later work. The choice is journaled on this
+  the choice can change only while this host keeps no to-do, note or prompt; moving
+  a list from one host to another is later work. The choice is journaled on this
   host (`todo.list-host-chosen@1`, aggregate `todo-list-host`) and served at
   `/api/todos/list-host` to this host's own windows only: the private listener
   does not forward it. The host refuses a move to another host as
-  `list-not-empty` while it holds any to-do, done and dropped included; coming
-  back to this host is always allowed. While another host keeps the list,
-  this host refuses every change to its own list as `kept-elsewhere`, so a
+  `list-not-empty` while it holds any to-do, done and dropped included, or any note
+  or prompt, and says which; coming back to this host is always allowed. While
+  another host keeps the list, this host refuses every change to its own list,
+  notes and prompts included, as `kept-elsewhere`, so a
   stale window or a phone paired here cannot add a to-do nobody is shown. A
   window that cannot read the choice shows no list rather than this host's.
   A phone does not read `/api/todos/list-host`: after the existing person check,
@@ -139,11 +163,18 @@ Each list has one **list host**.
   memory and rebuilt from those events at every start, as person memory is;
   no table holds it. The client names a new to-do's id, so a draft sent twice
   is added once, and a draft for a deleted to-do does not bring it back.
+  Notes and prompts are kept the same way under aggregate type `saved-note`, with
+  `saved-note.created@1`, `saved-note.edited@1` (title or text),
+  `saved-note.projects-set@1`, `saved-note.tags-set@1` and
+  `saved-note.deleted@1`. Deleting one the host does not have yet is journaled
+  too, so a first save that comes after it does not bring it back either.
 - **Who may change it.** A window on the list host, and a device the list
   host's own person paired, which acts as the person. Both read
-  `GET /api/todos` and send changes to `POST /api/todos/commands`; the
-  private listener forwards both, and every other caller is refused, a read
-  included. A window on another
+  `GET /api/todos` and send changes to `POST /api/todos/commands`, and for notes and
+  prompts `GET /api/todos/notes` and `POST /api/todos/notes/commands`; the
+  private listener and the paired-computer channel forward all four, and every
+  other caller is refused, a read included. A host without the notes routes
+  answers 404. A window on another
   computer reaches the list as such a paired device, through the paired
   computer channel. A link between two computers alone grants no access;
   the window still needs its own pairing. Agents, routines,
@@ -159,12 +190,20 @@ Each list has one **list host**.
   below the paired channel's request timeout; an invalidated cursor requires
   a fresh read. The endpoint applies the list's own-person check, including
   on its first read. It carries invalidations only; the list is read through
-  its ordinary route.
+  its ordinary route. A changed note or prompt uses the same `todos` notice, since
+  an older window refuses a topic it does not know. Answers can come in another
+  order than they were asked for. The answer to a change is shown unless the list on
+  the page holds that change already, which the versions of its entries tell. Where
+  another list came in between, the list is read once more.
 - **Conflicts.** There is one journal, so nothing is merged. An edit to the
   title or notes carries the version it was made on; when the title or notes
   changed after that version it is refused as `changed-elsewhere` (a tick or a
   tag does not make an edit stale), and the client shows the current
-  text while keeping the person's own text to apply again. State, Projects,
+  text while keeping the person's own text to apply again. The title and text of a
+  note or prompt follow the same rule. One sent again because its answer was lost
+  is taken as done when its words are there already; with other words it is
+  refused as `changed-elsewhere`, and as `not-found` when it has been deleted,
+  so the host never answers "done" for words it does not hold. State, Projects,
   tags and order apply in the order they arrive.
 - **Unreachable list host.** The page shows the last list it read, marked
   stale and read-only, as for any unreachable host. Quick add still accepts
@@ -240,24 +279,26 @@ A to-do may be started again; each start adds a link.
 
 ## The To-dos destination
 
+- **Three views.** To-dos, Notes and Prompts share the page. A switch in its bar
+  changes between them, and the page opens again in the view it was left in.
 - **Rail and sidebar.** To-dos starts under More, or in the account menu if
   More is disabled. In Settings › Sidebar › Sidebar destinations the person
   can show a dedicated row, return it to the menu or hide it entirely.
   The sidebar row counts open to-dos that have yet to start. The rail says this
   total in the accessible name, with no unread mark for the total alone.
-- **Page.** The title, one sentence of state in the words of the page's parts
+- **To-dos.** The title, one sentence of state in the words of the page's parts
   ("4 open, 1 with an agent", or "Nothing is open." when every to-do is done or
   dropped), quick add, then the parts. A list that holds no to-do has no
-  sentence and no Filter, only quick add and the empty state; that is true while
+  sentence and no Filter, only the switch, quick add and the empty state; that is true while
   the first read is out and for an empty last list shown after a failed read,
   whose note then does not promise a list below it.
 - **Parts.** The page shows where each to-do stands: **Open** (no thread started
   from it), **With an agent** (started), **Done**, and **Dropped** while Show
   dropped is on. An empty part is left out. Done stays folded until it is
   opened, since the page is for what is left.
-- **Quick add.** Enter adds the to-do on
-- **Quick add.** A single 48px field at the top of the page, with "# tag" and "@
-  Project" at its end until something is typed, and Add there after. Enter adds
+- **Quick add.** The first row of the page, as wide as the bars under it and on
+  a field's quiet fill, "# tag" and "@ Project" at its end until something is typed
+  and a quiet Add there after. Enter adds
   the to-do on top. `#word` adds a tag and `@name` picks a Project by name: the
   Project whose name, without spaces and ignoring case, is the word, or the only
   one that starts with it. A name written with its spaces (`@Board papers`) is
@@ -267,9 +308,10 @@ A to-do may be started again; each start adds a link.
   and No Project), a Tag group once the list has a tag, and Show dropped. It
   says how many of those choices are on, and "Reset filters" clears them. The
   filter is held by the open page.
-- **Rows.** A row shows the check, the title, its tags, its Projects and, once
-  started, how far the newest thread has come, which opens that thread. Its
-  actions are Start (Start again for a started to-do, Tick off once its thread
+- **Rows.** A row shows the check, the title, its tags, once started how far
+  the newest thread has come, which opens that thread, and its Projects in one
+  column, on two lines where the page is narrow. Its actions come in the
+  Projects' place, under the pointer and the keyboard. They are Start (Start again for a started to-do, Tick off once its thread
   is settled), Edit, Move up, Move down, Drop or Bring back, and Delete; Drop
   and Delete say what becomes of the to-do. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
@@ -279,8 +321,67 @@ A to-do may be started again; each start adds a link.
   reads each linked thread's own navigation row, including an existing
   authorized read from a paired host, keyed by that host's id; the list host
   does not project another computer's thread state.
-- **Everywhere else.** The command palette offers New to-do, and To-dos under Go
-  to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
+- **Notes and Prompts.** The list stands beside the open one, notes by last
+  change and prompts by name. The page opens on the one changed last, or on the
+  list alone where the pane has no room for both: under 720px they take turns,
+  with Back in the bar. Back puts the focus on the row it came from, or on the
+  first one shown where a search hides that. A row shows the title, when it last
+  changed and its first words. Up and Down move through the list, Enter goes into
+  the text, and Delete asks first. Search looks in titles, texts and tags, and
+  Filter holds Project and tag. The bar says how many are saved.
+- **Writing.** The text is written in the field of every message box, so
+  [Markdown as you type](thread-view.md#composer-behavior) draws its lists, boxes
+  to tick, headings and code here too. What is kept, copied and put in a message
+  is the plain text. One past 20,000 characters stays on this device and says how
+  much to take out before it can be saved.
+- **Saving.** A note or prompt saves by itself: when the person opens another,
+  leaves the view or the page or turns to another window, and ten seconds after
+  the last key. Its tags and Projects are saved at once, or with the first words
+  of a new one. One with no title goes by its first line, or by Note or Prompt
+  where no line has words, and its text stays whole. A prompt waits for its text
+  and says so. An empty one is never saved, and nothing is deleted for being
+  emptied: a new one is gone when it is left, and one that was saved, or sent to
+  be, has the text it was saved with again. After a save the page shows the words
+  the list host kept. "Not saved yet" with **Try again** shows only when a save
+  failed or could not be sent, or another window left the words unsaved for half a
+  minute, and nothing is sent again on its own. What was sent is remembered until
+  it is answered, so a save whose answer was lost is known as this device's own,
+  and what was written since goes on top of it.
+- **Until it is saved.** The words are kept on this device, for that list host,
+  from the first key, with a place for each window so none writes over another's.
+  Every window here shows them as they are written, and takes them in place of its
+  own only where they were written on top of those, or its own are saved. No
+  window sends what another is in the middle of. Where the device cannot store
+  them, closing the window asks Save, Don't save or Cancel, as for an unsaved
+  file. A browser tab asks in the browser's own words.
+- **Changed or deleted elsewhere.** When the same text was changed in another
+  window or on another device, nothing is written over: **Show it** takes the
+  other text, **Keep mine** saves this one. Its tags and Projects are no part of
+  the choice: they are set as soon as the list host has the note, and where two
+  devices set them, the last to reach the list host stand. Two windows here that
+  wrote before either heard the other both ask, and the answer in one settles it in
+  both. Where it was deleted, Keep mine saves it as a new one, with its tags and
+  Projects. Each choice puts the focus back in the text. When the open one is
+  deleted elsewhere, the page that takes its place has the focus as a whole, so what
+  is typed on lands in no other note. A dialog over the page keeps the focus until it
+  is closed.
+- **Deleting one** puts the focus on the row beside it, or on New when none is
+  left. Nothing brings the note back, also not a first save of it that is still on
+  its way from any window. If the list host does not take the deletion, the note is
+  back with what was being written in it, and that is saved. It is opened again, and
+  says "Not deleted" and why, only while the focus is where the deletion left it.
+  Otherwise a line over the list names it and says why, and the person writes on
+  where they are.
+- **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
+  new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
+  and text, in the message box. The draft has no source and the thread no link
+  back. Copy takes the same words.
+- **When notes cannot be read.** With the list host out of reach the last list is
+  read-only, and what is being written stays an unsent draft. A computer with an
+  older Octant is named: "Notes and prompts need a newer Octant on <computer>."
+  Notes and prompts are read only while something in the window shows them.
+- **Everywhere else.** The command palette offers New to-do, New note and New
+  prompt, and To-dos, Notes and Prompts under Go to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
   in a dialog over the current page. The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
@@ -299,8 +400,9 @@ A to-do may be started again; each start adds a link.
   host or pairing changes; mutations wait for a successful read, and switching
   never sends the draft automatically.
 - **Empty.** A list that was read and holds no to-do offers quick add and says
-  that a to-do can be handed to an agent (maintainer request, 2026-11-16).
-  **Suggested** lists up to three to-dos made from what the Board already holds,
+  "No to-dos yet" and that Start hands a to-do to an agent, in one line where the
+  list would be once something is suggested. Notes and Prompts each say what they
+  are for and offer a new one. **Suggested** is a part like the others and lists up to three to-dos made from what the Board already holds,
   newest first: "Review pull request #12: …" for a thread's open pull request,
   and "Continue: …" for a paused thread, at most two of the first while there is
   one of the second. Each names its Project and why it is there (a thread whose
@@ -345,8 +447,8 @@ and due dates.
 
 - **Server:** each event replays into the same projection; an edit on an old
   version is refused as `changed-elsewhere`; an agent, a routine and a peer
-  host are refused on every to-do route; a paired device's change is journaled
-  with its principal.
+  host are refused on every to-do route, those for notes and prompts included; a
+  paired device's change is journaled with its principal.
 - **Start:** a to-do started into a Project the person cannot reach is refused
   by that Project's host, and no link is written.
 - **Web:** quick add with `#` and `@`, each filter, reorder, Start, and the

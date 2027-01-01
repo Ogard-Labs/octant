@@ -19,11 +19,9 @@ import {
   Circle,
   CircleHelp,
   Clock,
-  Search,
   Shield,
   ShieldCheck,
   ShieldX,
-  Wrench,
   X,
 } from "../ui/icons";
 import type { IconComponent } from "../ui/icons";
@@ -53,9 +51,8 @@ import { SentMessageLines } from "./SenderMessage";
 import "./turn-activity-quiet.css";
 import {
   callTimingLabel,
-  countToolKinds,
+  finishedToolCallsSentence,
   thinkingDurationLabel,
-  toolCallsAccessibleName,
   toolDisplayName,
   toolKind,
   toolPreview,
@@ -66,11 +63,15 @@ import {
   toolCallDenied,
   toolCallStopped,
 } from "@octant/domain/turn-outcome-words";
-import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
+import {
+  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
+  type AskPresentationState,
+} from "@octant/theme/status-presentation";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
+import { StateWord } from "../ui/StatusMark";
 import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
@@ -81,7 +82,6 @@ import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
   settledActivityRuns,
   groupActivityRows,
-  settledTurnActivitySummary,
   type ActivityItem,
   type RunningCommand,
   type TurnActivity,
@@ -338,18 +338,17 @@ function StatusMark(props: { readonly icon: IconComponent | "running" | undefine
   return <Icon aria-hidden="true" className="turn-activity__status-icon" size={16} />;
 }
 
-/** The kinds a collapsed group names before it says "+n" for the rest. */
-const GROUP_KINDS_SHOWN = 4;
-
 function rowKindIcon(row: DisclosureRow): IconComponent {
   return row.kind === "tool" ? TOOL_KIND_ICONS[toolKind(row.toolName)] : Bot;
 }
 
-type PublishedToolRow = Extract<TurnActivityRow, { kind: "tool" }> & {
+type ToolRow = Extract<TurnActivityRow, { kind: "tool" }>;
+
+type PublishedToolRow = ToolRow & {
   readonly published: NonNullable<Extract<TurnActivityRow, { kind: "tool" }>["published"]>;
 };
 
-type RoutineToolRow = Extract<TurnActivityRow, { kind: "tool" }> & {
+type RoutineToolRow = ToolRow & {
   readonly routine: NonNullable<Extract<TurnActivityRow, { kind: "tool" }>["routine"]>;
 };
 
@@ -380,22 +379,23 @@ function displayRow(row: TurnActivityRow, mask: (text: string) => string): TurnA
 /** Disclosure ids beside the rows', which are always `kind:id` and cannot collide. */
 const THINKING_ID = "thinking";
 
-/** Only a file-like argument or summary belongs in a fold. A result such as
- * "Updated pane" and a command's output are not filenames. */
-function activityFiles(rows: ReadonlyArray<TurnActivityRow>): string | undefined {
-  const files = new Set<string>();
-  for (const row of rows) {
-    if (row.kind !== "tool") continue;
-    const kind = toolKind(row.toolName);
-    if (kind !== "read" && kind !== "edit") continue;
-    const given = (row.argument ?? row.summary)?.trim();
-    const path = given?.replace(/^[A-Za-z]+:\s+/, "");
-    if (!path || /[\r\n]/.test(path)) continue;
-    const name = path.split(/[\\/]/).at(-1);
-    // An argument, or what follows "Read:", is a path even with spaces in it.
-    const file = row.argument !== undefined || path !== given ? /^\S.*\.[\w-]+$/ : /^\S+\.[\w-]+$/;
-    if (name && (name !== path || file.test(name))) files.add(name);
-  }
+/** The file a call read or changed. Only a file-like argument or summary is
+ * one: a result such as "Updated pane" and a command's output are not. */
+function activityFile(row: ToolRow): { readonly path: string; readonly name: string } | undefined {
+  const kind = toolKind(row.toolName);
+  if (kind !== "read" && kind !== "edit") return undefined;
+  const given = (row.argument ?? row.summary)?.trim();
+  const path = given?.replace(/^[A-Za-z]+:\s+/, "");
+  if (!path || /[\r\n]/.test(path)) return undefined;
+  const name = path.split(/[\\/]/).at(-1);
+  // An argument, or what follows "Read:", is a path even with spaces in it.
+  const file = row.argument !== undefined || path !== given ? /^\S.*\.[\w-]+$/ : /^\S+\.[\w-]+$/;
+  return name && (name !== path || file.test(name)) ? { path, name } : undefined;
+}
+
+/** The first files of a fold by name, and how many more there are. */
+function activityFiles(rows: ReadonlyArray<ToolRow>): string | undefined {
+  const files = new Set(rows.flatMap((row) => activityFile(row)?.name ?? []));
   if (files.size === 0) return undefined;
   const rest = files.size > 2 ? ` +${files.size - 2}` : "";
   return [...files].slice(0, 2).join(", ") + rest;
@@ -635,7 +635,10 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const open = disclosures.isOpen(
       id,
       opening.toolDetail ||
-        (row.state === "failed" && !stoppedTool(row) && !deniedTool(row)) ||
+        (row.state === "failed" &&
+          row.summary !== NO_REASON &&
+          !stoppedTool(row) &&
+          !deniedTool(row)) ||
         row.state === "waiting",
     );
     // A fragment for every row, app or not, so a call that gains its app as
@@ -911,14 +914,14 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   };
 
   function renderFold(rows: ReadonlyArray<TurnActivityRow>, id: string) {
-    const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
-    const files = activityFiles(rows);
-    const kindCounts = countToolKinds(toolNames);
-    // One kind is all of the calls, counted already; the kind with no icon of
-    // its own would only repeat the line's.
-    const onlyKind = kindCounts.length === 1 ? kindCounts[0]?.kind : undefined;
-    const summary = settledTurnActivitySummary({ rows, reasoning: "" });
-    const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
+    const calls = rows.filter((row) => row.kind === "tool");
+    const files = activityFiles(calls);
+    const summary =
+      calls.length === 0
+        ? `${rows.length} ${rows.length === 1 ? "task" : "tasks"}`
+        : finishedToolCallsSentence(
+            calls.map((row) => ({ toolName: row.toolName, file: activityFile(row)?.path })),
+          );
     const open = disclosures.isOpen(
       id,
       // A run of reads opened while it ran keeps open as its calls fold.
@@ -937,44 +940,19 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       >
         <summary
           aria-expanded={open}
-          aria-label={groupName}
+          aria-label={summary}
           aria-description={files}
           onKeyDown={onSummaryKeyDown(id, open)}
           role="button"
         >
           <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-          <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
-          {kindCounts.length === 0 ? (
+          <span
+            className="turn-activity__said"
+            title={files === undefined ? summary : `${summary}\n${files}`}
+          >
             <span className="turn-activity__name">{summary}</span>
-          ) : (
-            <span className="turn-activity__count">
-              {toolNames.length} {toolNames.length === 1 ? "tool call" : "tool calls"}
-            </span>
-          )}
-          {files === undefined ? null : (
-            <span className="turn-activity__files" title={files}>
-              {files}
-            </span>
-          )}
-          {kindCounts.length === 0 || onlyKind === "other" ? null : (
-            <span aria-hidden="true" className="turn-activity__name turn-activity__kinds">
-              {kindCounts.slice(0, GROUP_KINDS_SHOWN).map(({ kind, count }) => {
-                const Icon = TOOL_KIND_ICONS[kind];
-                return (
-                  <span className="turn-activity__kind-count" key={kind}>
-                    <Icon className="turn-activity__kind-icon" size={16} />
-                    {onlyKind === undefined ? count : null}
-                  </span>
-                );
-              })}
-              {kindCounts.length > GROUP_KINDS_SHOWN ? (
-                <span className="turn-activity__kind-count">
-                  +{kindCounts.length - GROUP_KINDS_SHOWN}
-                </span>
-              ) : null}
-            </span>
-          )}
-          <span className="turn-activity__status" />
+            {files === undefined ? null : <span className="turn-activity__files">{files}</span>}
+          </span>
         </summary>
         <div className="turn-activity__toolchain">
           {rows.map((row) => renderDisclosure(row, open))}
@@ -1025,7 +1003,6 @@ function ExploreGroup(props: {
         role="button"
       >
         <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
-        <Search aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{item.label}</span>
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">done</span>
@@ -1128,6 +1105,9 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
   );
 }
 
+/** A call that cannot go on before the person has answered. */
+const HELD_CALL = { ...NEEDS_YOU_PRESENTATION, label: "Waiting for you" };
+
 function ActivityDisclosure(props: {
   readonly row: DisclosureRow;
   readonly turnStartedAt?: string | undefined;
@@ -1146,16 +1126,15 @@ function ActivityDisclosure(props: {
   readonly heldOn: AskPresentationState | undefined;
 }) {
   const { row } = props;
-  // A call held on the person's answer waits with the turn: the mark of what
-  // is asked, not a spinner beside a running timer.
+  // A call held on the person's answer waits with the turn: it says so at the
+  // row's end, with no spinner and no running timer.
   const held =
     props.heldOn !== undefined &&
     row.kind === "tool" &&
     (row.state === "started" || row.state === "running")
       ? ASK_PRESENTATION[props.heldOn]
       : undefined;
-  const stateIcon =
-    held === undefined ? outcomeIcon(row, props.settled) : STATUS_GLYPH_ICONS[held.glyph];
+  const stateIcon = held === undefined ? outcomeIcon(row, props.settled) : undefined;
   const KindIcon = rowKindIcon(row);
   // The original tool name determines grouping, counts and which argument
   // becomes the preview. Only its label may be replaced.
@@ -1226,6 +1205,9 @@ function ActivityDisclosure(props: {
           (row.durationMs !== undefined || stoppedTool(row) || deniedTool(row)) ? (
           <span className="turn-activity__duration">{callTimingLine(row)}</span>
         ) : null}
+        {held === undefined ? null : (
+          <StateWord className="turn-activity__held" state={HELD_CALL} />
+        )}
         {/* One reserved slot, so a row that finishes changes its mark and
             nothing beside it moves. The word is for assistive technology. */}
         <span className="turn-activity__status">
@@ -1284,6 +1266,8 @@ function outsideContentText(mark: ToolOutsideContentMark): string {
 
 /** What a host records for a call whose provider said nothing about it. The row's tick says as much. */
 const NOTHING_TO_SAY = "Tool completed.";
+/** What a host records for a failed call whose provider gave no reason. The row's cross says as much. */
+const NO_REASON = "Tool failed.";
 
 function activityDetail(
   row: DisclosureRow,
@@ -1294,7 +1278,7 @@ function activityDetail(
   },
 ): ReactNode {
   const summary = row.summary;
-  if (summary === NOTHING_TO_SAY) {
+  if (summary === NOTHING_TO_SAY || summary === NO_REASON) {
     // The call's kept input and output stand below, where there are any.
     return props.onLoadRecords === undefined ? (
       <p className="turn-activity__empty-detail">Nothing more was recorded for this call.</p>

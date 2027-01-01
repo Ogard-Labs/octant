@@ -615,7 +615,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
               props.onEditInSettings();
             }}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Edit in Settings
           </OctantButton>

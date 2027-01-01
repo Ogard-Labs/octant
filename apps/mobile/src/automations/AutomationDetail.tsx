@@ -164,7 +164,6 @@ export function AutomationDetail(props: {
       ) : (
         <EmptyPlace
           actions={[{ label: AUTOMATIONS_COPY.retry, onPress: () => void reload() }]}
-          icon="alert-circle-outline"
           text={`${AUTOMATIONS_COPY.unavailableTitle} ${AUTOMATIONS_COPY.notRead[problem]}`}
         />
       ),
@@ -567,7 +566,7 @@ function RunRow(props: {
         styles.run,
         props.last
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={`mobile-automation-run-${String(run.id)}`}
     >

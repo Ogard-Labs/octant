@@ -1,5 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { normalizeBrowserUrl, openingViewport } from "./browserNavigation";
+import { browserAddressAtRest, normalizeBrowserUrl, openingViewport } from "./browserNavigation";
+
+describe("an address at rest", () => {
+  it("says whose page it is and then which page, and leaves out what asks nothing", () => {
+    expect(browserAddressAtRest("https://shop.example/orders/1042?tab=history#top")).toEqual({
+      host: "shop.example",
+      rest: "/orders/1042?tab=history#top",
+    });
+    expect(browserAddressAtRest("https://shop.example/")).toEqual({
+      host: "shop.example",
+      rest: "",
+    });
+    expect(browserAddressAtRest("http://localhost:3000/orders")).toEqual({
+      host: "localhost:3000",
+      rest: "/orders",
+    });
+    expect(browserAddressAtRest("http://[::1]:8080/")).toEqual({ host: "[::1]:8080", rest: "" });
+  });
+
+  it("keeps http in view for a page that is not on this computer", () => {
+    expect(browserAddressAtRest("http://shop.example/pay")).toEqual({
+      scheme: "http://",
+      host: "shop.example",
+      rest: "/pay",
+    });
+    // A name that only begins as this computer's is another's.
+    expect(browserAddressAtRest("http://localhost.shop.example/")?.scheme).toBe("http://");
+  });
+
+  it("names the real host behind a name written before an @", () => {
+    expect(browserAddressAtRest("https://bank.example@evil.example/login")).toEqual({
+      host: "evil.example",
+      rest: "/login",
+    });
+  });
+
+  it("answers nothing for a text that is no web address", () => {
+    expect(browserAddressAtRest("shop.example")).toBeUndefined();
+    expect(browserAddressAtRest("")).toBeUndefined();
+    expect(browserAddressAtRest("file:///etc/hosts")).toBeUndefined();
+  });
+});
 
 describe("normalizeBrowserUrl", () => {
   it("takes an address on this computer as plain http", () => {

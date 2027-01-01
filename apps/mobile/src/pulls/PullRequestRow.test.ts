@@ -13,8 +13,8 @@ vi.mock("react-native", async () => ({
   useWindowDimensions: () => phone,
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
-vi.mock("./PullRequestChecksDonut", () => ({
-  PullRequestChecksDonut: () => createElement("i", { "data-testid": "meter" }),
+vi.mock("./PullRequestChecksMeter", () => ({
+  PullRequestChecksMeter: () => createElement("i", { "data-testid": "meter" }),
 }));
 vi.mock("../inbox/ThreadRowSwipe", () => ({
   ThreadRowSwipe: (props: { readonly children: unknown }) => props.children,

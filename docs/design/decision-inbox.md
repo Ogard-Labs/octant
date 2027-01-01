@@ -8,16 +8,19 @@ across all threads, alongside other requests for attention.
 
 - **Decisions** is a tool of the thread's side panel, never a place in the
   sidebar or on the rail (maintainer decision, 2026-12-23). While an existing
-  Chat, Work or Code thread holds due Open or Suggested cards, its pane's header
-  carries their number and opens the tool. Its name says how many wait and what
-  for ("Decisions, 1 waiting: permission", "Decisions, 2 waiting: input", or
+  Chat, Work or Code thread holds due Open or Suggested cards and the person is
+  in it, its header says **Needs you**, with their number from two, and a press
+  opens the tool. A thread alone in its window leaves it out while the card above
+  its composer asks. Its name says how many wait and what for ("Decisions, 1 waiting: permission", "Decisions, 2 waiting: input", or
   "Decisions, 2 waiting" where they ask for both). The command palette and the
   panel's add menu open it at any time. Match the focused pane's computer, mode
   and thread. The panel never opens by itself. Count individual cards here. A
   saved sidebar arrangement that names Decisions still loads, with that entry
   skipped.
 - **Inbox** gathers active requests across accessible Projects and modes.
-  Group requests by Project alongside waiting threads. Show earlier
+  List requests beside waiting threads, each row naming its Project. The Project
+  and the age stand in the same columns in every part of the page, and a row's
+  answers stand before them. Show earlier
   unanswered decisions too. Match a request with its corresponding attention
   signal once. A workflow question belongs to its run and appears only here.
   The **Decide** filter includes structured decisions, proposals, workflow
@@ -82,8 +85,8 @@ across all threads, alongside other requests for attention.
 
 ## Cards
 
-**Open** holds structured requests in the panel. Inbox groups those requests by
-Project. A decision always names its thread, suggestions and paired requests
+**Open** holds structured requests in the panel. Inbox lists those requests as
+rows. A decision always names its thread, suggestions and paired requests
 included, and the whole title can be read. The panel stands beside its own
 thread, so its cards name neither the thread nor the Project. The panel says how
 many wait ("2 waiting for you", "Nothing waits for you"). Only a question or a

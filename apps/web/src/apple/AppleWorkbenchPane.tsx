@@ -261,7 +261,7 @@ function AppleWorkbenchState(
       {/* ui-boundary-exception: compact-status */}
       <p role={props.status === "failed" ? "alert" : undefined}>{message}</p>
       {props.onRetry === undefined || props.status === "loading" ? null : (
-        <OctantButton onClick={props.onRetry} type="button" variant="outline">
+        <OctantButton onClick={props.onRetry} type="button" variant="secondary">
           Retry
         </OctantButton>
       )}

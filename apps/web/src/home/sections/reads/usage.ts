@@ -43,7 +43,7 @@ export function usePlanWindowsReading(): HomeWidgetReading {
             window: {
               ...window,
               standing:
-                window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`,
+                window.level === "spent" ? "Limit reached" : `${String(window.percent)}% left`,
               reset: note,
               paceRemaining,
             },

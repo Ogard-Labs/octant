@@ -254,6 +254,19 @@ const ACTION_LABELS: Readonly<Record<HostRecoveryAction, string>> = {
   export: "Save support bundle…",
 };
 
+/** The way out first, and the screen's own first action last, as in the app's dialogs. */
+function recoveryButtons(
+  actions: ReadonlyArray<HostRecoveryAction>,
+): ReadonlyArray<HostRecoveryAction> {
+  const [main, ...others] = actions.filter((action) => action !== "export");
+  return [
+    ...others.filter((action) => action === "quit"),
+    "export",
+    ...others.filter((action) => action !== "quit"),
+    ...(main === undefined ? [] : [main]),
+  ];
+}
+
 /**
  * A static document with no script: each action is a link the main process
  * intercepts, so the page itself can do nothing but ask. Saving a support
@@ -273,10 +286,10 @@ export function renderHostRecoveryDocument(
   const actions =
     state.busy === true
       ? `<p role="status">Working… This can take a minute on a large history.</p>`
-      : [...screen.actions.filter((action) => action !== "export"), "export" as const]
+      : recoveryButtons(screen.actions)
           .map(
-            (action, index) =>
-              `<a class="button${index === 0 ? " primary" : ""}" href="${hostRecoveryActionUrl(action)}">${escapeHtml(ACTION_LABELS[action])}</a>`,
+            (action) =>
+              `<a class="button${action === screen.actions[0] ? " primary" : ""}" href="${hostRecoveryActionUrl(action)}">${escapeHtml(ACTION_LABELS[action])}</a>`,
           )
           .join("");
   const outcome =
@@ -288,25 +301,35 @@ export function renderHostRecoveryDocument(
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Octant recovery</title>
 <style>
-:root { color-scheme: light dark; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-body { margin: 0; padding: 28px 32px; background: Canvas; color: CanvasText; }
-h1 { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
+:root { color-scheme: light dark; --page: #fdfcf9; --ink: #1c1b18; --muted: #55524a; --danger: #b5372f;
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #1e1f24; --ink: #f4f3f0; --muted: #aaaaae; --danger: #f08c84; } }
+body { margin: 0; background: var(--page); color: var(--ink); }
+main { display: flex; flex-direction: column; min-height: 100vh; }
+.words { flex: 1; padding: 16px; }
+h1 { font-size: 15px; font-weight: 600; line-height: 20px; margin: 0 0 8px; }
 p { margin: 0 0 12px; max-width: 520px; }
-.detail { color: GrayText; font-size: 12px; }
-.outcome.refused { color: #c0392b; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.actions + .detail { margin-top: 12px; }
-.button { padding: 5px 14px; border-radius: 6px; border: 1px solid ButtonBorder; background: ButtonFace; color: ButtonText; text-decoration: none; }
-.button.primary { background: AccentColor; color: AccentColorText; border-color: AccentColor; }
-.button:focus-visible { outline: 2px solid AccentColor; outline-offset: 2px; }
+p:last-child { margin-bottom: 0; }
+.detail { color: var(--muted); font-size: 12px; }
+.outcome.refused { color: var(--danger); }
+.actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in srgb, var(--ink) 3%, var(--page)); }
+.actions p { margin: 4px auto 4px 8px; }
+.button { display: inline-flex; align-items: center; box-sizing: border-box; height: 28px; padding: 0 10px;
+  border-radius: 6px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit;
+  font-weight: 500; text-decoration: none; }
+.button.primary { background: var(--ink); color: var(--page); }
+.button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 </style></head>
-<body><main>
+<body><main><div class="words">
 <h1>${escapeHtml(screen.heading)}</h1>
 <p>${escapeHtml(screen.explanation)}</p>
 <p class="detail">${escapeHtml(screen.detail)}</p>
 ${outcome}
-<div class="actions">${actions}</div>
 ${hint ? `<p class="detail">${escapeHtml(hint)}</p>` : ""}
+</div><div class="actions">${actions}</div>
 </main></body></html>`;
 }
 

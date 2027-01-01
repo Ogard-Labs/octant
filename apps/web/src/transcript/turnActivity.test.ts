@@ -5,42 +5,21 @@ import {
   settledActivityRuns,
   groupActivityRows,
   runningStepTitle,
-  settledTurnActivitySummary,
   toolStepsActivity,
-  type TurnActivity,
 } from "./turnActivity";
 
 describe("turn activity", () => {
-  it("summarizes a settled turn's toolchain for the quiet fold line", () => {
-    expect(
-      settledTurnActivitySummary({
-        reasoning: "plan",
-        rows: [
-          { kind: "tool", id: "1", toolName: "Read", state: "completed" },
-          { kind: "tool", id: "2", toolName: "Write", state: "completed" },
-          { kind: "tool", id: "3", toolName: "Edit", state: "completed" },
-          { kind: "tool", id: "4", toolName: "Bash", state: "completed" },
-        ],
-      }),
-    ).toBe("4 tool calls · 2 files edited");
-  });
-
   it("counts only the edits that happened, not a write the person denied", () => {
     expect(
-      settledTurnActivitySummary({
+      fileEditsIn({
         reasoning: "",
         rows: [
           { kind: "tool", id: "1", toolName: "Write", state: "failed" },
           { kind: "tool", id: "2", toolName: "Edit", state: "completed" },
+          { kind: "tool", id: "3", toolName: "Bash", state: "completed" },
         ],
       }),
-    ).toBe("2 tool calls · 1 file edited");
-    expect(
-      settledTurnActivitySummary({
-        reasoning: "",
-        rows: [{ kind: "tool", id: "1", toolName: "Write", state: "failed" }],
-      }),
-    ).toBe("1 tool call");
+    ).toBe(1);
   });
 
   it("knows an edit by whatever name the provider gives it", () => {
@@ -235,17 +214,5 @@ describe("the live step and the settled summary", () => {
         rows: [{ kind: "tool", id: "1", toolName: "Read", state: "completed" }],
       }),
     ).toBeUndefined();
-  });
-
-  it("leads the fold summary with the duration once, and never folds on the duration alone", () => {
-    const activity: TurnActivity = {
-      reasoning: "",
-      rows: [
-        { kind: "tool", id: "1", toolName: "Bash", state: "completed" },
-        { kind: "tool", id: "2", toolName: "Edit", state: "completed" },
-      ],
-    };
-    expect(settledTurnActivitySummary(activity)).toBe("2 tool calls · 1 file edited");
-    expect(settledTurnActivitySummary({ reasoning: "", rows: [] })).toBe("");
   });
 });

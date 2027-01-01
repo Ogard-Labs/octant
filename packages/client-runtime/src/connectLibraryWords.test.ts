@@ -211,7 +211,7 @@ describe("room on Octant Connect", () => {
     const low = connectLibraryRoomWords({ ...space, level: "low" });
     expect(low?.state).toBe("Nearly full");
     expect(low?.detail).toBe(
-      "18.0 MB is left for your artifacts. After that, new versions wait on the computer that made them.",
+      "18.0 MB is left on Octant Connect. After that, new versions wait on the computer that made them.",
     );
     const full = connectLibraryRoomWords({ ...space, bytes: 101 * MB, level: "full" });
     expect(full?.state).toBe("Full");

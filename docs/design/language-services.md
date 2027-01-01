@@ -248,12 +248,6 @@ restrictive one was taken.
   unknown class, an unknown field, or an unknown kind is refused when the
   manifest is decoded. The class decides confinement, so a class the host does
   not know is never mapped to a nearby one.
-- **Updates.** An update that moves a component to `repo-tooling` counts as a
-  capability expansion even when its kind and declared capabilities are
-  unchanged. The package is quarantined and its trust and switches are
-  cleared, as for any other expansion. Reason: the class alone lets the
-  server write the checkout, run tooling, and reach the network. Adding or
-  removing languages, or moving to `static`, is not an expansion.
 - **Launch decision.** `decideLanguageServerLaunch` takes the class, the
   thread's posture, the host platform, who caused the start (local window or
   paired device), and whether the shell-command approval for this checkout and
@@ -387,8 +381,7 @@ design left a choice open.
   starts, crashes, and closed refusal reasons) for Diagnostics v4 evidence
   packets and support bundles. Private per-server cache directories are indexed
   in a host-only `cache-index.json` (`0600`) and deleted when their checkout is
-  removed, reclaimed, or purged, or when their language-server package is
-  uninstalled.
+  removed, reclaimed, or purged.
 
 ### Editor intelligence
 
@@ -573,81 +566,54 @@ design left a choice open.
 
 ### User-added servers
 
-Slice 5 settled these details, taking the more restrictive option where the
-design left a choice open.
+A server besides the bundled one is a preset Octant finds on this computer or an
+entry the host's person adds. Neither is installed through Octant, and both are
+set in **Settings › Editor & terminal** from a local window only: a paired
+device and an agent get 403.
 
-- **Package.** A person adds a server as a folder with
-  `octant-language-server.json` at its root, imported from Settings › Skills &
-  Extensions with the native folder picker, so the folder's path
-  stays with the desktop and the server. The document is
-  `{ manifest }`, an ordinary package manifest without the facts only the host
-  states: an author who writes `extensionId`, `packageId`, `digest`, `source`,
-  or `provenance.reviewed` is refused, not overwritten. The host derives the
-  identity from the folder and the slug, so a folder can never take the
-  bundled server's identity or another package's, and records it unreviewed.
-  A folder that also holds `octant-debug-adapter.json` is ambiguous and
-  refused. Only local folders can supply a language server.
-- **What a package may hold.** Exactly one `language-server` component, Code
-  only, for no provider family, with no contributions, whose entry point is a
-  file in the package. A `static` server declares at most the `filesystem`
-  capability; a `repo-tooling` server at most `filesystem`, `shell`, and
-  `network` (slice 6), because those are what its class grants. The binary is
-  the package's only executable file; another is refused, because a `static`
-  server may run its own binary and nothing else, and a `repo-tooling` server
-  runs the repository's tooling, not programs its package brings. The slug
-  and `builtin:` entry points of the bundled server are refused. The class is
-  never narrowed to `static` for the author. The package store's bounds apply
-  (16 MiB per file, 64 MiB per package).
-- **Launch.** The server starts with no arguments: the schema has no field for
-  them, so nothing but the binary decides how it runs. It is confined exactly
-  as the bundled server is, with its stored package version as the read-only
+- **Presets.** Octant looks for `pyright-langserver` (Python, `static`),
+  `rust-analyzer`, `gopls`, and `sourcekit-lsp` (each `repo-tooling`) on the
+  host's `PATH`, with fixed arguments of its own. On macOS and Linux one that is
+  found is on until the person switches it off: a `static` one only reads the
+  checkout and has no network, and a `repo-tooling` one waits for approval below
+  Full access. On Windows one that is found stays off until the person turns it
+  on, because with Strict off nothing holds it in (maintainer decision,
+  2027-01-01, in place of [D2](#maintainer-decisions) for presets). Not built for
+  Windows: there, too, one that is found is on until it is switched off.
+- **Added entries.** At most 32, each with a name, the binary's absolute path
+  (no `..`), up to 32 arguments, 1 to 32 languages, a class, and a switch. The
+  class is the person's choice and decides the confinement.
+- **Launch.** A server is confined as its class says. The binary's path is
+  resolved through symbolic links, and the folder it lies in is the read-only
   install root.
-- **Review.** The inspection preview names the binary by its path in the
-  package, the binary file's own SHA-256 digest (beside the package digest,
-  so it can be checked against the author's release), the languages, the
-  class, and, for `static`, that the server reads the checkout, keeps a
-  private cache, and cannot write, run other programs, or reach the network.
-  For `repo-tooling` it says that the server runs the repository's own
-  tools, starts only after the person allows it for a checkout or a Project,
-  can then write that checkout, run programs, and reach the hosts the
-  Project's network rules allow, and never runs in Plan or for a paired
-  device. Confirm install stores it untrusted with its switches off. At narrow
-  widths (390 px), review labels keep their column, the component kind wraps
-  under the name, and only a package's own launch request or skill instructions
-  scroll so the grant sentence stays in view.
-- **Effective.** The companion offers an installed server only while the
-  ladder makes it effective in Code: installed, not quarantined, trusted, the
-  plugin and component switched on, compatible with this host's platform and
-  app version. Withdrawing any of them commits an extension event, which runs
-  the stop check at once and stops a running server. Project and thread
-  policy is the read's own authority check, so it is not asked twice.
-- **Verified at every start.** The binary's path is resolved from the stored
-  version only after the whole version verifies against its digest. A binary
-  changed after review does not run; the start counts against the crash
-  budget and reads as `crashed`, and the next host start quarantines the
-  version.
-- **Identity per digest.** An installed server's key includes its package
-  digest, so an update starts a new server with its own cache rather than
-  serving from the old binary's process or files.
-- **Which server reads a file.** Octant's extension table now lists the
+- **Verified at every start.** The binary is hashed with SHA-256 when it is
+  found and again right before it starts. A binary that changed in between does
+  not run; the start counts against the crash budget and reads as `crashed`.
+- **Identity per digest.** A server's key includes its binary's digest, so a new
+  binary starts a new server with its own cache rather than serving from the old
+  binary's process or files.
+- **Changes stop it.** Any change to the Code settings, a switch turned off
+  included, runs the stop check at once.
+- **Which server reads a file.** Octant's extension table lists the
   common languages by the protocol specification's identifiers (C and C++,
   C#, CSS, Dart, Elixir, Erlang, Go, HTML, Java, JSON, Lua, Markdown,
   Objective-C, PHP, Python, Ruby, Rust, Scala, SCSS, shell, SQL, Swift, XML,
   YAML); `.h` reads as C. When more than one effective server declares a
-  file's language, the bundled server serves it, then installed servers by
-  package name, so install order never decides.
+  file's language, the bundled server serves it, then a preset, then an added
+  entry by name.
 
 - **The Project's own toolchain.** A Code Project's switch **Use the
   Project's own toolchain** (`ownToolchain` on the Project, off by default,
   `change-code-project-own-toolchain`, journaled as
-  `project.code-own-toolchain-changed@1`) is set only from a window on the
-  host; the route answers 403 to a paired device. With it on, a component
+  `project.code-own-toolchain-changed@1`) is set from a window on the
+  host or a device the host's own person paired; the route answers 403 to any
+  other device. With it on, a component
   that can run from the Project's own copy serves that Project as a
   `repo-tooling` server under a key, cache, and approval of its own, in place
   of the bundled copy, so every rule under
   [Repository tooling](#repository-tooling) applies unchanged: an approval
-  per checkout or Project at every posture, refused in Plan, started only by
-  the person at a local window, the checkout writable, and the network
+  per checkout or Project below Full access, refused in Plan, the checkout
+  writable, and the network
   `proxied` under the Project's rules. The bundled TypeScript server is the
   one such component: its own copy is the native binary for this host in
   the checkout's `node_modules` (`@typescript/typescript-<platform>-<arch>/lib/tsc`,
@@ -696,12 +662,12 @@ classes.
   thread, so a thread purge leaves it, and a Project erase removes it and
   ends it in the running host at once, since the Project lives on after an
   erase.
-- **What an approval covers.** One server in one package state: its
-  extension, component, package digest, and the package's lifecycle version.
-  Any later change to the package (an update, a switch, trust given or
-  withdrawn, an uninstall) leaves the approval covering a state that no longer
-  exists, so a running server stops at once (the change is an extension
-  event, which runs the stop check) and the next start asks again. Reason:
+- **What an approval covers.** One server in one state: for a preset or an
+  added entry, its identity, its binary's SHA-256 digest, and the version of the
+  Code settings. A new binary or any later change to those settings leaves the
+  approval covering a state that no longer exists. A settings change runs the
+  stop check, so a running server stops at once, and the next start asks
+  again. Reason:
   that is the one revocation a crash between two appends cannot lose, and it
   is how a person takes an approval back: switch the server off in Settings.
 - **Decided on every request.** A Plan thread is refused a `repo-tooling` server
@@ -831,13 +797,12 @@ classes.
   `outside-checkout` with a label (`bundled-library` or `elsewhere`) and no path
   or content. A dependency inside the checkout, such as `node_modules`, is an
   ordinary location.
-- **Plugin-shaped.** Language servers are a new executable component kind,
-  `language-server` (declared languages and class), on the existing activation
-  ladder, published through `@octant/contracts/extensions` and
-  `@octant/plugin-api`. The bundled TypeScript server is an in-tree package of
-  that kind and takes no path a third-party package could not. A user-added
-  server is installed, quarantined, reviewed, and enabled like any executable
-  component. Installing it never trusts or enables it.
+- **Chosen by the person.** The bundled TypeScript server is an in-tree
+  component of the kind `language-server` (declared languages and class,
+  `@octant/contracts/extensions`). Every other server is a preset found on the
+  host's `PATH` or an entry the person adds in Settings
+  ([User-added servers](#user-added-servers)). Octant installs none of them, and
+  no extension package can supply one.
 - **Platforms.** macOS and Linux, and Windows for a thread outside Strict.
   Windows has no sandbox Octant can use yet, so there a server of either
   class starts with confinement `none`, with the person's own reach as an
@@ -1042,8 +1007,9 @@ design left a choice open.
 - **Cache.** Each server gets its own owner-only directory under the host data
   directory, keyed by checkout and component, capped at 512 MB with the oldest
   entries evicted. Other servers' cache directories are denied, as terminal
-  state directories are. The directory is removed when its checkout is removed
-  or its component is uninstalled.
+  state directories are. The directory is removed when its checkout is removed,
+  reclaimed, or purged, and when its server is removed from Settings (not built
+  yet: today it then stays until the checkout goes).
 - **Journal.** Slices 1 to 5 add no journal events. Slice 6 journals each
   `repo-tooling` approval and each such server's egress launch records
   ([Repository tooling](#repository-tooling)); they hold identifiers, hosts,
@@ -1072,7 +1038,7 @@ design left a choice open.
 
 ## Debugger addendum
 
-The Code debugger—`debug-adapter` packages, launch configuration confirmation,
+The Code debugger—adapter discovery, launch configuration confirmation,
 confined DAP sessions, child-process debugging (DB9), the Run and debug panel,
 and `octant_debug`—lives in [Code debugger](debugger.md).
 
@@ -1111,8 +1077,7 @@ alternatives considered and the reason for the choice follow it.
    `repo-tooling`; it is used only as the person's explicit choice, a
    per-Project setting "Use the Project's own toolchain" (maintainer request,
    2026-11-12), which a local window or a paired device switches (maintainer
-   decision, 2026-11-12; not built yet: today only a window on the host
-   switches it). Built: [the Project's own toolchain](#user-added-servers).
+   decision, 2026-11-12). Built: [the Project's own toolchain](#user-added-servers).
    Not run yet: a real Project copy of the binary under Seatbelt or
    Bubblewrap. Rejected: a third-party language-server dependency, which
    adds a dependency for nothing the bundled binary lacks.
@@ -1121,6 +1086,9 @@ alternatives considered and the reason for the choice follow it.
    with a Settings › Editor & terminal switch to turn it off. It ships inside the signed app,
    as Monaco does, and as a `static` server it grants nothing beyond what the
    thread can already read. User-added servers always follow the full ladder.
+   Presets and entries set in Settings have since replaced packages, so
+   [User-added servers](#user-added-servers) now states their rules, a preset
+   that Octant finds on the computer included (maintainer decision, 2027-01-01).
    Rejected: off until the person turns it on.
 
 3. **D3. Plan threads.** Plan threads are served by `static` servers, and
@@ -1181,12 +1149,10 @@ Its seam and companion are built: the `language-server` component kind, the
 pure launch policy, the read and document contracts, the remote-approvable
 `code.language.read` action, and the server's confined, receipted,
 crash-limited language servers behind `POST /api/code/language/documents` and
-`POST /api/code/language/read`. Besides the bundled TypeScript server, a
-person can add a `static` server from a local folder holding an
-`octant-language-server.json` package document: it installs through the
-extension package store untrusted and disabled, its review names the binary,
-its digest, its languages, and its class, and it serves only once trusted and
-switched on, verified against that digest at every start. The Monaco editor
+`POST /api/code/language/read`. Besides the bundled TypeScript server, Octant
+uses known servers it finds on the host's `PATH` and entries the person adds in
+Settings › Editor & terminal, each verified against its binary's digest at every
+start ([User-added servers](#user-added-servers)). The Monaco editor
 calls those routes through the Code client: it shows the server's diagnostics
 as markers and opens a definition in another file through the ordinary
 file-open path, locally and from a paired device. Explicit checkout references
@@ -1215,8 +1181,8 @@ that Project's TypeScript server from the checkout's own install instead, as
 a `repo-tooling` server under the same approval, Plan refusal, start rule,
 and confinement (maintainer request, 2026-11-12;
 [rules](#user-added-servers)). A local window or a
-paired device sets the switch (maintainer decision, 2026-11-12; not built
-yet: today it is set only from a window on this host).
+paired device sets the switch (maintainer decision, 2026-11-12; built for a
+device the host's own person paired).
 Agents read the same servers through one read-only app-managed tool,
 `octant_code` (`code-language` in the closed catalog), whose `diagnostics`,
 `definition`, and `references` operations are allowed in Plan and ask nothing.
@@ -1231,14 +1197,13 @@ never starts one and reads through one only while it is already approved and
 running, outside Plan, marking that answer as outside content
 (maintainer request, 2026-11-12)
 ([agent read rules](#agent-read-rules)).
-The debugger's seam and session host are built: the `debug-adapter`
-component kind (Code only, quarantined like any executable component), the
-`octant-debug-adapter.json` package document, which installs from a local
-folder untrusted and disabled with a review of its binary, digest, runtimes,
-and `launch` body, the pure start policy, the configuration schema, and the
+The debugger's seam and session host are built: adapters found on the host's
+`PATH` or added in Settings
+([Adapter discovery](debugger.md#adapter-discovery-and-configuration)), the
+pure start policy, the configuration schema, and the
 mapping from a repository launch file to proposals. A person at a local
 window confirms a configuration (a journaled `shell-commands` approval for one
-configuration digest and adapter package state) and starts it; the adapter and
+configuration digest and one state of the adapter) and starts it; the adapter and
 the program run in one capsule confined as a terminal, on the session's own
 `proxied` egress under the thread's rules below Full access, and the session
 ends at once when the thread, its posture, its checkout, the confirmation, or
@@ -1259,8 +1224,7 @@ outside content
 The agent may also attach to a process that already runs, by process id or
 by loopback port, at Full access only: an attached process cannot be put in
 the session's capsule, so below Full access attach is refused, not asked
-(maintainer decision, 2026-11-13; not built yet: today the tool offers no
-attach;
+(maintainer decision, 2026-11-13; built;
 [Attach to a running process](debugger.md#attach-to-a-running-process)).
 A device the host's own person paired drives a session as a local window does,
 and every other device session stays refused (maintainer decisions, 2026-11-12

@@ -1,5 +1,5 @@
 import "../styles/surface-table.css";
-import { Inbox, Play, Settings as SettingsIcon, Layers } from "../ui/icons";
+import { Inbox, Play, Settings as SettingsIcon } from "../ui/icons";
 import { useState } from "react";
 import { SettingGroup, SettingRow, SettingsPageScope } from "../settings/primitives";
 import { IconButton } from "../shell/IconButton";
@@ -142,7 +142,7 @@ function PageTable() {
             >
               <span className="surface-table__lead">
                 <LeadingMark>
-                  <ProjectMark name={project} projectId={project} size={20} />
+                  <ProjectMark name={project} projectId={project} size={16} />
                 </LeadingMark>
                 <span className="surface-table__text">
                   <span className="oct-row-label surface-table__label">{name}</span>
@@ -272,12 +272,11 @@ export function PatternSections() {
       >
         <OctantEmpty
           action={
-            <OctantButton size="sm" type="button" variant="outline">
+            <OctantButton size="sm" type="button" variant="secondary">
               Open terminal
             </OctantButton>
           }
           detail="Open one from the dock."
-          icon={<Layers aria-hidden="true" size={24} />}
           layout="line"
           title="No terminals open"
         />

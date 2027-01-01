@@ -8,6 +8,7 @@ import { CheckoutBoard } from "../checkout/CheckoutBoard";
 import { CodeProjectPullRequests } from "../checkout/CodeProjectPullRequests";
 import { ArchiveView } from "../shell/ArchiveView";
 import { agentRunClient, SCENE_PROJECTS, VISUAL_NOW } from "./fixtures";
+import { TodosPageScene } from "./noteScenes";
 import { drawn } from "./surfaceScenes";
 
 const noop = (): void => undefined;
@@ -101,6 +102,20 @@ function NoPullRequestsScene() {
   );
 }
 
+function NoNotesScene() {
+  return (
+    <TodosPageScene
+      notes={[]}
+      projects={[]}
+      todos={{
+        list: { read: { status: "loading" }, change: () => new Promise(noop) },
+        projects: [],
+      }}
+      view="note"
+    />
+  );
+}
+
 const settled = drawn(".surface-empty");
 
 export const EMPTY_PAGE_RENDERERS = [
@@ -108,4 +123,5 @@ export const EMPTY_PAGE_RENDERERS = [
   { id: "agents-empty", render: () => <EmptyAgentsScene />, settled },
   { id: "archive-empty", render: () => <EmptyArchiveScene />, settled },
   { id: "pull-requests-empty", render: () => <NoPullRequestsScene />, settled },
+  { id: "notes-empty", render: () => <NoNotesScene />, settled },
 ];

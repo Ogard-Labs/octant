@@ -7,18 +7,14 @@ import { RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 afterEach(cleanup);
 
 describe("the state of a tool that cannot show anything here", () => {
-  it("wears the tool's mark, a title and one reason, with no button unless a step helps", () => {
+  it("is a title and one reason, with no mark over them and no button unless a step helps", () => {
     const { container } = render(
-      <ToolUnavailable
-        reason="Vitals needs a Linux server."
-        title={toolCannotOpen("vitals")}
-        tool="vitals"
-      />,
+      <ToolUnavailable reason="Vitals needs a Linux server." title={toolCannotOpen("vitals")} />,
     );
     const state = screen.getByRole("status");
     expect(screen.getByRole("heading", { name: "Vitals can't open here" })).toBeVisible();
     expect(state).toHaveTextContent("Vitals needs a Linux server.");
-    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(container.querySelectorAll("svg")).toHaveLength(0);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -30,7 +26,6 @@ describe("the state of a tool that cannot show anything here", () => {
         reason="Octant can't reach the thread's checkout right now."
         failed
         title="Git can't be read"
-        tool="review"
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Git can't be read");

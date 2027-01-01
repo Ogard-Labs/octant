@@ -64,10 +64,11 @@ layers".
 - Colors, radii, shadows, and glass intensity are tokens: `--octant-*` in
   `apps/web/src/styles.css` (per-mode) and `packages/theme/src/tokens.ts`
   (theme-resolvable roles).
-- Glass: `--octant-glass-bg|border|highlight|blur|saturate` + `--octant-shadow-pop`.
-  Use only for native/optional sidebar material and the floating activity
-  picture-in-picture. Menus, dialogs, forms, Environment, and ordinary
-  popovers are opaque semantic surfaces.
+- Glass: `--octant-float-glass|blur` (floats), `--octant-foot-glass|blur` (a thread's foot),
+  `--octant-glass-edge` + `--octant-shadow-pop`.
+  Everything that floats has it: menus, popovers, pickers, the palette, hover
+  cards, dialogs, sheets, notices, Environment's card and the activity picture.
+  A float opened from a float is opaque, and so is a one-word tooltip.
 - Which surfaces use glass: the explicit material selectors in
   `styles/components.css`; do not add glass to a product control.
 

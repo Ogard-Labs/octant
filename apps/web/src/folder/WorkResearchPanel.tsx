@@ -80,7 +80,7 @@ export function WorkResearchPanel(props: WorkResearchPanelProps) {
                 className="work-research__retry"
                 onClick={props.onRetry}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Retry
               </OctantButton>

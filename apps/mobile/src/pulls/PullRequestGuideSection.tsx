@@ -41,7 +41,7 @@ export function PullRequestGuideSection(props: {
           paddingVertical: space.sm,
           gap: 6,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         stopLast: { borderBottomWidth: 0 },
         stopHeader: {
@@ -62,8 +62,8 @@ export function PullRequestGuideSection(props: {
           fontWeight: "600",
           flexShrink: 1,
         },
-        // A decision waits on the person, so its glyph is amber; the word
-        // beside it is not a chip, since no chip carries amber.
+        // A decision waits on the person, so its glyph is ember; the word
+        // beside it is not a chip, since no chip carries ember.
         decision: { flexDirection: "row", alignItems: "center", gap: 4 },
         decisionWord: {
           color: colors.textSecondary,
@@ -82,7 +82,7 @@ export function PullRequestGuideSection(props: {
           borderRadius: radii.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
         },
         anchorText: {
           color: colors.accent,

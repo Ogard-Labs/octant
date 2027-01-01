@@ -1,10 +1,12 @@
 name: Visual check
-# Draws the key screens in a pinned Chromium. A broken screen always fails. On a
-# pull request each picture is also compared with the same screen drawn from the
-# pull request's base in the same job, and a visible difference fails until the
-# pull request carries the `design change` label. The repository keeps no
-# pictures and the run pushes nothing; the `visual-check` artifact shows before,
-# after and difference. Other runs have no base and look for breakage alone.
+# Draws the key screens in a pinned Chromium. A broken screen fails: one that
+# never becomes ready, throws an error or holds a measured fault. How a screen
+# looks is for a person to judge, so a visible difference fails nothing.
+#
+# A pull request that changes a library also draws each picture from its base in
+# the same job, and so does a manual run with `compare` on. The `visual-check`
+# artifact then shows before, after and difference. The repository keeps no
+# pictures and the run pushes nothing.
 #
 # `Visual check` is a required check, so it must report on every pull request
 # and in the merge queue. A path filter on the trigger would leave it pending
@@ -13,7 +15,7 @@ name: Visual check
 on:
   pull_request:
     # A draft runs nothing; marking it ready for review starts the run.
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   push:
     branches: [main]
@@ -43,6 +45,10 @@ on:
         type: choice
         default: screens
         options: [screens, paired, all]
+      compare:
+        description: Show the pictures before and after, against the default branch
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -57,10 +63,10 @@ jobs:
     # The drawings are shared out over parts that run at once; the "Visual
     # check" job below reports them as the one required check. Each part has to
     # finish inside the check's 600 s lifetime, which bounds a hung run and so
-    # is not the limit to raise. A pull request has about 330 drawings: some
-    # 150 pictures on each side and 30 pages that are only measured. Twelve
-    # parts of ~28 drawings halve the former 6-part drawing time to ~3 minutes.
-    # A run of every scene makes about 730 drawings on one side, in 16 parts.
+    # is not the limit to raise. A pull request has about 180 drawings: some
+    # 150 pictures and 30 pages that are only measured, in six parts of about
+    # three minutes. Compared, it has the pictures twice, in twelve. A run of
+    # every scene makes about 730 drawings, in sixteen.
     name: Visual check (${{ matrix.part }}/${{ strategy.job-total }})
     needs: scope
     if: needs.scope.outputs.draw == 'true' && inputs.suite != 'paired'
@@ -69,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
+        part: ${{ fromJSON((needs.scope.outputs.compare == 'true' || inputs.compare) && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]' || (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]' || '[1, 2, 3, 4, 5, 6]') }}
     steps:
       - uses: actions/checkout@v4
         id: checkout
@@ -132,15 +138,22 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
       - name: Check out the base beside it
-        if: github.event_name == 'pull_request'
+        if: needs.scope.outputs.compare == 'true' || inputs.compare
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [ "$(git rev-parse HEAD^2)" != "$HEAD_SHA" ]; then
+          if [ -z "$HEAD_SHA" ]; then
+            # A manual run shows the branch against where it left the default one.
+            git fetch --quiet --unshallow --filter=blob:none origin "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+            base=$(git merge-base HEAD "origin/$DEFAULT_BRANCH")
+          elif [ "$(git rev-parse HEAD^2)" = "$HEAD_SHA" ]; then
+            base=$(git rev-parse HEAD^1)
+          else
             echo "::error::This checkout is not the merge of the pull request into its base. Push again to start a new run."
             exit 1
           fi
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
           cd "$RUNNER_TEMP/base"
           bun install --frozen-lockfile --ignore-scripts
           echo "OCTANT_VISUAL_BASE=$RUNNER_TEMP/base" >> "$GITHUB_ENV"
@@ -148,8 +161,7 @@ jobs:
         env:
           CI: "true"
           OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/visual-check
-          OCTANT_VISUAL_ACCEPT: ${{ contains(github.event.pull_request.labels.*.name, 'design change') && '1' || '0' }}
-          OCTANT_VISUAL_SCENES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'all' || 'chosen' }}
+          OCTANT_VISUAL_SCENES: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.compare && 'all' || 'chosen' }}
           OCTANT_VISUAL_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
         run: bun run --cwd apps/web visual:check
       - name: Add the result to the run's summary
@@ -158,6 +170,9 @@ jobs:
           summary="$RUNNER_TEMP/visual-check/summary-${{ matrix.part }}.md"
           if [ -f "$summary" ]; then
             cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+            if grep -q '^### Pictures that changed' "$summary"; then
+              echo "::warning title=Pictures changed::Open index.html in the visual-check artifact to see each one before and after."
+            fi
           else
             echo "::error::The visual check did not run to the end. See the log of the steps above."
           fi
@@ -242,8 +257,8 @@ jobs:
   result:
     # Both suites report through this required check. Only work explicitly
     # omitted by the selector may be skipped.
-    # A manual run compares nothing with a base. On a pull request's branch it
-    # would pass as the required check, so it has a check name of its own.
+    # A manual run may draw other scenes than the pull request's. On its branch
+    # it would pass as the required check, so it has a check name of its own.
     name: ${{ github.event_name == 'workflow_dispatch' && 'Visual check (manual)' || 'Visual check' }}
     needs: [scope, visual, paired]
     # A draft runs nothing, as the single job did; ready_for_review starts it.
@@ -277,5 +292,5 @@ jobs:
               *) echo "::error::$1 did not complete its planned work. See this run's summary, or the log of the job that failed."; exit 1 ;;
             esac
           }
-          check_suite "Screen comparison" "$DRAW" "$VISUAL"
+          check_suite "Key screens" "$DRAW" "$VISUAL"
           check_suite "Paired Canvas" "$CHECK_PAIRED" "$PAIRED"

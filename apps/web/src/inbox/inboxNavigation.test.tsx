@@ -9,7 +9,6 @@ import { useInboxNavigation } from "./inboxNavigation";
 const inbox: WindowPlace = { kind: "page", mode: "work", destination: "inbox" };
 const position = {
   filter: "decide",
-  filtersOpen: true,
   current: "choice",
   scrollTop: 140,
 } as const;

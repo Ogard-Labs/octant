@@ -42,6 +42,13 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   // Plain is the background's first choice, so the row that switched the
   // picture on and off is the background's own.
   ["appearance.scheme.backdrop", "app-background"],
+  // The background of characters is gone, and its dials with it.
+  ["app-background-characters", "app-background"],
+  ["app-background-character-pattern", "app-background"],
+  ["app-background-character-density", "app-background"],
+  ["app-background-character-speed", "app-background"],
+  // One Strength covers a landscape and a photo.
+  ["app-background-photo-opacity", "app-background-strength"],
   // The permission step is part of the guided set-up's own row.
   ["computer-use-permission-actions", "computer-use-setup"],
   // One selector picks whose settings a page edits; the pages that had these

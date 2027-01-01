@@ -21,6 +21,34 @@ export function makeBrowserToolAction(
 const THIS_COMPUTER =
   /^(?:localhost|[a-z0-9-]+\.localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i;
 
+/** An address as the field shows it while nobody types in it. */
+export interface BrowserAddressAtRest {
+  /** Said only for a page that is not encrypted and is not on this computer. */
+  readonly scheme?: string;
+  readonly host: string;
+  /** The path, query and fragment. Empty for a site's first page. */
+  readonly rest: string;
+}
+
+/**
+ * An address in the order it is read: whose page it is, then which page. The
+ * host is the parsed one, so a name written before an "@" cannot pass for it.
+ * `https` is left out, since it asks nothing of the person, and so is `http` on
+ * this computer, where it is the rule. A page anywhere else that is not
+ * encrypted keeps its `http` in view. Nothing for a text that is no web address.
+ */
+export function browserAddressAtRest(address: string): BrowserAddressAtRest | undefined {
+  if (!URL.canParse(address)) return undefined;
+  const url = new URL(address);
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  const rest = `${url.pathname}${url.search}${url.hash}`;
+  return {
+    ...(url.protocol === "http:" && !THIS_COMPUTER.test(url.host) ? { scheme: "http://" } : {}),
+    host: url.host,
+    rest: rest === "/" ? "" : rest,
+  };
+}
+
 export function normalizeBrowserUrl(value: string): string {
   const trimmed = value.trim();
   const scheme = THIS_COMPUTER.test(trimmed) ? "http" : "https";

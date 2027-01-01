@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
-import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantListboxInput, useOctantListbox } from "../ui/base/OctantListbox";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Search, X } from "../ui/icons";
 import { IconButton } from "./IconButton";
 import type {
@@ -178,37 +178,18 @@ function rowFor(results: SidebarSearchResults, key: string): SidebarSearchRow | 
   );
 }
 
-/** A key that means the person is searching, not passing through on Tab. */
-function opensField(event: KeyboardEvent<HTMLInputElement>): boolean {
-  if (event.key === "Enter" || event.key === "ArrowDown") return true;
-  // Space and every printable character are one-character keys.
-  return event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey;
-}
-
+/**
+ * The search at the list's head: always drawn, so it is reached by a press, by
+ * Tab or by its own key, and nothing moves when it is.
+ */
 export function SidebarSearchField(props: {
   readonly search: SidebarThreadSearchModel;
   readonly cursor: SidebarSearchCursor;
-  /** Focus and select the field when explicitly opened via toggle or shortcut. */
-  readonly autoFocus?: boolean;
-  /** Monotonic counter from explicit focus actions (toggle click or shortcut). */
-  readonly focusTick?: number;
-  /** Notifies the parent once a pending auto-focus request has been consumed. */
-  readonly onAutoFocusConsumed?: () => void;
-  /**
-   * Whether the person is using the search: a press on it, the thread-search
-   * key, or typing, Enter, Space or Down in it. Leaving the field, or the
-   * field going away, ends it.
-   */
-  readonly onOpenChange?: (open: boolean) => void;
-  readonly onDismiss: () => void;
 }) {
   const { search, cursor } = props;
-  const onOpenChange = useRef(props.onOpenChange);
-  onOpenChange.current = props.onOpenChange;
-  // A field taken away while it has the keyboard fires no blur, which left the
-  // head open with the Project scope hidden.
-  useEffect(() => () => onOpenChange.current?.(false), []);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Where the keyboard was before it came here, for Escape to give it back.
+  const cameFrom = useRef<HTMLElement | null>(null);
   const shortcut = useActionShortcut("thread-search");
   const searching = search.query.trim() !== "";
   const keys =
@@ -218,34 +199,12 @@ export function SidebarSearchField(props: {
   const activeIndex = cursor.activeKey === undefined ? -1 : keys.indexOf(cursor.activeKey);
   const activeKey = activeIndex < 0 ? undefined : keys[activeIndex];
 
-  const onAutoFocusConsumed = useRef(props.onAutoFocusConsumed);
-  onAutoFocusConsumed.current = props.onAutoFocusConsumed;
-
-  useEffect(() => {
-    if (props.autoFocus !== true) return;
-    onOpenChange.current?.(true);
-    inputRef.current?.focus();
-    inputRef.current?.select();
-    onAutoFocusConsumed.current?.();
-  }, [props.autoFocus, props.focusTick]);
-
-  const handledFocusTick = useRef(props.focusTick);
-  useEffect(() => {
-    if (props.focusTick === undefined || props.focusTick === handledFocusTick.current) return;
-    handledFocusTick.current = props.focusTick;
-    if (props.autoFocus === true) return;
-    onOpenChange.current?.(true);
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, [props.autoFocus, props.focusTick]);
-
   // A request made before this field was drawn is not a request to it: the
   // sidebar redraws on a mode change and must not take the keyboard then.
   const handledFocusRequest = useRef(search.focusRequest);
   useEffect(() => {
     if (search.focusRequest === handledFocusRequest.current) return;
     handledFocusRequest.current = search.focusRequest;
-    onOpenChange.current?.(true);
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [search.focusRequest]);
@@ -268,17 +227,20 @@ export function SidebarSearchField(props: {
     allowHomeEnd: keys.length > 0,
   });
 
+  /** Escape on the empty field: the keyboard goes back to where it came from. */
+  const leave = (): void => {
+    const input = inputRef.current;
+    cameFrom.current?.focus();
+    if (input !== null && document.activeElement === input) input.blur();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.nativeEvent.isComposing) return;
-    if (opensField(event)) props.onOpenChange?.(true);
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       if (search.query !== "") search.onQueryChange("");
-      else {
-        props.onDismiss();
-        props.onOpenChange?.(false);
-      }
+      else leave();
       return;
     }
     if (event.key === "Enter") {
@@ -297,45 +259,40 @@ export function SidebarSearchField(props: {
     <div
       className="sidebar-search"
       onBlur={(event) => {
-        // Moving from the field to its own Clear keeps the field open.
-        if (
-          event.relatedTarget instanceof Node &&
-          event.currentTarget.contains(event.relatedTarget)
-        )
-          return;
-        props.onOpenChange?.(false);
+        // Its own Clear is still the search, and a window that goes to the back
+        // leaves the field its keyboard.
+        const { activeElement } = document;
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        if (event.currentTarget.contains(activeElement)) return;
+        cameFrom.current = null;
       }}
-      onPointerDown={() => props.onOpenChange?.(true)}
+      onFocus={(event) => {
+        const from = event.relatedTarget;
+        if (from instanceof HTMLElement && !event.currentTarget.contains(from))
+          cameFrom.current = from;
+      }}
       role="search"
     >
       <Search aria-hidden="true" className="sidebar-search__icon" size={16} />
-      <OctantListboxInput
-        activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
-        aria-label="Search threads"
-        autoComplete="off"
-        className="sidebar-search__field"
-        controlsId={RESULTS_ID}
-        expanded={searching}
-        onChange={(event) => {
-          props.onOpenChange?.(true);
-          search.onQueryChange(event.currentTarget.value);
-        }}
-        onKeyDown={onKeyDown}
-        // Off the Mac the key hint reads "Ctrl+Shift+K", which ran into "Search
-        // threads" at the sidebar's default width; the field's name stays whole.
-        placeholder="Search"
-        ref={inputRef}
-        spellCheck={false}
-        unstyled
-        value={search.query}
-      />
-      {search.query === "" ? (
-        shortcut === undefined ? null : (
-          <OctantKbd className="sidebar-search__hint" decorative form="bare">
-            {shortcut}
-          </OctantKbd>
-        )
-      ) : (
+      {/* The row says "Search" alone; what it searches and its key wait in the tip. */}
+      <OctantTooltip disabled={searching} label="Search threads" shortcut={shortcut}>
+        <OctantListboxInput
+          activeDescendantId={activeKey === undefined ? undefined : optionId(activeKey)}
+          aria-label="Search threads"
+          autoComplete="off"
+          className="sidebar-search__field"
+          controlsId={RESULTS_ID}
+          expanded={searching}
+          onChange={(event) => search.onQueryChange(event.currentTarget.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Search"
+          ref={inputRef}
+          spellCheck={false}
+          unstyled
+          value={search.query}
+        />
+      </OctantTooltip>
+      {search.query === "" ? null : (
         <IconButton
           className="sidebar-search__clear"
           icon={X}

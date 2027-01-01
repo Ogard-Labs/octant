@@ -3,7 +3,7 @@ import { documentIsVisible, scheduleVisibleInterval } from "./documentVisibility
 
 /** Coalesce notices received during a read into one follow-up read. */
 export function useVisibleRefresh(
-  refresh: ((signal: AbortSignal) => Promise<void>) | undefined,
+  refresh: ((signal: AbortSignal) => Promise<unknown>) | undefined,
   revision: number | undefined,
   /** Omit the timer to follow changes and reconnects only. */
   intervalMs: number | undefined,

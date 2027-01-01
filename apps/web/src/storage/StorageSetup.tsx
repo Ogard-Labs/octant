@@ -137,7 +137,7 @@ function Fields({ provider }: { readonly provider: Provider }) {
           {openExternal && !manual ? (
             <OctantButton
               type="button"
-              variant="outline"
+              variant="secondary"
               onClick={() => void openExternal(tokenPage).catch(() => setManual(true))}
             >
               Get a one-time token from Jottacloud
@@ -367,7 +367,7 @@ export function StorageSetup(props: SetupProps) {
           artifacts needs separate permission.
         </p>
         <p>Use a local folder, mounted drive or a folder your sync app manages.</p>
-        <OctantButton variant="outline" disabled={picking} onClick={() => void chooseFolder()}>
+        <OctantButton variant="secondary" disabled={picking} onClick={() => void chooseFolder()}>
           Choose a folder
         </OctantButton>
         {host.selectStorageFolder ? (
@@ -377,7 +377,7 @@ export function StorageSetup(props: SetupProps) {
         ) : null}
         {!props.folder ? (
           <OctantButton
-            variant="outline"
+            variant="secondary"
             disabled={picking}
             onClick={() => {
               setMessage(undefined);

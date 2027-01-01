@@ -24,6 +24,7 @@ type Props = Pick<
   | "onOpenFile"
   | "onOpenWorkFile"
   | "onOpenDocument"
+  | "onReviewFile"
   | "previewClient"
   | "projectExtraFolders"
   | "requestedCitedFile"
@@ -139,6 +140,7 @@ function ThreadFiles(props: Props) {
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
           hostBridge={props.hostBridge}
           onOpenInMainArea={props.onOpenFile}
+          {...(props.onReviewFile === undefined ? {} : { onReviewFile: props.onReviewFile })}
           {...(props.requestedCitedFile === undefined
             ? {}
             : { requestedFile: props.requestedCitedFile })}

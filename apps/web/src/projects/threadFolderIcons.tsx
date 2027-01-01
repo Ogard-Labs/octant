@@ -1,7 +1,8 @@
-import type {
-  ThreadFolderColour,
-  ThreadFolderIcon,
-  ThreadFolderIconName,
+import {
+  DEFAULT_THREAD_FOLDER_COLOUR,
+  type ThreadFolderColour,
+  type ThreadFolderIcon,
+  type ThreadFolderIconName,
 } from "@octant/contracts/thread-folders";
 import {
   BookOpen,
@@ -54,6 +55,18 @@ export const THREAD_FOLDER_COLOUR_LABELS: Readonly<Record<ThreadFolderColour, st
   purple: "Purple",
   pink: "Pink",
 };
+
+/** Whether the person gave the group a look of its own, past the plain folder it starts with. */
+export function threadFolderHasOwnLook(group: {
+  readonly icon: ThreadFolderIcon;
+  readonly colour: ThreadFolderColour;
+}): boolean {
+  return (
+    group.colour !== DEFAULT_THREAD_FOLDER_COLOUR ||
+    group.icon.kind !== "icon" ||
+    group.icon.name !== "folder"
+  );
+}
 
 export function ThreadFolderMark(props: {
   readonly icon: ThreadFolderIcon;

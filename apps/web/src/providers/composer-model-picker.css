@@ -23,8 +23,8 @@
   height: 14px;
 }
 
-/* The model's name gives way first. Where the picker cannot set the level (a
-   helper's role in Settings) it names the chosen one after the model. */
+/* The model's name gives way first; the level someone chose stands after it,
+   whole and in the meta ink. */
 .composer-model-picker__trigger-label {
   flex: 0 1 auto;
   min-width: 0;
@@ -43,19 +43,18 @@
   color: var(--oct-meta);
 }
 
-/* In a composer's strip the name takes the strip's ink, at rest and under the
-   pointer, as every control there does. */
+/* The model is the one word of the row a person looks for, so its name is the
+   reading ink a step heavier, and the level after it is as quiet as the rest. */
 .composer-row
   .composer-model-picker__trigger:not(.composer-model-picker__trigger--locked)
   .composer-model-picker__trigger-label {
-  color: inherit;
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .composer-model-picker__trigger-level {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  flex: 0 0 auto;
+  flex: none;
+  margin-inline-start: 2px;
   color: var(--oct-meta);
   white-space: nowrap;
 }
@@ -86,14 +85,236 @@
   opacity: 0.35;
 }
 
-/* Borderless top search row flush with the popover's top edge. */
+/* ── The menu ──────────────────────────────────────────────────────
+   Three columns: who runs the model, which model, and how. Every row stands
+   on one height and one inset, so the three read as one table. */
+
+.composer-model-picker__menu {
+  --picker-row: max(calc(var(--oct-menu-row-h) + 2px), calc(var(--oct-text-detail) * 2.3));
+  --picker-inset: 10px;
+  box-sizing: border-box;
+  container: model-picker / inline-size;
+  width: min(430px, calc(100vw - 24px));
+  /* The rows, the padding round them, the rule in the rail and the air over
+     its foot. The window has the last word; each column scrolls by itself. */
+  height: min(
+    calc(var(--picker-rows, 8) * var(--picker-row) + 48px),
+    calc(100dvh - 24px),
+    var(--available-height, 420px)
+  );
+  padding: 0;
+  overflow: hidden;
+  font-size: var(--oct-text-detail);
+}
+
+.composer-model-picker__menu--with-settings {
+  width: min(602px, calc(100vw - 24px));
+}
+
+/* Over a composer the menu is as wide as the message box and lines up with
+   both its edges. A narrow pane's box is narrower than the menu can be. */
+.composer-model-picker__menu--over-box {
+  width: clamp(min(456px, calc(100vw - 24px)), var(--anchor-width, 602px), 800px);
+}
+
+/* The positioner keeps itself 5px inside the window; at a phone's width this
+   step keeps the menu at least 8px from the edge it meets. */
+@media (max-width: 480px) {
+  .composer-model-picker__menu {
+    margin-inline-start: var(--oct-space-1);
+  }
+}
+
+.composer-model-picker__frame {
+  display: grid;
+  grid-template-columns: minmax(172px, 27%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.composer-model-picker__menu--with-settings .composer-model-picker__frame {
+  grid-template-columns: minmax(172px, 27%) minmax(0, 1fr) minmax(172px, 27%);
+}
+
+.composer-model-picker__side,
+.composer-model-picker__pane,
+.composer-model-picker__settings {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding: var(--oct-space-2);
+}
+
+.composer-model-picker__side,
+.composer-model-picker__settings {
+  border: 0 solid var(--octant-panel-foot-line);
+  background: color-mix(in srgb, var(--octant-panel-foot) 60%, transparent);
+}
+
+/* The columns beside the models stand back a step in the bars' own shade: the
+   models are what the menu is about, and no line has to say so. */
+.composer-model-picker__side {
+  border-inline-end-width: 1px;
+}
+
+.composer-model-picker__settings {
+  border-inline-start-width: 1px;
+  overflow-y: auto;
+}
+
+/* A hairline between two groups of one column, inset as their rows are. */
+.composer-model-picker__rule {
+  flex: none;
+  height: 1px;
+  margin: var(--oct-space-2) var(--picker-inset);
+  background: var(--octant-float-rule);
+}
+
+/* A 16px place for a logo or an icon at the head of a row. */
+.composer-model-picker__mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+}
+
+/* ── Providers ── */
+
+.composer-model-picker__rail {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.composer-model-picker__rail-item {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: 100%;
+  height: var(--picker-row);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--picker-inset);
+  padding: 0 var(--picker-inset);
+  border-radius: var(--oct-radius-sm);
+  color: var(--octant-text-primary);
+  font-size: inherit;
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+}
+
+.composer-model-picker__rail-item > .composer-model-picker__mark {
+  color: var(--oct-meta);
+}
+
+.composer-model-picker__rail-item:hover {
+  background: var(--oct-wash-hover);
+}
+
+.composer-model-picker__rail-item:active {
+  background: var(--oct-wash-pressed);
+}
+
+.composer-model-picker__rail-item--active,
+.composer-model-picker__rail-item--active:hover {
+  color: var(--octant-text-strong);
+  background: var(--oct-wash-selected);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* Its clear border would box every row, and the chosen one is told by a line. */
+@media (forced-colors: active) {
+  .composer-model-picker__rail-item {
+    border-color: Canvas;
+  }
+}
+
+.composer-model-picker__rail-item--active > .composer-model-picker__mark {
+  color: inherit;
+}
+
+/* A provider that cannot run a turn now (not ready, at its usage limit, not
+   available in this thread) keeps its place, dimmed; its tip and the line over
+   its models say why in words. */
+.composer-model-picker__rail-item[data-unavailable="true"]
+  > :is(.composer-model-picker__mark, .composer-model-picker__rail-name) {
+  opacity: 0.5;
+}
+
+.composer-model-picker__rail-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How little an account has left, in the ink of what needs a person. */
+.composer-model-picker__rail-low {
+  flex: none;
+  color: var(--octant-warning-text);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  white-space: nowrap;
+}
+
+/* The account's colour is a short bar under its logo: an identity mark, drawn
+   unlike a dot so it is never read as a state. */
+.composer-model-picker__rail-accent {
+  position: absolute;
+  inset-inline: 3px;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--claude-account-accent);
+}
+
+.composer-model-picker__add {
+  margin-block-start: var(--oct-space-2);
+  color: var(--oct-meta);
+}
+
+.composer-model-picker__add:hover {
+  color: var(--octant-text-primary);
+}
+
+/* ── Models ── */
+
+/* The list while it chooses the agents' model: Back and the list's title take
+   a row of their own over the search. */
+.composer-model-picker__agents-head {
+  display: flex;
+  flex: none;
+  height: var(--picker-row);
+  align-items: center;
+  gap: calc(var(--picker-inset) - var(--oct-space-1));
+  min-width: 0;
+  /* Back stands over the search's icon, the title over its words. */
+  padding-inline-start: calc(var(--picker-inset) - var(--oct-space-1));
+}
+
+.composer-model-picker__agents-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--octant-text-strong);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .composer-model-picker__search {
   display: flex;
+  flex: none;
+  height: var(--picker-row);
   align-items: center;
-  gap: var(--oct-space-2);
-  min-height: 36px;
-  padding: var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--octant-float-line);
+  gap: var(--picker-inset);
+  margin-block-end: var(--oct-space-1);
+  padding-inline: var(--picker-inset) var(--oct-space-1);
   color: var(--oct-meta);
   cursor: text;
 }
@@ -105,7 +326,7 @@
 .composer-model-picker__search input {
   flex: 1 1 auto;
   min-width: 0;
-  height: 28px;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -135,96 +356,507 @@
   color: var(--oct-field-hint, var(--octant-text-muted));
 }
 
-/* A level is always a whole, unbroken label. */
-.composer-model-picker__effort-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
-  min-width: 0;
-  padding: var(--oct-space-1) var(--oct-menu-row-inset);
-  font-size: var(--oct-text-xs);
-}
-
-.composer-model-picker__effort-row[inert] {
-  visibility: hidden;
-  height: 0;
-  padding-block: 0;
-  overflow: clip;
-}
-
-.composer-model-picker__effort-track {
-  min-width: 0;
-}
-
-.composer-model-picker__effort-label {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-type-meta);
-  line-height: 1.33;
-  font-weight: var(--oct-weight-medium);
-}
-
-.composer-model-picker__effort-segments {
-  --oct-fill-4: var(--octant-float-control);
-  --oct-fill-2: var(--octant-float-pressed);
-  display: flex;
-  width: max-content;
-  min-width: 100%;
-  gap: 2px;
-  border-radius: var(--oct-radius-sm);
-}
-
-.composer-model-picker__effort-segment {
-  flex: 1 0 auto;
-  height: 24px;
-  padding-inline: var(--oct-space-1);
-  border-radius: max(2px, calc(var(--oct-radius-sm) - 2px));
-  font-size: var(--oct-type-meta);
-  white-space: nowrap;
-  line-height: 1;
-}
-
-/* The faster tier's switch stands on the settings' 32px row, its name on the
-   same leading edge as theirs. */
-.composer-model-picker__tier-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  height: 32px;
-  padding: 0 var(--oct-menu-row-inset);
-}
-
-.composer-model-picker__tier-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-xs);
-}
-
-.composer-model-picker__tier-icon {
-  flex: none;
+/* A sentence over the list: what Octant does with an endpoint's models, or why
+   an account cannot run here. */
+.composer-model-picker__note {
+  flex: 0 1 auto;
+  max-height: 50%;
+  margin: 0;
+  padding: 2px var(--picker-inset) var(--oct-space-2);
+  overflow-y: auto;
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+  text-wrap: pretty;
+}
+
+/* It can carry a command with two ids in it, which must wrap and copy. */
+.composer-model-picker__note--reason {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.composer-model-picker__note-link {
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Catalogs wrap onto as many short rows as they need, so every one is on
+   screen. A single sideways-scrolling row hid the later catalogs behind the
+   edge with nothing but a faint fade to say they existed, and a mouse without
+   a horizontal gesture could not reach them. Past three rows the block scrolls
+   so the model list keeps its room. */
+.composer-model-picker__catalogs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-height: calc(var(--oct-space-6) * 3 + var(--oct-space-1) * 3);
+  padding: 0 0 var(--oct-space-2);
+  overflow-y: auto;
+}
+
+.composer-model-picker__catalog {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 0 var(--picker-inset);
+  color: var(--oct-meta);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  cursor: default;
+  font: inherit;
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
+  white-space: nowrap;
+}
+
+.composer-model-picker__catalog:hover {
+  color: var(--octant-text-primary);
+  background: var(--oct-wash-hover);
+}
+
+.composer-model-picker__catalog:active {
+  background: var(--oct-wash-pressed);
+}
+
+.composer-model-picker__catalog--on,
+.composer-model-picker__catalog--on:hover {
+  color: var(--octant-text-strong);
+  background: var(--oct-wash-selected);
+}
+
+.composer-model-picker__models {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: auto;
+  container-type: scroll-state;
 }
 
 .composer-model-picker__models[data-fade-bottom="true"] {
-  mask-image: linear-gradient(to bottom, black calc(100% - 12px), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 12px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 20px), transparent);
 }
 
-/* The Chat-only note and its action sit on a line under the model, spanning
-   the name and star columns, so the disabled row keeps its dimmed look. */
+.composer-model-picker__models-empty {
+  margin: 0;
+  padding: var(--oct-space-2) var(--picker-inset);
+  color: var(--oct-meta);
+  text-wrap: pretty;
+}
+
+.composer-model-picker__catalog-group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+/* Sticks so the catalog stays named while its models scroll past. It has a
+   ground only while they do: on the glass at rest it would show as a patch. */
+.composer-model-picker__catalog-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--oct-space-2) var(--picker-inset) var(--oct-space-1);
+  color: var(--octant-float-meta);
+  background: var(--octant-float);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-medium);
+}
+@supports (container-type: scroll-state) {
+  @container not scroll-state(scrollable: top) {
+    .composer-model-picker__catalog-heading {
+      background: transparent;
+    }
+  }
+}
+
+.composer-model-picker__models:has(.composer-model-picker__catalog-heading) {
+  scroll-padding-top: var(--picker-row);
+}
+
+/* The fill is the row's and not the button's: the star stands beside the
+   button, inside the same fill. A row may not shrink, or it gives up height
+   before the list scrolls. */
+.composer-model-picker__row {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: var(--oct-radius-sm);
+}
+
+/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+.composer-model-picker__row:hover,
+.composer-model-picker__row:focus-within {
+  --oct-meta: var(--octant-text-secondary);
+  background: var(--oct-wash-hover);
+}
+
+.composer-model-picker__row:active:not(:has(:is(button, a, [role="button"]):active)) {
+  background: var(--oct-wash-pressed);
+}
+
+.composer-model-picker__row[data-selected="true"] {
+  --oct-meta: var(--octant-text-secondary);
+  background: var(--oct-wash-selected);
+}
+
+.composer-model-picker__model {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--picker-row);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--picker-inset);
+  padding: 0 var(--picker-inset);
+  color: var(--octant-text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  cursor: default;
+  font: inherit;
+  text-align: start;
+}
+
+.composer-model-picker__row[data-selected="true"] .composer-model-picker__model-name {
+  color: var(--octant-text-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.composer-model-picker__model-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The account or the catalog a model comes from, and what keeps it from being
+   chosen: quiet words after the name, on its line. */
+.composer-model-picker__model-detail,
+.composer-model-picker__model-state {
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-model-picker__model-detail {
+  flex: 0 100 auto;
+  min-width: 0;
+}
+
+.composer-model-picker__model-state {
+  flex: none;
+}
+
+/* The row's end: the star's place, then the check. Both are kept on every row,
+   so a name is never cut anew under the pointer. */
+.composer-model-picker__model-end {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: 46px;
+  height: 16px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+/* The digit that chooses the row while the menu is open, shown while the key it
+   goes with is held. It takes the place of the star and the check. */
+.composer-model-picker__hint {
+  position: absolute;
+  inset-inline-end: 0;
+  visibility: hidden;
+}
+
+.composer-model-picker__pane[data-mod-held] .composer-model-picker__hint {
+  visibility: visible;
+  transition: visibility 0s var(--oct-motion-fast);
+}
+
+.composer-model-picker__pane[data-mod-held]
+  :is(.composer-model-picker__model-check, .composer-model-picker__star) {
+  visibility: hidden;
+  transition: visibility 0s var(--oct-motion-fast);
+}
+
+.composer-model-picker__model--unavailable {
+  opacity: 0.55;
+}
+
+/* A star down every row was noise: it shows on the row in hand, and wherever it
+   is already on. */
+.composer-model-picker__star {
+  position: absolute;
+  inset-block-start: calc((var(--picker-row) - 24px) / 2);
+  inset-inline-end: calc(var(--picker-inset) + 20px);
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  color: var(--oct-meta);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  cursor: default;
+  opacity: 0;
+}
+
+.composer-model-picker__row:hover .composer-model-picker__star,
+.composer-model-picker__row:focus-within .composer-model-picker__star,
+.composer-model-picker__star--on,
+.composer-model-picker__star:focus-visible {
+  opacity: 1;
+}
+
+/* Without a pointer there is no row in hand, so the star is always there. */
+@media (hover: none) {
+  .composer-model-picker__star {
+    opacity: 1;
+  }
+}
+
+.composer-model-picker__star:hover,
+.composer-model-picker__star--on {
+  color: var(--octant-text-strong);
+}
+
+/* What to do about a model whose tools are not verified, on a line under its
+   name. */
 .composer-model-picker__verify {
   display: flex;
-  grid-row: 2;
-  grid-column: 1 / -1;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-2) var(--oct-space-1);
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  padding: 0 var(--picker-inset) var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.composer-model-picker__more {
+  display: flex;
+  flex: none;
+  width: 100%;
+  min-height: var(--picker-row);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--picker-inset);
+  padding: 0 var(--picker-inset);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: inherit;
+}
+
+.composer-model-picker__more:hover {
+  color: var(--octant-text-primary);
+  background: var(--oct-wash-hover);
+}
+
+.composer-model-picker__more:active {
+  background: var(--oct-wash-pressed);
+}
+
+/* What is left of the open account's plan, once, at the foot of its models. */
+.composer-model-picker__usage {
+  flex: none;
+  margin: 0;
+  padding: var(--oct-space-2) var(--picker-inset) var(--oct-space-1);
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── How it runs ── */
+
+.composer-model-picker__settings-head,
+.composer-model-picker__settings-none {
+  margin: 0;
+  padding-inline: var(--picker-inset);
+  color: var(--oct-meta);
+}
+
+.composer-model-picker__settings-head {
+  display: flex;
+  height: var(--picker-row);
+  align-items: center;
+  margin-block-end: var(--oct-space-1);
+}
+
+.composer-model-picker__settings-none {
+  padding-block: var(--oct-space-2);
+  text-wrap: pretty;
+}
+
+.composer-model-picker__levels {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.composer-model-picker__level {
+  height: var(--picker-row);
+  justify-content: space-between;
+  gap: var(--picker-inset);
+  padding: 0 var(--picker-inset);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  color: var(--octant-text-primary);
+  font-size: inherit;
+  font-weight: var(--oct-weight-regular);
+}
+
+.composer-model-picker__level:hover {
+  background: var(--oct-wash-hover);
+}
+
+.composer-model-picker__level:active {
+  background: var(--oct-wash-pressed);
+}
+
+/* The chosen level is its check and its weight: the fill in this menu is the
+   model's. */
+.composer-model-picker__level[data-pressed] {
+  color: var(--octant-text-strong);
+  background: transparent;
+  box-shadow: none;
+  font-weight: var(--oct-weight-medium);
+}
+
+.composer-model-picker__level[data-pressed]:hover {
+  background: var(--oct-wash-hover);
+}
+
+/* Any other setting: its name, its value and a chevron. A value that does not
+   fit beside the name takes the line under it. The whole row opens the menu. */
+.composer-model-picker__setting-row {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  width: 100%;
+  height: auto;
+  min-height: var(--picker-row);
+  align-content: center;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0 var(--oct-space-2);
+  padding: var(--oct-space-2) calc(var(--picker-inset) * 2 + var(--oct-space-2)) var(--oct-space-2)
+    var(--picker-inset);
+  color: var(--octant-text-primary);
+  background: transparent;
+  border-radius: var(--oct-radius-sm);
+  font-size: inherit;
+  text-align: start;
+}
+
+.composer-model-picker__setting-row:hover:not(:disabled),
+.composer-model-picker__setting-row[aria-expanded="true"] {
+  --oct-meta: var(--octant-text-secondary);
+  background: var(--oct-wash-hover);
+}
+
+.composer-model-picker__setting-row:active:not(:disabled) {
+  background: var(--oct-wash-pressed);
+}
+
+.composer-model-picker__setting-row:disabled {
+  opacity: 0.55;
+}
+
+.composer-model-picker__setting-label {
+  flex: 1 1 auto;
+}
+
+.composer-model-picker__setting-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-model-picker__setting-chevron {
+  position: absolute;
+  inset-block-start: calc((var(--picker-row) - 12px) / 2);
+  inset-inline-end: var(--picker-inset);
+  color: var(--oct-meta);
+}
+
+.composer-model-picker__tier-row {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  height: var(--picker-row);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding: 0 var(--picker-inset);
+  color: var(--octant-text-primary);
+}
+
+/* ── Where it is short of room ─────────────────────────────────────
+   First the providers fold to their logos, then the settings move under the
+   models. */
+@container model-picker (max-width: 520px) {
+  .composer-model-picker__menu--with-settings .composer-model-picker__frame {
+    grid-template-columns: auto minmax(0, 1fr) minmax(144px, 33%);
+  }
+  .composer-model-picker__menu--with-settings .composer-model-picker__rail-item {
+    width: var(--picker-row);
+    justify-content: center;
+    padding: 0;
+  }
+  .composer-model-picker__menu--with-settings .composer-model-picker__rail-name {
+    display: none;
+  }
+  .composer-model-picker__menu--with-settings
+    .composer-model-picker__side
+    .composer-model-picker__rule {
+    margin-inline: var(--oct-space-2);
+  }
+  /* A dot at the logo's corner, where the words have no room. */
+  .composer-model-picker__menu--with-settings .composer-model-picker__rail-low {
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline-end: 6px;
+    width: 5px;
+    height: 5px;
+    overflow: hidden;
+    border-radius: var(--oct-radius-pill);
+    background: var(--octant-warning-text);
+    color: transparent;
+  }
+}
+
+@container model-picker (max-width: 440px) {
+  .composer-model-picker__menu--with-settings .composer-model-picker__frame {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 11fr) minmax(0, 9fr);
+  }
+  .composer-model-picker__side {
+    grid-row: 1 / -1;
+  }
+  .composer-model-picker__settings {
+    border-width: 1px 0 0;
+  }
 }
 
 /* Chat's Model options: the declared model options and the pool control, in
@@ -252,106 +884,4 @@
 .folderless-composer__model-option > span {
   flex: 1;
   color: var(--oct-muted);
-}
-
-/* One stable frame fits five models, the reveal action, seven reasoning
-   choices and the tier. Both axes yield to the space the window leaves. */
-.composer-model-picker__menu {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(456px, calc(100vw - 24px));
-  height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
-  /* The positioner keeps itself 5px inside the window; this step past the
-     popup's start keeps the popup at least 8px from the edge it meets at a
-     phone's width. Its end stays on the trigger's. */
-  margin-inline-start: var(--oct-space-1);
-  padding: 0;
-  overflow: hidden;
-}
-
-/* One model: the frame is as tall as its rows, so nothing runs empty under
-   the model or down the rail. A fixed floor left 50px blank under a single
-   model whenever the runtime's note was shorter than the floor allowed for. */
-.composer-model-picker__menu:is(
-  .composer-model-picker__menu--single,
-  .composer-model-picker__menu--single-with-note
-) {
-  height: auto;
-  max-height: min(352px, calc(100dvh - 24px), var(--available-height, 352px));
-}
-
-/* Search, list insets and a 32px target with a 2px gap per model. At
-   normal sizes three models take 174px, or 224px with the effort strip. */
-.composer-model-picker__menu--rows-2 {
-  --picker-rows: 2;
-}
-.composer-model-picker__menu--rows-3 {
-  --picker-rows: 3;
-}
-.composer-model-picker__menu--rows-4 {
-  --picker-rows: 4;
-}
-.composer-model-picker__menu--rows-5 {
-  --picker-rows: 5;
-}
-.composer-model-picker__menu--rows-6 {
-  --picker-rows: 6;
-}
-.composer-model-picker__menu--short {
-  max-height: calc(
-    72px + var(--picker-rows) * max(34px, 1.6em) + var(--picker-footer, 0px) +
-      var(--picker-note, 0px)
-  );
-  &:has(> .composer-model-picker__settings) {
-    --picker-footer: max(50px, 3.5 * var(--oct-type-row-label));
-  }
-}
-/* The endpoint models' note and their group's name: about 56px at the
-   default size. */
-.composer-model-picker__menu--short-with-note {
-  --picker-note: max(56px, 3.75em);
-}
-
-/* The list while it chooses the agents' model: Back and the list's title take
-   a row of their own over the search. */
-.composer-model-picker__menu--agents-list {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-}
-
-.composer-model-picker__agents-head {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  padding: var(--oct-menu-inset) var(--oct-menu-inset) 0;
-}
-
-.composer-model-picker__agents-title {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.composer-model-picker__menu > * {
-  grid-column: 2;
-}
-
-.composer-model-picker__menu > .composer-model-picker__rail {
-  grid-column: 1;
-  grid-row: 1 / -1;
-}
-
-/* The endpoint models' note breaks evenly: wrapped greedily, its second line
-   was two words. It stands 12px under the search's rule and 12px over the
-   first group's name (its 4px and the heading's own 8px), where it touched the
-   rule and stood 19px over the name. */
-.composer-model-picker__runtime-note {
-  margin-block: var(--oct-space-3) var(--oct-space-1);
-  text-wrap: balance;
 }

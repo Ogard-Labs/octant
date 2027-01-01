@@ -125,7 +125,7 @@ export function ArtifactRoutingSettings(props: {
       <div className="storage-actions" role="status">
         {message ?? "Reading artifact destinations…"}
         {message ? (
-          <OctantButton type="button" variant="outline" onClick={() => void run()}>
+          <OctantButton type="button" variant="secondary" onClick={() => void run()}>
             Try again
           </OctantButton>
         ) : null}
@@ -160,7 +160,7 @@ export function ArtifactRoutingSettings(props: {
         </div>
         <div className="storage-actions">
           <OctantButton
-            variant="outline"
+            variant="secondary"
             size="sm"
             type="button"
             disabled={busy}
@@ -229,7 +229,7 @@ export function ArtifactRoutingSettings(props: {
               ) : null}
               <OctantButton
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -242,7 +242,7 @@ export function ArtifactRoutingSettings(props: {
               {rule.enabled ? (
                 <OctantButton
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   type="button"
                   disabled={busy}
                   onClick={() => void run({ kind: "pause", version: view.version, index })}
@@ -253,7 +253,7 @@ export function ArtifactRoutingSettings(props: {
                 <OctantButton
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={busy}
                   onClick={() => setRemove(index)}
                 >
@@ -342,7 +342,7 @@ export function ArtifactRoutingSettings(props: {
           ))}
           {draft ? (
             <OctantButton
-              variant="outline"
+              variant="secondary"
               type="button"
               disabled={busy}
               onClick={() => setView({ ...view, review: undefined })}
@@ -493,7 +493,7 @@ function RuleEditor({
                       <OctantButton
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         disabled={busy}
                         onClick={() => update(index, { ...target, layout: grouped })}
                       >
@@ -502,7 +502,7 @@ function RuleEditor({
                       <OctantButton
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         disabled={busy}
                         onClick={() => update(index, { ...target, layout: "" })}
                       >
@@ -567,7 +567,7 @@ function RuleEditor({
                   <OctantButton
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     disabled={busy}
                     onClick={() =>
                       onChange({ ...rule, targets: rule.targets.filter((_, i) => i !== index) })
@@ -582,7 +582,7 @@ function RuleEditor({
           {unused && rule.targets.length < 8 ? (
             <OctantButton
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={busy}
               onClick={() =>
                 onChange({ ...rule, targets: [...rule.targets, defaultTarget(unused)] })

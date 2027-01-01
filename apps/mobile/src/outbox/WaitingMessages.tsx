@@ -145,7 +145,7 @@ export function WaitingMessages(props: {
             {formatScreenshotSafeLabel(message.text, 240)}
           </Text>
         ) : (
-          <View style={[styles.bubble, refused && { borderColor: colors.danger }]}>
+          <View style={styles.bubble}>
             <Text style={styles.text}>{message.text}</Text>
           </View>
         )}
@@ -211,9 +211,9 @@ function WaitingFiles(props: {
             maxWidth: 230,
             minHeight: 28,
             paddingHorizontal: 9,
-            borderRadius: radii.pill,
+            borderRadius: radii.sm,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: colors.hairline,
+            borderColor: colors.edge,
             backgroundColor: colors.control,
           }}
         >

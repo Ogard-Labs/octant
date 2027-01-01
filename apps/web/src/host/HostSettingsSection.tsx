@@ -39,7 +39,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { type ConfirmQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { formatBytes } from "../ui/formatBytes";
@@ -608,8 +608,8 @@ export function HostDataSettingsSection({
             {...backupAnswer(backupState)}
             description={
               lastBackup === undefined
-                ? "A copy of Octant's database, to go back to."
-                : `A copy of Octant's database, to go back to. Last one ${formatMemoryEventTime(lastBackup.at)}, ${formatBytes(lastBackup.byteLength)}.`
+                ? "A copy of Octant's database, to go back to. A name is optional."
+                : `A copy of Octant's database, to go back to. A name is optional. Last one ${formatMemoryEventTime(lastBackup.at)}, ${formatBytes(lastBackup.byteLength)}.`
             }
             label="Backup"
             scope="host"
@@ -625,13 +625,13 @@ export function HostDataSettingsSection({
                   </OctantFieldError>
                 )
               }
-              label={<OctantFieldLabel htmlFor={backupLabelId}>Name (optional)</OctantFieldLabel>}
               onAdd={() => void runBackup()}
             >
               <OctantInput
                 {...(backupLabelValid
                   ? {}
                   : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
+                aria-label="Name (optional)"
                 autoCapitalize="off"
                 autoComplete="off"
                 id={backupLabelId}

@@ -88,7 +88,7 @@ function HomeOutline(props: HomeOutlineProps) {
                 <div className="home-section__head">
                   <span className="skeleton home-section__bar-name" />
                 </div>
-                <HomeRowsSkeleton rows={rows} />
+                <HomeRowsSkeleton rows={rows} section={id} />
               </div>
             ))}
             side={[]}

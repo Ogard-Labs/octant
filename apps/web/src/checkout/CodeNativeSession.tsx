@@ -8,6 +8,7 @@ import type { ThreadSessionClient } from "./codeSessionClient";
 import { CodeNativeSessionImport } from "./CodeNativeSessionImport";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import "./code-native-session.css";
+import { formatDateTime } from "../theme/timestampFormat";
 
 type Listed = Awaited<ReturnType<NonNullable<ThreadSessionClient<string>["nativeSessions"]>>>;
 type ImportedHistory = NonNullable<NonNullable<Listed["adopted"]>["history"]>;
@@ -88,7 +89,7 @@ function ImportedSessionHistory(props: { readonly history: ImportedHistory }) {
 }
 
 const lastWritten = (milliseconds: number) =>
-  new Date(milliseconds).toLocaleString(interfaceLocale, {
+  formatDateTime(milliseconds, {
     month: "short",
     day: "numeric",
     hour: "numeric",

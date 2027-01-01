@@ -7,10 +7,12 @@ export interface RequestCoordinatorOptions {
   readonly onUnauthorized?: () => Promise<void>;
 }
 
+type RequestPriority = "foreground" | "navigation" | "background";
+
 interface ScheduledRead {
   readonly input: RequestInfo | URL;
   readonly init: RequestInit | undefined;
-  readonly priority: "foreground" | "background";
+  readonly priority: RequestPriority;
   readonly resolve: (response: Response) => void;
   readonly reject: (error: unknown) => void;
 }
@@ -63,6 +65,7 @@ export function createRequestCoordinator(
     throw new Error("Background request concurrency must be positive.");
   }
   const foreground: ScheduledRead[] = [];
+  const navigation: ScheduledRead[] = [];
   const background: ScheduledRead[] = [];
   const inflight = new Map<string, SharedRead>();
   let active = 0;
@@ -87,19 +90,21 @@ export function createRequestCoordinator(
   const pump = (): void => {
     while (active < maxConcurrent) {
       const job =
-        foreground.shift() ?? (activeBackground < maxBackground ? background.shift() : undefined);
+        foreground.shift() ??
+        (activeBackground < maxBackground ? (navigation.shift() ?? background.shift()) : undefined);
       if (job === undefined) return;
       if (job.init?.signal?.aborted === true) {
         job.reject(abortError());
         continue;
       }
       active += 1;
-      if (job.priority === "background") activeBackground += 1;
+      const usesBackgroundSlot = job.priority !== "foreground";
+      if (usesBackgroundSlot) activeBackground += 1;
       Promise.resolve(fetchObserved(job.input, job.init))
         .then(job.resolve, job.reject)
         .finally(() => {
           active -= 1;
-          if (job.priority === "background") activeBackground -= 1;
+          if (usesBackgroundSlot) activeBackground -= 1;
           pump();
         });
     }
@@ -108,11 +113,13 @@ export function createRequestCoordinator(
   const schedule = (
     input: RequestInfo | URL,
     init: RequestInit | undefined,
-    priority: "foreground" | "background",
+    priority: RequestPriority,
   ): Promise<Response> =>
     new Promise((resolve, reject) => {
       const job = { input, init, priority, resolve, reject };
-      (priority === "foreground" ? foreground : background).push(job);
+      if (priority === "foreground") foreground.push(job);
+      else if (priority === "navigation") navigation.push(job);
+      else background.push(job);
       pump();
     });
 
@@ -125,7 +132,7 @@ export function createRequestCoordinator(
     if (method === "POST" && typeof init?.body !== "string") {
       return fetchObserved(input, init);
     }
-    const priority = isBackgroundRead(url) ? "background" : "foreground";
+    const priority = requestPriority(url);
     const key = readKey(method, url, input, init);
     const signal = requestSignal(input, init);
     if (signal?.aborted === true) throw abortError();
@@ -267,10 +274,16 @@ function isBinaryDownloadRead(url: URL): boolean {
   );
 }
 
+function requestPriority(url: URL): RequestPriority {
+  if (url.pathname.endsWith("/navigation")) return "navigation";
+  if (isBackgroundRead(url)) return "background";
+  return "foreground";
+}
+
 function isBackgroundRead(url: URL): boolean {
   return (
-    url.pathname.endsWith("/navigation") ||
     url.pathname.endsWith("/follow-up") ||
+    url.pathname === "/api/code/follow-ups" ||
     url.pathname.endsWith("/environment") ||
     (COORDINATED_POST_READ_PATHS.has(url.pathname) &&
       url.pathname !== "/api/code/evidence/batch") ||

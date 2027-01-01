@@ -338,9 +338,6 @@ describe("AgentsCenter", () => {
     render(<AgentsCenter client={createClient({ center: vi.fn(async () => ({ items: [] })) })} />);
     const title = await screen.findByText("No agent runs yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(
-      screen.getByText(/Agents appear here when a thread hands off part of its work/),
-    ).toBeVisible();
   });
 
   it("offers search and filters only once there are runs to filter", async () => {
@@ -487,7 +484,7 @@ describe("AgentsCenter", () => {
     // the no-match line stay, and the page does not say there are no agents.
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(screen.getByText("No agent runs match.")).toBeVisible();
-    expect(screen.queryByText(/Agents appear here/)).toBeNull();
+    expect(screen.queryByText("No agent runs yet")).toBeNull();
     expect(await screen.findByText(summary.task)).toBeInTheDocument();
     expect(screen.queryByText("No agent runs match.")).toBeNull();
   });

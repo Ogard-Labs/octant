@@ -11,7 +11,7 @@ import {
   formatOpenCodeAuthCommand,
   isAcpAgentInstance,
 } from "@octant/domain";
-import { Check, Copy, Terminal } from "../../ui/icons";
+import { Check, Copy } from "../../ui/icons";
 import { useContext, useRef, useState, type ReactNode } from "react";
 import { separateAcpSignInCommand } from "../configuration/AcpConfigurationForms";
 import { ProviderComputerNameContext } from "../AccountSignIn";
@@ -145,36 +145,31 @@ export function WizardConnectStep(
     signIn.command === undefined ? null : (
       <div className="add-provider-wizard__command" data-expanded={expanded}>
         <div className="add-provider-wizard__command-head">
-          <span>
-            <Terminal size={16} aria-hidden="true" />
-            Sign-in command
-          </span>
+          <span>Sign-in command</span>
           <OctantButton
             aria-label="Copy sign-in command"
             onClick={() => void copy()}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
             <span aria-live="polite">{copyState === "copied" ? "Copied" : "Copy"}</span>
           </OctantButton>
         </div>
-        <div className="add-provider-wizard__command-body">
-          <OctantTextarea
-            unstyled
-            ref={command}
-            className="add-provider-wizard__command-text"
-            aria-label="Account sign-in command"
-            readOnly
-            spellCheck={false}
-            rows={5}
-            value={signIn.command}
-          />
-        </div>
+        <OctantTextarea
+          unstyled
+          ref={command}
+          className="add-provider-wizard__command-text"
+          aria-label="Account sign-in command"
+          readOnly
+          spellCheck={false}
+          value={signIn.command}
+        />
         {signIn.command.length > 180 ? (
           <OctantButton
             className="add-provider-wizard__expand"
+            size="sm"
             variant="ghost"
             type="button"
             aria-expanded={expanded}
@@ -196,7 +191,7 @@ export function WizardConnectStep(
         <ProviderGlyph
           driverKind={instance.driverKind}
           displayName={props.providerName}
-          size={20}
+          size={16}
         />
         {instance.displayName}
       </h3>

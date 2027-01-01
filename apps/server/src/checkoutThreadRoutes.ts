@@ -168,6 +168,7 @@ import {
   decodeCodeProjectFilePath,
   decodeCheckoutThreadFollowUpUpdated,
   decodeCheckoutThreadFollowUpView,
+  decodeCheckoutThreadOpenFollowUps,
   decodeThreadId,
   type ThreadId,
   type CodeBoardQuery,
@@ -243,6 +244,7 @@ import {
   type CodeRepositoryTestStatus,
   type CheckoutThreadFollowUpUpdated,
   type CheckoutThreadFollowUpView,
+  type CheckoutThreadOpenFollowUps,
   type CheckoutThreadView,
   type WindowId,
   decodeCheckoutArchivedThreads,
@@ -665,6 +667,9 @@ export interface CheckoutThreadRouteService {
     command: CoordinatorFallbackCommand,
     actor: EventActor,
   ) => Promise<CoordinatorFallbackOutcome> | CoordinatorFallbackOutcome;
+  readonly listOpenFollowUps?: (
+    authenticatedWindowId: WindowId,
+  ) => Promise<CheckoutThreadOpenFollowUps> | CheckoutThreadOpenFollowUps;
   readonly readFollowUp?: (
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
@@ -1093,15 +1098,15 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
       ...(sessionNow && { sessionNow }),
     };
 
+    const personsOwnWindow = callerAuthority === "local-window" && !agentGrantSession;
     const checkWaitSession = () =>
-      callerAuthority === "local-window" &&
-      !agentGrantSession &&
-      liveAdmissionCurrent() &&
-      admissionCurrent()
+      personsOwnWindow && liveAdmissionCurrent() && admissionCurrent()
         ? dependencies.service.checkWaitSession?.(authenticatedWindowId, pullRequestSession)
         : undefined;
     const withCodeReadState = <T extends CheckoutThreadNavigation>(answer: T): T => ({
       ...(checkWaitSession()?.decorate(answer) ?? answer),
+      // Only the window that may link a pull request is told that it can.
+      ...(personsOwnWindow && { pullRequestLinkSupported: true as const }),
       activity: withReadStateForRequest(
         request,
         answer.activity,
@@ -1355,14 +1360,17 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // device starts threads, answers them and stops
           // them, and nothing else (maintainer decision, 2026-11-20).
           if (
-            command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
-            (callerAuthority !== "local-window" || agentGrantSession)
+            (command?.kind === THREAD_COMMAND.checkout.linkPullRequest ||
+              command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest) &&
+            !personsOwnWindow
           ) {
             return failureResponse(
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can unlink a pull request from a thread.",
+                  command.kind === THREAD_COMMAND.checkout.linkPullRequest
+                    ? "Only you, from a window or a device you paired, can link a pull request to a thread."
+                    : "Only you, from a window or a device you paired, can unlink a pull request from a thread.",
               },
               403,
               origin,
@@ -2337,6 +2345,23 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           return jsonResponse(decodeCheckoutConversationTurnSteps(read.steps), 200, origin, {
             "cache-control": "no-store",
           });
+        }
+        case "follow-ups": {
+          requireMethodAndEmptyQuery(request, url, "GET");
+          if (dependencies.service.listOpenFollowUps === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Follow-up is unavailable." },
+              503,
+              origin,
+            );
+          }
+          return jsonResponse(
+            decodeCheckoutThreadOpenFollowUps(
+              await dependencies.service.listOpenFollowUps(authenticatedWindowId),
+            ),
+            200,
+            origin,
+          );
         }
         case "follow-up": {
           const threadId = decodePathThreadId(route.threadId);
@@ -3916,7 +3941,8 @@ type MatchedRoute =
         | "composer-activity"
         | "home-activity"
         | "branches-to-push"
-        | "provider-file-review";
+        | "provider-file-review"
+        | "follow-ups";
     }>
   | Readonly<{ kind: "planner"; projectId: string }>
   | Readonly<{
@@ -4081,6 +4107,7 @@ function readAttachmentIdentity(url: URL): {
 function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/bootstrap") return { kind: "bootstrap" };
   if (pathname === "/api/code/navigation") return { kind: "navigation" };
+  if (pathname === "/api/code/follow-ups") return { kind: "follow-ups" };
   if (pathname === "/api/code/settings") return { kind: "settings" };
   if (pathname === "/api/code/toolchains") return { kind: "toolchains" };
   if (pathname === "/api/code/archived") return { kind: "archived" };

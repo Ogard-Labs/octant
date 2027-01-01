@@ -188,7 +188,7 @@ function IssueDetail(
         },
         commentRule: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         who: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
         author: {
@@ -203,13 +203,11 @@ function IssueDetail(
     [colors],
   );
 
-  const stateInk = detail === undefined ? undefined : issueStateInk(detail.state, colors);
   const header =
     props.stageBar === undefined ? (
       <ScreenHeader
         subtitle={issue.forge === "github" ? `${issue.owner}/${issue.name}` : ISSUES_COPY.linear}
         title={number}
-        titleTone={stateInk}
       />
     ) : (
       <StageHeaderBar
@@ -225,7 +223,6 @@ function IssueDetail(
         controls={props.stageBar}
         subtitle={issue.forge === "github" ? `${issue.owner}/${issue.name}` : ISSUES_COPY.linear}
         title={number}
-        titleTone={stateInk}
       />
     );
 

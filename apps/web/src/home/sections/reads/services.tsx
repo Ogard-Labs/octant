@@ -1,4 +1,5 @@
 import type { RunningService } from "@octant/contracts";
+import { localServerName } from "@octant/domain/local-server-name";
 import { useState } from "react";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../../ui/base/OctantConfirmDialog";
@@ -10,7 +11,6 @@ import {
   remoteForwardNote,
   remoteOpenOffer,
   runningServiceHealthLabel,
-  runningServiceName,
   runningServiceOrigin,
   type RemoteForwardOutcome,
   type RemoteOpenMode,
@@ -47,7 +47,7 @@ export function useLocalServersReading(
       glyph: "service" as const,
       tone: "progress" as const,
       label: runningServiceHealthLabel(service.health),
-      title: runningServiceName(service),
+      title: localServerName(service),
       meta: [],
       custom: () => <LocalServerRow controller={controller} service={service} source={source} />,
     })),
@@ -190,7 +190,7 @@ function LocalServerSlot(props: {
       setLiveBusy(false);
     }
   };
-  const name = runningServiceName(service);
+  const name = localServerName(service);
   const origin = runningServiceOrigin(service);
   const HealthIcon =
     service.health === "listening"

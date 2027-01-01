@@ -82,9 +82,8 @@ export function MergeWhenReadyOffer(props: {
           setOpen(true);
           void readCached(props.client);
         }}
-        size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Merge when ready…
       </OctantButton>

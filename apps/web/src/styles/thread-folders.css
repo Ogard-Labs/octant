@@ -1,12 +1,21 @@
 /* ── The person's thread groups ─────────────────────────────────────────────
-   Loaded with the Groups view. A group's own row is a Project's row
-   (project-threads.css); what is here is its mark, its name field, where a
+   Loaded with the first list that draws them. A group's own row is a Project's
+   row (project-threads.css) with its arrow at the start; what is here is that
+   row, the lines from it to its threads, its mark, its name field, where a
    dragged thread can land, and the dialogs. */
 
 .thread-folders {
+  /* Three columns: the arrow, the name after it, and the threads one step in. */
+  --folder-arrow: calc(var(--oct-nav-inset) + var(--oct-icon-md));
+  --folder-child: calc(var(--oct-nav-inset) + var(--oct-space-5));
+  --folder-line-ink: var(--oct-border);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
+}
+
+html[data-octant-increased-contrast="true"] .thread-folders {
+  --folder-line-ink: var(--octant-border-strong);
 }
 
 .thread-folders__empty {
@@ -50,15 +59,134 @@
   outline: 1px solid color-mix(in oklab, var(--oct-accent) 45%, transparent);
 }
 
-/* The name field stands where the name does, after the room the chevron keeps. */
+.thread-folder .project-row {
+  grid-template-columns: var(--folder-arrow) minmax(0, 1fr) repeat(6, auto);
+}
+
+/* The arrow's own ink starts on the rows' text edge: the glyph stands 3px inside
+   its box, pointing down. */
+.thread-folder .project-row__select > .sidebar-fold__chevron {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: start;
+  margin-inline-start: -3px;
+}
+
+.thread-folder .project-row__name {
+  grid-column: 2;
+}
+
+.thread-folder .project-row__copy > span {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.thread-folder .project-row__select > .sidebar-fold__facts {
+  grid-column: 7;
+}
+
+.thread-folder .project-row__select > .sidebar-fold__count {
+  grid-column: 8;
+}
+
+.thread-folder .project-row > .project-row__action {
+  margin-inline: var(--oct-space-1);
+}
+
+.sidebar-fold__facts {
+  display: inline-flex;
+  align-items: center;
+  padding-inline-start: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.thread-folder__pull-requests {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* The name field stands where the name does, after the arrow's column. */
 .thread-folder__naming {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: var(--oct-space-2);
   min-height: 32px;
-  padding-inline: calc(var(--oct-space-2) + var(--oct-icon-md) + var(--oct-space-1))
-    var(--oct-space-2);
+  padding-inline: var(--folder-arrow) var(--oct-nav-inset);
+}
+
+.thread-folder__naming > :last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── A group's threads ──────────────────────────────────
+   Two lines each, one step in, with a line from the group's arrow down to them
+   and a short arm with a rounded corner to each. The last thread's corner ends
+   it, and a wash under a row leaves the line whole. */
+.thread-folder__rows .sidebar-navigation__thread-row {
+  --thread-row-inset: min(var(--oct-list-row-pad, var(--oct-icon-gap)), var(--oct-icon-gap));
+  --folder-line: calc(var(--oct-nav-inset) + 3px);
+}
+
+.thread-folder__rows .sidebar-navigation__thread {
+  --thread-row-inset: inherit;
+  padding-inline-start: var(--folder-child);
+}
+
+.thread-folder__rows .sidebar-navigation__thread[data-nested-task="true"] {
+  padding-inline-start: calc(var(--folder-child) + var(--oct-space-5));
+}
+
+.thread-folder__rows .project-threads__more {
+  padding-inline-start: var(--folder-child);
+}
+
+.thread-folder__rows
+  .sidebar-navigation__thread-row:has(
+    > .sidebar-navigation__thread:not([data-nested-task="true"])
+  )::before {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: var(--folder-line);
+  width: var(--oct-space-2);
+  height: calc(var(--thread-row-inset) + var(--thread-line-title) / 2);
+  border-bottom: 1px solid var(--folder-line-ink);
+  border-left: 1px solid var(--folder-line-ink);
+  border-bottom-left-radius: var(--oct-radius-sm);
+  content: "";
+  pointer-events: none;
+}
+
+/* The line runs on past every thread that has another after it. A long group
+   keeps each thread in an item of its own. */
+.thread-folder__rows
+  .sidebar-navigation__thread-row:has(
+    ~ .sidebar-navigation__thread-row > .sidebar-navigation__thread:not([data-nested-task="true"]),
+    ~ .project-threads__more
+  )::after,
+.thread-folder__rows [role="listitem"]:not(:last-child) > .sidebar-navigation__thread-row::after {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: var(--folder-line);
+  /* A border and not a fill, so forced colours draw it as they do the arm. */
+  border-left: 1px solid var(--folder-line-ink);
+  content: "";
+  pointer-events: none;
+}
+
+/* A thread's own follow-up hangs from it, one more step in. */
+.thread-folder__rows
+  .sidebar-navigation__thread-row:has(
+    > .sidebar-navigation__thread[data-nested-task="true"]
+  )::before {
+  left: calc(var(--folder-child) + var(--oct-space-2));
 }
 
 /* ── Group mark ─────────────────────────────────────── */

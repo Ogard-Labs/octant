@@ -1,11 +1,17 @@
-import type {
-  ProviderInstance,
-  ProviderInstanceId,
-  ProviderModel,
-  ProviderModelId,
-  ProviderObservedState,
+import {
+  SPEECH_SYNTHESIS_MODEL_PRESETS,
+  type ProviderInstance,
+  type ProviderInstanceId,
+  type ProviderModel,
+  type ProviderModelId,
+  type ProviderObservedState,
 } from "@octant/contracts";
-import { isSpeechEligibleInstance } from "@octant/domain";
+import {
+  isOpenAiApiSpeechEndpoint,
+  isRetiredOpenAiTtsModelId,
+  isSpeechEligibleInstance,
+  openAiSpeechAuthenticationProblem,
+} from "@octant/domain";
 import { endpointPresetForUrl } from "./addEndpointSteps";
 
 /** The voice models a preset knows its service serves, by model id. */
@@ -19,26 +25,49 @@ export interface VoiceModels {
   readonly speech?: string;
 }
 
+export interface VoiceModelsOptions {
+  readonly instance?: ProviderInstance;
+}
+
 const TRANSCRIPTION_ID = /whisper|transcri|voxtral(?!.*tts)|speech-to-text|stt/i;
 const SPEECH_ID = /tts|text-to-speech|(^|[-_/])speech/i;
 
 /**
  * The voice models an endpoint offers, if any. A preset's hint wins when the
  * endpoint lists that model, or when it lists nothing yet; otherwise the model
- * ids themselves are read, the way a person would scan them. A match is an
- * offer to try, never a promise: Voice settings still check the route.
+ * ids themselves are read, the way a person would scan them. Retired OpenAI
+ * `/audio/speech` models are never suggested on OpenAI's API, while private
+ * compatible hosts and working third-party endpoints keep their own offers.
  */
 export function voiceModelsOf(
   models: ReadonlyArray<Pick<ProviderModel, "id">> | undefined,
   hint?: VoiceModelHint,
+  options?: VoiceModelsOptions,
 ): VoiceModels {
+  const instance = options?.instance;
+  if (
+    instance !== undefined &&
+    (!isSpeechEligibleInstance(instance) ||
+      openAiSpeechAuthenticationProblem(instance) !== undefined)
+  ) {
+    return {};
+  }
+  const excludeRetiredOpenAiSpeech = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
   const ids = (models ?? []).map((model) => String(model.id));
-  const pick = (hinted: string | undefined, pattern: RegExp): string | undefined => {
-    if (hinted !== undefined && (ids.length === 0 || ids.includes(hinted))) return hinted;
-    return ids.find((id) => pattern.test(id));
+  const pick = (
+    hinted: string | undefined,
+    pattern: RegExp,
+    allow: (id: string) => boolean = () => true,
+  ): string | undefined => {
+    if (hinted !== undefined && allow(hinted) && (ids.length === 0 || ids.includes(hinted))) {
+      return hinted;
+    }
+    return ids.find((id) => pattern.test(id) && allow(id));
   };
   const transcription = pick(hint?.transcription, TRANSCRIPTION_ID);
-  const speech = pick(hint?.speech, SPEECH_ID);
+  const speech = pick(hint?.speech, SPEECH_ID, (id) =>
+    excludeRetiredOpenAiSpeech ? !isRetiredOpenAiTtsModelId(id) : true,
+  );
   return {
     ...(transcription === undefined ? {} : { transcription }),
     ...(speech === undefined || speech === transcription ? {} : { speech }),
@@ -48,20 +77,60 @@ export function voiceModelsOf(
 /**
  * Whether Voice could use this endpoint right now: the same rule the server
  * applies when it resolves a speech endpoint (an enabled OpenAI-compatible
- * instance), so a tip is never offered for a setting that would be refused.
+ * instance with compatible auth), so a tip is never offered for a setting that
+ * would be refused.
  */
 export function isSpeechUsable(instance: ProviderInstance): boolean {
-  return instance.enabled && isSpeechEligibleInstance(instance);
+  return (
+    instance.enabled &&
+    isSpeechEligibleInstance(instance) &&
+    openAiSpeechAuthenticationProblem(instance) === undefined
+  );
 }
 
 /**
  * The voice models a preset knows, found by the address the endpoint actually
  * saved, not the preset it started from: an OpenAI preset whose address was
- * replaced with another server must not be offered OpenAI's models.
+ * replaced with another server must not be offered OpenAI's models, and a
+ * ChatGPT plan sign-in on OpenAI's address gets no speech offers.
  */
 export function presetVoiceHintFor(instance: ProviderInstance): VoiceModelHint | undefined {
   if (!isSpeechEligibleInstance(instance)) return undefined;
+  if (openAiSpeechAuthenticationProblem(instance) !== undefined) return undefined;
   return endpointPresetForUrl(instance.configuration.baseUrl)?.voice;
+}
+
+/**
+ * Suggested synthesis model IDs for the selected endpoint in Voice settings.
+ * Retired OpenAI TTS models are omitted on OpenAI's own API while remaining
+ * available for private compatible hosts that reuse those names.
+ */
+export function suggestedSynthesisModelsFor(
+  instance: ProviderInstance | undefined,
+  observedStates?: ReadonlyArray<ProviderObservedState>,
+): ReadonlyArray<string> {
+  if (instance === undefined || !isSpeechEligibleInstance(instance)) return [];
+  if (openAiSpeechAuthenticationProblem(instance) !== undefined) return [];
+  const observed = observedStates?.find(
+    (state) => String(state.instanceId) === String(instance.id),
+  );
+  const isOpenAi = isOpenAiApiSpeechEndpoint(instance);
+  const allowSpeech = (id: string) => (isOpenAi ? !isRetiredOpenAiTtsModelId(id) : true);
+  const preset = endpointPresetForUrl(instance.configuration.baseUrl);
+  const suggestions: Array<string> = [];
+  const push = (id: string | undefined) => {
+    if (id === undefined || !allowSpeech(id) || suggestions.includes(id)) return;
+    suggestions.push(id);
+  };
+  push(preset?.voice?.speech);
+  for (const model of observed?.models ?? []) {
+    const id = String(model.id);
+    if (SPEECH_ID.test(id)) push(id);
+  }
+  if (suggestions.length === 0 && !isOpenAi && preset === undefined) {
+    for (const id of SPEECH_SYNTHESIS_MODEL_PRESETS) push(id);
+  }
+  return suggestions;
 }
 
 /** One endpoint and the transcription model Voice could use on it. */
@@ -82,11 +151,13 @@ export function transcriptionChoices(
 ): ReadonlyArray<TranscriptionChoice> {
   const choices: Array<TranscriptionChoice> = [];
   for (const instance of instances) {
-    if (!instance.enabled || !isSpeechEligibleInstance(instance)) continue;
+    if (!isSpeechUsable(instance)) continue;
     const observed = observedStates.find(
       (state) => String(state.instanceId) === String(instance.id),
     );
-    const { transcription } = voiceModelsOf(observed?.models, presetVoiceHintFor(instance));
+    const { transcription } = voiceModelsOf(observed?.models, presetVoiceHintFor(instance), {
+      instance,
+    });
     if (transcription === undefined) continue;
     choices.push({
       instanceId: instance.id,

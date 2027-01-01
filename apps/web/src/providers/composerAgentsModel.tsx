@@ -8,7 +8,7 @@ import { ChevronDown } from "../ui/icons";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import type { AgentsModelSettings } from "./agentsModelSettings";
 
-/** The footer row's name. The interface calls every agent a thread starts an agent. */
+/** The row's name. The interface calls every agent a thread starts an agent. */
 export const AGENTS_ROW_LABEL = "Agents";
 /** The title the picker's list takes while it chooses the agents' model. */
 export const AGENTS_LIST_TITLE = "Agents' model";
@@ -73,7 +73,7 @@ export function agentsRowValue(input: {
   readonly choice: ThreadHelperModel | undefined;
   /** The picked model's name as the picker's list shows it. */
   readonly modelName: (choice: Extract<ThreadHelperModel, { kind: "model" }>) => string;
-  /** The picked model's reasoning level in the footer's words, when it has one. */
+  /** The picked model's level in the settings' words, when it has one. */
   readonly levelName: (choice: Extract<ThreadHelperModel, { kind: "model" }>) => string | undefined;
 }): string {
   const { choice } = input;
@@ -84,8 +84,8 @@ export function agentsRowValue(input: {
 }
 
 /**
- * The Agents row of the picker's footer, in the footer's row pattern: its
- * name leading, its value and a chevron trailing, the whole row opening its
+ * The Agents row that ends the picker's settings, in their row pattern: its
+ * name, its value beside or under it, and a chevron, the whole row opening its
  * menu.
  */
 export function AgentsSettingRow(props: {

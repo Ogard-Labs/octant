@@ -491,7 +491,7 @@ function McpClientSetupDialog(
           <OctantAlert tone="danger">{setupMessage(problem, display.enabled)}</OctantAlert>
         )}
         <OctantDialogFooter reason={held} reasonId={`${ids}-held`}>
-          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton

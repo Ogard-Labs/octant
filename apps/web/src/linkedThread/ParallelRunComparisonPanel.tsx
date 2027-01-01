@@ -10,6 +10,8 @@ export interface ParallelRunComparisonPanelProps {
   readonly message?: string;
   readonly onBringHome: (threadId: string) => void;
   readonly onRefresh: () => void;
+  /** Opens an attempt's own thread from its name. */
+  readonly onOpenThread?: (threadId: string, label: string) => void;
 }
 
 const STATE_TEXT: Record<ParallelRunComparisonEntry["state"], string> = {
@@ -56,14 +58,32 @@ function RunFiles({ entry }: { readonly entry: ParallelRunComparisonEntry }) {
           type="button"
           variant="link"
         >
-          {expanded
-            ? "Show fewer files"
-            : more === 1
-              ? "Show 1 more file"
-              : `Show ${more} more files`}
+          {expanded ? "Show fewer" : `Show ${more} more`}
         </OctantButton>
       ) : null}
     </>
+  );
+}
+
+/** A thread's name, which opens the thread where this surface can. */
+export function LinkedThreadName(props: {
+  readonly label: string;
+  readonly threadId: string | undefined;
+  readonly onOpen: ((threadId: string, label: string) => void) | undefined;
+}) {
+  const { label, onOpen, threadId } = props;
+  const name = <span className="reply-card__title">{label}</span>;
+  if (threadId === undefined || onOpen === undefined) return name;
+  return (
+    <OctantButton
+      className="linked-threads__open"
+      onClick={() => onOpen(threadId, label)}
+      size={null}
+      type="button"
+      variant="link"
+    >
+      {name}
+    </OctantButton>
   );
 }
 
@@ -114,7 +134,11 @@ export function ParallelRunComparisonPanel(props: ParallelRunComparisonPanelProp
             key={entry.threadId}
           >
             <div className="parallel-runs__entry-header">
-              <span className="parallel-runs__entry-label">{entry.label}</span>
+              <LinkedThreadName
+                label={entry.label}
+                onOpen={props.onOpenThread}
+                threadId={entry.threadId}
+              />
               <span className="parallel-runs__entry-state">{STATE_TEXT[entry.state]}</span>
             </div>
             {entry.state === "no-outcome" ? null : (
@@ -130,35 +154,33 @@ export function ParallelRunComparisonPanel(props: ParallelRunComparisonPanelProp
             {entry.state !== "ready" ? null : confirming === entry ? (
               <div className="parallel-runs__confirm">
                 <span>Merge this attempt into the Project&rsquo;s checkout?</span>
-                <OctantButton
-                  disabled={props.busy}
-                  onClick={() => {
-                    props.onBringHome(entry.threadId);
-                    setConfirming(undefined);
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Merge it
-                </OctantButton>
-                <OctantButton
-                  disabled={props.busy}
-                  onClick={() => setConfirming(undefined)}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Cancel
-                </OctantButton>
+                <span className="reply-card__answers">
+                  <OctantButton
+                    disabled={props.busy}
+                    onClick={() => setConfirming(undefined)}
+                    type="button"
+                    variant="secondary"
+                  >
+                    Cancel
+                  </OctantButton>
+                  <OctantButton
+                    disabled={props.busy}
+                    onClick={() => {
+                      props.onBringHome(entry.threadId);
+                      setConfirming(undefined);
+                    }}
+                    type="button"
+                  >
+                    Merge it
+                  </OctantButton>
+                </span>
               </div>
             ) : (
               <OctantButton
                 disabled={props.busy}
                 onClick={() => setConfirming(entry)}
-                size="sm"
                 type="button"
-                variant="ghost"
+                variant="secondary"
               >
                 <GitMerge aria-hidden="true" size={16} />
                 Bring it home

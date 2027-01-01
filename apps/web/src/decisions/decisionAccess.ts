@@ -69,14 +69,20 @@ function due(item: object, now: number) {
 
 /**
  * How many requests one thread waits on the person with, and what they ask for
- * when they all ask for the same: a permission is not a question.
+ * when they all ask for the same: a permission is not a question. Ones Octant
+ * only read out of finished replies are `suggested`: nothing stands still for
+ * them.
  */
 export function waitingDecisions(
   read: PendingRequestRead,
   now: number,
   subject: ThreadUtilityDockSubject,
   paired: readonly OtherComputerAsk[] = [],
-): { readonly count: number; readonly asks?: AskPresentationState } {
+): {
+  readonly count: number;
+  readonly asks?: AskPresentationState;
+  readonly suggested?: boolean;
+} {
   const matches = (item: { readonly threadId: string; readonly mode: string }) =>
     item.threadId === subject.threadId && item.mode === subject.mode && due(item, now);
   const waiting: readonly (ThreadPendingRequest | WaitingAsk | DecisionSuggestion)[] =
@@ -87,11 +93,13 @@ export function waitingDecisions(
       : read.status !== "ready" || read.unavailable
         ? []
         : [...read.requests, ...read.asks, ...(read.suggestions ?? [])];
-  const kinds = waiting
-    .filter(matches)
-    .map((item) =>
-      "kind" in item && waitingReason(item) === "approval-required" ? "approval" : "user-input",
-    );
+  const mine = waiting.filter(matches);
+  if (mine.length > 0 && !mine.some((item) => "kind" in item)) {
+    return { count: mine.length, suggested: true };
+  }
+  const kinds = mine.map((item) =>
+    "kind" in item && waitingReason(item) === "approval-required" ? "approval" : "user-input",
+  );
   const [asks] = kinds;
   return {
     count: kinds.length,

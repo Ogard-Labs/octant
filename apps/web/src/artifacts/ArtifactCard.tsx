@@ -1,30 +1,19 @@
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
-import { artifactEditedAgo } from "@octant/domain";
-import { useEffect, useRef, useState } from "react";
-import { Download, Ellipsis, Hash, History, Link, Lock } from "../ui/icons";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { Link } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
-import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
+import { ArtifactMenu, useAddingTag, type ArtifactActions } from "./ArtifactMenu";
+import { ArtifactPreview } from "./ArtifactPreview";
 import { ArtifactProject } from "./ArtifactProject";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { ArtifactTags } from "./ArtifactTags";
 
-export interface ArtifactCardProps {
+export interface ArtifactCardProps extends ArtifactActions {
   readonly entry: ArtifactLibraryEntry;
   readonly observedAt: string;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
-  readonly onExport?: (entry: ArtifactLibraryEntry) => void;
-  /**
-   * Shows which computer wrote each version, and resolves what sync left:
-   * two versions to choose between, or a deletion to restore. Absent on a
-   * host without artifact sync.
-   */
-  readonly onSync?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
-  readonly onRestore?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
-  /** The card stands where every artifact is of one Project. */
+  /** The tile stands where every artifact is of one Project. */
   readonly withoutProject?: boolean;
-  readonly onTagAdd?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
-  readonly onTagRemove?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
 }
 
 /** What each kind is called, on a card, in the filter and where one is started. */
@@ -46,104 +35,79 @@ export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
 };
 
 /**
- * One artifact in the gallery.
- *
- * The preview is drawn by the host and arrives as markup, so the card injects
- * it rather than re-deriving a picture the mirror would draw differently. It is
- * a static SVG the contract already refused script in, and it is decorative:
- * the accessible name is the artifact's own title.
+ * When an artifact was last edited, and on which of the person's computers when
+ * that is known: "3h ago on MacBook Air".
+ */
+export function ArtifactEdited(props: {
+  readonly at: string;
+  readonly observedAt: string;
+  readonly on?: string | undefined;
+}) {
+  return (
+    <span>
+      <span className="sr-only">Edited</span>{" "}
+      <time dateTime={props.at} title={absoluteTimeFormatter.format(new Date(props.at))}>
+        {relativeTimeLabel(props.at, Date.parse(props.observedAt))}
+      </time>
+      {props.on === undefined ? null : ` on ${props.on}`}
+    </span>
+  );
+}
+
+/** Said in words and with its mark as soon as anybody else can open the artifact. */
+export function ArtifactShared(props: { readonly id?: string }) {
+  return (
+    <span className="oct-meta artifact-shared" id={props.id}>
+      <Link aria-hidden="true" size={12} />
+      Shared
+    </span>
+  );
+}
+
+/**
+ * One artifact in the grid: its picture, its name on one line and what it is on
+ * the next. The Project's heading names the Project once for every tile under
+ * it, and an artifact nobody else can open says nothing about it.
  */
 export function ArtifactCard(props: ArtifactCardProps) {
   const { entry } = props;
-  const [addingTag, setAddingTag] = useState(false);
-  const menuTrigger = useRef<HTMLButtonElement>(null);
-  const wasAddingTag = useRef(false);
-  // Focus goes back to the menu that opened the tag field once it closes. It
-  // moves after the key that closed the field is done: moved inside Enter's
-  // own keydown, the menu took that Enter too and opened again.
-  useEffect(() => {
-    const closed = wasAddingTag.current && !addingTag;
-    wasAddingTag.current = addingTag;
-    if (!closed) return;
-    const frame = requestAnimationFrame(() => menuTrigger.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [addingTag]);
-  const menuItems: ReadonlyArray<OctantMenuItem> = [
-    ...(props.onTagAdd === undefined
-      ? []
-      : [{ icon: <Hash aria-hidden="true" size={16} />, label: "Add tag…", value: "tag" }]),
-    ...(props.onExport === undefined
-      ? []
-      : [{ icon: <Download aria-hidden="true" size={16} />, label: "Export…", value: "export" }]),
-    ...(props.onSync === undefined || entry.writtenOn === undefined
-      ? []
-      : [
-          { icon: <History aria-hidden="true" size={16} />, label: "Versions…", value: "versions" },
-        ]),
-  ];
+  const tagging = useAddingTag();
   return (
-    <li className="artifact-card artifact-card--canvas">
+    <li className="artifact-card">
       <OctantButton
         className="artifact-card__button"
         onClick={() => props.onOpen(entry)}
         type="button"
         variant="bare"
       >
-        <span className="artifact-card__preview" aria-hidden="true">
-          {entry.preview === undefined ? (
-            // No picture yet: a drawing of its kind, so the card still reads as one.
-            <CanvasMiniature blocks={KIND_BLOCKS[entry.kind]} />
-          ) : (
-            // The markup is the host's own drawing, and the contract refuses
-            // script and external references before it can be carried at all.
-            <span
-              className="artifact-card__preview-svg"
-              dangerouslySetInnerHTML={{ __html: entry.preview.markup }}
-            />
-          )}
+        <span className="artifact-card__picture" aria-hidden="true">
+          <ArtifactPreview kind={entry.kind} markup={entry.preview?.markup} />
         </span>
-        <span className="artifact-card__body">
-          <span className="artifact-card__title">{entry.title}</span>
-          <span className="artifact-card__meta">
-            {props.withoutProject === true ? null : (
-              <>
-                <ArtifactProject entry={entry} /> ·{" "}
-              </>
-            )}
-            {KIND_LABEL[entry.kind]}
+        <span className="artifact-card__line">
+          <span className="artifact-card__title" title={entry.title}>
+            {entry.title}
           </span>
-          {entry.writtenOn === undefined ? null : (
-            <span className="artifact-card__meta">Written on {entry.writtenOn}</span>
+          {entry.shared ? <ArtifactShared /> : null}
+        </span>
+        <span className="oct-meta artifact-card__meta">
+          {props.withoutProject === true ? null : (
+            <>
+              <ArtifactProject entry={entry} /> ·{" "}
+            </>
           )}
-          <span className="artifact-card__footer">
-            <span className="artifact-card__share">
-              {entry.shared ? (
-                <>
-                  <Link aria-hidden="true" size={12} />
-                  Shared
-                </>
-              ) : (
-                <>
-                  <Lock aria-hidden="true" size={12} />
-                  Private
-                </>
-              )}
-            </span>
-            <span className="artifact-card__edited">
-              {artifactEditedAgo(String(entry.updatedAt), props.observedAt)}
-            </span>
-          </span>
+          {KIND_LABEL[entry.kind]} ·{" "}
+          <ArtifactEdited
+            at={String(entry.updatedAt)}
+            observedAt={props.observedAt}
+            on={entry.writtenOn}
+          />
         </span>
       </OctantButton>
-      {/*
-        The person's tags sit under the open control as quiet chips, not
-        inside it: a chip carries its own remove button, and a button cannot
-        hold a button. Adding one, exporting and versions wait in the card's
-        menu; as loose buttons under every card they read as part of the grid.
-      */}
+      {/* The tags stand beside the open control, not in it: each carries its own
+          remove button, and a button cannot hold a button. */}
       <ArtifactTags
-        adding={addingTag}
-        onAddingChange={setAddingTag}
+        adding={tagging.adding}
+        onAddingChange={tagging.setAdding}
         tags={entry.tags ?? []}
         variant="card"
         {...(props.onTagAdd === undefined
@@ -162,23 +126,7 @@ export function ArtifactCard(props: ArtifactCardProps) {
         }
         title={entry.title}
       />
-      {menuItems.length === 0 ? null : (
-        <OctantMenu
-          align="end"
-          items={menuItems}
-          onValueChange={(value) => {
-            if (value === "tag") setAddingTag(true);
-            else if (value === "export") props.onExport?.(entry);
-            else if (value === "versions") props.onSync?.(entry.canvasId);
-          }}
-          selectionMode="action"
-          trigger={<Ellipsis aria-hidden="true" size={16} />}
-          triggerClassName="artifact-card__menu"
-          triggerLabel={`More actions for ${entry.title}`}
-          triggerRef={menuTrigger}
-          value=""
-        />
-      )}
+      <ArtifactMenu {...props} className="artifact-card__menu" tagging={tagging} />
     </li>
   );
 }

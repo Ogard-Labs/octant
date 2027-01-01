@@ -87,6 +87,8 @@ const RANK_GAP_X = 48;
  */
 const CAPTION_CHAR_WIDTH = 7;
 const CAPTION_MARGIN = 8;
+/** An arrow's head, which a caption stands clear of. */
+const CAPTION_ARROW_HEAD = 12;
 const STACK_GAP_Y = 32;
 /** A transition that runs backward drops below the screens it passes. */
 const BACK_EDGE_DROP = 48;
@@ -379,7 +381,7 @@ export function layoutCanvasFlow(
     const from = ranks.get(String(edge.fromScreenId));
     const to = ranks.get(String(edge.toScreenId));
     if (caption === undefined || from === undefined || to !== from + 1) continue;
-    const room = caption.length * CAPTION_CHAR_WIDTH + 2 * CAPTION_MARGIN;
+    const room = caption.length * CAPTION_CHAR_WIDTH + 2 * CAPTION_MARGIN + CAPTION_ARROW_HEAD;
     gapBefore.set(to, Math.max(gapBefore.get(to) ?? RANK_GAP_X, room));
   }
 

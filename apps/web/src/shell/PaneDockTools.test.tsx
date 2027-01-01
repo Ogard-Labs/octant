@@ -1,10 +1,8 @@
-import { decodePaneId } from "@octant/contracts/shell";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Info, Monitor, PanelBottom, Rows2 } from "../ui/icons";
-import { StatusGlyph } from "../ui/StatusGlyph";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
 import {
   PaneDockToolGroup,
@@ -13,8 +11,6 @@ import {
   type PaneDockTools,
 } from "./PaneDockTools";
 import { SidePanelAddMenu, SidePanelEmptyPicker } from "./SidePanelTabBar";
-
-const paneId = decodePaneId("10000000-0000-4000-8000-000000000002");
 
 function button(
   id: DockToolButton["id"],
@@ -40,11 +36,9 @@ const model = (overrides: Partial<DockToolButtonsModel> = {}): DockToolButtonsMo
   ...overrides,
 });
 
-function header(tools: Partial<PaneDockTools> = {}, active = true) {
-  // A pane at rest draws its own thread's controls, here a checkout thread's.
+function header(tools: Partial<PaneDockTools> = {}) {
   const value: PaneDockTools = {
     model: model(),
-    activePaneId: paneId,
     sidePanelShown: false,
     bottomPanelShown: false,
     onPress: vi.fn(),
@@ -54,7 +48,7 @@ function header(tools: Partial<PaneDockTools> = {}, active = true) {
   };
   render(
     <PaneDockToolsContext.Provider value={value}>
-      <PaneDockToolGroup active={active} paneId={paneId} threadMode="code" />
+      <PaneDockToolGroup />
       <SidePanelWindowToggles />
     </PaneDockToolsContext.Provider>,
   );
@@ -84,32 +78,6 @@ describe("the thread's own controls at the end of its header", () => {
     // No row of tools: they open from the side panel's +.
     expect(screen.queryByRole("toolbar")).toBeNull();
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
-  });
-
-  it("leads with how many decisions wait on the person, in the focused pane alone, and opens them", async () => {
-    const onOpen = vi.fn();
-    header({ decisions: { count: 2, onOpen } });
-    const decisions = screen.getByRole("button", { name: "Decisions, 2 waiting" });
-    expect(screen.getAllByRole("button")[0]).toBe(decisions);
-    expect(decisions).toHaveTextContent("2");
-    await userEvent.click(decisions);
-    expect(onOpen).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    ["approval", "Decisions, 1 waiting: permission", "shield"],
-    ["user-input", "Decisions, 1 waiting: input", "question"],
-    [undefined, "Decisions, 1 waiting", "question"],
-  ] as const)("marks what waits as %s by its own glyph and word", (asks, name, glyph) => {
-    header({ decisions: { count: 1, asks, onOpen: vi.fn() } });
-    const mark = screen.getByRole("button", { name }).querySelector("svg");
-    const { container } = render(<StatusGlyph glyph={glyph} size={16} />);
-    expect(mark?.innerHTML).toBe(container.querySelector("svg")?.innerHTML);
-  });
-
-  it("shows no decisions beside a pane that is not focused", () => {
-    header({ decisions: { count: 2, onOpen: vi.fn() } }, false);
-    expect(screen.queryByRole("button", { name: /^Decisions/ })).toBeNull();
   });
 
   it("draws Environment as its own mark and the bottom panel as its own outline, so the tower stays the computer", () => {
@@ -146,7 +114,7 @@ describe("the thread's own controls at the end of its header", () => {
     const side = screen.getByRole("button", { name: "Hide side panel" });
     expect(side).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(side);
-    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith("side", side);
   });
 
   it("follows the focused header toggle when the side panel finishes loading", () => {
@@ -165,40 +133,17 @@ describe("the thread's own controls at the end of its header", () => {
     expect(pendingSidePanelFocus.current).toBe(false);
   });
 
-  it("hands each press to the shell with its pane, its panel and the button", async () => {
+  it("hands each press to the shell with its panel and the button", async () => {
     const tools = header();
     const side = screen.getByRole("button", { name: "Show side panel" });
     await userEvent.click(side);
-    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith("side", side);
     const bottom = screen.getByRole("button", { name: "Show bottom panel" });
     await userEvent.click(bottom);
-    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "bottom", bottom, false);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith("bottom", bottom);
     const environment = screen.getByRole("button", { name: "Environment" });
     await userEvent.click(environment);
-    expect(tools.onPress).toHaveBeenCalledWith(paneId, "environment", environment, false);
-  });
-
-  it("reads a press in the focused pane as its own in the first second after the window opens", async () => {
-    // The window's clock starts at its opening, so a press then reads a time
-    // under a second, which the unset mark (0) once passed for a press from rest.
-    vi.spyOn(performance, "now").mockReturnValue(250);
-    try {
-      const tools = header();
-      const side = screen.getByRole("button", { name: "Show side panel" });
-      await userEvent.click(side);
-      expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
-    } finally {
-      vi.restoreAllMocks();
-    }
-  });
-
-  it("reads both panels as hidden in a pane at rest, whose press only ever shows", async () => {
-    const tools = header({ bottomPanelShown: true }, false);
-    const side = screen.getByRole("button", { name: "Show side panel" });
-    expect(side).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("button", { name: "Show bottom panel" })).toBeInTheDocument();
-    await userEvent.click(side);
-    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, true);
+    expect(tools.onPress).toHaveBeenCalledWith("environment", environment);
   });
 
   it("draws no bottom panel toggle where the thread can have no bottom panel", () => {
@@ -213,7 +158,7 @@ describe("the thread's own controls at the end of its header", () => {
           onTogglePanel: vi.fn(),
         }}
       >
-        <PaneDockToolGroup active paneId={paneId} />
+        <PaneDockToolGroup />
       </PaneDockToolsContext.Provider>,
     );
     expect(screen.getAllByRole("button").map((item) => item.getAttribute("aria-label"))).toEqual([
@@ -232,7 +177,7 @@ describe("the thread's own controls at the end of its header", () => {
           onTogglePanel: vi.fn(),
         }}
       >
-        <PaneDockToolGroup active paneId={paneId} />
+        <PaneDockToolGroup />
       </PaneDockToolsContext.Provider>,
     );
     expect(container).toBeEmptyDOMElement();

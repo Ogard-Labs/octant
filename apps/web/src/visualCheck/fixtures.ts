@@ -612,6 +612,27 @@ const CODE_OBSERVATION = {
   branch: { kind: "named", name: "feature/issue-204" },
   changes: "dirty",
   changedFileCount: 4,
+  changedFiles: [
+    {
+      path: "apps/web/src/composer/ThreadComposer.tsx",
+      change: "modified",
+      insertions: 24,
+      deletions: 9,
+    },
+    {
+      path: "apps/web/src/composer/ThreadComposer.test.tsx",
+      change: "modified",
+      insertions: 31,
+      deletions: 0,
+    },
+    { path: "apps/web/src/composer/useSend.ts", change: "added", insertions: 6, deletions: 0 },
+    {
+      path: "apps/web/src/composer/composer.css",
+      change: "modified",
+      insertions: 0,
+      deletions: 3,
+    },
+  ],
   insertions: 61,
   deletions: 12,
   branchChanges: { baseRef: "origin/main", changedFileCount: 14, insertions: 368, deletions: 234 },
@@ -621,7 +642,7 @@ const CODE_OBSERVATION = {
   observedAt: "2026-08-18T08:55:00.000Z",
 } as unknown as CheckoutEnvironmentObservation;
 
-function threadPullRequest(
+export function threadPullRequest(
   number: number,
   title: string,
   facts: Readonly<Record<string, unknown>>,
@@ -1567,6 +1588,20 @@ export const FIRST_RUN_READINESS_WITHOUT_PROVIDER = summarizeFirstRunReadiness({
   instances: FIRST_RUN_SETUP_WITHOUT_PROVIDER.instances,
   observedByInstance: FIRST_RUN_SETUP_WITHOUT_PROVIDER.observedByInstance,
   discovery: FIRST_RUN_DISCOVERY,
+});
+
+/** A new computer: the scan ran and found nothing, and no account is set up. */
+export const FIRST_RUN_SETUP_NEW_COMPUTER = {
+  ...FIRST_RUN_SETUP_WITHOUT_PROVIDER,
+  instances: [],
+  discoverySnapshot: { ...FIRST_RUN_DISCOVERY.snapshot, candidates: [] },
+};
+
+export const FIRST_RUN_READINESS_NEW_COMPUTER = summarizeFirstRunReadiness({
+  providerStatus: "ready",
+  instances: [],
+  observedByInstance: new Map(),
+  discovery: { scanning: false, snapshot: FIRST_RUN_SETUP_NEW_COMPUTER.discoverySnapshot },
 });
 
 // --- Model picker ----------------------------------------------------------

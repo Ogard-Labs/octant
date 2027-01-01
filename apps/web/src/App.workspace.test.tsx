@@ -99,6 +99,7 @@ import {
   oldFolderlessThreadId,
   openAiProvider,
   leaveSettings,
+  liveBrowserSnapshot,
   openSettingsFromSidebar,
   openSidebarProject,
   otherProjectId,
@@ -150,56 +151,6 @@ async function openQuickDockTool(
   await findHeaderTools();
   if (tool === "Environment") await user.click(environmentButton());
   else await openFromPanelAdd(user, tool);
-}
-
-/** The checkout thread's Browser with a live page, as the host reads it. */
-function liveBrowserSnapshot(contextId: string) {
-  return {
-    status: "running",
-    threadId: checkoutThreadId,
-    context: {
-      contextId,
-      threadId: checkoutThreadId,
-      actionId: "40000000-0000-4000-8000-000000000001",
-      correlationId: "50000000-0000-4000-8000-000000000001",
-      authority: {
-        hostId: "local",
-        mode: "code",
-        projectId,
-        rootId: "70000000-0000-4000-8000-000000000001",
-        providerInstanceId: "80000000-0000-4000-8000-000000000001",
-        extension: { kind: "core" },
-      },
-      policy: {
-        profileMode: "isolated",
-        allowedOrigins: ["https://example.com"],
-        credentialFieldProtection: true,
-        maxConcurrentTabs: 1,
-        sessionTimeoutMs: 300_000,
-      },
-      state: "active",
-      createdAt: "2026-08-10T12:00:00.000Z",
-    },
-    observation: {
-      contextId,
-      actionId: "40000000-0000-4000-8000-000000000001",
-      correlationId: "50000000-0000-4000-8000-000000000001",
-      authority: {
-        hostId: "local",
-        mode: "code",
-        projectId,
-        rootId: "70000000-0000-4000-8000-000000000001",
-        providerInstanceId: "80000000-0000-4000-8000-000000000001",
-        extension: { kind: "core" },
-      },
-      url: "https://example.com/dashboard",
-      title: "Live dashboard",
-      screenshotDataUrl: "data:image/jpeg;base64,AQID",
-      observedAt: "2026-08-10T12:00:01.000Z",
-      stale: false,
-    },
-    evidence: [],
-  };
 }
 
 /** The palette opens on what needs you and recent threads; a command is found by typing it. */
@@ -310,8 +261,9 @@ describe("App", () => {
     await waitFor(() => expect(palette.contains(document.activeElement)).toBe(true));
   });
 
-  it("stands beside the threads: a row, a place and a shortcut leave it, and Back returns to what it covered", async () => {
+  it("lists its pages where the threads were: Escape, a place and a shortcut leave it, and Back returns to what it covered", async () => {
     const user = userEvent.setup();
+    const shell = checkoutShellBootstrap();
     render(
       <App
         folderlessThreadClient={chats()}
@@ -320,12 +272,16 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(checkoutShellBootstrap())}
+        shellClient={client({
+          ...shell,
+          settings: { ...shell.settings, sidebarCollapsedPresentation: "always" },
+        })}
       />,
     );
     const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
     // Read again at each use: the list is drawn anew as the window's first reads land.
-    const row = () => sidebar.getByRole("button", { name: /Older chat/ });
+    const row = () => sidebar.queryByRole("button", { name: /Older chat/ });
+    const pages = () => sidebar.queryByRole("navigation", { name: "Settings sections" });
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     await screen.findByRole("region", { name: "Workspace pane: Older chat" });
     // The thread's composer loads on demand and takes focus on mount. Under CI
@@ -335,12 +291,15 @@ describe("App", () => {
     expect(row()).toHaveAttribute("aria-current", "page");
     const settings = () => screen.queryByRole("region", { name: "Settings" });
 
-    // The thread it covers is still open, and its row no longer looks it.
+    // The thread it covers is still open. Settings' pages stand where its row
+    // was, and the search among them has the keyboard.
+    expect(pages()).toBeNull();
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(row()).toBeVisible();
-    expect(row()).not.toHaveAttribute("aria-current");
+    expect(row()).toBeNull();
+    expect(pages()).toBeVisible();
+    expect(sidebar.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
     expect(screen.queryByRole("region", { name: "Workspace pane: Older chat" })).toBeNull();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveAttribute(
       "aria-current",
@@ -357,12 +316,7 @@ describe("App", () => {
     expect(panes()).not.toHaveAttribute("hidden");
     expect(screen.getByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Account menu/ })).toHaveFocus();
-
-    // A thread's row.
-    await openSettingsFromSidebar(user);
-    await screen.findByRole("region", { name: "Settings" });
-    await user.click(row());
-    expect(settings()).toBeNull();
+    expect(pages()).toBeNull();
     expect(row()).toHaveAttribute("aria-current", "page");
 
     // A place, and then Settings over that place.
@@ -413,8 +367,10 @@ describe("App", () => {
     await user.click(await screen.findByText("Theme file"));
     const field = await screen.findByRole("textbox", { name: "Theme JSON" });
     await user.type(field, "Half a sentence");
-    await user.click(sidebar.getByRole("button", { name: /Older chat/ }));
+    await leaveSettings(user);
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    await user.click(sidebar.getByRole("button", { name: /Older chat/ }));
+    await screen.findByRole("region", { name: "Workspace pane: Older chat" });
 
     await openSettingsFromSidebar(user);
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
@@ -667,7 +623,7 @@ describe("App", () => {
       await waitFor(() => expect(pin).toHaveAccessibleName("Octant"));
       expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
       await user.click(within(views).getByRole("button", { name: "Overview" }));
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       expect(
         screen
           .getByRole("navigation", { name: "Project views" })
@@ -678,7 +634,7 @@ describe("App", () => {
         await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       expect(localStorage.getItem(key)).toBe("overview");
     } finally {
       localStorage.removeItem(key);
@@ -741,7 +697,7 @@ describe("App", () => {
     expect(await screen.findByRole("dialog", { name: "Archive Board papers?" })).toBeVisible();
   });
 
-  it("pins a Project to the rail from its card, and the tile opens its conversation", async () => {
+  it("pins a Project to the rail from its row, and the tile opens its conversation", async () => {
     const user = userEvent.setup();
     const codeApi = await projectConversationCodes();
     const shell = checkoutShellBootstrap();
@@ -765,8 +721,8 @@ describe("App", () => {
     await user.click(within(rail).getByRole("button", { name: "Projects" }));
     expect(within(rail).queryByRole("button", { name: /^Octant/ })).toBeNull();
 
-    await user.click(await screen.findByRole("button", { name: "Pin Octant to rail" }));
-    expect(await screen.findByRole("button", { name: "Unpin Octant from rail" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Actions for Octant" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Pin to rail" }));
     await waitFor(() =>
       expect(shellApi.execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1027,7 +983,7 @@ describe("App", () => {
     // Hide Project conversations and toggle inline Show workers in sidebar via the filter menu.
     const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
     const filterButton = within(sidebar).getByRole("button", {
-      name: /^(Project view filters|Thread list view)/,
+      name: /^List options/,
     });
     await user.click(filterButton);
     await user.click(
@@ -1176,7 +1132,7 @@ describe("App", () => {
         // 3. Hide via sidebar filter and restore: Activity pin stays intact.
         const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
         const filterButton = within(sidebar).getByRole("button", {
-          name: /^(Project view filters|Thread list view)/,
+          name: /^List options/,
         });
         await user.click(filterButton);
         await user.click(
@@ -1259,10 +1215,10 @@ describe("App", () => {
         />,
       );
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       await waitFor(() => expect(openConversation).toHaveBeenCalledOnce());
       await openSidebarProject(user, "Octant");
-      expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(await screen.findByRole("tab", { name: "Threads" })).toBeVisible();
       expect(openConversation).toHaveBeenCalledOnce();
       available = true;
       const views = screen.getByRole("navigation", { name: "Project views" });
@@ -1875,18 +1831,14 @@ describe("App", () => {
     expect(document.querySelector(".shell")).not.toHaveClass("shell-frame--standalone");
     fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
     await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Window",
+      within(screen.getByRole("group", { name: "Glass area" })).getByRole("button", {
+        name: "Whole window",
       }),
     );
     await waitFor(() =>
       expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
     );
-    await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Off",
-      }),
-    );
+    fireEvent.change(screen.getByRole("slider", { name: "Glass" }), { target: { value: "0" } });
     await waitFor(() => expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("opaque"));
     await leaveSettings(user);
     expect(document.querySelector(".shell")).toHaveClass("shell--material-opaque");
@@ -1931,7 +1883,11 @@ describe("App", () => {
     await waitFor(() => expect(macHost.list).toHaveBeenCalled());
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "General" }));
-    expect(await screen.findByText("Everything is optional and kept on this Mac.")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "Kept on this Mac, and used as the author of commits when Git has none.",
+      ),
+    ).toBeVisible();
   });
 
   it("paints the theme's own opaque surfaces in a browser, where no native host can resolve Glass", async () => {
@@ -2553,13 +2509,12 @@ describe("App", () => {
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
     expect(screen.queryByLabelText(/^Workspace mode/)).toBeNull();
     // New thread stands beside Search, outside the window drag region.
-    const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
-    expect(searchToggle).toBeVisible();
-    expect(searchToggle).toHaveClass("window-no-drag");
+    const listSearch = within(sidebar).getByRole("combobox", { name: "Search threads" });
+    expect(listSearch).toBeVisible();
     const create = within(sidebar).getByRole("button", { name: "New thread" });
     expect(create).toBeVisible();
     expect(create).not.toHaveAttribute("aria-haspopup");
-    expect(searchToggle.closest(".sidebar__primary-actions")).toContainElement(create);
+    expect(listSearch.closest(".sidebar__find")).toContainElement(create);
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
@@ -2646,9 +2601,8 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // Opening the head's search field and pressing Enter on text that matches
-    // nothing in the list hands it to the full search, which searches every mode.
-    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
+    // Pressing Enter in the head's search on text that matches nothing in the
+    // list hands it to the full search, which searches every mode.
     await user.type(
       within(sidebar).getByRole("combobox", {
         name: "Search threads",
@@ -3603,7 +3557,7 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: /Workspace pane:/ })).not.toBeInTheDocument();
     expect(document.querySelector(".settings-view")).toBeVisible();
     // General is the page Settings opens on, with who the person is first.
-    expect(screen.getByRole("heading", { level: 2, name: "Your identity" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Your profile setting" })).toBeVisible();
     expect(providerApi.bootstrap).toHaveBeenCalledTimes(1);
 
     await leaveSettings(user);
@@ -3617,16 +3571,14 @@ describe("App", () => {
     await screen.findByRole("searchbox", { name: "Search settings" });
 
     // Search is navigation: typing "material" shows a result list, and
-    // selecting the Transparency result deep-links to Appearance.
+    // selecting the Glass result deep-links to Appearance.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "material");
     const listbox = await screen.findByRole("listbox", { name: "Settings search results" });
     listbox.focus();
     fireEvent.keyDown(listbox, { key: "ArrowDown" });
     fireEvent.keyDown(listbox, { key: "Enter" });
-    expect(screen.getByRole("group", { name: "Transparency" })).toBeVisible();
-    expect(
-      screen.queryByRole("heading", { level: 2, name: "Your identity" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Glass setting" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Your profile setting" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("listbox", { name: "Settings search results" }),
     ).not.toBeInTheDocument();
@@ -3938,7 +3890,15 @@ describe("App", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Image" }));
 
     const generator = await screen.findByRole("region", { name: "Image generator" });
-    expect(await within(generator).findByRole("button", { name: "Create image" })).toBeEnabled();
+    // The page is the maker itself, ready for the first words.
+    await user.type(
+      await within(generator).findByRole("textbox", { name: "Image prompt" }),
+      "A harbor at dawn",
+    );
+    expect(within(generator).getByRole("button", { name: "Generate" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(within(generator).queryByText(/No image profile yet/)).not.toBeInTheDocument();
   });
 

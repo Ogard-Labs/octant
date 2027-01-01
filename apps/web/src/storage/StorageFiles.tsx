@@ -82,7 +82,7 @@ function Review({
       ) : null}
       <div className="storage-actions">
         <OctantButton
-          variant="outline"
+          variant="secondary"
           disabled={busy || link.status === "unconfirmed"}
           onClick={() => send({ kind: "dismiss", ...ids })}
         >
@@ -90,7 +90,7 @@ function Review({
         </OctantButton>
         {link.status !== "unconfirmed" ? (
           <OctantButton
-            variant="outline"
+            variant="secondary"
             disabled={busy}
             onClick={() => send({ kind: "proposal-copy", ...ids })}
           >
@@ -218,7 +218,7 @@ function VersionHistory(props: {
             }}
           />
           <OctantButton
-            variant="outline"
+            variant="secondary"
             disabled={busy || from === to}
             onClick={() => void compare()}
           >
@@ -390,7 +390,7 @@ export function StorageFiles(props: FilesProps) {
             per file stay here for seven days, with a 128 MiB limit across this computer. The oldest
             expire first. Turning this off stops future capture.
           </p>
-          <OctantButton variant="outline" disabled={busy} onClick={() => setAction("clear")}>
+          <OctantButton variant="secondary" disabled={busy} onClick={() => setAction("clear")}>
             Clear history
           </OctantButton>
           {links.length === 0 ? <p>No linked files are available in this thread.</p> : null}
@@ -410,14 +410,14 @@ export function StorageFiles(props: FilesProps) {
             </p>
             <div className="storage-actions">
               <OctantButton
-                variant="outline"
+                variant="secondary"
                 disabled={busy || link.status === "unavailable"}
                 onClick={() => void send({ kind: "open", ...ids })}
               >
                 Open original
               </OctantButton>
               <OctantButton
-                variant="outline"
+                variant="secondary"
                 disabled={busy || link.status === "unavailable"}
                 onClick={() => setHistory(link)}
               >
@@ -430,7 +430,7 @@ export function StorageFiles(props: FilesProps) {
               ) : null}
               {link.remembered ? (
                 <OctantButton
-                  variant="outline"
+                  variant="secondary"
                   disabled={busy}
                   onClick={() => void send({ kind: "revoke", ...ids })}
                 >
@@ -555,7 +555,7 @@ export function StorageFiles(props: FilesProps) {
                 </OctantButton>
               </>
             ) : null}
-            <OctantButton variant="outline" onClick={() => setCopy(true)}>
+            <OctantButton variant="secondary" onClick={() => setCopy(true)}>
               Save a copy
             </OctantButton>
             <OctantDialogPresence>

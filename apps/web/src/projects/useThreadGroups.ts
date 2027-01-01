@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import type { ThreadGroupsController, ThreadGroupStore } from "./threadGroupStore";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { GroupThread, ThreadGroupsController, ThreadGroupStore } from "./threadGroupStore";
 
 export interface UseThreadGroupsInput {
   readonly enabled: boolean;
@@ -37,4 +37,34 @@ export function useThreadGroups(input: UseThreadGroupsInput): ThreadGroupsContro
   }, [baseUrl, enabled, fetchPort, windowCapability]);
   useEffect(() => void store?.refresh(), [store, input.refreshToken]);
   return useSyncExternalStore(store?.subscribe ?? neverChanges, store?.controller ?? nothing);
+}
+
+/**
+ * Makes a group of the threads, or an empty one, whether or not groups are on.
+ * While they are off it turns them on first, as choosing the Groups view does,
+ * and the group is made once the host's groups have been read.
+ */
+export function useNewThreadGroup(input: {
+  readonly groups: ThreadGroupsController | undefined;
+  /** Resolves to false when the host refused, and then no group is made. */
+  readonly turnOn: () => Promise<boolean>;
+}): (threads: ReadonlyArray<GroupThread>) => void {
+  const { groups } = input;
+  const latest = useRef(input);
+  latest.current = input;
+  const asked = useRef<ReadonlyArray<GroupThread>>(undefined);
+  useEffect(() => {
+    const threads = asked.current;
+    if (groups === undefined || threads === undefined) return;
+    asked.current = undefined;
+    void groups.groupThreads(threads);
+  }, [groups]);
+  return useCallback((threads) => {
+    const now = latest.current;
+    if (now.groups !== undefined) return void now.groups.groupThreads(threads);
+    asked.current = threads;
+    void now.turnOn().then((on) => {
+      if (!on) asked.current = undefined;
+    });
+  }, []);
 }

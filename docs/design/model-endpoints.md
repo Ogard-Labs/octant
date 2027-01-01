@@ -32,7 +32,8 @@ cancellation of known active jobs, without promising remote termination.
 The Code thread's separate disclosure reviews the exact text and asks for
 remote execution and cost consent per job. No key is entered in that review.
 A local window or a paired device changes the setting or submits a job
-(maintainer decision, 2026-11-12; not built yet: today only a local window can).
+(maintainer decision, 2026-11-12; built for a device the host's own person
+paired).
 Protocol and account
 eligibility follow [Provider cloud sessions](provider-runtimes.md#provider-cloud-sessions);
 this toggle is not evidence of API access or a successful billed call.
@@ -175,7 +176,9 @@ first, since most people never need an endpoint. **Add endpoint** is part of the
 list. An endpoint is a single link named with its state ("Team gateway, not
 working, open details"). It says its name, who is signed in, or the host and
 "API key" or "No key", its state in words and never by colour alone, and how
-many of its models are shown. The states are Ready, Sign in to use, Sign in
+many of its models are shown. All of that stands on one line under the name, as
+a configured provider's does, and a row that needs only a button has it before
+its arrow. The states are Ready, Sign in to use, Sign in
 again, Signed out, Checking…, Can't connect, Key refused, Request denied, Can't
 read key, Key needed, No access, Sign-in doesn't match, Not working, No models
 yet, Not checked yet, and Off. Key refused is only a key the service rejected

@@ -18,7 +18,11 @@ import type { EnvironmentAddItem } from "./EnvironmentAddMenu";
 import { EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
 import { focusAfterMenu } from "./focusAfterMenu";
-import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
+import { onServer, useServerFolderPlace } from "./serverPlace";
+import {
+  ThreadEnvironmentPanel,
+  type ThreadEnvironmentSummaryFacts,
+} from "./ThreadEnvironmentPanel";
 import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
 import { ThreadMovePromptScope } from "./threadMove/ThreadMovePromptScope";
 import { useRoutineAdds } from "./useRoutineAdds";
@@ -82,6 +86,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
   const environmentOpen = props.environmentOpen === true;
   const [project, setProject] = useState<FolderProject | undefined>(undefined);
   const [thread, setThread] = useState<ThreadWithFolderGrant | undefined>(undefined);
+  const server = useServerFolderPlace(thread);
   const workingFolderRow = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -182,6 +187,11 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
       : thread.workingFolderId === undefined
         ? workingFolderLabel(thread.workingDirectory ?? ".")
         : `${project?.workingFolders?.find((folder) => folder.id === thread.workingFolderId)?.label ?? "Working folder unavailable"}${String(thread.workingDirectory ?? ".") === "." ? "" : ` / ${thread.workingDirectory}`}`;
+  const summary: ThreadEnvironmentSummaryFacts = {
+    identity: projection.identity,
+    ...(project === undefined ? {} : { path: project.binding.canonicalRoot }),
+    ...(workingFolder === undefined ? {} : { workingLocation: workingFolder }),
+  };
   const onTurnIntoProject = props.onTurnIntoProject;
   const folderRows: ReadonlyArray<ReactNode> = [
     !scratchProject || project === undefined || onTurnIntoProject === undefined ? null : (
@@ -284,11 +294,7 @@ export function FolderEnvironment(props: FolderEnvironmentProps) {
             )}
           </>
         }
-        summary={{
-          identity: projection.identity,
-          ...(project === undefined ? {} : { path: project.binding.canonicalRoot }),
-          ...(workingFolder === undefined ? {} : { workingLocation: workingFolder }),
-        }}
+        summary={server === undefined ? summary : onServer(server, summary)}
         threadId={String(props.tab.threadId)}
         threadMove={props.threadMove}
         threadTitle={props.tab.title}

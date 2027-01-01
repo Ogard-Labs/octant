@@ -738,7 +738,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           marginTop: onComputerPage ? 0 : mobileSpacing.lg,
           gap: mobileSpacing.sm,
           borderTopWidth: onComputerPage ? 0 : StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
+          borderTopColor: colors.edge,
           paddingTop: onComputerPage ? 0 : mobileSpacing.md,
         },
         title: {
@@ -775,7 +775,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         group: onComputerPage
           ? {
               backgroundColor: colors.surfaceElevatedSolid,
-              borderColor: colors.hairline,
+              borderColor: colors.edge,
               borderRadius: radii.md,
               borderWidth: StyleSheet.hairlineWidth,
               gap: mobileSpacing.md,

@@ -131,6 +131,19 @@ async function selectFirstRepository() {
   fireEvent.click(option);
 }
 
+async function openFilter(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /^Filter/ }));
+  await screen.findByRole("menu");
+}
+
+/** Narrows the list by one of the Filter menu's choices and closes the menu. */
+async function chooseFilter(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await openFilter(user);
+  await user.click(screen.getByRole("menuitemradio", { name }));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+}
+
 describe("GitHubIssueBrowser", () => {
   it("opens on the page header with the repository beside the title, and no Back of its own", () => {
     const readCatalogue = vi.fn(async () => ({ kind: "recent-repositories", rows: [] }) as const);
@@ -202,7 +215,7 @@ describe("GitHubIssueBrowser", () => {
     render(<GitHubIssueBrowser client={client} />);
     expect(await screen.findByText("Login timeout")).toBeVisible();
     expect(screen.getByText(/1 of 2 repositories/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Closed" }));
+    await chooseFilter(userEvent.setup(), "Closed");
     expect(await screen.findByText("Third page row")).toBeVisible();
     await act(async () => slow.resolve(issuesPageOne));
     expect(screen.queryByText("Login timeout")).toBeNull();
@@ -301,10 +314,11 @@ describe("GitHubIssueBrowser", () => {
     render(<GitHubIssueBrowser client={client} />);
     fireEvent.click(await screen.findByText("Issue 1"));
     const article = await screen.findByRole("article");
-    const age = screen.getByText(/^Updated /, { selector: "time" });
+    const refresh = screen.getByRole("button", { name: "Refresh issues" });
     offline = true;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
-    expect(age).toBeVisible();
+    fireEvent.click(refresh);
+    // What is on screen is still from the last read, and Refresh says how old.
+    expect(refresh).toHaveAttribute("title", "Refresh issues · Updated just now");
     expect(screen.getByRole("button", { name: "Refresh issues", busy: true })).toBeVisible();
     expect(article).toBeVisible();
     expect(await screen.findByText(/Offline/)).toBeVisible();
@@ -402,7 +416,6 @@ describe("GitHubIssueBrowser", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Login timeout/ }));
     const detail = await screen.findByRole("article", { name: "Issue #2" });
     const start = within(detail).getByRole("button", { name: "Start a thread" });
-    expect(start).toHaveAttribute("data-variant", "default");
     fireEvent.click(start);
     expect(onStartThread).toHaveBeenCalledWith({
       owner: "octant",
@@ -477,7 +490,7 @@ describe("GitHubIssueBrowser", () => {
 
     expect(detail).toHaveAttribute("data-layout", "issues");
     const title = detail.querySelector("h1.pr-detail__title");
-    const meta = detail.querySelector("p.pr-detail__meta");
+    const meta = detail.querySelector(".pr-detail__facts");
     expect(title).not.toBeNull();
     expect(meta).not.toBeNull();
     const content = detail.querySelector(".pr-detail__content") as Node;
@@ -675,7 +688,7 @@ describe("GitHubIssueBrowser", () => {
 
     expect(await screen.findByRole("button", { name: /Other repo/ })).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Issue #1" })).not.toBeInTheDocument();
-    expect(screen.getByText("Select an issue to read it")).toBeInTheDocument();
+    expect(document.querySelector(".pr-page__detail")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Repository: octant/repo-2" }));
     await user.click(await screen.findByRole("button", { name: /^All repositories/ }));
     expect(await screen.findByText("Login timeout")).toBeVisible();
@@ -764,7 +777,7 @@ describe("GitHubIssueBrowser", () => {
     await waitFor(() =>
       expect(screen.queryByRole("article", { name: "Issue #1" })).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("Select an issue to read it")).toBeInTheDocument();
+    expect(document.querySelector(".pr-page__detail")).toBeNull();
   });
 
   it("renders unavailable reason, remediation, and retry delay", async () => {
@@ -817,7 +830,7 @@ describe("GitHubIssueBrowser", () => {
     expect(screen.queryByText("No issues match.")).not.toBeInTheDocument();
   });
 
-  it("says the rows under a failed refresh are old and offers no reader prompt beside an empty list", async () => {
+  it("says the rows under a failed refresh are old and gives an empty list the whole page", async () => {
     let limited = false;
     let empty = false;
     const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
@@ -850,7 +863,7 @@ describe("GitHubIssueBrowser", () => {
       throw new Error(`unexpected ${request.kind}`);
     });
     render(<GitHubIssueBrowser client={makeClient(readCatalogue)} />);
-    expect(await screen.findByText("Select an issue to read it")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Login timeout/ })).toBeVisible();
 
     limited = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh issues" }));
@@ -867,7 +880,7 @@ describe("GitHubIssueBrowser", () => {
     empty = true;
     fireEvent.click(within(notice).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("No open issues")).toBeInTheDocument();
-    expect(screen.queryByText("Select an issue to read it")).not.toBeInTheDocument();
+    expect(document.querySelector(".pr-page__detail")).toBeNull();
   });
 
   it("goes back to the list column and its empty state when the list empties under a chosen issue", async () => {
@@ -989,15 +1002,10 @@ describe("GitHubIssueBrowser", () => {
           "data-forge-state",
           state,
         );
-        expect(within(row).getByText(/^#\d+$/)).toHaveAttribute("data-forge-state", state);
         fireEvent.click(row);
         const number = closedRows.find((issue) => issue.title === title)?.number;
         const article = await screen.findByRole("article", { name: `Issue #${number}` });
         expect(within(article).getByText(words, { exact: true })).toBeVisible();
-        // The reader's chip says the state; its number keeps the meta ink.
-        const where = within(article).getByText(new RegExp(`· #${String(number)}$`));
-        expect(where).not.toHaveAttribute("data-forge-state");
-        expect(where.querySelector("[data-forge-state]")).toBeNull();
       }
 
       const glyph = (title: string) =>
@@ -1013,30 +1021,31 @@ describe("GitHubIssueBrowser", () => {
       render(<GitHubIssueBrowser client={client} />);
       await selectFirstRepository();
       await screen.findByRole("button", { name: /Shipped/ });
-      expect(screen.queryByRole("group", { name: "Closed reason" })).toBeNull();
+      const reasons = () => screen.queryByRole("group", { name: "Closed as" });
+      await openFilter(user);
+      expect(reasons()).toBeNull();
 
-      const states = screen.getByRole("group", { name: "Issue state" });
-      await user.click(within(states).getByRole("button", { name: "Closed" }));
-      const reasons = screen.getByRole("group", { name: "Closed reason" });
-      expect(
-        within(reasons)
-          .getAllByRole("button")
-          .map((chip) => chip.textContent),
-      ).toEqual(["All closed", "Completed", "Not planned"]);
-      expect(within(reasons).getByRole("button", { name: "All closed" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      const state = (name: string) => screen.getByRole("menuitemradio", { name });
+      await user.click(state("Closed"));
+      const offered = within(reasons() as HTMLElement).getAllByRole("menuitemradio");
+      expect(offered.map((item) => item.textContent)).toEqual([
+        "All closed",
+        "Completed",
+        "Not planned",
+      ]);
+      expect(offered[0]).toHaveAttribute("aria-checked", "true");
       await waitFor(() => expect(lastIssuesRead(readCatalogue)).toMatchObject({ state: "closed" }));
       expect(lastIssuesRead(readCatalogue)).not.toHaveProperty("closedReason");
 
-      await user.click(within(reasons).getByRole("button", { name: "Not planned" }));
+      await user.click(state("Not planned"));
       await waitFor(() =>
         expect(lastIssuesRead(readCatalogue)).toMatchObject({
           state: "closed",
           closedReason: "not-planned",
         }),
       );
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
       await user.click(await screen.findByRole("button", { name: "Load more issues" }));
       await waitFor(() =>
         expect(lastIssuesRead(readCatalogue)).toMatchObject({
@@ -1045,17 +1054,14 @@ describe("GitHubIssueBrowser", () => {
         }),
       );
 
-      await user.click(within(states).getByRole("button", { name: "All" }));
-      expect(screen.queryByRole("group", { name: "Closed reason" })).toBeNull();
+      await openFilter(user);
+      await user.click(state("All"));
+      expect(reasons()).toBeNull();
       await waitFor(() => expect(lastIssuesRead(readCatalogue)).toMatchObject({ state: "all" }));
       expect(lastIssuesRead(readCatalogue)).not.toHaveProperty("closedReason");
 
-      await user.click(within(states).getByRole("button", { name: "Closed" }));
-      expect(
-        within(screen.getByRole("group", { name: "Closed reason" })).getByRole("button", {
-          name: "All closed",
-        }),
-      ).toHaveAttribute("aria-pressed", "true");
+      await user.click(state("Closed"));
+      expect(state("All closed")).toHaveAttribute("aria-checked", "true");
     });
 
     it("narrows every repository to the chosen reason when listing all of them", async () => {
@@ -1082,8 +1088,9 @@ describe("GitHubIssueBrowser", () => {
       render(<GitHubIssueBrowser client={makeClient(readCatalogue)} storage={memoryStorage()} />);
       await screen.findByText("No open issues");
 
-      await user.click(screen.getByRole("button", { name: "Closed" }));
-      await user.click(screen.getByRole("button", { name: "Completed" }));
+      await openFilter(user);
+      await user.click(screen.getByRole("menuitemradio", { name: "Closed" }));
+      await user.click(screen.getByRole("menuitemradio", { name: "Completed" }));
 
       await waitFor(() => {
         for (const name of ["repo-1", "repo-2"]) {
@@ -1142,7 +1149,7 @@ describe("GitHubIssueBrowser", () => {
       );
     }
 
-    it("draws an issue as a title and one meta line with the number at the trailing edge", async () => {
+    it("draws an issue as a title and one meta line that starts with its number", async () => {
       render(<GitHubIssueBrowser client={acrossClient()} storage={memoryStorage()} />);
 
       const row = await screen.findByRole("button", { name: /Newest in repo-2/ });
@@ -1150,13 +1157,13 @@ describe("GitHubIssueBrowser", () => {
       expect(within(row).getByRole("img", { name: "Open" })).toBeInTheDocument();
       expect(within(row).getByText("octant/repo-2")).toBeVisible();
       expect(within(row).getByText("octocat")).toBeVisible();
-      expect(within(row).getByText("#40")).toHaveClass("work-list__number");
+      expect(row.querySelector(".work-list__meta")?.firstElementChild).toHaveTextContent("#40");
       expect(
         within(screen.getByRole("button", { name: /Closed one/ })).getByRole("img", {
           name: "Closed",
         }),
       ).toBeInTheDocument();
-      expect(await screen.findByText("3 issues")).toBeVisible();
+      expect(await screen.findByText("3 open issues")).toBeVisible();
     });
 
     it("sorts from an icon menu and offers Repository only across repositories", async () => {
@@ -1228,22 +1235,19 @@ describe("GitHubIssueBrowser", () => {
       }
     });
 
-    it("lays the list column and the reading pane out as the pull request page does", async () => {
+    it("gives the list the whole page until an issue is opened, with its tools in the bar", async () => {
       const { container } = render(
         <GitHubIssueBrowser client={acrossClient()} storage={memoryStorage()} />,
       );
       await screen.findByText("Newest in repo-2");
       expect(container.querySelector(".pr-page > .pr-page__frame > .pr-page__list")).not.toBeNull();
-      expect(container.querySelector(".pr-page__frame > .pr-page__detail")).not.toBeNull();
-      const chips = screen.getByRole("group", { name: "Issue state" });
-      expect(
-        within(chips)
-          .getAllByRole("button")
-          .map((chip) => chip.textContent),
-      ).toEqual(["Open", "Closed", "All"]);
-      expect(
-        container.querySelector(".pr-page__frame > .surface__head .surface-header"),
-      ).toContainElement(screen.getByRole("heading", { level: 1, name: "Issues" }));
+      expect(container.querySelector(".pr-page__frame > .pr-page__detail")).toBeNull();
+      const bar = container.querySelector(".surface__head");
+      expect(bar).toContainElement(screen.getByRole("searchbox", { name: "Search GitHub issues" }));
+      expect(bar).toContainElement(screen.getByRole("button", { name: "Filter" }));
+      expect(container.querySelector(".surface__head .surface-header")).toContainElement(
+        screen.getByRole("heading", { level: 1, name: "Issues" }),
+      );
     });
   });
 });

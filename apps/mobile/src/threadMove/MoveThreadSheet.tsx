@@ -560,10 +560,7 @@ function Review(
               onChangeText={setPrompt}
               placeholder={MOVE_COPY.message}
               placeholderTextColor={colors.textTertiary}
-              style={[
-                styles.message,
-                { color: colors.textPrimary, borderTopColor: colors.hairline },
-              ]}
+              style={[styles.message, { color: colors.textPrimary, borderTopColor: colors.edge }]}
               testID="mobile-move-message"
               value={prompt}
             />
@@ -613,7 +610,7 @@ function Entry(props: { readonly entry: MoveReviewEntry; readonly last: boolean 
   const [open, setOpen] = useState(entry.folded !== true);
   const divider = last
     ? null
-    : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline };
+    : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge };
   const items = open ? (entry.items ?? []) : [];
   const text = <Text style={[styles.entryText, { color: colors.textPrimary }]}>{entry.text}</Text>;
   return (
@@ -672,7 +669,7 @@ function FileChoice(props: {
         styles.file,
         props.last
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={`mobile-move-file-${props.path}`}
     >

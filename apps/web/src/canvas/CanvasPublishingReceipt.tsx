@@ -86,18 +86,18 @@ export function CanvasPublishingReceipt({
     }
   }
   return (
-    <div className="canvas-export" data-testid="canvas-export-panel">
+    <div className="artifact-panel" data-dialog-body="true" data-testid="canvas-export-panel">
       <OctantDialogHeader title="Export" titleId="canvas-export-title" />
-      <div role="status" aria-atomic="false" className="canvas-export__form">
+      <div role="status" aria-atomic="false" className="artifact-part">
         <p
           ref={result}
           tabIndex={-1}
           id="canvas-export-description"
-          className="canvas-export__description wrap-anywhere"
+          className="artifact-panel__status wrap-anywhere"
         >
           {link.description}
         </p>
-        <p className="canvas-export__note">
+        <p className="artifact-panel__note">
           <span id="canvas-export-address" className="select-text">
             {link.href}
           </span>
@@ -114,7 +114,7 @@ export function CanvasPublishingReceipt({
           <OctantButton
             aria-describedby="canvas-export-description canvas-export-address"
             aria-disabled={copyState === "copying"}
-            variant="outline"
+            variant="secondary"
             type="button"
             onClick={() => void copy()}
           >

@@ -155,11 +155,18 @@ describe("ThreadSearchOverlay", () => {
     const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
       "Release branchNo Project",
-      // The Project's mark stands before its name; a thread with none is words alone.
-      "Release checklistOCOctant",
+      "Release checklistOctant",
       "Release notesNo Project",
       "Release planNo Project",
       "Release archiveNo ProjectArchived",
+    ]);
+    // The Project's mark stands before its name; a thread with none is words alone.
+    expect(options.map((option) => option.querySelector(".project-mark") !== null)).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
     ]);
   });
 

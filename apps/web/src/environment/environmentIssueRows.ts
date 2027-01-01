@@ -9,9 +9,11 @@ import {
 import { linkedIssueKey, linkedIssueReference, sameIssue } from "../projects/threadRowPullRequests";
 import {
   trackerReferenceIdentity,
+  type TrackerIssueFacts,
   type TrackerReferenceDisplay,
 } from "../tracker/trackerReferenceResolve";
 import { issueForgeState, type IssueForgeState } from "../ui/forgeState";
+import { PRIORITY_WORD } from "./IssueMarks";
 import {
   touchedIssueIsFinished,
   touchedIssueKey,
@@ -20,7 +22,7 @@ import {
 } from "./touchedIssues";
 
 /** One issue of Environment's list, whether linked, written to, or both. */
-export interface EnvironmentIssueRow {
+export interface EnvironmentIssueRow extends TrackerIssueFacts {
   readonly key: string;
   readonly forge: "github" | "linear";
   /** `#12` or `ENG-12`. */
@@ -140,6 +142,8 @@ function linkedRow(
       state: answer.stateName ?? STATE_WORD[forgeState] ?? sentenceCase(answer.state),
       forgeState,
       url: answer.url,
+      ...(answer.priority === undefined ? {} : { priority: answer.priority }),
+      ...(answer.assignees === undefined ? {} : { assignees: answer.assignees }),
     },
     true,
   );
@@ -161,11 +165,35 @@ function named(facts: IssueFacts, linked: boolean): EnvironmentIssueRow {
       facts.title,
       facts.repository,
       facts.state,
+      facts.priority === undefined ? undefined : PRIORITY_WORD[facts.priority].toLowerCase(),
+      facts.assignees === undefined ? undefined : `assigned to ${facts.assignees.join(", ")}`,
       linked ? "linked to this thread" : undefined,
     ]
       .filter((part): part is string => part !== undefined)
       .join(", "),
   };
+}
+
+/** Rows always in view; the rest stand behind "Show N more". */
+const ISSUES_IN_VIEW = 3;
+
+/** Closed, done or given up: whatever its tracker calls it, nothing is left to do. */
+export function issueIsSettled(row: EnvironmentIssueRow): boolean {
+  return row.forgeState !== "open" && row.forgeState !== "unknown";
+}
+
+/**
+ * The issues a person works on stand in view: the linked ones, then those the
+ * thread wrote to that are still open. With neither, the newest one says that
+ * the thread has issues at all.
+ */
+export function foldIssueRows(rows: ReadonlyArray<EnvironmentIssueRow>): {
+  readonly inView: ReadonlyArray<EnvironmentIssueRow>;
+  readonly folded: ReadonlyArray<EnvironmentIssueRow>;
+} {
+  const current = rows.filter((row) => row.linked || !issueIsSettled(row));
+  const inView = (current.length === 0 ? rows.slice(0, 1) : current).slice(0, ISSUES_IN_VIEW);
+  return { inView, folded: rows.filter((row) => !inView.includes(row)) };
 }
 
 /** GitHub says "closed" where a team's workflow says "In Progress". */

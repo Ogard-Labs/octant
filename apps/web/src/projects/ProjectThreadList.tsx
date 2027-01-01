@@ -120,7 +120,7 @@ import { OctantContextMenuRoot, OctantContextMenuTrigger } from "../ui/base/Octa
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
-import { interfaceLocale } from "../theme/interfaceLocale";
+import { formatDateTime } from "../theme/timestampFormat";
 
 /**
  * Thread rows and their honest states, shared by the Project sidebar and the
@@ -184,16 +184,6 @@ export function ProjectThreadStatus(props: { readonly sources: readonly ProjectT
  */
 export { threadRowShortAge };
 
-const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(interfaceLocale, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? date.toLocaleString() : formatter.format(date);
-}
-
 export function threadRowAgeFact(
   thread: {
     readonly wakeLabel?: string;
@@ -221,7 +211,7 @@ export function threadRowAgeFact(
   if (label === undefined || thread.updatedAt === undefined) return undefined;
   // The tooltip and the spoken label carry the full moment, which the one
   // short word at the row's edge cannot.
-  const title = `Updated ${formatThreadTimestamp(thread.updatedAt, THREAD_UPDATED_FORMAT)}`;
+  const title = `Updated ${formatDateTime(thread.updatedAt, { dateStyle: "medium", timeStyle: "short" })}`;
   return { label, title };
 }
 
@@ -984,6 +974,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...rowCounts,
         ...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount }),
         ...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount }),
+        ...(props.thread.pinned === true ? { pinned: true } : {}),
         ...(rowState.label === undefined ? {} : { state: rowState.label }),
         ...workingLine,
         ...(coordinatorProgress === undefined ? {} : { activity: coordinatorProgress }),
@@ -1071,6 +1062,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...drawnCounts}
         {...(rowTerminalCount === undefined ? {} : { runningTerminalCount: rowTerminalCount })}
         {...(rowSubagentCount === undefined ? {} : { runningSubagentCount: rowSubagentCount })}
+        {...(props.thread.pinned === true ? { pinned: true } : {})}
         {...(rowState.state === undefined ? {} : { state: rowState.state })}
         {...workingLine}
         {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
@@ -1248,7 +1240,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
         type="button"
         variant="bare"
       >
-        {showingAll ? "Show less" : `Show more (${String(foldedCount)})`}
+        {showingAll ? "Show less" : `Show ${String(foldedCount)} more`}
       </OctantButton>
     );
   // The fold sits outside the measured list: expanding a long list is what
@@ -1291,6 +1283,8 @@ export function VirtualThreadRows<T>(props: {
   readonly activeId?: string | undefined;
   /** A row being renamed: kept mounted so its field keeps what was typed. */
   readonly keptId?: string | undefined;
+  /** The room between two rows, as the list's own stylesheet gives a short one. */
+  readonly gap?: number;
   readonly row: (item: T) => ReactNode;
 }) {
   const { items, id } = props;
@@ -1306,7 +1300,7 @@ export function VirtualThreadRows<T>(props: {
       return item === undefined ? index : id(item);
     },
     getScrollElement: () => nearestScrollableAncestor(listRef.current),
-    gap: 2,
+    gap: props.gap ?? 2,
     overscan: THREAD_ROW_OVERSCAN,
     rangeExtractor: (range) => {
       const indexes = defaultRangeExtractor(range);

@@ -38,6 +38,7 @@ import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { Settings, Volume2, X } from "../ui/icons";
+import { VOICE_SYNTHESIS_TARGET } from "@octant/domain";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
   NavigatorAssistantController,
@@ -162,6 +163,18 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   const state = navigator.state;
   const readAloud = useReadAloud();
   const [readAloudOn, setReadAloudOn] = useState(false);
+  const [readAloudNotice, setReadAloudNotice] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (readAloud.voice !== "unavailable") setReadAloudNotice(undefined);
+    else if (readAloudOn) {
+      setReadAloudOn(false);
+      readAloud.stop();
+      setReadAloudNotice(
+        readAloud.unavailableReason ??
+          "The saved voice is unavailable. Choose another voice in Settings › Voice, images & video.",
+      );
+    }
+  }, [readAloud, readAloudOn]);
   // The reply on screen when read-aloud was switched on is not read: the
   // person has already seen it. Only replies that arrive afterwards speak.
   // `null` is the distinct baseline for "switched on with nothing on screen",
@@ -330,9 +343,9 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       props.onClose === undefined ? null : (
         <header className="navigator-panel__header">
           <div className="navigator-panel__identity">
-            {avatar}
+            {variant === "dock" ? null : avatar}
             <div className="navigator-panel__about">
-              <h2>Navigator</h2>
+              <h2 className={variant === "dock" ? "visually-hidden" : undefined}>Navigator</h2>
               {detail === undefined && !answering ? null : (
                 <p role="status">
                   {/* Two parts, because the panel's head is one row: the model gives
@@ -359,9 +372,21 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                 label={
                   readAloud.voice === "provider"
                     ? "Read replies aloud"
-                    : "Read replies aloud (system voice)"
+                    : readAloud.voice === "unavailable"
+                      ? "Read replies aloud (saved voice unavailable)"
+                      : "Read replies aloud (system voice)"
                 }
                 onClick={() => {
+                  if (readAloud.voice === "unavailable") {
+                    setReadAloudOn(false);
+                    readAloud.stop();
+                    setReadAloudNotice(
+                      readAloud.unavailableReason ??
+                        "The saved voice is unavailable. Choose another voice in Settings › Voice, images & video.",
+                    );
+                    return;
+                  }
+                  setReadAloudNotice(undefined);
                   const next = !readAloudOn;
                   setReadAloudOn(next);
                   lastHeardReply.current = latestReply?.key ?? null;
@@ -401,7 +426,8 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       {/* Reading is switched on in the header; this row exists only while a
           reply is being spoken or a voice refused, so it costs the
           conversation no room otherwise. */}
-      {state.kind === "ready" && (readAloud.speaking || readAloud.error !== undefined) ? (
+      {state.kind === "ready" &&
+      (readAloud.speaking || readAloud.error !== undefined || readAloudNotice !== undefined) ? (
         <div className="navigator-panel__read-aloud">
           {readAloud.speaking ? (
             <>
@@ -411,9 +437,29 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               </OctantButton>
             </>
           ) : null}
-          {readAloud.error === undefined ? null : (
-            <OctantAlert tone="warning">{readAloud.error}</OctantAlert>
-          )}
+          {readAloudNotice !== undefined || readAloud.error !== undefined ? (
+            <OctantAlert
+              {...(readAloud.voice === "unavailable"
+                ? {
+                    action: (
+                      <OctantButton
+                        onClick={() =>
+                          props.onOpenSettings(readAloud.settingsTarget ?? VOICE_SYNTHESIS_TARGET)
+                        }
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Change voice
+                      </OctantButton>
+                    ),
+                  }
+                : {})}
+              tone="warning"
+            >
+              {readAloudNotice ?? readAloud.error}
+            </OctantAlert>
+          ) : null}
         </div>
       ) : null}
 
@@ -457,7 +503,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               onClick={() => props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Open Navigator settings
             </OctantButton>

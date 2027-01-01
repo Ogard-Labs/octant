@@ -19,6 +19,8 @@ import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base
 import { useComposerArtifactCommands } from "./artifactCommands";
 import type { ComposerInputElement } from "./ComposerInput";
 import { commandListRef } from "./commandListRef";
+import { useSavedNotes } from "../todos/savedNotes";
+import { PROMPTS_AT_REST, savedPromptCommands, spacedReference } from "./savedPromptCommands";
 
 /** The provider's own slash commands a composer lists beside Octant's. */
 export interface ComposerProviderCommands {
@@ -82,7 +84,10 @@ const THREAD_DETAIL = /^thread:(?:front:(?:snooze|auto-settle)|reply-detail:)/;
  * alone, because a list of every page and thread buried them. What goes
  * somewhere else (pages, threads, Projects, Settings, tools) joins once the
  * query names it. Where a composer has none of the first three, a bare `/`
- * lists what there is.
+ * lists what there is. The person's saved prompts stand last at rest, the most
+ * recently changed ones, and rank with the rest once a query names one.
+ * `promptsLast` keeps them last under a query too, for prompts that arrived
+ * while the list was open: the rows already in it then stay in their order.
  */
 export function slashCommandRows(
   sources: {
@@ -90,8 +95,10 @@ export function slashCommandRows(
     readonly window: ReadonlyArray<OctantCommand>;
     readonly artifacts: ReadonlyArray<OctantCommand>;
     readonly provider: ReadonlyArray<OctantCommand>;
+    readonly prompts: ReadonlyArray<OctantCommand>;
   },
   query: string,
+  promptsLast = false,
 ): ReturnType<typeof groupOctantCommands> {
   const window = sources.window.filter((command) => command.action.kind === "run");
   const thread = [...sources.thread, ...window.filter(({ id }) => THIS_THREAD.test(id))].map(
@@ -100,10 +107,19 @@ export function slashCommandRows(
   const own = [...sources.artifacts, ...sources.provider];
   const elsewhere = window.filter(({ id }) => !THIS_THREAD.test(id));
   const atRest = [...thread.filter(({ id }) => !THREAD_DETAIL.test(id)), ...own];
+  if (query === "") {
+    return groupOctantCommands([
+      ...(atRest.length > 0 ? atRest : filterOctantCommands(elsewhere, query)),
+      ...sources.prompts.slice(0, PROMPTS_AT_REST),
+    ]);
+  }
   return groupOctantCommands(
-    query === "" && atRest.length > 0
-      ? atRest
-      : filterOctantCommands([...thread, ...own, ...elsewhere], query),
+    promptsLast
+      ? [
+          ...filterOctantCommands([...thread, ...own, ...elsewhere], query),
+          ...filterOctantCommands(sources.prompts, query),
+        ]
+      : filterOctantCommands([...thread, ...own, ...sources.prompts, ...elsewhere], query),
   );
 }
 
@@ -114,7 +130,9 @@ export function slashCommandRows(
  * `/name ` into the draft, which is sent to the runtime as the prompt.
  * Octant's artifact commands (`/doc`, `/sheet`, `/deck`, `/design`) write
  * theirs too, and the composer's send step reads them before anything is
- * sent (see `useArtifactCommandStep`).
+ * sent (see `useArtifactCommandStep`). A saved prompt writes its whole text;
+ * the window's list of them is read while a `/` list is open, and the list
+ * never waits for it.
  * Skills, plugin servers, and connectors are picked with `@` (see
  * `useComposerAtMenu`).
  */
@@ -128,47 +146,61 @@ export function useComposerSlashCommands(input: {
   const listId = useId();
   const octantCommands = useOctantCommands();
   const artifactCommands = useComposerArtifactCommands();
+  const [token, setToken] = useState<ReturnType<typeof parseSlashCommandToken>>();
+  const tokenIsCurrent =
+    token !== undefined && input.draft.slice(token.start, token.end) === `/${token.query}`;
+  const notes = useSavedNotes(tokenIsCurrent)?.read;
+  const savedNotes = notes === undefined || notes.status === "loading" ? undefined : notes.view;
+  const prompts = savedPromptCommands(savedNotes);
   const sources = useMemo(
     () => ({
       thread: input.threadCommands ?? [],
       window: octantCommands,
       artifacts: artifactCommands,
       provider: providerCommandEntries(input.provider),
+      prompts,
     }),
-    [input.threadCommands, octantCommands, artifactCommands, input.provider],
+    [input.threadCommands, octantCommands, artifactCommands, input.provider, prompts],
   );
   const offered = useMemo(() => slashCommandRows(sources, "").length > 0, [sources]);
-  const [token, setToken] = useState<ReturnType<typeof parseSlashCommandToken>>();
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [highlightedId, setHighlightedId] = useState<string>();
+  // The words after `/` were typed before the prompts were here.
+  const [promptsLate, setPromptsLate] = useState(false);
   // Rows stand under their group's label, each group once, in the order its
   // best match ranked; the arrow keys walk the rows in that same order.
   const groups = useMemo(
-    () => (token === undefined ? [] : slashCommandRows(sources, token.query)),
-    [sources, token],
+    () => (token === undefined ? [] : slashCommandRows(sources, token.query, promptsLate)),
+    [sources, token, promptsLate],
   );
   const matches = useMemo(() => groups.flatMap((group) => group.commands), [groups]);
-  const tokenIsCurrent =
-    token !== undefined && input.draft.slice(token.start, token.end) === `/${token.query}`;
   const open = tokenIsCurrent && offered;
+  // Kept on the chosen command, not on its place: rows can arrive around it.
+  const activeIndex = Math.max(
+    0,
+    matches.findIndex(({ id }) => id === highlightedId),
+  );
   const sync = (draft: string, caret: number | null) => {
     const next = parseSlashCommandToken(draft, caret);
     if (next?.start === token?.start && next?.end === token?.end && next?.query === token?.query) {
       return;
     }
     setToken(next);
-    setActiveIndex(0);
+    setPromptsLate(savedNotes === undefined);
+    setHighlightedId(undefined);
   };
   const choose = (command: OctantCommand) => {
     if (token === undefined || !tokenIsCurrent) return;
     const removed = applySlashCommandToken(input.draft, token);
-    const reference = command.action.kind === "address" ? command.action.reference : "";
+    const after = removed.draft.slice(removed.caretIndex);
+    const reference =
+      command.action.kind === "address" ? spacedReference(command.action.reference, after) : "";
     const applied = {
-      draft: `${removed.draft.slice(0, removed.caretIndex)}${reference}${removed.draft.slice(removed.caretIndex)}`,
+      draft: `${removed.draft.slice(0, removed.caretIndex)}${reference}${after}`,
       caretIndex: removed.caretIndex + reference.length,
     };
     input.onDraftChange(applied.draft, applied.caretIndex);
     setToken(undefined);
-    setActiveIndex(0);
+    setHighlightedId(undefined);
     queueMicrotask(() => {
       const textarea = input.textarea?.();
       if (textarea?.isConnected !== true) return;
@@ -187,7 +219,7 @@ export function useComposerSlashCommands(input: {
       const command = matches[index];
       if (command !== undefined) choose(command);
     },
-    onActiveIndexChange: setActiveIndex,
+    onActiveIndexChange: (index) => setHighlightedId(matches[index]?.id),
     onDismiss: open ? () => setToken(undefined) : undefined,
   });
   const active = open && listbox.activeIndex >= 0 ? matches[listbox.activeIndex] : undefined;
@@ -261,6 +293,7 @@ export function ComposerSlashTypeahead(props: {
                   {
                     active,
                     className: "folderless-composer__command-row",
+                    ...(command.preview === undefined ? {} : { "data-saved-text": "" }),
                     id: `${controller.listId}-${command.id}`,
                     key: command.id,
                     onClick: () => controller.choose(command),
@@ -283,7 +316,7 @@ export function ComposerSlashTypeahead(props: {
                   createElement(
                     "span",
                     { className: "folderless-composer__command-meta" },
-                    command.detail,
+                    command.detail ?? command.preview,
                   ),
                   chord === undefined
                     ? null

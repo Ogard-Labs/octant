@@ -132,7 +132,7 @@
 /* Under the unpinned card it is a card as that one is: its width, its corner
    and its surface, clear of the pane's edges by as much. */
 .workspace-pane__environment > .floating-environment__pictures {
-  margin: auto var(--oct-space-2) var(--oct-space-3) 0;
+  margin: auto var(--oct-space-3) var(--oct-space-3) 0;
 }
 
 .workspace-pane__environment > .floating-environment__pictures > .thread-activity-pip-dock {

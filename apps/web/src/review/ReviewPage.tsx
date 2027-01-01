@@ -14,19 +14,12 @@ import {
 } from "@octant/domain";
 import type { ThreadFinishedReceipt } from "@octant/contracts";
 import { FinishedReceiptCard } from "../finishedReceipts/FinishedReceiptCard";
-import {
-  Check,
-  ClipboardCheck,
-  Clock,
-  CornerUpLeft,
-  Minus,
-  X,
-  type IconComponent,
-} from "../ui/icons";
+import { Check, Clock, CornerUpLeft, Minus, X, type IconComponent } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedDiffFile } from "../checkout/unifiedDiff";
 import { useDiffDisplay } from "../checkout/diffDisplayMask";
-import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { DiffPath, UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { pendingRequestKey } from "../pendingRequests/pendingRequests";
@@ -482,37 +475,23 @@ export function ReviewPage(props: ReviewPageProps) {
     const bound = keybindings.bindings.get(id);
     return bound === undefined ? "" : describeChord(bound, apple);
   };
-  const legend: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonly label: string }> = [
-    { keys: [chord("review-next"), chord("review-previous")], label: "move" },
-    { keys: [chord("review-open")], label: "open" },
-    { keys: [chord("review-complete")], label: "settle" },
-    { keys: [chord("review-send-back")], label: "send back" },
-    { keys: [chord("review-snooze")], label: "snooze" },
-    { keys: [chord("review-mark-seen")], label: "seen" },
-  ];
 
   return (
     <Surface
       ariaLabel="To review"
-      className="review-page"
+      className={count === 0 ? "review-page" : "review-page review-page--panes"}
       measure="wide"
       header={
         <SurfaceHeader
           {...(count === 0
             ? {}
             : {
-                // The keys act on a selected thread, so with nothing to review
-                // the legend would name keys that do nothing.
+                // Every other key stands on its button. With nothing to review
+                // the keys would do nothing.
                 actions: (
                   <p aria-label="Keyboard shortcuts" className="review-legend">
-                    {legend.map((item) => (
-                      <span className="review-legend__item" key={item.label}>
-                        {item.keys.map((key) => (
-                          <OctantKbd key={key}>{key}</OctantKbd>
-                        ))}{" "}
-                        {item.label}
-                      </span>
-                    ))}
+                    <OctantKbd>{chord("review-next")}</OctantKbd>
+                    <OctantKbd>{chord("review-previous")}</OctantKbd> move
                   </p>
                 ),
               })}
@@ -548,14 +527,13 @@ export function ReviewPage(props: ReviewPageProps) {
           <div className="surface-page-empty">
             <OctantEmpty
               detail="Unread threads appear here when a turn pauses or ends, including turns that failed or reached a limit."
-              icon={<ClipboardCheck size={16} />}
               layout="line"
               title="No unread threads to review"
             />
           </div>
         ) : (
           <>
-            <nav aria-label="Threads to review" className="review-list">
+            <nav aria-label="Threads to review" className="review-list oct-under-bar">
               <ul>
                 {ordered.map((entry) => {
                   const key = reviewEntryKey(entry);
@@ -573,21 +551,21 @@ export function ReviewPage(props: ReviewPageProps) {
                       >
                         <span className="review-row__face">
                           <span className="oct-row-label review-row__title">{entry.title}</span>
+                          <span className="oct-meta review-row__age">
+                            {age(entry, entryFacts, props.now)}
+                          </span>
                           <span className="oct-meta review-row__meta">
                             {rowMeta(entry, entryFacts)}
                           </span>
-                          <span className="oct-meta review-row__state">
-                            {entryFacts !== undefined && entry.mode !== THREAD_ROUTE.text ? (
-                              <>
-                                <span className="review-check">
-                                  <CheckMark kind={entryFacts.check} />
-                                  {REVIEW_CHECK_WORDS[entryFacts.check]}
-                                </span>
-                                {" · "}
-                              </>
-                            ) : null}
-                            {age(entry, entryFacts, props.now)}
-                          </span>
+                          {entryFacts === undefined || entry.mode === THREAD_ROUTE.text ? null : (
+                            <span
+                              className="oct-meta review-check review-row__state"
+                              data-check={entryFacts.check}
+                            >
+                              <CheckMark kind={entryFacts.check} />
+                              {REVIEW_CHECK_WORDS[entryFacts.check]}
+                            </span>
+                          )}
                         </span>
                       </OctantButton>
                     </li>
@@ -600,202 +578,193 @@ export function ReviewPage(props: ReviewPageProps) {
               className="review-detail"
               key={selectedEntryKey}
             >
-              <header className="review-detail__head">
-                <h2 className="oct-title review-detail__title">{selected.title}</h2>
-                <p className="oct-meta review-detail__where">
-                  {detailWhere(selected, selectedFacts)}
-                </p>
-                <div className="review-detail__actions">
-                  <OctantButton
-                    disabled={pending}
-                    onClick={() => void run(selected, () => props.onComplete(selected))}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    <Check aria-hidden="true" size={16} />
-                    Settle <OctantKbd>{chord("review-complete")}</OctantKbd>
-                  </OctantButton>
-                  <OctantButton
-                    aria-expanded={composing}
-                    disabled={pending}
-                    onClick={() => {
-                      setSnoozeOpen(false);
-                      setComposing((open) => {
-                        const next = !open;
-                        if (next) {
-                          const prefill =
-                            formatFinishedReceiptSendBackPrefill(activeFinishedReceipt);
-                          if (prefill.length > 0) {
-                            setFollowUp((current) => (current === "" ? prefill : current));
-                          }
-                        }
-                        return next;
-                      });
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    <CornerUpLeft aria-hidden="true" size={16} />
-                    Send back <OctantKbd>{chord("review-send-back")}</OctantKbd>
-                  </OctantButton>
-                  <OctantPopover
-                    onOpenChange={setSnoozeOpen}
-                    open={snoozeOpen}
-                    title={`Snooze ${selected.title}`}
-                    trigger={
-                      <>
-                        <Clock aria-hidden="true" size={16} />
-                        Snooze <OctantKbd>{chord("review-snooze")}</OctantKbd>
-                      </>
-                    }
-                    triggerDisabled={pending}
-                    triggerLabel="Snooze"
-                    triggerVariant="outline"
-                    className="review-snooze"
-                  >
-                    <SnoozeChoices
-                      checkChoices={checkChoices}
-                      onSnooze={(until) => {
-                        setSnoozeOpen(false);
-                        void run(selected, () => props.onSnooze(snoozeEntry ?? selected, until));
-                      }}
-                      onCustom={() => {
-                        setSnoozeOpen(false);
-                        openSnooze?.({
-                          checkChoices,
-                          title: selected.title,
-                          onSnooze: (until) =>
-                            void run(selected, () =>
-                              props.onSnooze(snoozeEntry ?? selected, until),
-                            ),
-                        });
-                      }}
-                    />
-                  </OctantPopover>
-                  <OctantButton
-                    onClick={() => props.onOpen(selected)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Open <OctantKbd>{chord("review-open")}</OctantKbd>
-                  </OctantButton>
-                  <OctantButton
-                    onClick={() => props.onMarkSeen(selected)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Mark seen <OctantKbd>{chord("review-mark-seen")}</OctantKbd>
-                  </OctantButton>
-                </div>
-                {composing ? (
-                  <OctantInput
-                    aria-label={`Follow-up for ${selected.title}`}
-                    className="review-detail__follow-up"
-                    disabled={pending}
-                    onChange={(event) => setFollowUp(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setComposing(false);
-                        setFollowUp("");
-                        rootRef.current?.focus({ preventScroll: true });
-                        return;
-                      }
-                      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                      event.preventDefault();
-                      const text = followUp.trim();
-                      if (text === "") return;
-                      void run(selected, () => props.onSendBack(selected, text)).then((sent) => {
-                        if (!sent) return;
-                        setComposing(false);
-                        setFollowUp("");
-                        rootRef.current?.focus({ preventScroll: true });
-                      });
-                    }}
-                    placeholder="What should it change? Enter sends, Esc cancels"
-                    ref={followUpRef}
-                    value={followUp}
-                  />
-                ) : null}
-                {notice === undefined || notice.key !== selectedEntryKey ? null : (
-                  <OctantAlert className="review-detail__notice" role="alert" tone="danger">
-                    {notice.message}
-                  </OctantAlert>
-                )}
-              </header>
-              {projectClosed && access !== undefined ? (
-                <section
-                  aria-label="Project not open"
-                  className="review-section review-section--closed"
+              <div className="review-detail__bar">
+                <OctantButton
+                  disabled={pending}
+                  onClick={() => void run(selected, () => props.onComplete(selected))}
+                  type="button"
+                  variant="secondary"
                 >
-                  <p className="oct-meta">
-                    This thread is in {selected.projectName}. Open that Project to see its reply,
-                    checks and changes.
+                  <Check aria-hidden="true" size={16} />
+                  Settle <OctantKbd>{chord("review-complete")}</OctantKbd>
+                </OctantButton>
+                <OctantButton
+                  aria-expanded={composing}
+                  disabled={pending}
+                  onClick={() => {
+                    setSnoozeOpen(false);
+                    setComposing((open) => {
+                      const next = !open;
+                      if (next) {
+                        const prefill = formatFinishedReceiptSendBackPrefill(activeFinishedReceipt);
+                        if (prefill.length > 0) {
+                          setFollowUp((current) => (current === "" ? prefill : current));
+                        }
+                      }
+                      return next;
+                    });
+                  }}
+                  type="button"
+                  variant="secondary"
+                >
+                  <CornerUpLeft aria-hidden="true" size={16} />
+                  Send back <OctantKbd>{chord("review-send-back")}</OctantKbd>
+                </OctantButton>
+                <OctantPopover
+                  onOpenChange={setSnoozeOpen}
+                  open={snoozeOpen}
+                  title={`Snooze ${selected.title}`}
+                  trigger={
+                    <>
+                      <Clock aria-hidden="true" size={16} />
+                      Snooze <OctantKbd>{chord("review-snooze")}</OctantKbd>
+                    </>
+                  }
+                  triggerDisabled={pending}
+                  triggerLabel="Snooze"
+                  triggerVariant="secondary"
+                  className="review-snooze"
+                >
+                  <SnoozeChoices
+                    checkChoices={checkChoices}
+                    onSnooze={(until) => {
+                      setSnoozeOpen(false);
+                      void run(selected, () => props.onSnooze(snoozeEntry ?? selected, until));
+                    }}
+                    onCustom={() => {
+                      setSnoozeOpen(false);
+                      openSnooze?.({
+                        checkChoices,
+                        title: selected.title,
+                        onSnooze: (until) =>
+                          void run(selected, () => props.onSnooze(snoozeEntry ?? selected, until)),
+                      });
+                    }}
+                  />
+                </OctantPopover>
+                <OctantButton onClick={() => props.onOpen(selected)} type="button" variant="ghost">
+                  Open <OctantKbd>{chord("review-open")}</OctantKbd>
+                </OctantButton>
+                <OctantButton
+                  onClick={() => props.onMarkSeen(selected)}
+                  type="button"
+                  variant="ghost"
+                >
+                  Mark seen <OctantKbd>{chord("review-mark-seen")}</OctantKbd>
+                </OctantButton>
+              </div>
+              <div className="review-detail__body oct-under-bar">
+                <header className="review-detail__head">
+                  <h2 className="oct-subject-title review-detail__title">{selected.title}</h2>
+                  <p className="oct-meta review-detail__where">
+                    {detailWhere(selected, selectedFacts)}
                   </p>
-                  <OctantButton
-                    onClick={() => access.onOpenProject(selected)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Open {selected.projectName}
-                  </OctantButton>
-                </section>
-              ) : (
-                <>
-                  {decision === undefined ? null : (
-                    <section
-                      aria-label={decision.request.kind === "question" ? "Question" : "Decision"}
-                      className="review-section"
-                    >
-                      <h3 className="oct-section-label">
-                        {decision.request.kind === "question"
-                          ? "Waiting for your answer"
-                          : "Asks you to decide"}
-                      </h3>
-                      <PendingRequestRow
-                        onDefer={defer}
-                        embedded
-                        key={pendingRequestKey(decision.request)}
-                        now={props.now}
-                        onAnswer={answerDecision}
-                        onOpenThread={() => props.onOpen(selected)}
-                        request={decision.request}
-                        settled={decision.unlisted}
-                      />
-                    </section>
-                  )}
-                  {activeFinishedReceipt === undefined ? null : (
-                    <div className="review-section">
-                      <FinishedReceiptCard receipt={activeFinishedReceipt} />
-                    </div>
-                  )}
-                  <LastReply reply={reply} />
-                  {selected.mode === THREAD_ROUTE.text ? null : (
+                  {projectClosed || selected.mode === THREAD_ROUTE.text ? null : (
                     <Checks facts={selectedFacts} octant={octantCheck} />
                   )}
-                  <ChangedFiles
-                    diff={diff}
-                    fileId={
-                      fileId !== undefined && fileId.key === selectedEntryKey
-                        ? fileId.id
-                        : undefined
-                    }
-                    onSelectFile={(id) =>
-                      selectedEntryKey === undefined
-                        ? undefined
-                        : setFileId({ key: selectedEntryKey, id })
-                    }
-                    reply={reply}
-                    workPaths={selected.mode === THREAD_ROUTE.folder}
-                  />
-                </>
-              )}
+                  {composing ? (
+                    <OctantInput
+                      aria-label={`Follow-up for ${selected.title}`}
+                      className="review-detail__follow-up"
+                      disabled={pending}
+                      onChange={(event) => setFollowUp(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setComposing(false);
+                          setFollowUp("");
+                          rootRef.current?.focus({ preventScroll: true });
+                          return;
+                        }
+                        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        const text = followUp.trim();
+                        if (text === "") return;
+                        void run(selected, () => props.onSendBack(selected, text)).then((sent) => {
+                          if (!sent) return;
+                          setComposing(false);
+                          setFollowUp("");
+                          rootRef.current?.focus({ preventScroll: true });
+                        });
+                      }}
+                      placeholder="What should it change? Enter sends, Esc cancels"
+                      ref={followUpRef}
+                      value={followUp}
+                    />
+                  ) : null}
+                  {notice === undefined || notice.key !== selectedEntryKey ? null : (
+                    <OctantAlert className="review-detail__notice" role="alert" tone="danger">
+                      {notice.message}
+                    </OctantAlert>
+                  )}
+                </header>
+                {projectClosed && access !== undefined ? (
+                  <section
+                    aria-label="Project not open"
+                    className="review-section review-section--closed"
+                  >
+                    <p className="oct-meta">
+                      This thread is in {selected.projectName}. Open that Project to see its reply,
+                      checks and changes.
+                    </p>
+                    <OctantButton
+                      onClick={() => access.onOpenProject(selected)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Open {selected.projectName}
+                    </OctantButton>
+                  </section>
+                ) : (
+                  <>
+                    {decision === undefined ? null : (
+                      <section
+                        aria-label={decision.request.kind === "question" ? "Question" : "Decision"}
+                        className="review-section"
+                      >
+                        <h3 className="review-section__name">
+                          {decision.request.kind === "question"
+                            ? "Waiting for your answer"
+                            : "Asks you to decide"}
+                        </h3>
+                        <PendingRequestRow
+                          onDefer={defer}
+                          embedded
+                          key={pendingRequestKey(decision.request)}
+                          now={props.now}
+                          onAnswer={answerDecision}
+                          onOpenThread={() => props.onOpen(selected)}
+                          request={decision.request}
+                          settled={decision.unlisted}
+                        />
+                      </section>
+                    )}
+                    {activeFinishedReceipt === undefined ? null : (
+                      <div className="review-section">
+                        <FinishedReceiptCard receipt={activeFinishedReceipt} />
+                      </div>
+                    )}
+                    <LastReply reply={reply} />
+                    <ChangedFiles
+                      diff={diff}
+                      fileId={
+                        fileId !== undefined && fileId.key === selectedEntryKey
+                          ? fileId.id
+                          : undefined
+                      }
+                      onSelectFile={(id) =>
+                        selectedEntryKey === undefined
+                          ? undefined
+                          : setFileId({ key: selectedEntryKey, id })
+                      }
+                      reply={reply}
+                      workPaths={selected.mode === THREAD_ROUTE.folder}
+                    />
+                  </>
+                )}
+              </div>
             </section>
           </>
         )}
@@ -838,7 +807,7 @@ function LastReply(props: { readonly reply: Loaded<ReviewReply | undefined> }) {
   const long = text.length > 360 || text.split("\n").length > 7;
   return (
     <section aria-label="Last reply" className="review-section">
-      <h3 className="oct-section-label">Last reply</h3>
+      <h3 className="review-section__name">Last reply</h3>
       {reply.status === "loading" ? (
         <p className="oct-meta" role="status">
           Loading the reply…
@@ -884,16 +853,15 @@ function Checks(props: {
   const ci = props.facts?.check ?? "none";
   if (octant === undefined && props.facts === undefined) return null;
   return (
-    <section aria-label="Checks" className="review-section">
-      <h3 className="oct-section-label">Checks</h3>
+    <section aria-label="Checks">
       <p className="review-checks">
         {octant === undefined ? null : (
-          <span className="review-check">
+          <span className="review-check" data-check={OCTANT_CHECK_KIND[octant.verdict]}>
             <CheckMark kind={OCTANT_CHECK_KIND[octant.verdict]} />
             Octant check {OCTANT_CHECK_WORDS[octant.verdict]}
           </span>
         )}
-        <span className="review-check">
+        <span className="review-check" data-check={ci}>
           <CheckMark kind={ci} />
           {ci === "none" ? "No CI checks reported" : `CI ${REVIEW_CHECK_WORDS[ci]}`}
         </span>
@@ -915,12 +883,15 @@ function ChangedFiles(props: {
     if (paths.length === 0) return null;
     return (
       <section aria-label="Changed files" className="review-section">
-        <h3 className="oct-section-label">Changed files</h3>
+        <h3 className="review-section__name">Changed files</h3>
         <ul className="review-files">
           {paths.map((path) => (
             <li key={path}>
               <span className="review-file__face">
-                <span className="review-file__path">{display.text(path)}</span>
+                <span className="review-file__path">
+                  <FileGlyph path={display.text(path)} />
+                  <DiffPath path={display.text(path)} />
+                </span>
               </span>
             </li>
           ))}
@@ -932,7 +903,7 @@ function ChangedFiles(props: {
   if (diff.status === "ready" && diff.value === undefined) return null;
   return (
     <section aria-label="Changed files" className="review-section">
-      <h3 className="oct-section-label">Changed files</h3>
+      <h3 className="review-section__name">Changed files</h3>
       {diff.status === "loading" ? (
         <p className="oct-meta" role="status">
           Reading the changes…
@@ -986,12 +957,19 @@ function DiffFiles(props: {
               variant="bare"
             >
               <span className="review-file__face">
-                <span className="review-file__path">{display.text(file.path)}</span>
+                <span className="review-file__path">
+                  <FileGlyph path={display.text(file.path)} />
+                  <DiffPath path={display.text(file.path)} />
+                </span>
                 <span className="review-file__counts">
                   {file.binary ? (
                     "binary"
                   ) : (
-                    <DiffStat additions={file.additions} deletions={file.deletions} />
+                    <DiffStat
+                      additions={file.additions}
+                      deletions={file.deletions}
+                      sides="changed"
+                    />
                   )}
                 </span>
               </span>
@@ -999,7 +977,9 @@ function DiffFiles(props: {
           </li>
         ))}
       </ul>
-      <UnifiedDiffList files={selectedFiles} />
+      <div className="review-diff">
+        <UnifiedDiffList files={selectedFiles} />
+      </div>
     </>
   );
 }

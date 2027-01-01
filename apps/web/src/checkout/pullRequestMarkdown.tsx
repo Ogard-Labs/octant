@@ -713,7 +713,7 @@ export function PullRequestMarkdown(props: {
             }}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             <Image aria-hidden="true" size={16} />
             <span className="pr-md__image-label">{image.alt}</span>

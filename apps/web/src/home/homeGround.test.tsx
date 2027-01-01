@@ -4,12 +4,20 @@ import { liesUnderHome, readContentColumns } from "../theme/appBackdropColumn";
 import { HomeColumns } from "./HomeColumns";
 import { watchHomeGround } from "./homeGround";
 
-function Home(props: { readonly quiet: boolean; readonly side: boolean }) {
+function Home(props: {
+  readonly quiet: boolean;
+  readonly side: boolean;
+  readonly landscape?: boolean;
+}) {
   return (
     <div className="shell-frame">
-      <div className="app-backdrop" data-placement="welcome">
-        <canvas />
-      </div>
+      {props.landscape ? (
+        <div className="scenery scenery--home" hidden />
+      ) : (
+        <div className="app-backdrop" data-placement="welcome">
+          <canvas />
+        </div>
+      )}
       <div className="home-page">
         <HomeColumns
           empty={
@@ -35,8 +43,12 @@ function layOut() {
     this: Element,
   ) {
     if (this.matches(".app-backdrop, canvas")) return box(280, 0, 1160, 900);
-    if (this.matches(".home-columns")) return box(480, 160, 760, 200);
+    // The columns fill the page, however little stands in them.
+    if (this.matches(".home-columns")) return box(480, 160, 760, 740);
+    if (this.matches(".home-columns > :not(.surface-empty)")) return box(480, 160, 760, 200);
+    if (this.matches(".surface-empty")) return box(480, 160, 760, 280);
     if (this.matches(".surface-empty > p")) return box(760, 400, 200, 40);
+    if (this.matches(".home-page")) return box(280, 40, 1160, 860);
     return box(0, 0, 0, 0);
   });
 }
@@ -70,7 +82,30 @@ describe("the background behind a quiet Home", () => {
     }
   });
 
-  it("follows the background's own edge, which Glass moves while the page stays", () => {
+  it("is a landscape under the page's last words, and none while the page has work to list", () => {
+    const rects = layOut();
+    try {
+      const { container, rerender, unmount } = render(<Home landscape quiet side />);
+      const picture = container.querySelector<HTMLElement>(".scenery--home")!;
+      const end = () => picture.style.getPropertyValue("--oct-home-end");
+      expect([picture.hidden, end()]).toEqual([false, "320px"]);
+
+      // An empty Home's last words are the sentence in its middle.
+      rerender(<Home landscape quiet side={false} />);
+      expect([picture.hidden, end()]).toEqual([false, "400px"]);
+
+      rerender(<Home landscape quiet={false} side />);
+      expect(picture.hidden).toBe(true);
+      rerender(<Home landscape quiet side />);
+      expect(picture.hidden).toBe(false);
+      unmount();
+      expect(picture.hidden).toBe(true);
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it("follows the parts of the page as they grow, and the background's own edge, which Glass moves", () => {
     const watched = new Set<Element>();
     vi.stubGlobal(
       "ResizeObserver",
@@ -89,6 +124,8 @@ describe("the background behind a quiet Home", () => {
     try {
       const { container, unmount } = render(<Home quiet side />);
       expect(watched.has(container.querySelector(".app-backdrop")!)).toBe(true);
+      // A part that grows does not change the columns' own size.
+      expect(watched.has(container.querySelector(".home-columns > *")!)).toBe(true);
       unmount();
       expect(watched.size).toBe(0);
     } finally {

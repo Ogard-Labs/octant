@@ -20,10 +20,6 @@
   margin-inline-start: auto;
 }
 
-.home-section__count + .home-section__hide {
-  margin-inline-start: 0;
-}
-
 .home-section[draggable="true"] {
   cursor: grab;
 }
@@ -99,15 +95,18 @@
   mask-image: linear-gradient(to bottom, black calc(100% - var(--oct-space-8)), transparent);
 }
 
-.home-gallery__section-title {
-  margin: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+/* A part of the gallery has the bar every list's part has, on the dialog's own
+   two edges. */
+.home-gallery .home-section__head {
+  margin-inline: 0;
 }
 
-.home-gallery__section > .home-gallery__section-title {
-  margin-block: var(--oct-space-4) var(--oct-space-2);
+.home-gallery__make {
+  margin-inline: auto calc(var(--oct-space-2) * -1);
+}
+
+.home-gallery__section + .home-gallery__section {
+  margin-block-start: var(--oct-space-4);
 }
 
 .home-gallery__list {
@@ -115,23 +114,20 @@
   margin: 0;
   padding: 0;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4) var(--oct-space-3);
+  padding-block-start: var(--oct-space-3);
   list-style: none;
 }
 
-/* What the widget looks like, then its name and what it shows, and Add. */
+/* What the widget looks like, then its name and what it shows, and Add. The
+   picture is the one ground; the words stand on the dialog's own. */
 .home-gallery__card {
   display: grid;
   min-width: 0;
   align-content: start;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--oct-space-3) var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  /* Add is a step above the card it lies on, not the sheet's own control fill. */
-  --secondary: var(--oct-fill-2);
+  gap: var(--oct-space-2);
 }
 
 .home-preview {
@@ -142,8 +138,8 @@
   grid-column: 1 / -1;
   gap: var(--oct-space-2);
   padding: 0 var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-workspace);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
 }
@@ -180,32 +176,14 @@
 }
 
 .home-preview__track {
-  overflow: hidden;
-  height: 4px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--oct-fill-2);
   grid-column: 1 / -1;
-}
-
-.home-preview__track > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--oct-accent);
 }
 
 .home-preview__bars {
   display: flex;
-  height: 52px;
+  height: 51px;
   align-items: flex-end;
   gap: 4px;
-}
-
-.home-preview__bars > span {
-  min-height: 2px;
-  flex: 1 1 0;
-  border-radius: 2px 2px 0 0;
-  background: var(--oct-accent);
 }
 
 .home-preview__count > strong {
@@ -217,12 +195,13 @@
   display: grid;
   min-width: 0;
   gap: 2px;
+  padding-inline-start: var(--oct-space-3);
 }
 
 .home-gallery__name {
   overflow: hidden;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -240,29 +219,29 @@
   align-self: start;
 }
 
-/* A name the person wrote keeps the whole line, over Add and Delete. */
+/* A name the person wrote keeps the whole line, over Add and Delete, which
+   stand on one line across a row of cards. */
+.home-gallery__card--yours {
+  align-content: stretch;
+  grid-template-rows: auto 1fr auto;
+}
+
 .home-gallery__card--yours > .home-gallery__text {
+  align-self: start;
   grid-column: 1 / -1;
 }
 
 .home-gallery__card--yours > :is(.home-gallery__placed, .home-gallery__add) {
   align-self: center;
   justify-self: start;
+  margin-inline-start: var(--oct-space-3);
 }
 
 .home-gallery__note {
-  margin: var(--oct-space-1) 0;
+  margin: 0;
+  padding: var(--oct-space-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-}
-
-.home-gallery__section-head {
-  display: flex;
-  align-items: center;
-  min-height: var(--oct-rail-button-h);
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-  margin-bottom: var(--oct-space-2);
 }
 
 .home-gallery__delete {
@@ -272,11 +251,8 @@
 .home-gallery__maker {
   display: grid;
   gap: var(--oct-space-3) var(--oct-space-4);
-  margin: 0 0 var(--oct-space-3);
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border-faint);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-well);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-3) var(--oct-space-4);
 }
 
 .home-gallery__maker-example {

@@ -66,7 +66,7 @@ export function StorageSettings() {
             >
               <div className="storage-actions">
                 {p.provider === "s3" ? null : (
-                  <OctantButton variant="outline" disabled={busy} onClick={() => setSelected(p)}>
+                  <OctantButton variant="secondary" disabled={busy} onClick={() => setSelected(p)}>
                     Browse
                   </OctantButton>
                 )}
@@ -95,7 +95,7 @@ export function StorageSettings() {
             label="Add storage"
             description="A synced folder works without a new sign-in."
           >
-            <OctantButton variant="outline" onClick={() => setAdding(true)} disabled={busy}>
+            <OctantButton variant="secondary" onClick={() => setAdding(true)} disabled={busy}>
               Add storage
             </OctantButton>
           </SettingRow>

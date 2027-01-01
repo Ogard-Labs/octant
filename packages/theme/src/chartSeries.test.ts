@@ -6,14 +6,14 @@ import {
   chartSeriesColors,
   readsAsAmber,
 } from "./chartSeries";
-import { contrastRatio, hexToOklch, oklabDistance } from "./color";
+import { contrastRatio, oklabDistance } from "./color";
 import { getDefaultToken } from "./tokens";
 
 describe("chart series", () => {
-  it("assigns six hues in a fixed order, blue then orange first", () => {
+  it("assigns six hues in a fixed order, blue then gold first", () => {
     expect(CHART_SERIES_HUES.map((hue) => hue.name)).toEqual([
       "blue",
-      "orange",
+      "gold",
       "teal",
       "rose",
       "violet",
@@ -33,21 +33,22 @@ describe("chart series", () => {
     },
   );
 
-  it.each(["light", "dark"] as const)("draws no %s series in amber or yellow", (mode) => {
-    // The band holds the warning tone itself, so a series never reads as one.
-    const warning = getDefaultToken("warning-border", mode);
-    expect(hexToOklch(warning).h).toBeGreaterThan(CHART_SERIES_AMBER_BAND.from);
-    expect(hexToOklch(warning).h).toBeLessThan(CHART_SERIES_AMBER_BAND.to);
-    expect(readsAsAmber(warning)).toBe(true);
-    for (const color of chartSeriesColors(mode)) {
-      expect(readsAsAmber(color), `${color} at ${String(hexToOklch(color).h)}°`).toBe(false);
-      expect(oklabDistance(color, warning), color).toBeGreaterThanOrEqual(
-        CHART_SERIES_WARNING_DISTANCE,
-      );
-    }
-  });
+  it.each(["light", "dark"] as const)(
+    "keeps every %s series apart from what waits for the person",
+    (mode) => {
+      for (const role of ["warning-border", "warning-text"]) {
+        const ember = getDefaultToken(role, mode);
+        for (const color of chartSeriesColors(mode)) {
+          expect(oklabDistance(color, ember), `${color} beside ${role}`).toBeGreaterThanOrEqual(
+            CHART_SERIES_WARNING_DISTANCE,
+          );
+        }
+      }
+    },
+  );
 
   it("calls a grey, black or white never amber, whatever its hue", () => {
+    expect(CHART_SERIES_AMBER_BAND).toEqual({ from: 50, to: 120 });
     expect(readsAsAmber("#000000")).toBe(false);
     expect(readsAsAmber("#ffffff")).toBe(false);
     expect(readsAsAmber("#7a7870")).toBe(false);

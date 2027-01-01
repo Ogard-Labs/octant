@@ -308,10 +308,10 @@ Merge is the page's main button only when everything is green. While a check has
 failed, still runs or has no result, while changes are requested or a review is
 missing, and while the request merges by itself (Merge when ready, a queue or a
 train), it steps back and the reason stands with it: "1 check failing, changes
-requested." or "GitHub merges it by itself when it is ready." It stays pressable
-wherever the host would accept it: the forge decides what is required, and a
-request that joins a train is not merged past anything, so the button never says
-that it is. The Review pane follows the same rule.
+requested." or "GitHub merges it by itself when it is ready." It stays pressable,
+and the host refuses the merge while a required check fails, still runs or
+cannot be read. A request that joins a train is not merged past anything, so the
+button never says that it is. The Review pane follows the same rule.
 
 The description on Summary is open by default and can be folded.
 
@@ -332,7 +332,13 @@ available empty side panel opens on an **Open a tool** launcher holding every
 tool the thread can open, with single-letter shortcuts for the primary tools
 ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).
 
-**The thread's header controls.** Each thread pane's header ends with
+**A tool's frame.** Every tool beside or under a thread is drawn the same way:
+the panel's tabs, then at most one slim bar of the tool's own, then its content
+to the panel's edges. The tab names the tool, so nothing under it repeats the
+name. What needs saying is one line under the bar with its answers at the end,
+and a tool with nothing to show says so in one line with at most one button.
+
+**The thread's header controls.** The header of the thread the person is in ends with
 **Environment**, which opens that pane’s inspector (see [Right dock and bottom
 panel](workspace-presentation.md#right-dock-and-bottom-panel)), and holds **Show
 bottom panel** / **Hide bottom panel** and **Show side panel** / **Hide side
@@ -355,23 +361,26 @@ panel stays hidden in every thread until its own toggle, a tool's button or
 something that opens a tool asks for it. Closing the card leaves it hidden too
 (maintainer report, 2026-12-09). Hiding the bottom panel is the panel's own
 Hide; shown with nothing in it, it opens on the thread's Terminal (the shell
-beside the thread, if it is there, moves below), so it is never blank. In every
-pane of a split the header has its own controls, from its own thread's mode (a
-Chat thread beside a Code thread has no Environment and no bottom panel toggle).
-A pane at rest reads both panels as hidden, because the panels on screen hold
-the focused thread's tools, and a press there focuses that pane and only ever
-shows, never hides. A draft's header holds Environment and nothing else, and any
-other start screen's holds none.
+beside the thread, if it is there, moves below), so it is never blank. In a split
+only the focused pane has these controls (maintainer decision, 2026-12-30), and
+they come from its own thread's mode: a Chat thread beside a Code thread has
+Environment and no bottom panel toggle. The panels on screen hold the focused
+thread's tools, so a button in another pane would stand beside a thread it says
+nothing about. A click anywhere in a pane focuses it, and its controls come with
+that. A draft's header holds Environment and nothing else, and any other start
+screen's holds none.
 
-In a narrow window the side panel is a sheet over an inert window that shows one
-tab at a time, with the same tab bar and +. Escape returns focus to the toggle.
-Environment keeps its own button and uses the thread pane for inspection. The
-bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat,
-Browser, Files, Document, Artifact, artifact-gated Plan, conditional Delivery,
-Review, Terminal, Tests, Run and debug ([language
-services](debugger.md#debugger-panel-rules)), iOS Simulator, Android emulator,
-Desktop, and Vitals, as mode and capability allow. Chat admits only the [Agents
-dock](#subagents) and has no bottom panel.
+In a narrow window the side panel is [a sheet over the
+thread](workspace-presentation.md#right-dock-and-bottom-panel), which stays
+usable beside it. It shows one tab at a time, with the same tab bar and +.
+Escape returns focus to the toggle. Environment keeps its own button and uses
+the thread pane for inspection. The bottom panel keeps its tab strip and Add
+tool. Direct tools are Side Chat, Browser, Files, Document, Artifact,
+artifact-gated Plan, conditional Delivery, Review, Terminal, Tests, Run and
+debug ([language services](debugger.md#debugger-panel-rules)), iOS Simulator,
+Android emulator, Desktop, and Vitals, as mode and capability allow. Chat has
+[fewer tools](workspace-presentation.md#mode-specific-utility-chrome) and no
+bottom panel.
 
 **Vitals** (Work and Code) shows the load on the host the dock is connected to,
 local or remote, from the host-resources read: CPU with the core count, memory
@@ -380,7 +389,9 @@ utilisation, and **Battery**. It names the machine the figures are about ("This
 computer", or "This server") and says how fresh they are. A reading this machine
 does not have is left out. A share of the machine also shows the last minutes.
 Memory and disk space say what is left, and that they are nearly full from 90%.
-An idle machine's few bytes do not fill the scale of a rate. Nothing moves when
+An idle machine's few bytes do not fill the scale of a rate. What a rate sends or
+reads stands over one line and what it receives or writes hangs under it, on one
+scale. Nothing moves when
 the first readings arrive: a figure that is not known yet is a dash, never zero,
 and a chart says **Collecting readings…** until it has them and **Not reported**
 when three samples have brought it nothing. Each reading other than the two
@@ -450,7 +461,7 @@ show inline that holds a plan, a mockup, or a device-size design is a preview
 that opens in the sidebar, and any other is a row that opens it ([Canvas:
 Presentation](canvas.md#presentation-and-schema-versions)). The person may
 expand any artifact in place, including one shown as a row, with **Expand in
-thread** or **Show the whole artifact**. Expanded, the frame grows with its
+thread** in the menu on its line or **Show the whole artifact**. Expanded, the frame grows with its
 content up to about the thread viewport. The thread keeps the wheel until the
 person focuses the region inside the frame (a click or Tab); then the wheel
 scrolls only the artifact, and Escape hands it back. A board pans by drag and
@@ -460,10 +471,11 @@ nothing drawn there writes a version. **Show as card** folds an inline artifact,
 and the window remembers the fold and an expansion the same way; **Collapse**
 returns an inline artifact to its first frame, and **Show as card** returns an
 expanded row to its row. In Work and Code **Open in sidebar** opens the same
-artifact in the dock tool, and a row opens it there too. Chat has no artifact
-dock tool, so there **Open artifact** and a row open it as a content tab beside
+artifact in the dock tool, and a row opens it there too. In Chat **Open
+artifact** and a row open it as a content tab beside
 the thread. Editing, comments, and sharing stay there. **Restore before this
-turn** is in the frame's menu.
+turn** and **Show as card** are in that menu too. A person who expanded or
+folded an artifact finds the way back as a button on its line.
 
 A design that runs script is a prototype. Wherever it is drawn, a note says what
 it can still send out: on desktop that it runs with no network connection, and
@@ -593,7 +605,7 @@ existing host Settings. Neither recovery grants access by navigation.
 placeholder site. In a Code thread it lists the servers the host reports as
 openable for the thread's Project, this checkout's first and then leftovers from
 elsewhere, leaving out any the host could not reach, the same reading Local
-servers shows. A server is named by its process or framework and its place; two
+servers shows. A server is named by its framework, else the program that listens, and its place; two
 that share that name take the folder they run in and, when that is shared too,
 their port. It fills the address with the first until the person types, and
 choosing one opens it. It reads the servers only while no page is open. Recent
@@ -602,8 +614,9 @@ lists the last eight pages the Browser showed, however they were reached
 newest first. It is kept in the renderer's local storage, which the computer's
 windows share like a browser's history, and never sent to the host; a running
 server's address is not repeated there, and choosing a row opens it. With
-neither, the start page invites an address. After a restart or crash that took
-the page the person had open, it offers **Reopen page**, which reserves that
+neither, the start page invites an address. The servers and Recent are plain
+rows, and what the page shares stands as one note at the foot. After a restart
+or crash that took the page the person had open, it offers **Reopen page**, which reserves that
 page for this window, moves focus to the address field and preselects the page's
 profile for the next address, and **Dismiss**, which moves focus to the address
 field too ([Browser
@@ -801,14 +814,14 @@ summary beside the run's own status.
 [Environment's Running part](workspace-presentation.md#environment-tool) holds
 the thread's **Agents** list once it has started one. Waiting runs appear first,
 then the other active runs, each with task, state, elapsed time and **Stop**
-where available. **Previous agents** folds finished and stopped runs behind a
-count. A row opens that subagent in the Agents dock, where reading, steering,
+where available. **Previous agents** holds finished and stopped runs, newest
+first, open from the start. A row opens that subagent in the Agents dock, where reading, steering,
 and every other AgentRun control stay. While a Chat thread's host connection is
 lost the list withholds Stop without repeating the connection notice. Chat
 admits Agents, and Tasks while the thread shows a task list or its tab is
 retained ([Mode-specific utility
-chrome](workspace-presentation.md#mode-specific-utility-chrome)), as its only
-dock tools; opening either does not expose Work or Code tools or the bottom
+chrome](workspace-presentation.md#mode-specific-utility-chrome)); opening either
+does not expose Work or Code tools or the bottom
 panel. Every subagent of the thread is one row in the same list, whether Octant
 started it through `octant_agents` or the thread's provider runtime started it
 itself, and every row says its provider, its model, its role and its state, in

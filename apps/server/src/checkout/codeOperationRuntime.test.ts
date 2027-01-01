@@ -150,7 +150,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
-import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -14984,23 +14984,24 @@ describe("CodeOperationRuntime", () => {
       });
       const lease = { mode: "with-lease", expectedRemoteOid: "e".repeat(40) } as const;
 
-      it("lets a thread force-with-lease its own branch past the policy", async () => {
-        const fixture = runtimeFixture({});
+      it("lets an approved force-with-lease of the thread's own branch past the policy", async () => {
+        const fixture = runtimeFixture({ approvalValidator: () => true });
         const result = await fixture.runtime.execute(windowId, {
           ...to("feature/runtime", lease),
           ...scope(180),
           gitOperationId: operationId(181),
-          authorization: { kind: "full-access" },
+          authorization: approved(194),
         } as never);
         // The fixture's Git stub fails the push itself; the policy did not refuse it.
         expect(result).not.toMatchObject({ failure: { category: "unauthorized" } });
         fixture.close();
       });
 
-      it("refuses a plain force-push or the default branch without an approval for that act", async () => {
+      it("refuses a force-push or the default branch without an approval for that act", async () => {
         const fixture = runtimeFixture({});
         for (const [index, command] of [
           to("feature/runtime", { mode: "plain" }),
+          to("feature/runtime", lease),
           to("development"),
           to("development", lease),
         ].entries()) {
@@ -15030,10 +15031,14 @@ describe("CodeOperationRuntime", () => {
         } as never);
         // The fixture's Git stub fails the push itself; the policy did not refuse it.
         expect(allowed).not.toMatchObject({ failure: { category: "unauthorized" } });
-        for (const [index, force] of [{ mode: "plain" } as const, lease].entries()) {
+        for (const [index, command] of [
+          to("development", { mode: "plain" }),
+          to("development", lease),
+          to("feature/runtime", lease),
+        ].entries()) {
           expect(
             await fixture.runtime.execute(windowId, {
-              ...to("development", force),
+              ...command,
               ...scope(198 + index * 2),
               gitOperationId: operationId(199 + index * 2),
               authorization: { kind: "full-access" },
@@ -22431,6 +22436,11 @@ describe("the threads tool on checkout turns", () => {
     readonly operation: number;
     /** A local branch to open from instead of the thread's own. */
     readonly head?: string;
+    /** What the agent sends instead of a create. */
+    readonly toolInput?: Readonly<Record<string, unknown>>;
+    /** The commit the remote holds for the branch; left out, it has no such branch. */
+    readonly remoteOid?: string;
+    readonly executionPolicy?: "full-access";
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -22462,7 +22472,10 @@ describe("the threads tool on checkout turns", () => {
       gitObservation: readyGitObservation(remotes),
       gitRemotes: remotes,
       gitPush,
-      remoteHead: async () => ({ status: "absent" as const }),
+      remoteHead: async () =>
+        input.remoteOid === undefined
+          ? { status: "absent" as const }
+          : { status: "found" as const, oid: input.remoteOid },
       pullRequestPort: {
         ensure,
         observeReview: async () => ({ status: "unavailable" }),
@@ -22492,7 +22505,12 @@ describe("the threads tool on checkout turns", () => {
           : observation;
       },
     });
-    fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }));
+    fixture.setThread(
+      decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: input.executionPolicy ?? "approval-gated",
+      }),
+    );
     const start = operationId(input.operation);
     await fixture.runtime.execute(windowId, {
       kind: "start-provider-turn",
@@ -22510,12 +22528,14 @@ describe("the threads tool on checkout turns", () => {
           kind: "tool-request",
           requestId: "create-1",
           toolName: CODE_PULL_REQUEST_TOOL_NAME,
-          inputJson: JSON.stringify({
-            operation: "create",
-            title: "Add the parser",
-            body: "Parser.",
-            ...(input.head === undefined ? {} : { head: input.head }),
-          }),
+          inputJson: JSON.stringify(
+            input.toolInput ?? {
+              operation: "create",
+              title: "Add the parser",
+              body: "Parser.",
+              ...(input.head === undefined ? {} : { head: input.head }),
+            },
+          ),
         }),
       ),
     );
@@ -22698,6 +22718,64 @@ describe("the threads tool on checkout turns", () => {
       turn.fixture.close();
     }
   });
+
+  it.each([
+    { decision: "approved", pushes: 1 },
+    { decision: "denied", pushes: 0 },
+  ] as const)(
+    "force-push asks at Full access, outside Strict too, and a card $decision pushes $pushes times",
+    async ({ decision, pushes }) => {
+      const replaced = "e".repeat(40);
+      const turn = await createTurn({
+        strict: () => false,
+        operation: 1_470,
+        executionPolicy: "full-access",
+        remoteOid: replaced,
+        toolInput: { operation: "force-push", expectedHeadSha: replaced },
+      });
+      try {
+        const card = await turn.card();
+        expect(card.summary.split("\n")[0]).toBe("Force-push feature/runtime to origin?");
+        expect(card.summary).toContain(
+          "origin: refs/heads/feature/runtime → refs/heads/feature/runtime",
+        );
+        expect(card.summary).toContain(`only if it is still ${replaced}`);
+        expect(card.summary).toContain("HEAD ");
+        expect(turn.gitPush).not.toHaveBeenCalled();
+        await turn.answer(card.approvalId, decision);
+        await vi.waitFor(() =>
+          expect(turn.connection.answerTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requestId: "create-1",
+              isError: decision === "denied",
+              resultJson: expect.stringContaining(
+                decision === "denied" ? "The person declined" : '"status":"force-pushed"',
+              ),
+            }),
+          ),
+        );
+        expect(turn.gitPush).toHaveBeenCalledTimes(pushes);
+        if (decision === "approved")
+          expect(turn.gitPush).toHaveBeenCalledWith(
+            expect.objectContaining({
+              force: { mode: "with-lease", expectedRemoteOid: replaced },
+            }),
+            undefined,
+          );
+        // The journal keeps what was replaced, and that the person answered.
+        const journaled = (
+          await turn.fixture.runtime.subscribe(windowId, threadId, operationId(1_470), 0, 100)
+        ).map((frame) => frame.event);
+        expect(journaled.filter((event) => event.kind === "approval-requested")).toHaveLength(1);
+        expect(journaled).toContainEqual(
+          expect.objectContaining({ kind: "approval-answered", approvalId: card.approvalId }),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    },
+  );
 
   it("a host that cannot tell whether the thread is Strict asks before create", async () => {
     const turn = await createTurn({ operation: 1_430 });
@@ -29909,3 +29987,231 @@ function recordRestorePoint(
     }),
   });
 }
+
+describe("the silence limit while a Code turn waits for the person", () => {
+  const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000);
+  const approval = (requestId: string, extra: Record<string, unknown> = {}) =>
+    providerEvent({
+      kind: "approval-request",
+      requestId,
+      action: "write",
+      description: `Modify ${requestId}`,
+      ...extra,
+    });
+  const question = (requestId: string) =>
+    providerEvent({
+      kind: "user-input-request",
+      requestId,
+      prompt: "Which one?",
+      options: [{ label: "A" }, { label: "B" }],
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A turn under Strict with the default limit of 30 minutes; it is closed when `check` ends. */
+  async function withTurn(
+    check: (turn: {
+      readonly connection: ProviderConnection;
+      readonly offer: (event: ProviderRuntimeEvent) => Promise<void>;
+      readonly events: () => ReturnType<typeof operationEvents>;
+      /** Waits until the turn asked `count` times, and names the approvals among them. */
+      readonly asked: (count: number) => Promise<ReadonlyArray<CodeApprovalId>>;
+      readonly answerApproval: (
+        approvalId: CodeApprovalId | undefined,
+        decision?: "approved" | "denied",
+      ) => Promise<unknown>;
+      readonly answerQuestion: (requestId: string) => Promise<unknown>;
+      readonly cancel: () => Promise<unknown>;
+      readonly state: () => Promise<string | undefined>;
+    }) => Promise<void>,
+  ) {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const turn = operationId(9_000);
+    let nextOperation = 9_001;
+    const events = () => operationEvents(fixture.runtime, turn);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await check({
+        connection,
+        offer: async (event) => {
+          await Effect.runPromise(Queue.offer(queue, event));
+        },
+        events,
+        asked: async (count) => {
+          let approvals: ReadonlyArray<CodeApprovalId> = [];
+          await vi.waitFor(async () => {
+            const current = await events();
+            approvals = current.flatMap((event) =>
+              event.kind === "approval-requested" ? [event.approvalId] : [],
+            );
+            expect(
+              approvals.length + current.filter((event) => event.kind === "input-requested").length,
+            ).toBe(count);
+          });
+          return approvals;
+        },
+        answerApproval: (approvalId, decision = "approved") =>
+          fixture.runtime.execute(
+            windowId,
+            {
+              kind: "answer-provider-approval",
+              operationId: operationId(nextOperation++),
+              threadId,
+              checkoutId,
+              approvalId: approvalId as CodeApprovalId,
+              decision,
+            },
+            { initiator: "user" },
+          ),
+        answerQuestion: (requestId) =>
+          fixture.runtime.execute(windowId, {
+            kind: "answer-provider-input",
+            operationId: operationId(nextOperation++),
+            threadId,
+            checkoutId,
+            requestId,
+            response: fixture.response,
+          }),
+        cancel: () => cancelTurn(fixture.runtime, turn),
+        state: async () =>
+          (await events())
+            .flatMap((event) => (event.kind === "operation-state" ? [event.state] : []))
+            .at(-1),
+      });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  }
+
+  it("keeps a turn whose approval is answered after the limit, and lets it go on", async () => {
+    await withTurn(async ({ connection, offer, asked, answerApproval, state }) => {
+      await offer(approval("ask-1"));
+      const [approvalId] = await asked(1);
+      await minutes(31);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerApproval(approvalId);
+      expect(connection.answerApproval).toHaveBeenCalledOnce();
+      // The whole limit starts again with the answer.
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await offer(providerEvent({ kind: "completed" }));
+      await vi.waitFor(async () => expect(await state()).toBe("completed"));
+    });
+  });
+
+  it("keeps a turn whose question is answered after the limit, and lets it go on", async () => {
+    await withTurn(async ({ connection, offer, asked, answerQuestion, state }) => {
+      await offer(question("question-1"));
+      await asked(1);
+      await minutes(31);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerQuestion("question-1");
+      expect(connection.answerUserInput).toHaveBeenCalledOnce();
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await offer(providerEvent({ kind: "completed" }));
+      await vi.waitFor(async () => expect(await state()).toBe("completed"));
+    });
+  });
+
+  it("waits until the last of several requests is answered, then stops a silent turn", async () => {
+    await withTurn(
+      async ({ connection, offer, asked, answerApproval, answerQuestion, events, state }) => {
+        await offer(approval("ask-1"));
+        await offer(question("question-1"));
+        const [approvalId] = await asked(2);
+        await answerApproval(approvalId, "denied");
+        await minutes(45);
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        await answerQuestion("question-1");
+        await minutes(29);
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        await minutes(2);
+        expect(connection.interrupt).toHaveBeenCalled();
+        await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+        expect(JSON.stringify(await events())).toContain("silent for too long");
+      },
+    );
+  });
+
+  it("still stops a silent turn that asked nothing", async () => {
+    await withTurn(async ({ connection, state }) => {
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await minutes(2);
+      expect(connection.interrupt).toHaveBeenCalled();
+      await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+    });
+  });
+
+  it("waits again when the agent could not take the answer", async () => {
+    await withTurn(async ({ connection, offer, asked, answerApproval }) => {
+      vi.mocked(connection.answerApproval).mockReturnValueOnce(
+        Effect.fail({ category: "unsupported" as const, message: "Only Always allow." }),
+      );
+      await offer(approval("ask-1"));
+      const [approvalId] = await asked(1);
+      await answerApproval(approvalId);
+      await minutes(45);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerApproval(approvalId, "denied");
+      await minutes(31);
+      expect(connection.interrupt).toHaveBeenCalled();
+    });
+  });
+
+  it.each(["approval", "question"] as const)(
+    "stops a silent turn whose %s answer never reached the agent",
+    async (ask) => {
+      await withTurn(async ({ connection, offer, asked, answerApproval, answerQuestion }) => {
+        const gone = Effect.die(new Error("The session closed."));
+        vi.mocked(connection.answerApproval).mockReturnValueOnce(gone);
+        vi.mocked(connection.answerUserInput).mockReturnValueOnce(gone);
+        await offer(ask === "approval" ? approval("ask-1") : question("ask-1"));
+        const [approvalId] = await asked(1);
+        await (ask === "approval" ? answerApproval(approvalId) : answerQuestion("ask-1"));
+        await minutes(31);
+        expect(connection.interrupt).toHaveBeenCalled();
+      });
+    },
+  );
+
+  it("stops a silent turn whose agent settled the asking call by itself", async () => {
+    await withTurn(async ({ connection, offer, asked }) => {
+      await offer(approval("ask-1", { toolCallId: "call-1" }));
+      await asked(1);
+      // A rule the runtime remembered covers the call: it runs without an answer.
+      await offer(providerEvent({ kind: "tool-success", toolCallId: "call-1", summary: "done" }));
+      await minutes(31);
+      expect(connection.interrupt).toHaveBeenCalled();
+    });
+  });
+
+  it("leaves nothing running when a turn is stopped while it waits", async () => {
+    await withTurn(async ({ connection, offer, asked, cancel, state }) => {
+      await offer(approval("ask-1"));
+      await offer(question("question-1"));
+      await asked(2);
+      await cancel();
+      await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalled());
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    });
+  });
+});

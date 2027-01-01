@@ -6,7 +6,7 @@ import { cn } from "./utils";
 /*
  * Focus stays free of outline and ring utilities: the shared keyboard focus
  * edge in octant.css is the indicator, and a recipe ring would draw a second
- * one. The ghost and outline focus fill is emphasis, not the indicator.
+ * one. The ghost's focus fill is emphasis, not the indicator.
  *
  * A press darkens the fill and moves nothing. The button used to sink a pixel
  * unless it opened a menu, so one row of sidebar controls had some that bounced
@@ -17,18 +17,21 @@ import { cn } from "./utils";
  * disabled one lets the pointer through: the other keeps its tooltip, which
  * says why it is held.
  *
- * An outline button rests on the page colour, unless the shell names another
- * rest fill: under Glass the page colour is opaque while the page around the
- * button is not, and every outline button drew a black chip on the grey
- * glass of an OLED preset.
+ * A button is a fill, never a frame: one main button in the accent, the
+ * ordinary one in a share of ink over whatever it lies on, and words alone. An
+ * outlined ordinary button stood beside the filled one on half the pages, so a
+ * toolbar, a dialog and a card each mixed the two (maintainer decision,
+ * 2026-12-30). Increased contrast draws the edge.
  */
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 cursor-default items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap outline-none select-none disabled:pointer-events-none held:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md)",
   {
     variants: {
       variant: {
-        // A button is flat: a fill (or, for outline, a hairline), no bevel,
-        // gradient or shadow. Pointing at it or pressing it changes its fill.
+        // A button is flat: a fill, no bevel, gradient or shadow. Pointing at it
+        // or pressing it changes its fill. The fill runs to the button's own
+        // edge, under the clear border kept for focus, so a button is as tall as
+        // the field beside it.
         //
         // The primary action is the accent as a fill, wherever it stands: a
         // dialog's confirm, a card's answer and the composer's Send are one
@@ -44,34 +47,38 @@ const buttonVariants = cva(
         // button. Faded alone, the ink fill stayed the darkest thing in a
         // dialog whose answer could not yet be given.
         default:
-          "octant-button-ink bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
+          "octant-button-ink bg-clip-border bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
         solid:
-          "octant-button-ink bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
+          "octant-button-ink bg-clip-border bg-primary text-primary-foreground hover:bg-(--oct-accent-hover) active:bg-(--oct-accent-active) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
         // Work that is under way and can be ended: the composer's Stop, in Send's
-        // place and shape but in the strong ink, since it ends the work and does
-        // not send any.
-        ink: "octant-button-ink bg-(--octant-text-strong) text-(--octant-workspace) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
-        // The one danger look: the outline button's ground and edge with the
-        // label and glyph in the danger ink, the colour mixed into the ground
-        // only while pointed at (10%) or pressed (20%), where the label takes
-        // a quarter of the strong ink, as a destructive menu row does, to stay
-        // 4.5:1 on the tinted ground. A pink fill at rest in a confirm and on
-        // a Settings row beside red text in a menu read as two danger styles
-        // (review, 2026-12-18).
+        // place and shape but a quiet tile with a strong square, since it ends
+        // the work and does not send any. A card that asks stays the brightest
+        // thing above it.
+        ink: "bg-clip-border bg-(--oct-fill-1) text-(--oct-fg-strong) held:bg-(--oct-fill-2) held:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+        // The answer that moves waiting work on, in the ember of what waits: a
+        // wash of it with its own line and ink, so it is found at once without
+        // being the brightest thing in the window. Only an ask's answer takes it
+        // (AskAnswer).
+        ask: "bg-clip-border border-[color-mix(in_srgb,var(--oct-held-mark)_36%,transparent)] bg-[color-mix(in_srgb,var(--oct-held-mark)_20%,transparent)] text-(--octant-warning-text) hover:bg-[color-mix(in_srgb,var(--oct-held-mark)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--oct-held-mark)_34%,transparent)] held:border-transparent held:bg-(--oct-fill-2) held:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+        // The one danger look: the ordinary button with its label and glyph in
+        // the danger ink, the colour mixed into the fill only while pointed at
+        // (10%) or pressed (20%), where the label takes a quarter of the strong
+        // ink, as a destructive menu row does, to stay 4.5:1 on the tinted fill.
+        // A pink fill at rest in a confirm and on a Settings row beside red text
+        // in a menu read as two danger styles (review, 2026-12-18).
         destructive:
-          "border-border bg-[var(--octant-outline-rest,transparent)] text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] hover:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] active:bg-[color-mix(in_srgb,var(--destructive)_20%,var(--octant-outline-rest,transparent))] active:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] focus-visible:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] focus-visible:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] aria-expanded:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--octant-outline-rest,transparent))] aria-expanded:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] held:border-transparent held:bg-(--oct-fill-2) held:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+          "bg-clip-border bg-(--secondary) text-destructive hover:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--secondary))] hover:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] active:bg-[color-mix(in_srgb,var(--destructive)_16%,var(--secondary))] active:text-[color-mix(in_srgb,var(--destructive)_56%,var(--octant-text-strong))] focus-visible:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--secondary))] focus-visible:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] aria-expanded:bg-[color-mix(in_srgb,var(--destructive)_10%,var(--secondary))] aria-expanded:text-[color-mix(in_srgb,var(--destructive)_76%,var(--octant-text-strong))] held:bg-(--oct-fill-2) held:text-(--oct-fg-2) [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         // The answer in a confirmation that cannot be undone: the primary's
         // shape in the danger fill, so the dialog has one clear button. Only a
         // dialog's answer takes it; on a page a danger action keeps the look above.
         danger:
-          "octant-button-ink bg-(--oct-danger-fill) text-white hover:bg-(--oct-danger-fill-hover) active:bg-(--oct-danger-fill-hover) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
-        // Held back, outline and secondary take the primary's quiet wash: a
-        // white outlined Add with full ink read as ready beside a dialog's
-        // grey held-back Add (review, 2026-12-18).
-        outline:
-          "border-border bg-[var(--octant-outline-rest,transparent)] held:border-transparent held:bg-(--oct-fill-2) held:text-(--oct-fg-2) hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
+          "octant-button-ink bg-clip-border bg-(--oct-danger-fill) text-white hover:bg-(--oct-danger-fill-hover) active:bg-(--oct-danger-fill-hover) held:bg-(--oct-fill-2) held:text-(--oct-fg-2)",
+        // The ordinary button. Held back it takes the primary's quiet wash and
+        // the secondary ink, so it never reads as ready beside a held-back
+        // primary (review, 2026-12-18). It keeps its pointed-at fill while the
+        // menu it opened is open.
         secondary:
-          "bg-secondary text-secondary-foreground held:bg-(--oct-fill-2) held:text-(--oct-fg-2) hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-clip-border bg-secondary text-secondary-foreground held:bg-(--oct-fill-2) held:text-(--oct-fg-2) hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] active:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_10%)] aria-expanded:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:text-secondary-foreground [html[data-octant-increased-contrast=true]_&]:border-(--octant-border-strong)",
         ghost:
           "aria-disabled:not-focus-visible:bg-transparent hover:bg-(--oct-fill-4) active:bg-(--oct-fill-2) hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground aria-expanded:bg-(--oct-fill-4) aria-expanded:text-foreground",
         link: "h-auto p-0 text-foreground underline-offset-4 hover:underline",
@@ -86,7 +93,7 @@ const buttonVariants = cva(
         // Its corner is the face's, because the keyboard's focus edge follows
         // the button: square, it drew square corners round a rounded face.
         rail: "h-auto rounded-lg border-0 p-0 text-foreground",
-        // A small outlined chip that suggests something to type or pick: a
+        // A small chip that suggests something to type or pick: a
         // suggestion chip. Quiet until hovered, so a row of them reads as a
         // set rather than a row of calls to action.
         chip: "aria-disabled:not-focus-visible:bg-(--oct-fill-4) border-transparent bg-(--oct-fill-4) text-muted-foreground hover:bg-(--oct-fill-2) active:bg-(--oct-fill-1) hover:text-foreground focus-visible:bg-(--oct-fill-2) focus-visible:text-foreground",
@@ -118,9 +125,9 @@ const buttonVariants = cva(
           "default",
           "solid",
           "ink",
+          "ask",
           "destructive",
           "danger",
-          "outline",
           "secondary",
           "ghost",
           "chip",

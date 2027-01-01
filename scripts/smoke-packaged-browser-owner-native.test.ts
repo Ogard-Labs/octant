@@ -16,6 +16,7 @@ import {
   noProjectPickerReady,
   ownedProjectBindingEvidence,
   projectFolderOptionShown,
+  settingsBackReady,
   waitForStartupControls,
   windowButtonsOnly,
 } from "./smoke-packaged-browser-owner-native";
@@ -90,9 +91,19 @@ const pickerGoReceipt = (overrides?: Readonly<Record<string, unknown>>): string 
   });
 
 describe("packaged Browser owner native smoke", () => {
-  it("finds the one New thread button beside Settings in either Electron shape", () => {
+  it("leaves Settings by its one Back button", () => {
+    const settings = "AXHeading | Settings |  | \nAXButton | Models |  | ";
+    for (const row of ["AXButton | Back |  | ", "AXButton | Back | Back | "]) {
+      expect(settingsBackReady(`${settings}\n${row}`)).toBe(true);
+      expect(settingsBackReady(`${row}\n${row}`)).toBe(false);
+    }
+    expect(settingsBackReady(settings)).toBe(false);
+    expect(settingsBackReady("AXButton | Back to threads |  | ")).toBe(false);
+  });
+
+  it("finds the one New thread button in either Electron shape", () => {
     for (const row of ["AXButton |  | New thread | ", "AXButton | New thread | New thread | "]) {
-      expect(newThreadEntryReady(`${row}\nAXHeading | Settings |  | `)).toBe(true);
+      expect(newThreadEntryReady(`${row}\nAXButton | Home | Home | `)).toBe(true);
       expect(newThreadEntryReady(`${row}\nAXButton | New coordinator |  | `)).toBe(true);
       expect(newThreadEntryReady(`${row}\n${row}`)).toBe(false);
     }

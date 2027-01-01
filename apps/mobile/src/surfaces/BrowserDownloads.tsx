@@ -104,10 +104,7 @@ export function BrowserDownloads({
         style={[note, { fontWeight: "600" }]}
       >{t`Downloads (${String(downloads.length)})`}</Text>
       {(all ? downloads : downloads.slice(0, 8)).map((entry, index) => {
-        const style = [
-          styles.item,
-          { backgroundColor: colors.surface, borderColor: colors.hairline },
-        ];
+        const style = [styles.item, { backgroundColor: colors.surface, borderColor: colors.edge }];
         if (entry.kind === "refused")
           return (
             <View key={index} style={style} testID={`mobile-browser-download-refused-${index}`}>

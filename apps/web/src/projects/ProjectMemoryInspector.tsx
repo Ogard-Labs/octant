@@ -19,18 +19,13 @@ import { MemoryTransferDialog } from "./MemoryTransferDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { interfaceLocale } from "../theme/interfaceLocale";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 type InspectorDialog =
   | { readonly kind: "create" }
   | { readonly kind: "supersede"; readonly entry: ActiveMemoryEntry }
   | { readonly kind: "retract"; readonly entry: ActiveMemoryEntry }
   | { readonly kind: "transfer"; readonly entry: ActiveMemoryEntry };
-
-const memoryTimestampFormatter = new Intl.DateTimeFormat(interfaceLocale, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 
 export interface ProjectMemoryInspectorProps {
   readonly busy: boolean;
@@ -104,6 +99,39 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
     memory !== undefined && (memory.active.length > 0 || memory.history.length > 0);
   const InspectorRoot = props.embedded ? "div" : "aside";
 
+  const listed = props.status === "ready" && memory !== undefined && holdsEntries;
+  // The filter and Add memory stand on the bar over the entries.
+  const tools = (
+    <>
+      {holdsEntries ? (
+        <label>
+          <span className="sr-only">Filter memory by kind</span>
+          <OctantSelectField
+            aria-label="Filter memory by kind"
+            onValueChange={(value) => setFilter(value as MemoryKind | "all")}
+            options={[
+              { id: "all", label: "All kinds" },
+              ...kinds.map((kind) => ({ id: kind, label: kindLabel(kind) })),
+            ]}
+            popupAlign="end"
+            value={filter}
+          />
+        </label>
+      ) : null}
+      {readOnly ? null : (
+        <OctantButton
+          disabled={!mutationsAvailable}
+          onClick={(event) => openDialog({ kind: "create" }, event.currentTarget)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Add memory
+        </OctantButton>
+      )}
+    </>
+  );
+
   return (
     <InspectorRoot
       {...(props.embedded ? {} : { "aria-label": "Project memory" })}
@@ -131,42 +159,6 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
           )}
         </header>
       )}
-      <div className="project-memory-inspector__toolbar">
-        {holdsEntries ? (
-          <label>
-            <span className="sr-only">Filter memory by kind</span>
-            <OctantSelectField
-              aria-label="Filter memory by kind"
-              onValueChange={(value) => setFilter(value as MemoryKind | "all")}
-              options={[
-                { id: "all", label: "All kinds" },
-                ...kinds.map((kind) => ({
-                  id: kind,
-                  label: kindLabel(kind),
-                })),
-              ]}
-              value={filter}
-            />
-          </label>
-        ) : memory === undefined ? null : (
-          <p className="project-memory-inspector__blank">
-            {readOnly
-              ? "Nothing was saved in this Project's memory."
-              : "Facts and decisions agents should remember about this Project."}
-          </p>
-        )}
-        {readOnly ? null : (
-          <OctantButton
-            className="project-button"
-            disabled={!mutationsAvailable}
-            onClick={(event) => openDialog({ kind: "create" }, event.currentTarget)}
-            type="button"
-            variant="outline"
-          >
-            Add memory
-          </OctantButton>
-        )}
-      </div>
       {hasStatus ? (
         <div className="project-memory-status-stack">
           {readOnly ? (
@@ -182,6 +174,7 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
           ) : null}
           {props.status === "error" ? (
             <OctantAlert
+              layout="row"
               className="project-memory-inspector__error"
               onRetry={() => void props.onRetry(props.project.id)}
               tone="danger"
@@ -191,9 +184,9 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
           ) : null}
         </div>
       ) : null}
-      {props.status === "ready" && memory !== undefined && holdsEntries ? (
+      {listed ? (
         <div className="project-memory-scroll">
-          <PageSection count={active.length} label="Active memory">
+          <PageSection actions={tools} count={active.length} label="Active memory">
             {active.length > 0 ? null : (
               <p className="page-list__empty">
                 {filter === "all" ? "No approved entries." : "No approved entries of this kind."}
@@ -225,7 +218,19 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
             </PageSection>
           )}
         </div>
-      ) : null}
+      ) : (
+        <div className="project-memory-scroll">
+          <PageSection actions={tools} label="Memory">
+            {memory === undefined || holdsEntries ? null : (
+              <p className="page-list__empty">
+                {readOnly
+                  ? "Nothing was saved in this Project's memory."
+                  : "Facts and decisions agents should remember about this Project."}
+              </p>
+            )}
+          </PageSection>
+        </div>
+      )}
       <OctantDialogPresence>
         {dialog?.kind === "transfer" ? (
           <MemoryTransferDialog
@@ -366,7 +371,7 @@ function statusLabel(status: MemoryEntry["status"]): string {
 }
 
 function formatTimestamp(value: string): string {
-  return memoryTimestampFormatter.format(new Date(value));
+  return absoluteTimeFormatter.format(new Date(value));
 }
 
 /** A purged thread leaves no id to name. */

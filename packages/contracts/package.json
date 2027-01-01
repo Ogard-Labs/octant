@@ -136,6 +136,7 @@
     "./disk-cleanup": "./src/diskCleanup.ts",
     "./person-memory": "./src/personMemory.ts",
     "./todos": "./src/todos.ts",
+    "./saved-notes": "./src/savedNotes.ts",
     "./octant-instructions": "./src/octantInstructions.ts",
     "./review-flows": "./src/reviewFlows.ts",
     "./computer-use": "./src/computerUse.ts",

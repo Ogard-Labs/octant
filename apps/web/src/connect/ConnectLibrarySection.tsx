@@ -27,7 +27,6 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog, type ConfirmQuestion } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { formatBytes } from "../ui/formatBytes";
 import {
@@ -597,7 +596,7 @@ function ComputerRow(props: {
       settingId={`sync-connect-computer-${computer.member}`}
     >
       {computer.own === true ? (
-        <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
+        <SettingsStateWord tone="off">This computer</SettingsStateWord>
       ) : (
         <SettingsStateWord tone={said.tone}>{said.state}</SettingsStateWord>
       )}

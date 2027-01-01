@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decodeCheckoutEnvironmentObservation, decodeThreadWorkingDirectory } from "./environment";
+import {
+  decodeCheckoutEnvironmentObservation,
+  decodeThreadWorkingDirectory,
+  MAX_ENVIRONMENT_CHANGED_FILES,
+} from "./environment";
 
 const ids = {
   project: "11111111-1111-4111-8111-111111111111",
@@ -67,6 +71,23 @@ describe("Code environment observation", () => {
     expect(
       decodeCheckoutEnvironmentObservation({ ...ready, insertions: 84, newFilesUncounted: true }),
     ).toMatchObject({ insertions: 84, newFilesUncounted: true });
+    // Git's own paths: one may start with a space, and a binary file has no lines.
+    const changedFiles = [
+      { path: " notes.md", change: "untracked", insertions: 6, deletions: 0 },
+      { path: "assets/logo.png", change: "modified" },
+    ];
+    expect(decodeCheckoutEnvironmentObservation({ ...ready, changedFiles })).toMatchObject({
+      changedFiles,
+    });
+    expect(() =>
+      decodeCheckoutEnvironmentObservation({
+        ...ready,
+        changedFiles: Array.from({ length: MAX_ENVIRONMENT_CHANGED_FILES + 1 }, (_, index) => ({
+          path: `src/${String(index)}.ts`,
+          change: "modified",
+        })),
+      }),
+    ).toThrow();
     expect(
       decodeCheckoutEnvironmentObservation({
         ...ready,

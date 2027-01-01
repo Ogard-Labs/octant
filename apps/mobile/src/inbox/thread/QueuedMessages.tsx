@@ -31,7 +31,7 @@ function editScope(messageId: string): string {
 
 /**
  * What waits on the computer behind the running turn, above the composer: each
- * message as the person's own dashed bubble, with what it waits on and its
+ * message as the person's own fainter bubble, with what it waits on and its
  * actions on one line below. A message still waiting can be edited, sent now,
  * moved or removed, when this phone may change the queue; one on its way cannot.
  * Whoever acts as the computer's person also pauses and resumes the queue.

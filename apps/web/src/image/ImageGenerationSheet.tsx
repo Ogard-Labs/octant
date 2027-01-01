@@ -7,7 +7,9 @@ import type {
   OpenAiImageSize,
 } from "@octant/contracts";
 import { honoredImageGenerationOptions, imageGenerationConfigurationKind } from "@octant/domain";
-import { useId, useMemo, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
+import "../styles/image-generator.css";
+import { ArtifactField } from "../canvas/ArtifactParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -29,7 +31,11 @@ export interface ImageGenerationDraft {
 
 export interface ImageGenerationSheetProps {
   readonly open: boolean;
-  readonly presentation?: "dialog" | "workspace";
+  /**
+   * A dialog, the same form as a tab of its own, or the head of the Image
+   * generator's page, where what is made is listed under it by the page.
+   */
+  readonly presentation?: "dialog" | "workspace" | "page";
   readonly onClose: () => void;
   readonly profiles: ReadonlyArray<ImageGenerationProfileView>;
   readonly onOpenSettings?: () => void;
@@ -41,6 +47,16 @@ export interface ImageGenerationSheetProps {
   readonly submitting?: boolean;
   readonly errorMessage?: string;
   readonly threadAvailable?: boolean;
+}
+
+/** One thing the person chooses about how the picture is made. */
+interface GenerationChoice {
+  readonly label: string;
+  /** What a screen reader calls it, where the label alone is short of saying it. */
+  readonly name: string;
+  readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
 }
 
 const OPTION_DEFAULT = "(profile default)";
@@ -56,6 +72,7 @@ function frameShape(choice: string | undefined): string {
 
 export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
   const titleId = useId();
+  const promptId = useId();
   const title = props.parentArtifactRef === undefined ? "Create image" : "Revise image";
   const profiles = props.profiles;
   const first = profiles[0];
@@ -156,189 +173,218 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
     }
   }
 
+  const onPage = props.presentation === "page";
+  const profileDefault = { id: OPTION_DEFAULT, label: "Profile default" };
+  const asOptions = (values: ReadonlyArray<string>) => [
+    profileDefault,
+    ...values.map((value) => ({ id: value, label: value })),
+  ];
+  // What makes the picture, after what the picture is of.
+  const choices: ReadonlyArray<GenerationChoice> = [
+    {
+      label: "Profile",
+      name: "Image profile",
+      onChange: selectProfile,
+      options: profiles.map((candidate) => ({
+        id: String(candidate.instanceId),
+        label: candidate.displayName,
+      })),
+      value: selectedProfileId,
+    },
+    {
+      label: "Model",
+      name: "Image model",
+      onChange: setModelId,
+      options: models.map((id) => {
+        const sourceLabel = profile?.sourceLabels?.find(
+          (source) => String(source.modelId) === String(id),
+        )?.label;
+        return {
+          id: String(id),
+          label: sourceLabel === undefined ? String(id) : `${sourceLabel} · ${String(id)}`,
+        };
+      }),
+      value: selectedModelId,
+    },
+    ...(options?.kind === "openai-image-http"
+      ? [
+          {
+            label: "Quality",
+            name: "Quality",
+            onChange: setQuality,
+            options: asOptions(options.qualities),
+            value: quality,
+          },
+          {
+            label: "Size",
+            name: "Size",
+            onChange: setSize,
+            options: asOptions(options.sizes),
+            value: size,
+          },
+        ]
+      : []),
+    ...(options?.kind === "gemini-native-image-http"
+      ? [
+          {
+            label: "Aspect ratio",
+            name: "Aspect ratio",
+            onChange: setAspectRatio,
+            options: asOptions(options.aspectRatios),
+            value: aspectRatio,
+          },
+          {
+            label: "Resolution",
+            name: "Resolution",
+            onChange: setResolution,
+            options: asOptions(options.resolutions),
+            value: resolution,
+          },
+        ]
+      : []),
+    {
+      label: "Variants",
+      name: "Variant count",
+      onChange: setVariantCount,
+      options: Array.from({ length: options?.maxVariants ?? 4 }, (_, index) => {
+        const count = String(index + 1);
+        return { id: count, label: count };
+      }),
+      value: variantCount,
+    },
+  ];
+  const promptField = (
+    <OctantTextarea
+      aria-label="Image prompt"
+      id={promptId}
+      onChange={(event) => setPrompt(event.currentTarget.value)}
+      placeholder="Describe the image…"
+      rows={onPage ? 3 : 5}
+      value={prompt}
+    />
+  );
+  const answer =
+    inFlight && props.onCancelJob !== undefined ? (
+      <OctantButton onClick={props.onCancelJob} type="button" variant="secondary">
+        Cancel
+      </OctantButton>
+    ) : (
+      <OctantButton
+        className="aria-disabled:pointer-events-none"
+        disabled={!canSubmit}
+        focusableWhenDisabled
+        type="submit"
+      >
+        Generate
+      </OctantButton>
+    );
+  const refusal =
+    props.errorMessage === undefined ? null : (
+      <OctantAlert tone="warning">{props.errorMessage}</OctantAlert>
+    );
+  const onSubmitForm = (event: FormEvent) => {
+    event.preventDefault();
+    void submit();
+  };
+
+  if (onPage) {
+    return (
+      <form aria-label={title} className="image-maker" noValidate onSubmit={onSubmitForm}>
+        {promptField}
+        <div className="image-maker__foot">
+          {choices.map((choice) => (
+            <label className="image-maker__choice" key={choice.name}>
+              <span>{choice.label}</span>
+              <OctantSelectField
+                aria-label={choice.name}
+                onValueChange={choice.onChange}
+                options={choice.options}
+                value={choice.value}
+              />
+            </label>
+          ))}
+          <div className="image-maker__answer">{answer}</div>
+        </div>
+        {refusal}
+      </form>
+    );
+  }
+
   const form = (
-    <form
-      className="stack"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
+    <form className="stack" noValidate onSubmit={onSubmitForm}>
       <OctantDialogHeader title={title} titleId={titleId} />
-      {profiles.length === 0 ? (
-        <p role="status">
-          No image profile is ready.{" "}
-          {props.onOpenSettings === undefined ? (
-            "Add one in Settings."
-          ) : (
-            <OctantButton onClick={props.onOpenSettings} type="button" variant="link">
-              Open Settings
-            </OctantButton>
-          )}
-        </p>
-      ) : (
-        <>
-          <label>
-            <span>Prompt</span>
-            <OctantTextarea
-              aria-label="Image prompt"
-              onChange={(event) => setPrompt(event.currentTarget.value)}
-              placeholder="Describe the image…"
-              rows={5}
-              value={prompt}
-            />
-          </label>
-          {/* What makes the picture, after what the picture is of: each choice at
-              its own width, in rows. */}
-          <div className="row row-wrap">
-            <label>
-              <span>Image profile</span>
-              <OctantSelectField
-                aria-label="Image profile"
-                onValueChange={selectProfile}
-                options={profiles.map((candidate) => ({
-                  id: String(candidate.instanceId),
-                  label: candidate.displayName,
-                }))}
-                value={selectedProfileId}
-              />
-            </label>
-            <label>
-              <span>Model</span>
-              <OctantSelectField
-                aria-label="Image model"
-                onValueChange={setModelId}
-                options={models.map((id) => {
-                  const sourceLabel = profile?.sourceLabels?.find(
-                    (source) => String(source.modelId) === String(id),
-                  )?.label;
-                  return {
-                    id: String(id),
-                    label:
-                      sourceLabel === undefined ? String(id) : `${sourceLabel} · ${String(id)}`,
-                  };
-                })}
-                value={selectedModelId}
-              />
-            </label>
-            {options?.kind === "openai-image-http" ? (
-              <>
-                <label>
-                  <span>Quality</span>
+      <div className="artifact-panel">
+        {profiles.length === 0 ? (
+          <p className="artifact-panel__note" role="status">
+            No image profile is ready.{" "}
+            {props.onOpenSettings === undefined ? (
+              "Add one in Settings."
+            ) : (
+              <OctantButton onClick={props.onOpenSettings} type="button" variant="link">
+                Open Settings
+              </OctantButton>
+            )}
+          </p>
+        ) : (
+          <>
+            <div className="artifact-fields">
+              <ArtifactField htmlFor={promptId} label="Prompt">
+                {promptField}
+              </ArtifactField>
+              {choices.map((choice) => (
+                <ArtifactField
+                  htmlFor={`${promptId}-${choice.name}`}
+                  key={choice.name}
+                  label={choice.label}
+                >
                   <OctantSelectField
-                    aria-label="Quality"
-                    onValueChange={setQuality}
-                    options={[
-                      { id: OPTION_DEFAULT, label: "Profile default" },
-                      ...options.qualities.map((value) => ({ id: value, label: value })),
-                    ]}
-                    value={quality}
+                    id={`${promptId}-${choice.name}`}
+                    aria-label={choice.name}
+                    onValueChange={choice.onChange}
+                    options={choice.options}
+                    value={choice.value}
                   />
-                </label>
-                <label>
-                  <span>Size</span>
-                  <OctantSelectField
-                    aria-label="Size"
-                    onValueChange={setSize}
-                    options={[
-                      { id: OPTION_DEFAULT, label: "Profile default" },
-                      ...options.sizes.map((value) => ({ id: value, label: value })),
-                    ]}
-                    value={size}
-                  />
-                </label>
-              </>
-            ) : null}
-            {options?.kind === "gemini-native-image-http" ? (
-              <>
-                <label>
-                  <span>Aspect ratio</span>
-                  <OctantSelectField
-                    aria-label="Aspect ratio"
-                    onValueChange={setAspectRatio}
-                    options={[
-                      { id: OPTION_DEFAULT, label: "Profile default" },
-                      ...options.aspectRatios.map((value) => ({ id: value, label: value })),
-                    ]}
-                    value={aspectRatio}
-                  />
-                </label>
-                <label>
-                  <span>Resolution</span>
-                  <OctantSelectField
-                    aria-label="Resolution"
-                    onValueChange={setResolution}
-                    options={[
-                      { id: OPTION_DEFAULT, label: "Profile default" },
-                      ...options.resolutions.map((value) => ({ id: value, label: value })),
-                    ]}
-                    value={resolution}
-                  />
-                </label>
-              </>
-            ) : null}
-            <label>
-              <span>Variants</span>
-              <OctantSelectField
-                aria-label="Variant count"
-                onValueChange={setVariantCount}
-                options={Array.from({ length: options?.maxVariants ?? 4 }, (_, index) => {
-                  const count = String(index + 1);
-                  return { id: count, label: count };
-                })}
-                value={variantCount}
-              />
-            </label>
-          </div>
-          {threadAvailable ? null : <p role="status">Start a thread to create an image.</p>}
-          {inFlight ? (
-            <div aria-hidden="true" className="row" data-testid="image-generation-frames">
-              {Array.from({ length: awaited.count }, (_, index) => (
-                <span
-                  className="skeleton"
-                  key={index}
-                  style={{ aspectRatio: awaited.shape, flex: "1 1 0", maxWidth: FRAME_WIDTH }}
-                />
+                </ArtifactField>
               ))}
             </div>
-          ) : null}
-          {job === undefined ? null : (
-            <p role="status">
-              {job.status === "queued"
-                ? "Queued…"
-                : job.status === "running"
-                  ? "Generating…"
-                  : job.status === "completed"
-                    ? "Completed."
-                    : job.status === "cancelled"
-                      ? "Cancelled."
-                      : (job.safetyRefusal ?? job.failure?.message ?? "Failed.")}
-            </p>
-          )}
-          {props.errorMessage === undefined ? null : (
-            <OctantAlert tone="warning">{props.errorMessage}</OctantAlert>
-          )}
-        </>
-      )}
+            {threadAvailable ? null : (
+              <p className="artifact-panel__status" role="status">
+                Start a thread to create an image.
+              </p>
+            )}
+            {inFlight ? (
+              <div aria-hidden="true" className="row" data-testid="image-generation-frames">
+                {Array.from({ length: awaited.count }, (_, index) => (
+                  <span
+                    className="skeleton"
+                    key={index}
+                    style={{ aspectRatio: awaited.shape, flex: "1 1 0", maxWidth: FRAME_WIDTH }}
+                  />
+                ))}
+              </div>
+            ) : null}
+            {job === undefined ? null : (
+              <p className="artifact-panel__status" role="status">
+                {job.status === "queued"
+                  ? "Queued…"
+                  : job.status === "running"
+                    ? "Generating…"
+                    : job.status === "completed"
+                      ? "Completed."
+                      : job.status === "cancelled"
+                        ? "Cancelled."
+                        : (job.safetyRefusal ?? job.failure?.message ?? "Failed.")}
+              </p>
+            )}
+            {refusal}
+          </>
+        )}
+      </div>
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Close
         </OctantButton>
-        {inFlight && props.onCancelJob !== undefined ? (
-          <OctantButton onClick={props.onCancelJob} type="button" variant="secondary">
-            Cancel
-          </OctantButton>
-        ) : (
-          <OctantButton
-            className="aria-disabled:pointer-events-none"
-            disabled={!canSubmit}
-            focusableWhenDisabled
-            type="submit"
-          >
-            Generate
-          </OctantButton>
-        )}
+        {answer}
       </OctantDialogFooter>
     </form>
   );

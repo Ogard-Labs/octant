@@ -1,45 +1,35 @@
 .folder-overview__sections {
   display: grid;
   min-width: 0;
+  gap: var(--oct-space-4);
 }
 
 /* The Project's page this stands on has the width, the side edges and the foot
-   already. Taken once more here, they stood its sections 40px inside the
-   page's title and 16px inside the coordinator's row. */
+   already. */
 .project-overview.folder-overview {
   width: 100%;
-  padding-bottom: 0;
+  min-height: 0;
+  gap: var(--oct-space-4);
+  padding: 0;
 }
 
-.folder-overview__section {
-  min-width: 0;
-}
-
-.folder-overview__items {
-  margin-top: var(--oct-space-2);
-}
-
-.work-status__updated {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
+/* What the folder's own STATUS.md says: its words, then its dates as rows. */
 .work-status__current {
+  margin: 0;
+  padding-block: var(--oct-space-3) var(--oct-space-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-detail);
   white-space: pre-wrap;
 }
 
-.work-status h3 {
-  display: inline-flex;
-  gap: var(--oct-space-1);
-  align-items: center;
-  margin: var(--oct-space-3) 0 0;
+.work-status__dates > h3 {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  color: var(--oct-muted);
+  font-weight: var(--oct-weight-regular);
 }
 
-.work-status__item--overdue .oct-row-detail,
-.work-status__item--due-soon .oct-row-detail {
+.work-status__date:is([data-state="overdue"], [data-state="due-soon"]) {
   color: var(--oct-fg);
 }
 

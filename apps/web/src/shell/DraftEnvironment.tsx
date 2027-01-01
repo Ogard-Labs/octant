@@ -116,30 +116,30 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
         <FloatingEnvironment note="Nothing starts until you send." onClose={() => setOpen(false)}>
           <section aria-label="Environment details" className="thread-environment-dock">
             <div className="environment-list">
-              <EnvironmentPart group="place" label="Computer">
+              <EnvironmentPart group="place" label="Computer and folder">
                 <EnvironmentComputerRow
                   hostName={props.computer.name}
                   isThisComputer={props.computer.thisComputer}
                 />
-              </EnvironmentPart>
-              <EnvironmentPart
-                group="folder"
-                label={start === undefined ? "Folder" : "Folder and Git"}
-              >
                 <EnvironmentRow
                   icon={Folder}
+                  quiet
                   label={props.project?.name ?? "No Project"}
-                  muted={start !== undefined}
                   {...(folder === undefined || folder === ""
                     ? {}
                     : { path: homeRelativePath(folder), title: folder })}
                 />
+              </EnvironmentPart>
+              <EnvironmentPart group="git" label="Git">
                 {start === undefined ? null : (
-                  <EnvironmentRow
-                    detail={start.worktree ? "New worktree" : "Project folder"}
-                    icon={GitBranch}
-                    label={start.branch ?? "Current branch"}
-                  />
+                  <div className="environment-branch">
+                    <EnvironmentRow
+                      detail={start.worktree ? "New worktree" : "Project folder"}
+                      icon={GitBranch}
+                      label={start.branch ?? "Current branch"}
+                      {...(start.branch === undefined ? {} : { title: start.branch })}
+                    />
+                  </div>
                 )}
               </EnvironmentPart>
             </div>

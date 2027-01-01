@@ -2,6 +2,8 @@ import type {
   ThreadPendingRequest,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { toolKind } from "@octant/domain/tool-kinds";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import type { workflowQuestionCommands } from "./workflowQuestionCommands";
@@ -61,13 +63,41 @@ export interface NeedsYouWorkflowQuestions {
   readonly commands: typeof workflowQuestionCommands;
 }
 
-/** A palette row is one line; the full request stays in the thread. */
+/** The longest ask a row says whole. A longer one is shortened, and only its thread allows it. */
 const MAX_TEXT_CHARACTERS = 64;
 
+/** What the host writes before a call it names: the tool, and whether the call leaves the sandbox. */
+const NAMED_CALL = /^(File change|\S+)(?: outside the sandbox)? · \S/;
+
 /**
- * One row per waiting thread, oldest wait first, plus an Approve and a Deny
- * command for each approval and one command per option of a decision, so
- * typing an option's words finds it. A question's choices are not listed:
+ * What the host writes where it left part of a call out: a hidden path, address
+ * or secret, a cut, files it did not list, or one name for several files.
+ */
+const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\)/;
+
+/**
+ * Whether a row may allow this approval: its one line says the whole call. A
+ * sentence or an agent's own title does not, since the Code card may then read
+ * the call from the turn. Nor does a connector's tool, whose text leaves out
+ * what it is called with, a file in Work, which is named without its folder, or
+ * a line the host left part of the call out of.
+ */
+function approvedInRow(request: ThreadPendingRequest): boolean {
+  if (request.kind !== "approval" || approvedOnlyInThread(request)) return false;
+  const { text } = request;
+  const tool = NAMED_CALL.exec(text)?.[1];
+  if (tool === undefined) return false;
+  const kind = toolKind(tool);
+  if (kind === "other" || kind === "mcp") return false;
+  if (request.mode === THREAD_ROUTE.folder && (kind === "read" || kind === "edit")) return false;
+  return !LEFT_OUT.test(text) && shorten(text) === text;
+}
+
+/**
+ * One row per waiting thread, oldest wait first, plus a Deny command for each
+ * approval, an Approve command where the row says the whole ask, and one
+ * command per option of a decision, so typing an option's words finds it. An
+ * approval without Approve is allowed in its thread, which its row opens. A question's choices are not listed:
  * answering one needs the whole question on screen, so its row opens the
  * thread instead. A decision's options are short words the agent offered for
  * its next turn, and its row says the ask. A waiting subagent gets one Review
@@ -115,6 +145,10 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
         "decision",
         first.threadTitle,
         ...requests.flatMap((request) => (request.kind === "decision" ? [request.text] : [])),
+        // An approval with no Approve command is found by that word on its thread's row.
+        ...(requests.some((request) => request.kind === "approval" && !approvedInRow(request))
+          ? ["approve"]
+          : []),
       ],
       action: {
         kind: "run",
@@ -168,13 +202,17 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       // agent's own approval: its card shows the plan and the level it sets.
       if (request.kind !== "approval" || approvedOnlyInThread(request)) continue;
       const detail = `${project} · ${shorten(request.text)}`;
-      for (const decision of ["approved", "denied"] as const) {
+      const decisions: ReadonlyArray<"approved" | "denied"> = approvedInRow(request)
+        ? ["approved", "denied"]
+        : ["denied"];
+      for (const decision of decisions) {
         const verb = decision === "approved" ? "Approve" : "Deny";
         commands.push({
           id: `needs-you:${decision}:${request.mode}:${approvalKey(request)}`,
           title: `${verb}: ${request.threadTitle}`,
           group: "Needs you",
           detail,
+          ...(decision === "approved" ? { wholeDetail: true as const } : {}),
           keywords: [verb, "approval", request.threadTitle],
           action: { kind: "run", run: () => sources.onAnswerApproval(request, decision) },
         });

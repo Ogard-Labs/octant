@@ -56,14 +56,6 @@
   flex-direction: column;
 }
 .project-conversation
-  .checkout-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero))
-  .transcript-find-anchor {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 100%;
-}
-.project-conversation
   .checkout-workspace__transcript:has(> :is(.shell-state, .code-project-empty-hero)) {
   display: flex;
   flex: 1 1 auto;

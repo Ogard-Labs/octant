@@ -1,5 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { useContext, useId, useState, type ReactNode } from "react";
+import { Fragment, useContext, useId, useState, type ReactNode } from "react";
 import { Bot, X } from "../ui/icons";
 import type { ThreadRoute, SideTask, SideTaskContext } from "@octant/contracts";
 import { subagentStatusWord } from "@octant/domain/subagent-words";
@@ -64,76 +64,62 @@ export function SideTaskCard(props: {
   if (task.status !== "offered") {
     const delivery = task.continuedDelivery ?? value.deliveries.get(id);
     return (
-      <div aria-label={`Side task: ${task.offer.title}`} className="side-task-receipt" role="group">
-        <p className="side-task-receipt__line">
-          <span className="side-task-receipt__title">
-            {task.startedThreadId === undefined ? (
-              task.offer.title
-            ) : (
-              <LazyThreadReferenceChip
-                look="link"
-                threadId={String(task.startedThreadId)}
-                title={task.offer.title}
-              />
-            )}
-          </span>
-          <span aria-hidden="true"> · </span>
-          {task.status === "started" ? (
-            <>
-              {task.startedWith === "fork" ? "Forked into a new thread" : "Started in a new thread"}
-              {task.childState === undefined ? null : (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  {task.childState === "working"
+      <SideTaskReceipt
+        facts={
+          task.status === "started"
+            ? [
+                task.startedWith === "fork"
+                  ? "Forked into a new thread"
+                  : "Started in a new thread",
+                task.childState === undefined
+                  ? undefined
+                  : task.childState === "working"
                     ? "Working"
                     : task.childState === "attention"
                       ? "Needs you"
-                      : "Finished"}
-                </>
-              )}
-              {task.reporting === undefined || task.startedThreadId === undefined ? null : (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <OctantButton
-                    disabled={value.busy !== undefined || unconfirmedAction !== undefined}
-                    onClick={() => value.setReporting(task, task.reporting === "stopped")}
-                    size={null}
-                    type="button"
-                    variant="link"
-                  >
-                    {task.reporting === "stopped" ? "Resume reporting" : "Stop reporting"}
-                  </OctantButton>
-                </>
-              )}
-              {task.startedThreadId === undefined ? null : (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <OctantButton
-                    className="side-task-receipt__open"
-                    onClick={() => value.open(task)}
-                    size={null}
-                    type="button"
-                    variant="link"
-                  >
-                    Open
-                  </OctantButton>
-                </>
-              )}
-            </>
-          ) : task.status === "continued-here" ? (
-            delivery === "unconfirmed" ? (
-              "Not sure it was delivered. Check this thread and its queue before sending it yourself."
-            ) : delivery === "queued" ? (
-              "Queued here, runs after the current reply"
-            ) : (
-              "Doing it here"
-            )
-          ) : (
-            "Dismissed"
-          )}
-        </p>
-        {failure}
-      </div>
+                      : "Finished",
+              ]
+            : [
+                task.status !== "continued-here"
+                  ? "Dismissed"
+                  : delivery === "unconfirmed"
+                    ? "Not sure it was delivered. Check this thread and its queue before sending it yourself."
+                    : delivery === "queued"
+                      ? "Queued here, runs after the current reply"
+                      : "Doing it here",
+              ]
+        }
+        failure={failure}
+        name={
+          task.startedThreadId === undefined ? undefined : (
+            <LazyThreadReferenceChip
+              look="link"
+              threadId={String(task.startedThreadId)}
+              title={task.offer.title}
+            />
+          )
+        }
+        title={task.offer.title}
+      >
+        {task.status !== "started" || task.startedThreadId === undefined ? null : (
+          <>
+            {task.reporting === undefined ? null : (
+              <OctantButton
+                disabled={value.busy !== undefined || unconfirmedAction !== undefined}
+                onClick={() => value.setReporting(task, task.reporting === "stopped")}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {task.reporting === "stopped" ? "Resume reporting" : "Stop reporting"}
+              </OctantButton>
+            )}
+            <OctantButton onClick={() => value.open(task)} size="sm" type="button" variant="ghost">
+              Open
+            </OctantButton>
+          </>
+        )}
+      </SideTaskReceipt>
     );
   }
 
@@ -147,11 +133,12 @@ export function SideTaskCard(props: {
   const hint = props.running ? "Available when this reply finishes." : undefined;
   const question = value.outsideContentQuestions.get(id);
   return (
-    <article aria-label={`Side task: ${task.offer.title}`} className="side-task">
-      <div className="side-task__head">
+    <article aria-label={`Side task: ${task.offer.title}`} className="reply-card side-task">
+      <div className="reply-card__head">
         <Bot aria-hidden="true" size={16} />
-        <strong className="side-task__title">{task.offer.title}</strong>
+        <strong className="reply-card__title">{task.offer.title}</strong>
         <OctantIconButton
+          className="side-task__dismiss"
           disabled={blocked}
           label={`Dismiss ${task.offer.title}`}
           onClick={() => value.act(task, "dismiss")}
@@ -161,75 +148,113 @@ export function SideTaskCard(props: {
           <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </div>
-      <p className="side-task__reason">{task.offer.reason}</p>
-      <OctantCollapsible className="side-task__prompt" summary="Prompt">
-        <p>{task.offer.prompt}</p>
-      </OctantCollapsible>
-      <p className="side-task__question">Start an agent for this, or do it here?</p>
-      <OctantRadioGroup<"fresh" | "fork">
-        aria-label="What the agent starts with"
-        className="side-task__context"
-        onValueChange={setChosen}
-        value={context}
-      >
-        <OctantRadioGroupItem<"fresh" | "fork">
-          disabled={blocked}
-          size="xs"
-          value="fresh"
-          variant={context === "fresh" ? "secondary" : "ghost"}
+      <div className="reply-card__body">
+        <p>{task.offer.reason}</p>
+        <OctantCollapsible className="side-task__prompt" summary="Prompt">
+          <p>{task.offer.prompt}</p>
+        </OctantCollapsible>
+        <OctantRadioGroup<"fresh" | "fork">
+          appearance="segmented"
+          aria-label="What the agent starts with"
+          className="side-task__context"
+          onValueChange={setChosen}
+          value={context}
         >
-          Fresh
-        </OctantRadioGroupItem>
-        <OctantRadioGroupItem<"fresh" | "fork">
-          {...(hint === undefined ? {} : { "aria-describedby": hintId })}
-          disabled={blocked || props.running}
-          size="xs"
-          value="fork"
-          variant={context === "fork" ? "secondary" : "ghost"}
-        >
-          Include this conversation
-        </OctantRadioGroupItem>
-      </OctantRadioGroup>
-      {hint === undefined ? null : (
-        <p className="side-task__hint" id={hintId}>
-          {hint}
-        </p>
-      )}
-      <p className="side-task__hint">{AGENT_REACH[task.offer.mode]}</p>
-      {question === undefined ? null : (
-        <OctantAlert className="side-task__error" tone="warning">
-          {question}
-        </OctantAlert>
-      )}
-      <div className="side-task__actions">
-        <OctantButton
-          disabled={blocked}
-          onClick={() =>
-            question === undefined
-              ? value.act(task, "start", context)
-              : value.act(task, "start", context, { allowOutsideContent: true })
-          }
-          size="xs"
-          type="button"
-        >
-          {busyHere === "start"
-            ? "Starting…"
-            : question === undefined
-              ? "Start agent"
-              : "Allow and start agent"}
-        </OctantButton>
-        <OctantButton
-          disabled={blocked}
-          onClick={() => value.act(task, "continue")}
-          size="xs"
-          type="button"
-          variant="outline"
-        >
-          {busyHere === "continue" ? "Sending…" : "Do it here"}
-        </OctantButton>
+          <OctantRadioGroupItem<"fresh" | "fork">
+            appearance="segmented"
+            disabled={blocked}
+            value="fresh"
+          >
+            Fresh
+          </OctantRadioGroupItem>
+          <OctantRadioGroupItem<"fresh" | "fork">
+            {...(hint === undefined ? {} : { "aria-describedby": hintId })}
+            appearance="segmented"
+            disabled={blocked || props.running}
+            value="fork"
+          >
+            Include this conversation
+          </OctantRadioGroupItem>
+        </OctantRadioGroup>
+        {hint === undefined ? null : (
+          <p className="side-task__hint" id={hintId}>
+            {hint}
+          </p>
+        )}
+        <p className="side-task__hint">{AGENT_REACH[task.offer.mode]}</p>
+        {question === undefined ? null : (
+          <OctantAlert className="side-task__error" tone="warning">
+            {question}
+          </OctantAlert>
+        )}
+        {failure}
       </div>
-      {failure}
+      <div className="reply-card__foot">
+        <p className="reply-card__asks">Start an agent for this, or do it here?</p>
+        <div className="reply-card__answers">
+          <OctantButton
+            disabled={blocked}
+            onClick={() => value.act(task, "continue")}
+            type="button"
+            variant="ghost"
+          >
+            {busyHere === "continue" ? "Sending…" : "Do it here"}
+          </OctantButton>
+          <OctantButton
+            disabled={blocked}
+            onClick={() =>
+              question === undefined
+                ? value.act(task, "start", context)
+                : value.act(task, "start", context, { allowOutsideContent: true })
+            }
+            type="button"
+            variant="secondary"
+          >
+            {busyHere === "start"
+              ? "Starting…"
+              : question === undefined
+                ? "Start agent"
+                : "Allow and start agent"}
+          </OctantButton>
+        </div>
+      </div>
     </article>
+  );
+}
+
+/**
+ * What became of an answered side task, on one line: its title, the facts, and
+ * the ways on from it.
+ */
+function SideTaskReceipt(props: {
+  readonly title: string;
+  /** The title as something to press, when there is a thread behind it. */
+  readonly name?: ReactNode;
+  readonly facts: ReadonlyArray<string | undefined>;
+  readonly failure: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div aria-label={`Side task: ${props.title}`} className="side-task-receipt" role="group">
+      <div className="side-task-receipt__line">
+        <Bot aria-hidden="true" size={16} />
+        <span className="side-task-receipt__said">
+          <span className="side-task-receipt__title">{props.name ?? props.title}</span>
+          <span>
+            {props.facts
+              .filter((fact) => fact !== undefined)
+              .map((fact, index) => (
+                <Fragment key={fact}>
+                  {index === 0 ? null : <span aria-hidden="true"> · </span>}
+                  {fact}
+                </Fragment>
+              ))}
+          </span>
+        </span>
+        {props.children}
+      </div>
+      {props.failure}
+    </div>
   );
 }
 
@@ -253,39 +278,20 @@ function SideTaskAgentReceipt(props: { readonly task: SideTask; readonly failure
   const delivery = entry?.resultDeliveryOutcome ?? task.agentResultDelivery;
   const undelivered = delivery === "failed" || delivery === "invalidated";
   return (
-    <div aria-label={`Side task: ${task.offer.title}`} className="side-task-receipt" role="group">
-      <p className="side-task-receipt__line">
-        <span className="side-task-receipt__title">{task.offer.title}</span>
-        <span aria-hidden="true"> · </span>
-        Agent started
-        {status === undefined ? null : (
-          <>
-            <span aria-hidden="true"> · </span>
-            {subagentStatusWord(status)}
-          </>
-        )}
-        {undelivered ? (
-          <>
-            <span aria-hidden="true"> · </span>
-            Result not delivered here
-          </>
-        ) : null}
-        {onOpen === undefined ? null : (
-          <>
-            <span aria-hidden="true"> · </span>
-            <OctantButton
-              className="side-task-receipt__open"
-              onClick={() => onOpen(runId)}
-              size={null}
-              type="button"
-              variant="link"
-            >
-              Open
-            </OctantButton>
-          </>
-        )}
-      </p>
-      {props.failure}
-    </div>
+    <SideTaskReceipt
+      facts={[
+        "Agent started",
+        status === undefined ? undefined : subagentStatusWord(status),
+        undelivered ? "Result not delivered here" : undefined,
+      ]}
+      failure={props.failure}
+      title={task.offer.title}
+    >
+      {onOpen === undefined ? null : (
+        <OctantButton onClick={() => onOpen(runId)} size="sm" type="button" variant="ghost">
+          Open
+        </OctantButton>
+      )}
+    </SideTaskReceipt>
   );
 }

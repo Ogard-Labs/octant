@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { StyleSheet, View, type TextStyle, type ViewStyle } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
-import { PROVIDER_GLYPH_COLOR_FALLBACKS } from "@octant/theme";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type {
   MobileHandoffEndpoint,
@@ -27,10 +26,6 @@ function leadIconFor(kind: MobileTranscriptHandoffKind): LeadIconName {
 
 function ProviderBadge(props: { readonly endpoint: MobileHandoffEndpoint }) {
   const { colors } = useTheme();
-  const accent =
-    props.endpoint.driverKind === undefined
-      ? undefined
-      : PROVIDER_GLYPH_COLOR_FALLBACKS[props.endpoint.driverKind];
   if (props.endpoint.monogram === undefined) return null;
   return (
     <View
@@ -39,9 +34,7 @@ function ProviderBadge(props: { readonly endpoint: MobileHandoffEndpoint }) {
         width: 15,
         height: 15,
         borderRadius: radii.xs,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: accent ?? colors.glassStroke,
-        backgroundColor: colors.glassFillThin,
+        backgroundColor: colors.control,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -50,7 +43,7 @@ function ProviderBadge(props: { readonly endpoint: MobileHandoffEndpoint }) {
         style={{
           fontSize: 8,
           fontWeight: "600",
-          color: accent ?? colors.textSecondary,
+          color: colors.textSecondary,
           includeFontPadding: false,
         }}
       >

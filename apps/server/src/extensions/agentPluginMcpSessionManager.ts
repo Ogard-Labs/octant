@@ -1071,11 +1071,7 @@ export class AgentPluginMcpSessionManager {
         const definitionDigest = liveRecord.toolDefinitionDigests.get(indexed.toolName);
         if (this.#authorizeToolCall === undefined || definitionDigest === undefined)
           return { result: { error: "extension-tool-approval-required" }, isError: true };
-        if (
-          thread.planTurn &&
-          liveRecord.session.googleApproval &&
-          !liveRecord.authentication?.googleReadOnly
-        )
+        if (planNeedsReadOnlyGoogle(thread, liveRecord))
           return {
             result: { error: "Plan requires a read-only Google connection." },
             isError: true,
@@ -1385,6 +1381,8 @@ export class AgentPluginMcpSessionManager {
       readonly windowId: WindowId;
       readonly name: string;
       readonly inputJson: string;
+      /** The thread as it stands once the person has answered. */
+      readonly currentThread?: () => ExtensionToolThread | undefined;
       readonly signal?: AbortSignal;
     },
   ): Promise<ConnectorAppToolCallOutcome> {
@@ -1410,6 +1408,7 @@ export class AgentPluginMcpSessionManager {
     const definitionDigest = record.toolDefinitionDigests.get(input.name);
     const authorize = this.#authorizeAppToolCall;
     if (authorize === undefined || definitionDigest === undefined) return refused("declined");
+    if (planNeedsReadOnlyGoogle(thread, record)) return refused("declined");
     const call: ExtensionToolCall = {
       thread,
       windowId: input.windowId,
@@ -1430,6 +1429,12 @@ export class AgentPluginMcpSessionManager {
     const approved = await this.#whileAuthorizing(sessionKey, record, authorize, call);
     if (!this.#currentRecord(sessionKey, record)) return refused("connector-not-connected");
     if (!approved || signal?.aborted) return refused("declined");
+    // The thread may have moved to Plan while the card waited.
+    if (input.currentThread !== undefined) {
+      const current = input.currentThread();
+      if (current === undefined || planNeedsReadOnlyGoogle(current, record))
+        return refused("declined");
+    }
     if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
     const endInFlight = this.#beginInFlightCall(sessionKey, record);
@@ -3299,6 +3304,18 @@ function appOwns(candidate: AgentPluginMcpSessionKey, app: AppSessionMatch): boo
     candidate.scope.mode === app.mode &&
     String(candidate.scope.threadId) === String(app.thread.id) &&
     String(candidate.scope.projectId ?? "") === String(app.thread.projectId ?? "")
+  );
+}
+
+/** Plan uses a Google connection only when its grant can do no more than read. */
+function planNeedsReadOnlyGoogle(
+  thread: ExtensionToolThread,
+  record: Pick<AgentPluginMcpSessionRecord, "session" | "authentication">,
+): boolean {
+  return (
+    thread.planTurn === true &&
+    record.session.googleApproval === true &&
+    record.authentication?.googleReadOnly !== true
   );
 }
 

@@ -32,7 +32,6 @@ import "./project-pull-request-review.css";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StatusTone } from "@octant/theme/status-presentation";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -250,18 +249,29 @@ const FINDING_SEVERITY_TONES: Readonly<Record<CodeReviewFinding["severity"], Sta
   note: "neutral",
 };
 
-function findingProvenanceText(finding: CodeReviewFinding): string | undefined {
+/** The file and its lines, saying so when they are the lines before the change. */
+function findingPlace(finding: CodeReviewFinding): string {
+  const { location } = finding;
+  const lines =
+    location.kind === "line"
+      ? `line ${location.line}`
+      : `lines ${location.startLine}–${location.endLine}`;
+  return `${finding.path}, ${finding.anchor?.side === "original" ? "old " : ""}${lines}`;
+}
+
+/** Who wrote a finding, in words, and the identifiers behind them for a tooltip. */
+function findingAuthor(
+  finding: CodeReviewFinding,
+): { readonly words: string; readonly ids: string } | undefined {
   if (finding.provenance.kind === "pull-request-reviewer") {
-    const effort =
-      finding.provenance.effort === undefined ? "" : ` (${finding.provenance.effort} effort)`;
-    const run =
-      finding.provenance.runId === undefined
-        ? ""
-        : ` · run ${finding.provenance.runId.slice(0, 8)}`;
-    return `Second-model reviewer · ${String(finding.provenance.modelId)}${effort} · head ${finding.provenance.headSha.slice(0, 7)}${run}`;
+    const { effort, headSha, modelId, runId } = finding.provenance;
+    return {
+      words: `Second-model reviewer · ${String(modelId)}${effort === undefined ? "" : ` (${effort} effort)`}`,
+      ids: `Read commit ${headSha.slice(0, 7)}${runId === undefined ? "" : `, run ${runId.slice(0, 8)}`}`,
+    };
   }
   if (finding.author.kind === "agent") {
-    return `Agent finding · session ${finding.author.sessionId}`;
+    return { words: "Agent review", ids: `Session ${finding.author.sessionId}` };
   }
   return undefined;
 }
@@ -452,11 +462,11 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
             const open = finding.state === "open";
             // Only an open finding is still weighed against the code.
             const staleAnchor = open && assessment?.anchorState === "outdated";
-            const provenanceText = findingProvenanceText(finding);
+            const author = findingAuthor(finding);
             return (
-              <li key={finding.id}>
-                {props.onPrepareCorrection !== undefined && finding.state === "open" ? (
-                  <label className="code-review-pane__select">
+              <li key={finding.id} data-open={open ? "" : undefined}>
+                <div className="code-review-pane__finding-head">
+                  {props.onPrepareCorrection !== undefined && open ? (
                     <OctantCheckbox
                       aria-label={`Select finding: ${finding.summary}`}
                       checked={selected.has(finding.id)}
@@ -469,40 +479,30 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                           return next;
                         });
                       }}
+                      title="Select for correction request"
                     />
-                    Select for correction request
-                  </label>
-                ) : null}
-                <div className="pr-reviewer-finding__badges">
-                  <OctantStatusChip tone={FINDING_SEVERITY_TONES[finding.severity]}>
-                    {FINDING_SEVERITY_LABELS[finding.severity]}
-                  </OctantStatusChip>
-                  {finding.author.kind === "agent" ? (
-                    <OctantBadge variant="secondary">Agent review</OctantBadge>
                   ) : null}
-                  {staleAnchor ? (
-                    <OctantStatusChip tone="neutral">Code changed since</OctantStatusChip>
-                  ) : null}
+                  <strong>{finding.summary}</strong>
                 </div>
-                <strong>{finding.summary}</strong>
-                {provenanceText === undefined ? null : (
-                  <p className="pr-reviewer-finding__provenance">{provenanceText}</p>
-                )}
-                <span>
-                  {finding.path} · {finding.anchor?.side ?? "legacy file"}{" "}
-                  {finding.location.kind === "line"
-                    ? `line ${finding.location.line}`
-                    : `lines ${finding.location.startLine}–${finding.location.endLine}`}{" "}
-                  · {finding.severity} · {finding.state}
-                  {finding.anchor?.revision.kind === "turn-capture"
-                    ? ` · turn capture ${finding.anchor.revision.version}`
-                    : ""}
-                </span>
+                <p className="code-review-pane__facts">
+                  <span data-tone={FINDING_SEVERITY_TONES[finding.severity]}>
+                    {FINDING_SEVERITY_LABELS[finding.severity]}
+                  </span>
+                  <span>{findingPlace(finding)}</span>
+                  {open ? null : (
+                    <span>{finding.state === "resolved" ? "Resolved" : "Dismissed"}</span>
+                  )}
+                  {author === undefined ? null : <span title={author.ids}>{author.words}</span>}
+                  {staleAnchor ? <span>Code changed since</span> : null}
+                  {finding.anchor?.revision.kind === "turn-capture" ? (
+                    <span>{`Saved version ${finding.anchor.revision.version}`}</span>
+                  ) : null}
+                </p>
                 {open ? (
                   <p>
                     {assessment?.explanation ??
                       (finding.anchor === undefined
-                        ? "Legacy finding: original comparison revision unrecorded."
+                        ? "Octant did not record which version this was written about."
                         : null)}
                   </p>
                 ) : null}

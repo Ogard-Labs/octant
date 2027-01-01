@@ -187,7 +187,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         entry.kind === "incompatible",
     );
     if (attention.length > 0) {
-      // Amber only while a computer waits on the person: one that refused this
+      // Ember only while a computer waits on the person: one that refused this
       // phone must be paired again, and one too old or too new for it must be
       // updated. One out of reach is a failure; a stale one reconnects itself.
       const held = attention.some(

@@ -36,7 +36,7 @@ export function todoThreadKey(link: {
 export function todoThreadState(row: ThreadNavigationItem): TodoThreadState {
   const title = row.title;
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
-    const { label, ...mark } = NEEDS_YOU_PRESENTATION[row.awaitingKind ?? "approval"];
+    const { label, ...mark } = NEEDS_YOU_PRESENTATION;
     return { phase: "waiting", label, mark, title };
   }
   if (row.activity === "working") {

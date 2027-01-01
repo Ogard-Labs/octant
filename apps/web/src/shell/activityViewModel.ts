@@ -93,7 +93,7 @@ export interface SidebarActivityView {
   readonly working: ReadonlyArray<SidebarActivityThread>;
 }
 
-/** Named coordinators stay under Pinned while coordinating; permanent Project conversations appear by activity unless explicitly pinned. */
+/** Named coordinators stay among the pinned threads while coordinating; permanent Project conversations appear by activity unless explicitly pinned. */
 export function isNamedCoordinator(
   thread: Pick<ThreadNavigationItem, "coordinator" | "projectConversation">,
 ): boolean {
@@ -289,7 +289,7 @@ export function filterSidebarActivityView(
   };
 }
 
-/** The group a pin puts a thread in: it leads the list and is always headed. */
+/** The group a pin puts a thread in: it leads the list, and its rows say the pin themselves. */
 export const PINNED_GROUP_ID = "pinned";
 /** The unpinned rows of the list without status headings. */
 export const THREADS_GROUP_ID = "threads";
@@ -305,7 +305,8 @@ export const EARLIER_GROUP_ID = "idle";
 /**
  * Every thread in the order Folders files them: the pins, then what needs
  * the person, then the rest newest first. A running thread stands at the
- * foot, as it does in the list.
+ * foot, as it does in the list. The list's own groups keep this order too, the
+ * running ones last in the group they are in.
  */
 export function buildSidebarFolderView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
@@ -349,7 +350,8 @@ export function buildSidebarFolderView(input: {
 
 /**
  * The list under its state headings, in the order a person would act on them
- * (maintainer decision, 2026-12-23): the pins and coordinators, what needs
+ * (maintainer decision, 2026-12-23): the pins and coordinators, which carry
+ * their own marks and so no heading, what needs
  * them, what finished and nobody has looked at, and then everything else as
  * Earlier, a turn that failed or stopped at a limit under its own word. What
  * runs is handed back apart, for the foot of the sidebar. Each group lists its
@@ -372,7 +374,7 @@ export function buildSidebarStatusView(input: {
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
   const groupIdFor = (thread: SidebarActivityThread): string => {
-    // A named coordinator stays under Pinned while it coordinates; a used
+    // A named coordinator stays among the pinned threads while it coordinates; a used
     // permanent Project conversation appears by activity unless explicitly
     // pinned (independently of the icon rail).
     if (thread.pinned === true || isNamedCoordinator(thread)) return PINNED_GROUP_ID;
@@ -383,7 +385,7 @@ export function buildSidebarStatusView(input: {
   const placed = Map.groupBy(rows, groupIdFor);
   const inAState = [NEEDS_YOU_GROUP_ID, FINISHED_GROUP_ID].some((id) => placed.has(id));
   const headings: ReadonlyArray<Omit<SidebarActivityGroup, "threads">> = [
-    { id: PINNED_GROUP_ID, label: "Pinned" },
+    { id: PINNED_GROUP_ID, label: "Pinned", unheaded: true },
     { id: NEEDS_YOU_GROUP_ID, label: "Needs you" },
     { id: FINISHED_GROUP_ID, label: "Finished" },
     inAState
@@ -401,8 +403,8 @@ export function buildSidebarStatusView(input: {
 
 /**
  * The list with its headings turned off (Settings › Sidebar): the pinned
- * threads and coordinators stand first under their own heading, the place a
- * pin promises, and the rest is one run of rows a person scans top to bottom,
+ * threads and coordinators stand first, the place a pin promises, and the rest
+ * is one run of rows a person scans top to bottom,
  * what waits on them first and then every other thread newest first. With no
  * heading to stand under, the running threads and the ones that wait on
  * something else stay at the foot of the sidebar.
@@ -422,7 +424,9 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
   const threads = [...threadsIn(NEEDS_YOU_GROUP_ID), ...rest];
   return {
     groups: [
-      ...(pinned.length === 0 ? [] : [{ id: PINNED_GROUP_ID, label: "Pinned", threads: pinned }]),
+      ...(pinned.length === 0
+        ? []
+        : [{ id: PINNED_GROUP_ID, label: "Pinned", unheaded: true as const, threads: pinned }]),
       ...(threads.length === 0
         ? []
         : [{ id: THREADS_GROUP_ID, label: "Threads", unheaded: true as const, threads }]),
