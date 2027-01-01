@@ -1135,8 +1135,7 @@ describe("voice models on a new endpoint", () => {
     await user.click(screen.getByRole("button", { name: "Skip for now" }));
 
     const tip = await screen.findByTestId("voice-tip");
-    expect(tip).toHaveTextContent("This endpoint has voice models.");
-    expect(tip).toHaveTextContent("whisper-1 can turn your speech into text.");
+    expect(tip).toHaveTextContent("whisper-1 · speech to text");
     await user.click(within(tip).getByRole("button", { name: "Use for dictation" }));
     expect(onUseForTranscription).toHaveBeenCalledWith(id, "whisper-1");
   });
@@ -1202,9 +1201,7 @@ describe("voice models on a new endpoint", () => {
         voiceModels={{ transcription: "gpt-transcribe" }}
       />,
     );
-    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
-      "gpt-transcribe can turn your speech into text.",
-    );
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent("gpt-transcribe · speech to text");
     expect(screen.getByTestId("voice-tip")).not.toHaveTextContent("$0.0045/min");
     first.unmount();
 

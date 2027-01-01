@@ -55,13 +55,9 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                     </OctantButton>
                   ),
                 })}
-            // The button opens the place itself, so the sentence names the
-            // Settings page only where there is no button.
-            detail={
-              props.onOpenSettings === undefined
-                ? "Add an image model in Settings › Voice, images & video to make images from a prompt."
-                : "Add an image model to make images from a prompt."
-            }
+            {...(props.onOpenSettings === undefined
+              ? { detail: "Add an image model in Settings › Voice, images & video." }
+              : {})}
             layout="line"
             title="No image profile yet"
           />

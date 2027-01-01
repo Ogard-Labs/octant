@@ -265,7 +265,9 @@ export function HomeScreen(props: HomeScreenProps) {
                 <Text accessibilityRole="header" style={styles.firstRunTitle}>
                   {emptyState.title}
                 </Text>
-                <Text style={styles.firstRunBody}>{emptyState.body}</Text>
+                {emptyState.body === undefined ? null : (
+                  <Text style={styles.firstRunBody}>{emptyState.body}</Text>
+                )}
               </View>
               <StartChoices
                 onConnect={connect === undefined ? undefined : props.onOpenConnect}

@@ -41,7 +41,9 @@
 }
 
 /* With no sentence under it a name stands beside its control's middle. */
-.pr-reviewer-settings__rows .setrow:has(.setrow-hint[data-holds="nothing"]) > .setrow-label {
+.pr-reviewer-settings__rows
+  .setrow:has(.setrow-hint[data-holds="nothing"])
+  > :is(.setrow-label, .setrow-head) {
   grid-row: 1 / -1;
 }
 

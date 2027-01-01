@@ -816,6 +816,7 @@ export interface OctantHostBridge
   ) => Promise<ProjectRootsPickerResult>;
   readonly selectLocalPluginFolder?: () => Promise<LocalPluginFolderPickerResult>;
   readonly selectSkillFolder?: () => Promise<LocalPluginFolderPickerResult>;
+  readonly selectStorageFolder?: () => Promise<LocalPluginFolderPickerResult>;
   readonly selectWorktreeFolder?: () => Promise<LocalPluginFolderPickerResult>;
   /**
    * Native file picker for a runtime's executable. Answers an opaque receipt

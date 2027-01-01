@@ -1720,7 +1720,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                       </OctantButton>
                     </>
                   ) : recentActive ? (
-                    "Models you choose appear here."
+                    "No recent models yet."
                   ) : favoritesActive ? (
                     "No favorites yet. Star a model to keep it here."
                   ) : filteringCatalog === undefined ? (

@@ -378,8 +378,7 @@ export default function HubWebhooksSection(props: {
     >
       <div className="settings-panel__stack">
         <p className="setrow-hint" ref={formHint} tabIndex={-1}>
-          Name it and pick how the sender signs. A delivery is event data for its automation and
-          never changes what the automation may do.
+          A delivery is event data for its automation and never changes what the automation may do.
         </p>
         <OctantField>
           <OctantFieldLabel htmlFor={labelId}>Name</OctantFieldLabel>

@@ -114,12 +114,12 @@ export function ProviderComputerPicker(props: ProviderComputerPickerProps) {
   ];
   const description =
     props.selectedRemote === undefined
-      ? `Choose which computer's ${props.subject} to view and set up.`
+      ? undefined
       : `Viewing and changing ${props.subject} on ${props.selectedRemote.displayName}.`;
   return (
     <div className="setgroup">
       <SettingRow
-        description={description}
+        {...(description === undefined ? {} : { description })}
         more={
           props.subject === "thread rules" || props.subject === "compaction settings"
             ? "In Octant Connect on each computer, choose which rules to share and turn on Sync thread settings."

@@ -144,6 +144,8 @@ describe("composeHostDataMap", () => {
         { service: "app.octant.cloud-machine-credentials.v1" },
         { service: "app.octant.connect-keys.v1" },
         { service: "app.octant.cloud-documents.v1" },
+        { service: "app.octant.storage-vault-keys.v1" },
+        { service: "app.octant.storage-account-credentials.v1" },
         { service: "app.octant.onepassword-service-accounts.v1" },
       ],
     });

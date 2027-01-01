@@ -450,6 +450,7 @@ describe("managed 1Password store and broker routes", () => {
       undefined,
       undefined,
       undefined,
+      undefined,
       managed,
     );
     const post = (path: string, body: unknown) =>

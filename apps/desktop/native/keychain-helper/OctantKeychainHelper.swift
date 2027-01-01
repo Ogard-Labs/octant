@@ -74,6 +74,10 @@ private let connectKeyService = services + "connect-keys.v1"
 private let connectKeyNamespace = "connect-key"
 private let cloudDocumentService = services + "cloud-documents.v1"
 private let cloudDocumentNamespace = "cloud-document"
+private let storageVaultKeyService = services + "storage-vault-keys.v1"
+private let storageVaultKeyNamespace = "storage-vault-key"
+private let storageAccountService = services + "storage-account-credentials.v1"
+private let storageAccountNamespace = "storage-account-credential"
 // Managed 1Password service account tokens live in a service of their own,
 // keyed by an opaque managed account id and opened only by the broker.
 private let onePasswordServiceAccountService = services + "onepassword-service-accounts.v1"
@@ -135,6 +139,8 @@ private let octantOwnedServices = [
     cloudMachineCredentialService,
     connectKeyService,
     cloudDocumentService,
+    storageVaultKeyService,
+    storageAccountService,
     onePasswordServiceAccountService,
     sshKeyService,
     ownerUnlockService,
@@ -196,6 +202,16 @@ private let separateNamespaces: [String: SeparateNamespace] = [
     ),
     cloudDocumentNamespace: SeparateNamespace(
         service: cloudDocumentService,
+        idField: "credentialRef",
+        replaceable: true
+    ),
+    storageVaultKeyNamespace: SeparateNamespace(
+        service: storageVaultKeyService,
+        idField: "credentialRef",
+        replaceable: false
+    ),
+    storageAccountNamespace: SeparateNamespace(
+        service: storageAccountService,
         idField: "credentialRef",
         replaceable: true
     ),

@@ -2257,6 +2257,15 @@ export function useProviderController(options: ProviderControllerOptions) {
                   readMentions: async (
                     request: Parameters<NonNullable<typeof client.threadProviderMentions>>[0],
                   ) => (await client.threadProviderMentions?.(request))?.mentions ?? [],
+                  readProviderMentionsAndCommands: async (
+                    request: Parameters<NonNullable<typeof client.threadProviderMentions>>[0],
+                  ) => {
+                    const result = await client.threadProviderMentions?.(request);
+                    return {
+                      mentions: result?.mentions ?? [],
+                      ...(result?.commands === undefined ? {} : { commands: result.commands }),
+                    };
+                  },
                 }),
           },
     [client, threadNativeSetupRevision],

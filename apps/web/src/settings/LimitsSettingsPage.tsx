@@ -81,11 +81,6 @@ export function LimitsSettingsPage(props: {
         <div className="setgroup">
           <SettingRow
             accessibleLabel="Changed limits"
-            description={
-              changed.length === 0
-                ? "Counts the limits you have changed and shows the default of each."
-                : "Each stands beside its default."
-            }
             label={summaryOf(changed.length, agents)}
             scope="host"
             settingId="limits-changed"

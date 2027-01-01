@@ -328,7 +328,7 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   const references = props.references ?? [];
   const shown = showAll ? references : references.slice(0, INITIAL_RELATED_REQUESTS);
   if (allTools.length === 0 && references.length === 0) {
-    return <OctantEmpty message="This thread has no tools to open here." title="No tools" />;
+    return <OctantEmpty layout="line" title="No tools for this thread" />;
   }
 
   const common = groups.find((group) => group.label === "Core tools")?.surfaces ?? [];

@@ -251,6 +251,13 @@ export function startSecretServiceCredentialBroker(
     installationId === undefined
       ? undefined
       : { store: makeStore({ namespace: "cloud-document" }), installationId },
+    installationId === undefined
+      ? undefined
+      : {
+          store: makeStore({ namespace: "storage-vault-key" }),
+          accounts: makeStore({ namespace: "storage-account-credential" }),
+          installationId,
+        },
     managedOnePassword,
   );
 }

@@ -115,24 +115,27 @@ describe("keychainHelperSpec", () => {
     });
   });
 
-  it.each(["connect-key", "cloud-document", "onepassword-service-account"] as const)(
-    "sends %s to its own namespace by reference",
-    (namespace) => {
-      const spec = keychainHelperSpec(
-        helperPath,
-        { operation: "resolve", providerInstanceId },
-        storeScope,
-        namespace,
-      );
-      expect(JSON.parse(spec.stdin)).toEqual({
-        version: 1,
-        storeScope,
-        namespace,
-        credentialRef: providerInstanceId,
-        operation: "resolve",
-      });
-    },
-  );
+  it.each([
+    "connect-key",
+    "cloud-document",
+    "storage-vault-key",
+    "storage-account-credential",
+    "onepassword-service-account",
+  ] as const)("sends %s to its own namespace by reference", (namespace) => {
+    const spec = keychainHelperSpec(
+      helperPath,
+      { operation: "resolve", providerInstanceId },
+      storeScope,
+      namespace,
+    );
+    expect(JSON.parse(spec.stdin)).toEqual({
+      version: 1,
+      storeScope,
+      namespace,
+      credentialRef: providerInstanceId,
+      operation: "resolve",
+    });
+  });
 
   it("passes set credentials through stdin and never process arguments", () => {
     const spec = keychainHelperSpec(

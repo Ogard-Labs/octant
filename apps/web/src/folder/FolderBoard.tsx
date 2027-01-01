@@ -30,7 +30,6 @@ import {
   threadBoardGroupsFiltered,
   threadBoardQueryStatuses,
   threadBoardReasonBesideGroup,
-  threadBoardStatusReasonLabel,
 } from "../threadBoard/threadBoardGrouping";
 import {
   ALL_BOARD_GROUPS,
@@ -677,7 +676,8 @@ function cardDetailRows(
     value: providerLabel === undefined ? String(card.providerInstanceId) : providerLabel,
   });
   rows.push({ label: "Model", value: card.modelId });
-  rows.push({ label: "Reason", value: threadBoardStatusReasonLabel(card.statusReason) });
+  const reason = threadBoardReasonBesideGroup(card.statusReason);
+  if (reason !== undefined) rows.push({ label: "Reason", value: reason });
   if (card.activeRequest.kind === "pending") {
     rows.push({ label: "Active request", value: card.activeRequest.summary });
   }

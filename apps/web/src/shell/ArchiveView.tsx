@@ -229,19 +229,20 @@ export function ArchiveView(props: ArchiveViewProps) {
         (archivedProjects.length > 0 && !archiveUnreadable && showOlder === null) ? null : (
         <OctantEmpty
           layout="line"
-          detail={
-            archiveUnreadable
-              ? "Some of the archive could not be read for now."
-              : !narrowed
-                ? "Projects and threads you archive, and threads left settled past the time set in Settings, stay here until you restore them."
-                : searching
-                  ? olderArchived
-                    ? "None of the archived threads shown so far match the search."
-                    : "No archived threads match the search."
-                  : olderArchived
-                    ? "None of the archived threads shown so far belong to this Project."
-                    : "No archived threads belong to this Project."
-          }
+          {...(archiveUnreadable
+            ? { detail: "Some of the archive could not be read for now." }
+            : !narrowed
+              ? {
+                  detail:
+                    "Threads left settled past the time set in Settings also move here automatically.",
+                }
+              : olderArchived
+                ? {
+                    detail: searching
+                      ? "None of the archived threads shown so far match the search."
+                      : "None of the archived threads shown so far belong to this Project.",
+                  }
+                : {})}
           title={
             archiveUnreadable
               ? "Archive unavailable"

@@ -60,6 +60,8 @@ const auxiliary = (value: typeof desktop) => [
   value.cloudMachineCredentials,
   value.connectKeys,
   value.cloudDocuments,
+  value.storageVaultKeys,
+  value.storageAccounts,
   value.onePasswordServiceAccounts,
 ];
 const auxiliaryStores = auxiliary(desktop);

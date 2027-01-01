@@ -54,7 +54,6 @@ export function ProjectCanvasInventory(props: ProjectCanvasInventoryProps) {
   return (
     <section className="project-canvas-inventory" aria-label="Artifact inventory">
       <header className="project-canvas-inventory__header">
-        <h2>Artifacts</h2>
         <label className="sr-only" htmlFor={`canvas-search-${String(props.projectId)}`}>
           Search artifacts
         </label>

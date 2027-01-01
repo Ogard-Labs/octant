@@ -296,6 +296,7 @@ const CERTIFICATE_CHECK_MS = 24 * 60 * 60 * 1_000;
 const STARTUP_CERTIFICATE_CHECK_MS = 60 * 1_000;
 
 export type RemoteDependencies = {
+  readonly purgeStorage?: (threadId: string) => Promise<void>;
   readonly personalMoveActivity: PersonalMoveActivity;
   readonly onSecretStoreLinkChange?: () => void;
   /** Bound here once the agent access service exists; the product chain asks it. */
@@ -2790,6 +2791,7 @@ export function wireRemote(deps: RemoteDependencies) {
           );
           if (released.status !== "released")
             throw new Error("Queued attachments could not be purged.");
+          await deps.purgeStorage?.(String(threadId));
         },
         connection: persistence.connection,
         dataDirectory: persistence.dataDirectory,

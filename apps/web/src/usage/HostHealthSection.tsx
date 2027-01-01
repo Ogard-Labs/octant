@@ -10,7 +10,7 @@ interface Metric {
   readonly label: string;
   readonly value: (sample: HostHealthSample) => number | undefined;
   readonly words: (value: number) => string;
-  readonly note: string;
+  readonly note?: string;
 }
 
 const METRICS: ReadonlyArray<Metric> = [
@@ -19,7 +19,7 @@ const METRICS: ReadonlyArray<Metric> = [
     label: "Memory in use",
     value: (sample) => sample.rssBytes,
     words: megabytes,
-    note: "Octant's memory use. Highest value in each point.",
+    note: "Highest value in each point.",
   },
   {
     id: "stalls",
@@ -33,14 +33,12 @@ const METRICS: ReadonlyArray<Metric> = [
     label: "Longest stall",
     value: (sample) => sample.eventLoopLagWorstMs,
     words: (value) => `${value.toLocaleString("en")} ms`,
-    note: "The longest Octant went without answering in each point.",
   },
   {
     id: "slow-sql",
     label: "Slow database statements",
     value: (sample) => sample.slowStatementCount,
     words: (value) => `${value.toLocaleString("en")}`,
-    note: "Statements slower than the slow-statement threshold.",
   },
   {
     id: "request-p95",
@@ -54,7 +52,6 @@ const METRICS: ReadonlyArray<Metric> = [
     label: "Database size",
     value: (sample) => sample.databaseBytes,
     words: megabytes,
-    note: "The size of the journal database file.",
   },
 ];
 
@@ -159,7 +156,7 @@ export function HostHealthSection(props: {
                 <UsageTrendStrip
                   key={metric.id}
                   label={metric.label}
-                  note={metric.note}
+                  {...(metric.note === undefined ? {} : { note: metric.note })}
                   readings={samples.flatMap((sample) => {
                     const value = metric.value(sample);
                     return value === undefined

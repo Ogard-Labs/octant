@@ -1,3 +1,4 @@
+import { type ArtifactRoutingCommand, ArtifactRoutingView } from "@octant/contracts/artifact-rules";
 import {
   type ArtifactMirrorCommand,
   ArtifactMirrorResult,
@@ -35,11 +36,9 @@ export interface ArtifactMirrorClient {
  * exception: "that folder has not been approved" is an answer the person should
  * read, not a transport failure.
  */
-export function createArtifactMirrorClient(
-  options: ArtifactMirrorClientOptions,
-): ArtifactMirrorClient {
-  const url = new URL("/api/artifacts/mirror", options.baseUrl);
-  if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) {
+function artifactRequest(options: ArtifactMirrorClientOptions, path: string) {
+  const url = new URL(path, options.baseUrl);
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
     throw new ArtifactMirrorClientFailure("Artifact mirror base URL must be loopback.", 0);
   }
   const fetch = bindFetchPort(options.fetch);
@@ -67,6 +66,33 @@ export function createArtifactMirrorClient(
     return body;
   };
 
+  return send;
+}
+
+export function createArtifactRoutingClient(options: ArtifactMirrorClientOptions) {
+  const send = artifactRequest(options, "/api/artifacts/destinations");
+  return async (
+    command?: ArtifactRoutingCommand,
+    signal?: AbortSignal,
+  ): Promise<ArtifactRoutingView> => {
+    const body = await send(
+      {
+        method: command ? "POST" : "GET",
+        ...(command
+          ? { headers: { "content-type": "application/json" }, body: JSON.stringify(command) }
+          : {}),
+        ...(signal ? { signal } : {}),
+      },
+      "Artifact destinations are unavailable.",
+    );
+    return decodeHostAnswer(ArtifactRoutingView)(body);
+  };
+}
+
+export function createArtifactMirrorClient(
+  options: ArtifactMirrorClientOptions,
+): ArtifactMirrorClient {
+  const send = artifactRequest(options, "/api/artifacts/mirror");
   return {
     async read(signal) {
       const body = await send(

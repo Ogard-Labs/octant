@@ -873,20 +873,20 @@ function outcomeCopy(result: TestResult): string {
         case "passed":
           return "All tests passed.";
         case "failed":
-          return "Tests failed. Review the output, fix the failures, and run again.";
+          return "Tests failed.";
         case "cancelled":
-          return "The test run was cancelled before it finished.";
+          return "The test run was cancelled.";
         case "inconclusive":
-          return "The run finished without a verdict. Review the output and run again.";
+          return "The run finished without a verdict.";
         case "unavailable":
-          return "The test runner could not report a verdict. Check the checkout and run again.";
+          return "The test runner could not report a verdict.";
       }
     case "interrupted":
-      return "The test run was interrupted. Run it again to get a verdict.";
+      return "The test run was interrupted.";
     case "unavailable":
-      return "The test could not run in this checkout. Check the definition and run again.";
+      return "The test could not run in this checkout.";
     case "failed":
-      return "The test command failed before a verdict. Reconnect and run again.";
+      return "The test command failed before a verdict.";
     case "running":
       return "This run is still in progress.";
   }

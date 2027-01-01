@@ -134,18 +134,12 @@ export function OpenCodeManagedUpdate(props: {
             state={status === undefined && error === undefined ? "Checking…" : installed}
             title="Octant's OpenCode copy"
           >
-            <SettingRow
-              settingId="opencode-managed-update"
-              label="Installed version"
-              description="The copy Octant installed, not an OpenCode of your own."
-              scope="host"
-            >
+            <SettingRow settingId="opencode-managed-update" label="Installed version" scope="host">
               <span>{status === undefined && error === undefined ? "Checking…" : installed}</span>
             </SettingRow>
             <SettingRow
               settingId="opencode-managed-available"
               label="Available version"
-              description="The newest release Octant can install."
               scope="host"
             >
               <span>{available ?? "Not checked yet"}</span>
@@ -180,7 +174,6 @@ export function OpenCodeManagedUpdate(props: {
                   key={String(instance.id)}
                   settingId={`opencode-managed-consent-${String(instance.id)}`}
                   label={`Use Octant's copy for ${instance.displayName}`}
-                  description="Switches the provider to Octant's copy and leaves your own OpenCode alone."
                   scope="host"
                 >
                   <label className="settings-view__actions">

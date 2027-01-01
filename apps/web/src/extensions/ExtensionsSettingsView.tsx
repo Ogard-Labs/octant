@@ -453,16 +453,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
       className="extensions-settings"
       id={sectionId}
     >
-      {props.showHeading === false ? null : (
-        <>
-          <h2 id={headingId}>{sectionLabel}</h2>
-          <p className="extensions-settings__description">
-            {surface === "skills"
-              ? "Review skills discovered from your Projects and folders, then trust and enable only what you want available."
-              : "Connect services, then choose which of their tools agents may use."}
-          </p>
-        </>
-      )}
+      {props.showHeading === false ? null : <h2 id={headingId}>{sectionLabel}</h2>}
       {cloudDocuments}
 
       {surface === "connectors" ? (
@@ -551,7 +542,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                 ) : undefined
               }
               className="extensions-settings__section"
-              description="A skill is a set of instructions that teaches agents a job. Choose which ones agents may use."
               title="Discovered skills"
             >
               <div className="extensions-settings__body">

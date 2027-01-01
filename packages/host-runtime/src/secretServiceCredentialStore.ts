@@ -123,6 +123,14 @@ const NAMESPACES = {
     attribute: "octant.cloud-documents.v1",
     label: "Octant cloud document grant",
   },
+  "storage-vault-key": {
+    attribute: "octant.storage-vault-keys.v1",
+    label: "Octant private storage key",
+  },
+  "storage-account-credential": {
+    attribute: "octant.storage-account-credentials.v1",
+    label: "Octant storage account",
+  },
   "connect-key": {
     attribute: SECRET_SERVICE_CONNECT_KEY_ATTRIBUTE,
     label: "Octant Connect key",

@@ -458,6 +458,7 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
       undefined,
       undefined,
       undefined,
+      undefined,
       managed,
     );
     try {

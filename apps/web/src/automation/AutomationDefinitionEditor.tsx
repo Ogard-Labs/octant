@@ -679,8 +679,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
                 <label htmlFor={ids.fresh}>Start a fresh session each run</label>
               </div>
               <p className="automation-editor__note">
-                Each run starts on a clean session in its thread; the next message there continues
-                from the latest run.
+                Your next message in the thread continues from the latest run.
               </p>
             </>
           ) : null}

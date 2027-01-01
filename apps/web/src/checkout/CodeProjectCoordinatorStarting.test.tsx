@@ -111,9 +111,6 @@ describe("CodeProjectCoordinatorStarting", () => {
     );
     const review = screen.getByRole("region", { name: "Automatic worker review" });
     expect(within(review).getByRole("combobox")).toHaveTextContent("Use Settings (Off)");
-    expect(
-      within(review).getByText(/^Choose whether a Reviewer checks/),
-    ).toHaveAccessibleDescription(/^With On, a Reviewer on another provider checks/);
     expect(review).toHaveTextContent(/With On, a Reviewer on another provider checks/);
     // This window could not read the model roles, so the sentence holds what a review takes.
     expect(review).toHaveTextContent(
@@ -134,9 +131,9 @@ describe("CodeProjectCoordinatorStarting", () => {
 
     expect(await within(review).findByText("This choice could not be saved.")).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: "Starting workers" })).getByText(
-        "Choose whether coordinators ask before starting workers.",
+      within(screen.getByRole("region", { name: "Starting workers" })).queryByText(
+        "This choice could not be saved.",
       ),
-    ).toBeVisible();
+    ).toBeNull();
   });
 });

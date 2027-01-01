@@ -1942,8 +1942,7 @@ function DestinationStep(props: {
     <div className="github-onboarding__body">
       <h2 className="github-onboarding__heading">Where should it be cloned?</h2>
       <p className="github-onboarding__note">
-        {props.repository.owner}/{props.repository.name} will be cloned into a folder you choose on{" "}
-        {props.hostName}.
+        {props.repository.owner}/{props.repository.name} on {props.hostName}
       </p>
       <p className="project-dialog__field-label" id="github-clone-parent-label">
         Clone into

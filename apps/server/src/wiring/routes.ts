@@ -50,6 +50,7 @@ export type RoutesDependencies = {
   readonly threadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly pairedThreadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly providerCloudSessionRoutes: (request: Request) => Promise<Response | undefined>;
+  readonly storageRoutes: (request: Request) => Promise<Response | undefined>;
   readonly cloudDocumentRoutes: (request: Request) => Promise<Response | undefined>;
   /** The workflow service once the host has attached the engine; routes answer `workflows-unavailable` until then. */
   readonly scriptedWorkflowService?: () => ScriptedWorkflowRouteService | undefined;
@@ -477,6 +478,8 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["image"], handle: imageRoutes },
     { segments: ["video"], handle: videoRoutes },
     { segments: ["provider-cloud"], handle: providerCloudSessionRoutes },
+    { segments: ["desktop", "storage-folder-receipts"], handle: deps.storageRoutes },
+    { segments: ["storage"], handle: deps.storageRoutes },
     { segments: ["cloud-documents"], handle: deps.cloudDocumentRoutes },
     { segments: ["speech"], handle: speechRoutes },
     { segments: ["reply-detail"], handle: replyDetailRoutes },

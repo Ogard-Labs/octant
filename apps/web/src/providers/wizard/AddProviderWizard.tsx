@@ -528,11 +528,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               actions: flowActions,
             })}
         <section hidden={!onCard}>
-          {/* With the switch there, its two sides say what can be chosen, and
-              a sentence above it would push the list's fold out of view. */}
-          {props.endpoints === undefined ? (
-            <p className="add-provider-wizard__lead">Choose what to add an account for.</p>
-          ) : (
+          {props.endpoints === undefined ? null : (
             <OctantToggleGroup<FirstStepView>
               aria-label="Show"
               className="add-provider-wizard__view"
@@ -715,7 +711,6 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           ) : null}
         </section>
         <section hidden={step !== "details"}>
-          <p className="add-provider-wizard__lead">Name the {providerName} account.</p>
           {steps.includes("sign-in") ? null : (
             <p className="add-provider-wizard__hint">{choice?.detail}</p>
           )}

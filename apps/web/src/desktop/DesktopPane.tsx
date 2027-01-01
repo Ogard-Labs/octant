@@ -768,13 +768,7 @@ function DesktopStage(props: {
         />
       );
     case "acquiring":
-      return (
-        <DesktopCard
-          busy
-          info="Octant is creating the desktop. This can take a few seconds."
-          title="Starting a desktop"
-        />
-      );
+      return <DesktopCard busy title="Starting a desktop" />;
     case "not-shown":
       return (
         <DesktopCard
@@ -1242,15 +1236,9 @@ function DesktopScreen(props: {
           />
         )}
       </div>
-      <p className="device-stage__caption desktop-pane__caption" id={captionId}>
-        {focused ? (
-          <>
-            <Keyboard aria-hidden="true" size={16} /> Keys go to the desktop. Press{" "}
-            {isApple() ? "⌘" : "Ctrl"}+Esc to leave.
-          </>
-        ) : (
-          "Live through this computer. Click the screen to use it."
-        )}
+      <p className="device-stage__caption desktop-pane__caption" hidden={!focused} id={captionId}>
+        <Keyboard aria-hidden="true" size={16} /> Keys go to the desktop. Press{" "}
+        {isApple() ? "⌘" : "Ctrl"}+Esc to leave.
       </p>
     </div>
   );

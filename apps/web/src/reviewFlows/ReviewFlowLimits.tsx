@@ -29,35 +29,31 @@ export const REVIEW_FLOW_LIMITS: ReadonlyArray<{
   readonly bound: ReviewFlowsBoundName;
   readonly settingId: string;
   readonly label: string;
-  readonly description: string;
+  readonly description?: string;
   readonly min: number;
 }> = [
   {
     bound: "flows",
     settingId: "review-flows-limit-flows",
     label: "Flows",
-    description: "How many flows there may be.",
     min: 1,
   },
   {
     bound: "stepsPerFlow",
     settingId: "review-flows-limit-steps",
     label: "Steps in a flow",
-    description: "How many steps one flow may have.",
     min: 1,
   },
   {
     bound: "stagesPerStep",
     settingId: "review-flows-limit-stages",
     label: "Stages in a step",
-    description: "How many stages may stand side by side in one step.",
     min: 1,
   },
   {
     bound: "otherChecks",
     settingId: "review-flows-limit-other-checks",
     label: "Checks outside the flows",
-    description: "How many checks there may be outside the flows.",
     min: 1,
   },
   {
@@ -128,7 +124,7 @@ export function ReviewFlowLimits(props: {
           <SettingRow
             atDefault={bounds[limit.bound] === DEFAULT_REVIEW_FLOWS_BOUNDS[limit.bound]}
             defaultValue={String(DEFAULT_REVIEW_FLOWS_BOUNDS[limit.bound])}
-            description={limit.description}
+            {...(limit.description === undefined ? {} : { description: limit.description })}
             focused={props.focusedSetting === limit.settingId}
             key={limit.bound}
             label={limit.label}

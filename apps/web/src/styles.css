@@ -3177,13 +3177,6 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   white-space: nowrap;
 }
 
-.empty-start__hint {
-  margin: 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-detail);
-  line-height: 20px;
-}
-
 .empty-start__surface {
   display: flex;
   flex-direction: column;

@@ -27,6 +27,7 @@ interface Drawn {
 export function SentAttachmentStrip(props: {
   readonly attachments: ReadonlyArray<SentAttachment>;
   readonly className?: string;
+  readonly threadId?: string;
 }) {
   const { attachments } = props;
   const [drawn, setDrawn] = useState<Readonly<Record<string, Drawn>>>({});
@@ -105,6 +106,7 @@ export function SentAttachmentStrip(props: {
   return (
     <AttachmentStrip
       attachments={shown}
+      threadId={props.threadId}
       {...(props.className === undefined ? {} : { className: props.className })}
       label="Attached files"
       placement="message"

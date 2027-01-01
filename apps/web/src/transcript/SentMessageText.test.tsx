@@ -1,5 +1,11 @@
 import { render, screen } from "@testing-library/react";
+import {
+  decodeProviderInstanceId,
+  decodeUtcTimestamp,
+  type ProviderInstance,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
+import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupContext";
 import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { SentMessageText } from "./SentMessageText";
@@ -80,5 +86,45 @@ describe("SentMessageText", () => {
 
     expect(container).toHaveTextContent(text);
     expect(container.querySelectorAll("[data-prompt-token]")).toHaveLength(0);
+  });
+
+  it("distinguishes identically named local accounts in sent agent mentions with provider logos", async () => {
+    const firstId = decodeProviderInstanceId("80000000-0000-4000-8000-00000000a1b2");
+    const secondId = decodeProviderInstanceId("80000000-0000-4000-8000-00000000c3d4");
+    const timestamp = decodeUtcTimestamp("2026-08-01T00:00:00.000Z");
+    const instances: ReadonlyArray<ProviderInstance> = [firstId, secondId].map((id) => ({
+      id,
+      displayName: "Codex",
+      driverKind: "codex",
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1 as ProviderInstance["version"],
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      configuration: { kind: "codex-cli", binaryPath: "codex" },
+    }));
+    const firstTag = `@model(${firstId}/gpt-5)`;
+    const secondTag = `@model(${secondId}/gpt-5)`;
+    render(
+      <ThreadNativeSetupProvider
+        services={{
+          instances,
+          projects: [],
+          revision: 0,
+          read: async () => "inherit",
+          change: async () => "inherit",
+        }}
+      >
+        <ThreadReferencesContext.Provider value={lists}>
+          <SentMessageText text={`Ask ${firstTag} and ${secondTag}`} />
+        </ThreadReferencesContext.Provider>
+      </ThreadNativeSetupProvider>,
+    );
+    const firstChip = await screen.findByTitle(firstTag);
+    const secondChip = await screen.findByTitle(secondTag);
+    expect(firstChip).toHaveTextContent("@gpt-5 · Codex · 00a1b2");
+    expect(secondChip).toHaveTextContent("@gpt-5 · Codex · 00c3d4");
+    expect(firstChip.querySelector("svg[data-driver-kind='codex']")).not.toBeNull();
+    expect(secondChip.querySelector("svg[data-driver-kind='codex']")).not.toBeNull();
   });
 });

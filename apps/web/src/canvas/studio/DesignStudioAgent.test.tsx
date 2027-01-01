@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesignBlock } from "../blocks/DesignBlock";
 import { DesignStudio } from "./DesignStudio";
+import { StudioExploreDialog, StudioStartFromDialog } from "./StudioAgentDialogs";
 import { DesignStudioHostContext, type DesignStudioHost } from "./designStudioHost";
 
 function design(extra: Record<string, unknown> = {}): CanvasDesignBlock {
@@ -571,5 +572,37 @@ describe("Design Studio with the agent", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Agent" })).toBeNull();
     expect(screen.queryByTestId("design-studio-ask")).toBeNull();
+  });
+
+  it("keeps Recreate disabled until a valid picture path is entered", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn(async () => ({ status: "sent" as const }));
+    render(<StudioStartFromDialog onClose={vi.fn()} onStart={onStart} />);
+
+    const submit = screen.getByRole("button", { name: "Recreate" });
+    const input = screen.getByRole("textbox", { name: "Path in the Project" });
+    expect(submit).toBeDisabled();
+
+    await user.type(input, "../outside.png");
+    expect(submit).toBeDisabled();
+    expect(screen.getByText("Name the picture by its path inside the Project.")).toBeVisible();
+
+    await user.clear(input);
+    await user.type(input, "screens/home.png");
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    expect(onStart).toHaveBeenCalledWith({ kind: "project-file", path: "screens/home.png" }, "");
+  });
+
+  it("surfaces duplicate direction names in Explore even while another brief is still empty", () => {
+    render(<StudioExploreDialog onClose={vi.fn()} onStart={vi.fn()} providerGroups={[]} />);
+
+    const secondName = screen.getByRole("textbox", { name: "Direction 2 name" });
+    const submit = screen.getByRole("button", { name: "Explore 2 directions" });
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(secondName, { target: { value: "Calm" } });
+    expect(screen.getByText("Give each direction its own name.")).toBeVisible();
+    expect(submit).toBeDisabled();
   });
 });

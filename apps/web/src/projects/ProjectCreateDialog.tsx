@@ -140,11 +140,11 @@ const FOLDER_SENTENCE = "Agents in this Project read and change files in this fo
 /** Before a folder is picked there is no "this folder" to speak of. */
 const CHOOSE_FOLDER_SENTENCE = "Agents read and change files in the folder.";
 
-/** Why Add Project waits, said once at the footer's leading edge. */
+/** Why Add Project waits when a typed name is invalid, said at the footer's leading edge. */
 function createHeldReason(name: string): string | undefined {
   const problem = projectNameProblem(name);
-  if (problem === undefined) return undefined;
-  return name.trim() === "" ? "Add a name first." : "Shorten the name first.";
+  if (problem === undefined || name.trim() === "") return undefined;
+  return "Shorten the name first.";
 }
 
 export function ProjectCreateDialog(props: ProjectCreateDialogProps) {
@@ -234,7 +234,7 @@ function MemoryProjectCreateDialog(props: ProjectCreateDialogProps) {
             {...(folderlessHeld === undefined
               ? {}
               : { "aria-describedby": "create-project-reason" })}
-            disabled={submitting || folderlessHeld !== undefined}
+            disabled={submitting || projectNameProblem(name) !== undefined}
             type="submit"
           >
             Add Project
@@ -561,7 +561,11 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
             {...(createHeld === undefined || submitting || choosing
               ? {}
               : { "aria-describedby": "create-project-reason" })}
-            disabled={submitting || choosing || createHeld !== undefined}
+            disabled={
+              submitting ||
+              choosing ||
+              (folder !== undefined && projectNameProblem(name) !== undefined)
+            }
             type="submit"
           >
             {folder === undefined ? "Choose folder…" : "Add Project"}

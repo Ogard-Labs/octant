@@ -169,7 +169,7 @@ export interface ContextMeterPresentation {
   /** 0..1 for the bar; absent when there is nothing measured to draw. */
   readonly fraction?: number;
   readonly label: string;
-  readonly note: string;
+  readonly note?: string;
 }
 
 /**
@@ -178,16 +178,10 @@ export interface ContextMeterPresentation {
  */
 export function contextMeterPresentation(meter: MobileContextMeter): ContextMeterPresentation {
   if (meter.kind === "not-planned") {
-    return {
-      label: t("No context plan yet"),
-      note: t("The host plans the context on the next turn."),
-    };
+    return { label: t("No context plan yet") };
   }
   if (meter.kind === "unreported") {
-    return {
-      label: t("Not reported"),
-      note: t("The provider has not reported this thread's context window."),
-    };
+    return { label: t("Not reported") };
   }
   const fraction = Math.min(1, meter.usedTokens / meter.windowTokens);
   const percent = Math.floor(fraction * 100);

@@ -122,12 +122,9 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
       summary={
         <span className="thread-info__words">
           <span id={`${id}-name`}>Recap</span>
-          <span className="oct-menu-detail" id={`${id}-help`}>
-            What was asked, and the latest reply.
-          </span>
         </span>
       }
-      summaryProps={{ "aria-describedby": `${id}-help`, "aria-labelledby": `${id}-name` }}
+      summaryProps={{ "aria-labelledby": `${id}-name` }}
     >
       {loading && recap === undefined ? <p>Reading the thread…</p> : null}
       {message === undefined ? null : <OctantAlert tone="danger">{message}</OctantAlert>}

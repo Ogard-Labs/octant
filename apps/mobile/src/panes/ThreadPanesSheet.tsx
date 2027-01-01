@@ -1220,7 +1220,9 @@ function ContextPane(props: {
                 <View style={[meterStyles.fill, { width: `${shown.fraction * 100}%` }]} />
               </View>
             )}
-            <Text style={meterStyles.note}>{tShared(shown.note)}</Text>
+            {shown.note === undefined ? null : (
+              <Text style={meterStyles.note}>{tShared(shown.note)}</Text>
+            )}
           </View>
         )}
       </ListSection>

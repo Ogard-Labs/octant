@@ -218,8 +218,8 @@ export function LinkedPullRequestsDialog(props: LinkedPullRequestsDialogProps) {
     >
       <OctantDialogHeader title="Linked pull requests" titleId={titleId} />
       <p id={descriptionId}>
-        A pull request linked here is listed with this thread. Linking one starts no review and no
-        follow-up; that waits until the thread itself changes the pull request.
+        Linking a pull request starts no review and no follow-up; that waits until the thread itself
+        changes the pull request.
       </p>
       {listed.length === 0 ? (
         <p>No pull request is linked to this thread.</p>

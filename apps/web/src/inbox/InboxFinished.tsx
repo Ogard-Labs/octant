@@ -147,7 +147,6 @@ export function InboxFinishedSection(props: {
           ariaLabel={`Failed (${String(failed.length)})`}
           count={failed.length}
           label={THREAD_STATUS_PRESENTATION.failed.label}
-          note="Open one to see why"
         >
           <ul className="page-list">{failed.map(row)}</ul>
         </PageSection>

@@ -122,7 +122,6 @@ describe("ArchiveView", () => {
     // A Project with no archived thread says so without claiming the archive is empty.
     await choose("Site");
     expect(screen.getByText("No match")).toBeVisible();
-    expect(screen.getByText("No archived threads belong to this Project.")).toBeVisible();
     expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
   });
 
@@ -151,7 +150,7 @@ describe("ArchiveView", () => {
     await user.type(search, "brief");
     expect(screen.getByRole("listitem")).toHaveTextContent("Archived brief");
     await user.type(search, " nothing");
-    expect(screen.getByText("No archived threads match the search.")).toBeVisible();
+    expect(screen.getByText("No match")).toBeVisible();
     // The search stays, as the way out of its own result.
     expect(search).toBeVisible();
   });
@@ -166,9 +165,7 @@ describe("ArchiveView", () => {
     );
 
     expect(await screen.findByText("Nothing archived")).toBeVisible();
-    expect(
-      screen.getByText(/Projects and threads you archive.*until you restore them/),
-    ).toBeVisible();
+    expect(screen.getByText(/Threads left settled past the time set in Settings/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
