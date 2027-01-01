@@ -70,6 +70,7 @@ import {
 } from "./connectorHistoryHandoff";
 import {
   askForGoogleToolApproval,
+  createConnectorAppToolCallAuthorizer,
   createExtensionToolCallAuthorizer,
 } from "./extensionToolCallAuthorizer";
 import { ExtensionToolGrantStore } from "./extensionToolGrantStore";
@@ -344,6 +345,10 @@ function openHost(
       outsideContent: (threadId) => readApprovalOutsideContent(connection, threadId),
       verifiedPublisherKey: (version) => options.signedBy?.[version.version],
       updateLine: (version) => options.updateLines?.[version.version],
+    }),
+    authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+      approvals,
+      connectorAccess: (target) => connectorAccess.modeFor(target),
     }),
     recordExternalContentIngestion: (input) => taint.record(input),
   });
@@ -1199,6 +1204,42 @@ describe("selected Google tool references", () => {
     await expect(second).resolves.toMatchObject({ isError: true });
     expect(host.server.calls).toEqual(["get_values"]);
     expect(host.grants.list()).toEqual([]);
+  });
+
+  it("an app's call on a Google connection in Plan needs a read-only grant, and then asks", async () => {
+    async function appCall(readOnlyGrant: boolean, planTurn: boolean) {
+      const host = googleHost("gmail", readOnlyGrant);
+      host.server.tools = [readable("search_threads")];
+      const installed = { version: "1.0.0", digest: installedDigest };
+      await host.manager.reconcile(effectiveSnapshot(threadOne, projectA, installed));
+      const outcome = host.manager.callToolForApp({
+        mode: "work",
+        windowId,
+        thread: { id: threadOne, projectId: projectA, planTurn },
+        extensionId,
+        componentId: "mcp-notes",
+        ...installed,
+        name: "search_threads",
+        inputJson: "{}",
+      });
+      return { host, outcome };
+    }
+
+    const writable = await appCall(false, true);
+    expect(await writable.outcome).toEqual({ kind: "refused", reason: "declined" });
+    expect(writable.host.approvals.list(atWindow)).toEqual([]);
+    expect(writable.host.server.calls).toEqual([]);
+
+    const readOnly = await appCall(true, true);
+    expect(await readOnly.host.prompt()).toMatchObject({ askedByApp: true, answerCovers: "call" });
+    await readOnly.host.deny();
+    expect(await readOnly.outcome).toEqual({ kind: "refused", reason: "declined" });
+    expect(readOnly.host.server.calls).toEqual([]);
+
+    const outsidePlan = await appCall(false, false);
+    expect(await outsidePlan.outcome).toMatchObject({ kind: "result" });
+    expect(outsidePlan.host.approvals.list(atWindow)).toEqual([]);
+    expect(outsidePlan.host.server.calls).toEqual(["search_threads"]);
   });
 });
 

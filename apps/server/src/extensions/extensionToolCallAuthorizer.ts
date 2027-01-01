@@ -255,6 +255,7 @@ export function createExtensionToolCallAuthorizer(options: {
  * thread as it stands: no turn is running and no remembered grant is read or
  * recorded, because the host cannot tell a person's click in the page from the
  * page's own script. A prompt says the app asked and approves this call alone.
+ * On a thread in Plan every call asks, whatever the tool says of itself.
  */
 export function createConnectorAppToolCallAuthorizer(options: {
   readonly approvals: Pick<ExtensionToolApprovalService, "request">;
@@ -263,7 +264,10 @@ export function createConnectorAppToolCallAuthorizer(options: {
   return async (call) => {
     const connectorAccess = await options.connectorAccess?.(call);
     if (connectorAccess === "off" || call.signal?.aborted) return false;
-    const decision = decideConnectorAppToolCall({ readOnly: call.readOnly === true });
+    const decision = decideConnectorAppToolCall({
+      readOnly: call.readOnly === true,
+      planTurn: call.thread.planTurn === true,
+    });
     if (decision.kind === "covered") return true;
     const approved = await whileAwaitingToolApproval(() =>
       options.approvals.request({

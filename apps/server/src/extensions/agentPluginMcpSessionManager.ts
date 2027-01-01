@@ -1071,11 +1071,7 @@ export class AgentPluginMcpSessionManager {
         const definitionDigest = liveRecord.toolDefinitionDigests.get(indexed.toolName);
         if (this.#authorizeToolCall === undefined || definitionDigest === undefined)
           return { result: { error: "extension-tool-approval-required" }, isError: true };
-        if (
-          thread.planTurn &&
-          liveRecord.session.googleApproval &&
-          !liveRecord.authentication?.googleReadOnly
-        )
+        if (planNeedsReadOnlyGoogle(thread, liveRecord))
           return {
             result: { error: "Plan requires a read-only Google connection." },
             isError: true,
@@ -1410,6 +1406,7 @@ export class AgentPluginMcpSessionManager {
     const definitionDigest = record.toolDefinitionDigests.get(input.name);
     const authorize = this.#authorizeAppToolCall;
     if (authorize === undefined || definitionDigest === undefined) return refused("declined");
+    if (planNeedsReadOnlyGoogle(thread, record)) return refused("declined");
     const call: ExtensionToolCall = {
       thread,
       windowId: input.windowId,
@@ -3299,6 +3296,18 @@ function appOwns(candidate: AgentPluginMcpSessionKey, app: AppSessionMatch): boo
     candidate.scope.mode === app.mode &&
     String(candidate.scope.threadId) === String(app.thread.id) &&
     String(candidate.scope.projectId ?? "") === String(app.thread.projectId ?? "")
+  );
+}
+
+/** Plan uses a Google connection only when its grant can do no more than read. */
+function planNeedsReadOnlyGoogle(
+  thread: ExtensionToolThread,
+  record: Pick<AgentPluginMcpSessionRecord, "session" | "authentication">,
+): boolean {
+  return (
+    thread.planTurn === true &&
+    record.session.googleApproval === true &&
+    record.authentication?.googleReadOnly !== true
   );
 }
 

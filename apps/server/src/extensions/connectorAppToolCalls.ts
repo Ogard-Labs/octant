@@ -176,6 +176,7 @@ export function connectorAppCallThread(
         : {
             id: threadId,
             projectId: String(thread.projectId),
+            planTurn: thread.access === "plan",
             fullAccessTurn: thread.access === "full-access",
           };
     }

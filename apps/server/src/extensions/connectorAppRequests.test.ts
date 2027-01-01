@@ -41,7 +41,7 @@ import {
 } from "../persistence/threadConnectorAppStore";
 import { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
 import { createConnectorAppRequests } from "./connectorAppRequests";
-import { createConnectorAppToolCalls } from "./connectorAppToolCalls";
+import { connectorAppCallThread, createConnectorAppToolCalls } from "./connectorAppToolCalls";
 import { createConnectorAppToolCallAuthorizer } from "./extensionToolCallAuthorizer";
 
 const now = "2026-12-09T12:00:00.000Z";
@@ -520,6 +520,52 @@ describe("a connector app's requests", () => {
     expect(connectorAppNotesContext(connection, "chat", threadId, () => true)).toEqual([]);
   });
 
+  it.each([
+    { mode: "work", level: "plan", asks: true },
+    { mode: "code", level: "plan", asks: true },
+    { mode: "work", level: "ask-first", asks: false },
+    { mode: "work", level: "auto-accept-edits", asks: false },
+    { mode: "work", level: "auto", asks: false },
+    { mode: "work", level: "full-access", asks: false },
+    { mode: "code", level: "approval-gated", asks: false },
+    { mode: "code", level: "auto-accept-edits", asks: false },
+    { mode: "code", level: "full-access", asks: false },
+    { mode: "chat", level: "chat", asks: false },
+  ] as const)("an app's read-only call in $mode at $level asks: $asks", async (row) => {
+    const projectId = "17000000-0000-4000-8000-000000000125";
+    const thread = connectorAppCallThread(row.mode, threadId, {
+      readThreadWithoutFolder: () => ({ projectId }),
+      readThreadWithFolderGrant: () => ({ projectId, access: row.level }),
+      readThreadWithCheckout: () => ({ projectId, executionPolicy: row.level }),
+    });
+    if (thread === undefined) throw new Error("The thread could not be read.");
+    const request = vi.fn(async () => true);
+    const authorize = createConnectorAppToolCallAuthorizer({ approvals: { request } });
+    expect(
+      await authorize({
+        thread,
+        windowId,
+        extensionId: app.extensionId,
+        packageId: "15000000-0000-4000-8000-000000000002",
+        componentId: app.componentId,
+        serverName: app.serverName,
+        reach: "network",
+        version: app.packageVersion,
+        digest: app.packageDigest,
+        definitionDigest: `sha256:${"d".repeat(64)}`,
+        providerToolName: "ext_notes_refresh",
+        mcpToolName: "refresh",
+        inputJson: "{}",
+        readOnly: true,
+      }),
+    ).toBe(true);
+    expect(request).toHaveBeenCalledTimes(row.asks ? 1 : 0);
+    if (row.asks)
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({ askedByApp: true, answerCovers: "call" }),
+      );
+  });
+
   it("an app saved from a local MCP server can act after its turn only on a live, allowed session", async () => {
     const page = "<button>Save</button>";
     const resourceUri = "ui://notes/app";
@@ -718,6 +764,26 @@ describe("a connector app's requests", () => {
       expect(prompt).toHaveBeenCalledTimes(8);
       expect(readFileSync(notes, "utf8")).toBe("saved\nsaved\n");
       expect(calls).toEqual(["show", "refresh", "save", "refresh", "save", "refresh", "refresh"]);
+
+      // In Plan the server's own read-only mark spares nothing, and an answer
+      // covers the one call it was given for.
+      const planToolCall = createConnectorAppToolCalls({
+        ...connected,
+        thread: () => ({ ...thread, fullAccessTurn: false, planTurn: true }),
+        ledger: { forTurn: () => ({ tools: (set) => set, observe: () => undefined }) },
+        uuid: () => "plan-app-call",
+      });
+      const planRefresh = () => planToolCall(host, { ...id, name: "refresh", inputJson: "{}" });
+      expect(await planRefresh()).toEqual({ kind: "refused", reason: "declined" });
+      expect(prompt).toHaveBeenCalledTimes(9);
+      expect(calls).toHaveLength(7);
+      prompt.mockResolvedValueOnce(true);
+      expect(await planRefresh()).toMatchObject({ kind: "result" });
+      expect(prompt).toHaveBeenCalledTimes(10);
+      expect(calls.slice(7)).toEqual(["refresh"]);
+      expect(await planRefresh()).toEqual({ kind: "refused", reason: "declined" });
+      expect(prompt).toHaveBeenCalledTimes(11);
+      expect(calls).toHaveLength(8);
     } finally {
       await manager.drainAll();
       connection.close();

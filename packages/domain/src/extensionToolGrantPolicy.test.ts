@@ -458,11 +458,20 @@ describe("lifecycle changes that end a remembered approval", () => {
 
 describe("a tool call a connector app asks for", () => {
   it("covers only explicitly read-only tools, even at Full access on an allowed connector", () => {
-    const thread = { fullAccess: true, connectorAccess: "allow" } as const;
+    const thread = { fullAccess: true, connectorAccess: "allow", planTurn: false } as const;
     expect(decideConnectorAppToolCall({ ...thread, readOnly: true })).toEqual({ kind: "covered" });
     expect(decideConnectorAppToolCall({ ...thread, readOnly: false })).toEqual({
       kind: "ask",
       answerCovers: "call",
     });
+  });
+
+  it("asks for every call on a thread in Plan, a tool that marks itself read-only included", () => {
+    for (const readOnly of [true, false]) {
+      expect(decideConnectorAppToolCall({ readOnly, planTurn: true })).toEqual({
+        kind: "ask",
+        answerCovers: "call",
+      });
+    }
   });
 });
