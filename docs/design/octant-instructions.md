@@ -112,8 +112,11 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   what Plan or Chat may do: Plan stays read-only and Chat keeps no folder and
   no shell.
 - **Inspector.** The context inspector lists each block by name (Your
-  instructions, Octant Harness instructions, Project instructions, Orchestration) with its size in
-  Chat and Work. A Code window, which is counted by part, counts them with Octant's
+  instructions, Project instructions, Orchestration) with its size in
+  Chat and Work. Octant Harness's own text has its own row there, and its size
+  is counted as Your instructions, in Usage too: the person wrote both, and a
+  client refuses a whole answer that names a category it does not know. A Code
+  window, which is counted by part, counts them with Octant's
   instructions, as it counts person memory: the runtime's part list is a
   closed set, and a part per text would widen it for a few small blocks.
 - **Key.** Each block carries a fixed key, so an edit is a revision of the copy

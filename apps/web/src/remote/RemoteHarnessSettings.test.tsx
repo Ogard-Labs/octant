@@ -39,7 +39,12 @@ function pairedComputer(
       return Response.json({ settings: held, version });
     }
     if (pathname === "/api/blocked-tools") {
-      return Response.json({ kind: "blocked-tools-settings", tools: [], version: 0 });
+      return Response.json({
+        kind: "blocked-tools-settings",
+        tools: [],
+        harnessTools: [],
+        version: 0,
+      });
     }
     if (pathname === "/api/octant-instructions/commands") {
       return Response.json({

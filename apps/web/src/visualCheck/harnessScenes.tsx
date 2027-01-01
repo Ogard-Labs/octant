@@ -211,7 +211,8 @@ const octantInstructionsClient: OctantInstructionsClient = {
 
 const BLOCKED_TOOLS = {
   kind: "blocked-tools-settings",
-  tools: [{ provider: "octant-harness", tool: "web-search" }],
+  tools: [],
+  harnessTools: ["web-search"],
   version: 1,
 };
 

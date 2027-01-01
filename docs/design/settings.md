@@ -1730,7 +1730,8 @@ takes the provider's own tool name or `server__tool` for a tool of one of its
 MCP servers, and a provider (Claude Code, Codex, OpenCode, Pi, Oh My Pi, Octant
 Harness). The list starts empty and applies with or without Strict, at every level, from the
 next launch of that provider. Octant Harness's tools are also switches on [its
-own page](model-endpoints.md#tools-and-limits), and those write this same list. A name the provider
+own page](model-endpoints.md#tools-and-limits), and those write this same list. An older host
+cannot block them, so its list does not offer Octant Harness. A name the provider
 cannot block (Codex blocks only shell, view_image, web_search and MCP server tools) is refused under the
 field, and the draft stays. A paired device may change the list on the host; a
 window with no client for it says the list is set on the host machine.

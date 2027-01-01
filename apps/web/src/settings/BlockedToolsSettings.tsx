@@ -26,14 +26,14 @@ export interface BlockedToolsSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 
-const PROVIDERS = [
+const PROVIDERS: ReadonlyArray<BlockableToolProvider> = [
   "claude",
   "codex",
   "opencode",
   "pi",
   "oh-my-pi",
   "octant-harness",
-] as const satisfies ReadonlyArray<BlockableToolProvider>;
+];
 
 const PRODUCT: Readonly<Record<BlockableToolProvider, string>> = {
   claude: "Claude Code",
@@ -132,6 +132,16 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
     }
   }
 
+  // A host without the harness's own list cannot block its tools.
+  const harnessTools = settings?.harnessTools;
+  const providers = PROVIDERS.filter((id) => id !== "octant-harness" || harnessTools !== undefined);
+  const blockedTools: ReadonlyArray<{
+    readonly provider: BlockableToolProvider;
+    readonly tool: string;
+  }> = [
+    ...(settings?.tools ?? []),
+    ...(harnessTools ?? []).map((tool) => ({ provider: "octant-harness" as const, tool })),
+  ];
   const block = () => {
     const tool = draft.trim();
     if (tool === "") return;
@@ -153,7 +163,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
     ) : (
       <>
         <div className="setgroup">
-          {settings.tools.length === 0 ? (
+          {blockedTools.length === 0 ? (
             <SettingAnchor
               focused={props.focusedSetting === "blocked-tools"}
               settingId="blocked-tools"
@@ -161,7 +171,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
               <SettingsState kind="empty">No tools are blocked.</SettingsState>
             </SettingAnchor>
           ) : (
-            settings.tools.map((entry, index) => (
+            blockedTools.map((entry, index) => (
               <SettingsCompactRow
                 focused={props.focusedSetting === "blocked-tools" && index === 0}
                 key={`${entry.provider}:${entry.tool}`}
@@ -185,7 +195,11 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
           )}
           <SettingRow
             description="As the provider names it."
-            more="For a tool from an MCP server, type the server's name, two underscores and the tool's name, such as github__create_issue. Codex can block only shell, view_image, web_search and tools from MCP servers. Octant Harness can block only its own tools, which also have switches on its page."
+            more={`For a tool from an MCP server, type the server's name, two underscores and the tool's name, such as github__create_issue. Codex can block only shell, view_image, web_search and tools from MCP servers.${
+              harnessTools === undefined
+                ? ""
+                : " Octant Harness can block only its own tools, which also have switches on its page."
+            }`}
             htmlFor={`${ids}-tool`}
             label="Block a tool"
             scope="host"
@@ -228,10 +242,10 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
                 disabled={busy}
                 id={`${ids}-provider`}
                 onValueChange={(value) => {
-                  const next = PROVIDERS.find((id) => id === value);
+                  const next = providers.find((id) => id === value);
                   if (next !== undefined) setProvider(next);
                 }}
-                options={PROVIDERS.map((id) => ({ id, label: PRODUCT[id] }))}
+                options={providers.map((id) => ({ id, label: PRODUCT[id] }))}
                 value={provider}
               />
             </SettingsAddField>

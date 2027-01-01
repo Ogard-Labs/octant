@@ -57,15 +57,11 @@ function instructions(
 }
 
 const blockedFor = (
-  tools: ReadonlyArray<string>,
+  harnessTools: ReadonlyArray<string>,
   version: number,
-  others: ReadonlyArray<unknown> = [],
+  tools: ReadonlyArray<unknown> = [],
 ): BlockedToolsSettings =>
-  decodeBlockedToolsSettings({
-    kind: "blocked-tools-settings",
-    tools: [...others, ...tools.map((tool) => ({ provider: "octant-harness", tool }))],
-    version,
-  });
+  decodeBlockedToolsSettings({ kind: "blocked-tools-settings", tools, harnessTools, version });
 
 /** A computer's blocked tools, kept as the host keeps them: each change moves the version on. */
 function blockedTools(initial = blockedFor([], 0)) {
@@ -80,9 +76,7 @@ function blockedTools(initial = blockedFor([], 0)) {
         message: "The blocked tools changed in another window.",
       };
     }
-    const names = held.tools
-      .filter((entry) => entry.provider === "octant-harness" && entry.tool !== command.tool)
-      .map((entry) => entry.tool);
+    const names = (held.harnessTools ?? []).filter((name) => name !== command.tool);
     held = blockedFor(command.blocked ? [...names, command.tool] : names, held.version + 1);
     return { kind: "blocked-tools-settings", settings: held };
   });

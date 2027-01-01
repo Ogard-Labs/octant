@@ -60,7 +60,6 @@ const CATEGORY_OPTIONS: ReadonlyArray<{
   { value: "octant-policy", label: "Octant policy" },
   { value: "user-instructions", label: "User instructions" },
   { value: "person-instructions", label: "Your instructions" },
-  { value: "harness-instructions", label: "Octant Harness instructions" },
   { value: "project-instructions", label: "Project instructions" },
   { value: "orchestration-instructions", label: "Orchestration" },
   { value: "review-flows", label: "Review flows" },

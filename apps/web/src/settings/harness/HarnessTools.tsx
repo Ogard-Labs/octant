@@ -84,8 +84,6 @@ const CHOICES: ReadonlyArray<HarnessToolChoice> = [
 
 const SWITCHED: ReadonlySet<string> = new Set(CHOICES.flatMap((choice) => choice.tools));
 
-const HARNESS = "octant-harness";
-
 /**
  * Octant Harness › Tools: what the harness may use, one switch per thing it
  * does. Each switch writes the same list as Settings › Permissions › Blocked
@@ -126,7 +124,7 @@ export function HarnessTools(props: {
         const result = await client.change(
           decodeBlockedToolsCommand({
             kind: "set-provider-tool-blocked",
-            provider: HARNESS,
+            provider: "octant-harness",
             tool,
             blocked,
             expectedVersion: version,
@@ -148,9 +146,7 @@ export function HarnessTools(props: {
     }
   }
 
-  const blockedNames = new Set(
-    settings?.tools.filter((entry) => entry.provider === HARNESS).map((entry) => entry.tool),
-  );
+  const blockedNames = new Set(settings?.harnessTools);
   const withheld = withheldHarnessTools([...blockedNames]);
   // The list takes any of the harness's tools, also the ones with no switch here.
   const elsewhere = [...blockedNames].filter((name) => !SWITCHED.has(name));
