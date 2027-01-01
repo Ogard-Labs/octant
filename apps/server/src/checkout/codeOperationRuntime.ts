@@ -4433,7 +4433,10 @@ function approvalWording(
         break;
       case "push-git":
         message =
-          command.force === undefined ? "Allow pushing these changes?" : "Force-push this branch?";
+          command.force === undefined
+            ? "Allow pushing these changes?"
+            : // A short form of this card shows its first line alone.
+              `Force-push ${command.remoteRef.replace(/^refs\/heads\//, "")} to ${command.remote}?`;
         effectDetail = [
           `${command.remote}: ${command.localRef} → ${command.remoteRef}`,
           ...(command.force === undefined

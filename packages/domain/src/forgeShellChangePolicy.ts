@@ -208,6 +208,37 @@ const GH_PULL_REQUEST_COMMANDS = new Set([
 ]);
 const GH_EXTENSION_COMMANDS = new Set(["extension", "extensions", "ext"]);
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
+/** Every long option of `git push`, to tell which one a cut-short name stands for. */
+const PUSH_LONG_OPTIONS = [
+  "--all",
+  "--atomic",
+  "--branches",
+  "--delete",
+  "--dry-run",
+  "--exec",
+  "--follow-tags",
+  "--force",
+  "--force-if-includes",
+  "--force-with-lease",
+  "--ipv4",
+  "--ipv6",
+  "--mirror",
+  "--porcelain",
+  "--progress",
+  "--prune",
+  "--push-option",
+  "--quiet",
+  "--receive-pack",
+  "--recurse-submodules",
+  "--repo",
+  "--set-upstream",
+  "--signed",
+  "--tags",
+  "--thin",
+  "--verbose",
+  "--verify",
+] as const;
+
 const PUSH_OPTIONS_WITH_VALUE = new Set([
   "-o",
   "--push-option",
@@ -384,6 +415,19 @@ function branchOf(ref: string): string | undefined {
 }
 
 /**
+ * A long option by its whole name. Git takes one cut short as long as no other
+ * option starts the same way, so `--force-w` is `--force-with-lease`.
+ */
+function wholePushOption(arg: string): string {
+  if (!arg.startsWith("--") || arg === "--") return arg;
+  const end = arg.indexOf("=");
+  const name = end === -1 ? arg : arg.slice(0, end);
+  const named = PUSH_LONG_OPTIONS.filter((option) => option.startsWith(name));
+  const [only] = named;
+  return only === undefined || named.length > 1 ? arg : `${only}${arg.slice(name.length)}`;
+}
+
+/**
  * Reads a `git push`, and the GitLab push options it sends. `pushOptions`
  * holds those set with `git -c push.pushOption=…` before the `push` word.
  */
@@ -399,7 +443,7 @@ function readPush(
   const options = [...pushOptions];
   for (let index = 0; index < args.length; index += 1) {
     const word = args[index];
-    const arg = word?.text ?? "";
+    const arg = wholePushOption(word?.text ?? "");
     if (arg === "--") {
       positionals.push(...args.slice(index + 1).map((next) => next.text));
       break;

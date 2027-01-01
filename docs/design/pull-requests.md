@@ -120,10 +120,16 @@ hold for every action in it:
   delivery branch. Every force-push, with or without a lease, happens only with
   the person's approval for that one act, which a standing Full access grant
   does not stand in for; the person's own click in a window is that approval.
-  The thread's journal keeps the card, with the branch, the commit it replaces
-  and the new head, and who answered it. Not built, and asking each time until
-  then: taking the person's own words in the thread as the request, and a
-  Project switch that lets agents replace their own branch without a card. A push to the default branch follows a
+  It covers the branch, the commit it replaces and the new head, so other work
+  in the repository while the card waits does not take it back, and a new commit
+  on the branch does. The thread's journal keeps the card and who answered it.
+  `octant_pull_request` never force-pushes the repository's default branch, nor
+  a branch the host cannot tell apart from it. A provider runtime's own shell is
+  the exception: it follows that runtime's permission mode, and Octant records
+  the push and says so ([below](#local-actions)). Not built, and asking each
+  time until then: taking the person's own words in the thread as the request,
+  and a Project switch that lets agents replace their own branch without a card.
+  A push to the default branch follows a
   Project setting (maintainer request, 2026-11-12). Built: the Code Project
   setting **Agents may push to the default branch** (`agentDefaultBranchPush`
   on the Project, `change-code-project-agent-default-branch-push`, journaled
@@ -1070,7 +1076,8 @@ Which path reaches the forge depends on the thread's
   each push or pull-request change it observes (a shell command whose
   activity the provider reports), with the actor and the command, and the
   hard lines still hold: Octant refuses a force-push, with or without a lease,
-  and a push to another thread's branch when it can see them before they run, and records what it could not see. A merge from the shell follows the
+  and a push to another thread's branch when it can see them before they run,
+  and records what it could not see. A merge from the shell follows the
   Project's Agents may merge switch (maintainer decision, 2026-12-07): while the
   switch is on, as it is by default, the merge runs and is journaled; where the
   person turned it off, Octant refuses the merge before it runs, and the agent
@@ -1118,11 +1125,12 @@ Which path reaches the forge depends on the thread's
   `octant_pull_request` `force-push`, which ask the person for that act (a merge
   while Agents may merge is off, a force-push at every level), and journaled
   `refused`. A Work thread, a child run, a workflow command step and Windows
-  under Strict have no such tool, so there the push is left to the person. Not
-  read as a force-push yet: a command typed in `octant_terminal`, a command on a
-  server Project, a branch moved through `gh api`, deleting the branch and
-  pushing it again, and a rebase the forge makes (`gh pr update-branch
-  --rebase`, `glab mr rebase`). Every
+  under Strict have no such tool, so there the push is left to the person, as is
+  a branch that is not the thread's own. Not read as a force-push yet: a command
+  typed in `octant_terminal` or in the terminal Octant runs for an ACP agent, a
+  command on a server Project, a branch moved through `gh api`, deleting the
+  branch and pushing it again, and a rebase the forge makes (`gh pr
+  update-branch --rebase`, `glab mr rebase`). Every
   other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
   is also refused when the branches other threads own cannot be read;

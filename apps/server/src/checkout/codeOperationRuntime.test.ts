@@ -22735,7 +22735,7 @@ describe("the threads tool on checkout turns", () => {
       });
       try {
         const card = await turn.card();
-        expect(card.summary).toContain("Force-push this branch?");
+        expect(card.summary.split("\n")[0]).toBe("Force-push feature/runtime to origin?");
         expect(card.summary).toContain(
           "origin: refs/heads/feature/runtime → refs/heads/feature/runtime",
         );

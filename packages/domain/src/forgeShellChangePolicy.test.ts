@@ -220,6 +220,7 @@ describe("hard lines on a shell command nothing else reviews", () => {
     expect(lineOf("git push")).toBeUndefined();
     expect(lineOf("git push -u origin feature/mine")).toBeUndefined();
     expect(lineOf("git push origin :feature/mine")).toBeUndefined();
+    expect(lineOf("git push --follow --push-opt ci.skip origin feature/mine")).toBeUndefined();
     expect(lineOf("gh pr create --fill && gh pr edit --add-label ready")).toBeUndefined();
   });
 
@@ -230,6 +231,10 @@ describe("hard lines on a shell command nothing else reviews", () => {
       "git push --force-with-lease",
       "git push --force-if-includes origin feature/mine",
       "git rebase main && git push --force-with-lease",
+      // Git takes an option cut short as long as no other one starts the same way.
+      "git push --force-w origin feature/mine",
+      "git push --force-w=feature/mine:abc1234 origin feature/mine",
+      "git push --force-i origin feature/mine",
     ]) {
       expect(lineOf(command), command).toBe("force-push-not-asked");
       // A thread with no branch of its own, such as a Work thread, is held the same.
@@ -238,6 +243,15 @@ describe("hard lines on a shell command nothing else reviews", () => {
         command,
       ).toBe("force-push-not-asked");
     }
+  });
+
+  it("reads a mirror or a deletion whose option is cut short", () => {
+    expect(forgeShellChanges("git push --mirr origin")).toEqual(
+      forgeShellChanges("git push --mirror origin"),
+    );
+    expect(forgeShellChanges("git push --del origin release")).toEqual(
+      forgeShellChanges("git push --delete origin release"),
+    );
   });
 
   it("refuses a merge, however it is spelled, where the Project's Agents may merge switch is off or cannot be read", () => {

@@ -1781,6 +1781,16 @@ async function plannedCreatePush(
       reason: `Nothing was pushed: ${branch} is the base branch, and a pull request merges another branch into its base.`,
     };
   }
+  return plannedOwnBranchPush(options, signal);
+}
+
+/** The push of the thread's own delivery branch, when the checkout is on it. */
+async function plannedOwnBranchPush(
+  options: CodeAppManagedToolsOptions,
+  signal?: AbortSignal,
+): ReturnType<typeof plannedCreatePush> {
+  const target = options.thread.deliveryTarget;
+  const branch = target.branchIntent;
   const observed = await options.executeOperation(options.windowId, {
     kind: "observe-git",
     operationId: operationId(options),
@@ -1839,15 +1849,21 @@ async function pullRequestForcePushTool(
   signal?: AbortSignal,
 ) {
   const branch = options.thread.deliveryTarget.branchIntent;
+  // A thread in the Project's own checkout records the branch it found there
+  // as its base too, so whether that is the default branch is read from Git
+  // and the forge. One that cannot be told apart from it counts as it.
   if (branch === options.thread.deliveryTarget.proposedBaseBranch) {
-    return failure(
-      "force-push-refused",
-      `${branch} is the base branch, which this tool never force-pushes. Nothing was pushed. Leave that push to the person.`,
-    );
+    const held = await options.branchWorktree?.(branch, signal);
+    if (held?.status !== "checked-out" || held.defaultBranch) {
+      return failure(
+        "force-push-refused",
+        `This tool never force-pushes the repository's default branch, and ${branch} is it or could not be told apart from it. Nothing was pushed. Leave that push to the person.`,
+      );
+    }
   }
   // A function, not a narrowed read: the signal can abort across each await.
   const interrupted = () => signal?.aborted === true;
-  const planned = await plannedCreatePush(options, undefined, signal);
+  const planned = await plannedOwnBranchPush(options, signal);
   if (interrupted()) return failure("tool-interrupted");
   if (planned.kind === "skipped") return failure("force-push-refused", planned.reason);
   if (planned.kind === "up-to-date") {
@@ -1899,6 +1915,12 @@ async function pullRequestForcePushTool(
     authorization: { kind: "approved", approvalId: outcome.approvalId },
   });
   if (result.kind === "operation-failed") return failure("push-failed", result.failure.message);
+  if (result.kind === "git-mutation-state" && result.reason === "stale-state") {
+    return failure(
+      "push-failed",
+      "This checkout's branch moved while the person decided, so nothing was pushed. Look at the branch, then ask again with force-push.",
+    );
+  }
   if (result.kind !== "git-mutation-state" || result.state !== "completed") {
     return failure(
       "push-failed",

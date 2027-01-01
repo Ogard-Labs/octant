@@ -5357,6 +5357,7 @@ describe("the pull request as an agent tool", () => {
         | { readonly kind: "detached" };
       readonly remote?: "current" | "behind" | "absent" | "unavailable";
       readonly push?: "completed" | "rejected";
+      readonly pushReason?: string;
       /** Git's stderr for a push that failed. */
       readonly pushFailed?: string;
       readonly labels?: "added" | "label-not-found";
@@ -5414,7 +5415,7 @@ describe("the pull request as an agent tool", () => {
                 gitOperationId: command.gitOperationId,
                 mutation: "push",
                 state: git.pushFailed === undefined ? (git.push ?? "completed") : "failed",
-                ...(git.push === "rejected" ? { reason: "index-locked" } : {}),
+                ...(git.push === "rejected" ? { reason: git.pushReason ?? "index-locked" } : {}),
                 ...(git.pushFailed === undefined ? {} : { detail: git.pushFailed }),
               } as never)
             : command.kind === "update-pull-request" && git.labels === "label-not-found"
@@ -5516,6 +5517,15 @@ describe("the pull request as an agent tool", () => {
     return { ...set, result };
   };
 
+  /** A thread started in the Project's own checkout: its branch is its base too. */
+  const inOwnCheckout = {
+    deliveryTarget: {
+      ...thread().deliveryTarget,
+      branchIntent: "feature/found",
+      proposedBaseBranch: "feature/found",
+    },
+  } as Partial<ThreadWithCheckout>;
+
   it("names in both shell refusals an operation the tool has", () => {
     const { tools } = pullRequestTools(delivery);
     const schema = tools.definitions.find((tool) => tool.name === CODE_PULL_REQUEST_TOOL_NAME)
@@ -5596,10 +5606,14 @@ describe("the pull request as an agent tool", () => {
       says: "not on this thread's branch",
     },
     {
-      name: "the thread's branch is the base",
-      thread: {
-        deliveryTarget: { ...thread().deliveryTarget, branchIntent: "development" },
-      } as Partial<ThreadWithCheckout>,
+      name: "the thread's branch is its base and may be the default one",
+      thread: inOwnCheckout,
+      says: "never force-pushes",
+    },
+    {
+      name: "the thread's branch is the default one",
+      thread: inOwnCheckout,
+      git: { namedHead: { defaultBranch: true } },
       says: "never force-pushes",
     },
   ] as const)("force-push asks nothing and pushes nothing when $name", async (row) => {
@@ -5608,6 +5622,29 @@ describe("the pull request as an agent tool", () => {
     expect(sent(executeOperation)).not.toContain("push-git");
     expect(result).toMatchObject({
       result: { error: "force-push-refused", message: expect.stringContaining(row.says) },
+      isError: true,
+    });
+  });
+
+  it("force-push asks in a thread on the Project's own checkout, whose branch is its base too", async () => {
+    const { request, result } = await forcePush({
+      thread: inOwnCheckout,
+      git: {
+        namedHead: { defaultBranch: false },
+        head: { kind: "branch", name: "feature/found" },
+      },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({
+      result: { status: "force-pushed", branch: "feature/found" },
+      isError: false,
+    });
+  });
+
+  it("force-push says what to do when the branch moved while the person decided", async () => {
+    const { result } = await forcePush({ git: { push: "rejected", pushReason: "stale-state" } });
+    expect(result).toMatchObject({
+      result: { error: "push-failed", message: expect.stringContaining("ask again") },
       isError: true,
     });
   });
