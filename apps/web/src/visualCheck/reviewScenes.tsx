@@ -30,11 +30,14 @@ import {
 import { projectPullRequestKey } from "../checkout/projectPullRequestKey";
 import { GitHistoryPanel } from "../gitHistory/GitHistoryPanel";
 import { LocalCommitsPanel } from "../gitHistory/LocalCommitsPanel";
+import { REVIEW_VIEWS } from "../gitHistory/ReviewWorkspace";
 import { parseUnifiedDiff } from "../checkout/unifiedDiff";
 import { ReviewPage } from "../review/ReviewPage";
 import type { ReviewEntry } from "../review/reviewModel";
 import type { ReviewFacts, ReviewSource } from "../review/reviewSource";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
+import { useDockBarControls } from "../shell/dockBarControls";
+import { SidePanelPanes } from "../shell/SidePanelPanes";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -463,15 +466,42 @@ const HISTORY_READER: GitHistoryClient = {
     ),
 };
 
+/** A view of Review, with the switch its workspace puts in the pane's bar. */
+function ReviewView(props: { readonly view: "local" | "history" }) {
+  const Panel = props.view === "local" ? LocalCommitsPanel : GitHistoryPanel;
+  useDockBarControls([
+    {
+      kind: "choice",
+      id: "view",
+      label: "Review view",
+      options: REVIEW_VIEWS,
+      value: props.view,
+      onChange: noop,
+    },
+  ]);
+  return <Panel checkoutId={CHECKOUT} reader={HISTORY_READER} threadId={THREAD} />;
+}
+
+/** In the side panel's own pane, whose width and bar both decide how it is drawn. */
 function HistoryScene(props: { readonly local?: boolean }) {
-  const Panel = props.local === true ? LocalCommitsPanel : GitHistoryPanel;
   return (
-    <section
-      aria-label={props.local === true ? "Local commits" : "History"}
-      className="visual-check__tool"
-    >
-      <Panel checkoutId={CHECKOUT} reader={HISTORY_READER} threadId={THREAD} />
-    </section>
+    <div className="visual-check__tool">
+      <SidePanelPanes
+        focusedTabId="review"
+        onFocusPane={noop}
+        onResizeSplit={noop}
+        renderPane={(key) => ({
+          key,
+          label: "Review",
+          surface: "review",
+          bodyClassName: "right-utility-dock__tool",
+          inset: false,
+          children: <ReviewView view={props.local === true ? "local" : "history"} />,
+        })}
+        share={1}
+        shownTabIds={["review"]}
+      />
+    </div>
   );
 }
 
@@ -751,6 +781,11 @@ export const REVIEW_RENDERERS: ReadonlyArray<{
     settled: drawn(".surface-page-empty"),
   },
   { id: "review-history", render: () => <HistoryScene />, settled: drawn(".git-history__commit") },
+  {
+    id: "review-history-commit",
+    render: () => <HistoryScene />,
+    settled: drawn(".git-history__commit"),
+  },
   {
     id: "review-local-commits",
     render: () => <HistoryScene local />,

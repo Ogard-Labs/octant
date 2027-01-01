@@ -1,9 +1,11 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeGitHistoryQuery, decodeGitHistoryResult } from "@octant/contracts/git-history";
 import { GitHistoryPanel } from "./GitHistoryPanel";
 import { DiffDisplayMaskContext } from "../checkout/diffDisplayMask";
+import { chooseReviewView } from "../checkout/reviewMenuTestHelpers";
+import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 
 vi.mock("../checkout/MonacoDiffAdapter", () => ({
   MonacoDiffAdapter: (props: {
@@ -46,35 +48,67 @@ const page = decodeGitHistoryResult({
   refsTruncated: false,
   nextCursor: null,
 });
+const opened = decodeGitHistoryResult({
+  status: "commit",
+  threadId: scope.threadId,
+  checkoutId: scope.checkoutId,
+  commit,
+  message: commit.subject,
+  parent: null,
+  files: 1,
+  insertions: 1,
+  deletions: 0,
+  truncated: false,
+  diff: "diff --git a/note.txt b/note.txt\nnew file mode 100644\n--- /dev/null\n+++ b/note.txt\n@@ -0,0 +1 @@\n+Hello\n",
+});
+const answer = async (query: { kind: string }) => (query.kind === "history" ? page : opened);
+
+/** Gives the pane a width, as the side panel does, and a way to change it. */
+function paneWidth(first: number): (width: number) => void {
+  let width = first;
+  const watchers = new Set<() => void>();
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() =>
+    DOMRect.fromRect({ width, height: 480 }),
+  );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #changed: () => void;
+      constructor(changed: ResizeObserverCallback) {
+        this.#changed = () => changed([], this as unknown as ResizeObserver);
+      }
+      observe() {
+        watchers.add(this.#changed);
+      }
+      unobserve() {}
+      disconnect() {
+        watchers.delete(this.#changed);
+      }
+    },
+  );
+  return (next) => {
+    width = next;
+    act(() => {
+      for (const changed of watchers) changed();
+    });
+  };
+}
+
 beforeEach(() => {
+  localStorage.clear();
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(480);
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe("Git history panel", () => {
   it("opens an exact commit and returns to the loaded history", async () => {
-    const read = vi.fn(async (query: { kind: string }) =>
-      query.kind === "history"
-        ? page
-        : decodeGitHistoryResult({
-            status: "commit",
-            threadId: scope.threadId,
-            checkoutId: scope.checkoutId,
-            commit,
-            message: commit.subject,
-            parent: null,
-            files: 1,
-            insertions: 1,
-            deletions: 0,
-            truncated: false,
-            diff: "diff --git a/note.txt b/note.txt\nnew file mode 100644\n--- /dev/null\n+++ b/note.txt\n@@ -0,0 +1 @@\n+Hello\n",
-          }),
-    );
+    const read = vi.fn(answer);
     const user = userEvent.setup();
     const reader = { read };
     const history = (enabled: boolean) => (
@@ -105,7 +139,7 @@ describe("Git history panel", () => {
     expect(await screen.findByRole("region", { name: "Historical comparison" })).toHaveTextContent(
       "Hello",
     );
-    await user.click(screen.getByRole("button", { name: "Back to history" }));
+    await user.click(screen.getByRole("button", { name: "Close commit" }));
     expect(screen.getByRole("button", { name: /Save the first note/ })).not.toHaveAttribute(
       "aria-current",
     );
@@ -139,6 +173,76 @@ describe("Git history panel", () => {
     old?.(page);
     await waitFor(() => expect(reader.read).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button", { name: /Save the first note/ })).toBeNull();
+  });
+});
+
+describe("an open commit and its list", () => {
+  const panel = (read: typeof answer) => (
+    <GitHistoryPanel reader={{ read }} threadId={scope.threadId} checkoutId={scope.checkoutId} />
+  );
+
+  it("gives a commit the whole of a narrow pane, and Back restores the list", async () => {
+    paneWidth(640);
+    const user = userEvent.setup();
+    render(panel(answer));
+    await user.click(await screen.findByRole("button", { name: /Save the first note/ }));
+
+    expect(screen.getByRole("heading", { name: "Save the first note" })).toBeVisible();
+    expect(screen.queryByRole("table", { name: "Commits" })).toBeNull();
+    const back = screen.getByRole("button", { name: "Back to history" });
+    expect(back).toHaveFocus();
+    await user.click(back);
+
+    expect(screen.getByRole("table", { name: "Commits" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Save the first note/ })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the keyboard on the way out while the pane is made wider and narrower", async () => {
+    const resize = paneWidth(640);
+    const user = userEvent.setup();
+    render(panel(answer));
+    await user.click(await screen.findByRole("button", { name: /Save the first note/ }));
+    expect(screen.getByRole("button", { name: "Back to history" })).toHaveFocus();
+
+    resize(1200);
+    expect(screen.getByRole("table", { name: "Commits" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Close commit" })).toHaveFocus();
+
+    resize(640);
+    expect(screen.queryByRole("table", { name: "Commits" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to history" })).toHaveFocus();
+  });
+
+  it("puts what acts on the view on screen in the pane's bar, and nothing else", async () => {
+    const resize = paneWidth(640);
+    const user = userEvent.setup();
+    const read = vi.fn(answer);
+    render(<DockBarTestHost placement="side">{panel(read)}</DockBarTestHost>);
+    const bar = within(screen.getByTestId("bar"));
+    const names = () => bar.getAllByRole("button").map((each) => each.getAttribute("aria-label"));
+    await screen.findByRole("button", { name: /Save the first note/ });
+    expect(names()).toEqual(["Refresh history"]);
+    await user.click(bar.getByRole("button", { name: "Refresh history" }));
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await user.click(await screen.findByRole("button", { name: /Save the first note/ }));
+    // The list is out of sight, and reading it again would close the commit.
+    expect(names()).toEqual(["More review actions"]);
+    expect(screen.queryByRole("checkbox", { name: "Ignore whitespace" })).toBeNull();
+    await chooseReviewView("Ignore whitespace");
+    await waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "commit", ignoreWhitespace: true }),
+        expect.any(AbortSignal),
+      ),
+    );
+    await chooseReviewView("Side by side");
+    expect(await screen.findByRole("region", { name: "Historical comparison" })).toBeVisible();
+
+    resize(1200);
+    expect(names()).toEqual(["More review actions", "Refresh history"]);
   });
 });
 

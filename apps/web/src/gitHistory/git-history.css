@@ -275,12 +275,35 @@
 .git-history__detail {
   overflow: auto;
 }
+/* What the commit did, in the row that leads out of it: back to the list it
+   stands in place of, or closed at the row's end where the list is beside it.
+   A long subject takes the lines it needs. */
+.git-history__commit-bar {
+  justify-content: flex-start;
+  padding: var(--oct-space-1) var(--oct-space-2);
+}
+.git-history__commit-bar > h2 {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.git-history__commit-bar[data-beside="true"] {
+  padding-inline-start: var(--oct-space-4);
+}
+.git-history__commit-bar[data-beside="true"] > button {
+  order: 1;
+}
 .git-history__commit-header {
   display: grid;
   flex: none;
   gap: var(--oct-space-1);
   /* On the edge of the diff's own header and line numbers under it. */
   padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-2);
+}
+/* A commit's subject stands in the bar over it, so its facts follow at once. */
+.git-history__commit-bar + .git-history__detail > .git-history__commit-header {
+  padding-block: var(--oct-space-2) var(--oct-space-1);
 }
 .git-history__commit-header h2 {
   margin: 0;
@@ -313,10 +336,11 @@
   font-size: var(--oct-text-xs);
   padding-block: var(--oct-space-2);
 }
-/* How much changed, and at the line's end how it is drawn. */
+/* How much changed, and where no bar holds it, at the line's end how it is
+   drawn. */
 .git-history__compare {
   display: flex;
-  min-height: 40px;
+  min-height: 32px;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
@@ -418,9 +442,8 @@
 }
 
 /* A commit opens beside the list where there is room for both, and in its
-   place where there is not. */
+   place where there is not, when the list is hidden. */
 .git-history--commits {
-  container: git-commits / inline-size;
   flex-direction: row;
 }
 .git-history--commits > .git-history__list,
@@ -430,11 +453,6 @@
 .git-history--commits[data-reading="true"] > .git-history__list {
   flex: 0 0 clamp(340px, 38%, 520px);
   border-inline-end: 1px solid var(--octant-pane-line, transparent);
-}
-@container git-commits (max-width: 839px) {
-  .git-history--commits[data-reading="true"] > .git-history__list {
-    display: none;
-  }
 }
 
 /* A narrow list keeps the subject and the date; who and the number are in the

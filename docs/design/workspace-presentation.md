@@ -2405,14 +2405,16 @@ decision, 2026-12-06).
 ## Git history in Review
 
 History has search (Enter searches, emptying it returns the whole
-history), the branch and Refresh, and says how many commits it shows ("13 commits · main"). A
+history) and the branch, and says how many commits it shows ("13 commits · main"). A
 semantic commit table virtualizes its rows. The branches Octant makes for its own work are not
 listed among a row's refs, nor is a remote's own pointer to its default branch. The whole row opens
 the commit.
 
 A row opens an immutable commit comparison inside Review, against a named parent. The list stays
-beside the open commit where the pane has room for both. In a narrow pane the commit takes its place.
-Back restores the history list and keyboard focus; search, branch choice, and loaded pages stay
+beside the open commit where the pane has room for both, from 840 px. In a narrower pane the commit
+takes its place. The commit's subject shares a row with the way out: Back at its start where the
+commit took the list's place, Close at its end where the list is beside it. Either
+restores the history list and keyboard focus; search, branch choice, and loaded pages stay
 within that thread/checkout presentation, not the URL or journal. Search results
 show individual nodes rather than inventing graph edges across omitted commits.
 Loading, unavailable, no-result, shallow, and truncated states remain explicit.
@@ -2423,10 +2425,13 @@ stores a layout for that thread.
 ## Review layout
 
 Review shows how much changed ("7 files changed", +214 −61), its views (Working tree, Local
-commits, History), and the diffs, which stay the main reading. For the
-working tree it offers the More review actions menu
+commits, History), and the diffs, which stay the main reading. The controls stand at the end of the
+pane's bar, and only those that act on what is on the screen. The
+working tree has the More review actions menu
 (Unified or Side by side, Ignore whitespace, Select Git hunks, Reset) and a
-refresh that re-reads the comparison, findings and checks. It also says:
+refresh that re-reads the comparison, findings and checks. An open commit has the
+same menu without the hunks, History's list has Refresh, and Local commits has Ignore
+whitespace and Refresh. For the working tree it also says:
 
 - "N new files not shown" when Git counts new files the diff leaves out;
 - the recorded checks ("No tests run") and the findings still open; a resolved or dismissed

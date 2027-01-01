@@ -15,6 +15,13 @@ export const REVIEW_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "review-page", narrow: true, waitFor: ".unified-diff" },
   { id: "review-page-empty" },
   { id: "review-history", narrow: true },
+  // Beside its list in a wide pane, and alone in a narrow one.
+  {
+    id: "review-history-commit",
+    narrow: true,
+    open: ".git-history__row:nth-child(2) .git-history__commit",
+    waitFor: ".git-history__diffs .unified-diff",
+  },
   { id: "review-local-commits", open: ".git-history__local summary", waitFor: ".unified-diff" },
   { id: "review-findings", narrow: true },
   {
