@@ -815,6 +815,23 @@ it("keeps the first of two tags when a list without it came before its answer", 
   );
 });
 
+it("closes the tag menu while the host is away, and leaves the person where they write by then", async () => {
+  const user = userEvent.setup();
+  const host = fakeNoteHost([fixtureNote(1)]);
+  const page = render(<Page host={host} />);
+  await row(/^Note 1/);
+  await user.click(screen.getByRole("button", { name: "Add tag" }));
+  await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
+  page.rerender(<Page host={host} unreachable="Studio Mac cannot be reached." />);
+  await waitFor(() => expect(screen.getByRole("article", { name: "Note 1" })).toHaveFocus());
+  act(() => text().focus());
+  page.rerender(<Page host={host} />);
+  expect(await screen.findByRole("button", { name: "Add tag" })).toBeVisible();
+  await act(async () => undefined);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(text()).toHaveFocus();
+});
+
 describe("using one", () => {
   it("puts a prompt's text in a new thread, in its one Project", async () => {
     const user = userEvent.setup();

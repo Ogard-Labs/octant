@@ -259,7 +259,7 @@ export function NotesView(
     if (openId !== undefined) setFocus({ on: "page", id: openId });
     else if (recent !== undefined) setFocus({ on: "row", id: recent.id });
     else setFocus({ on: "make", id: "" });
-  }, [deleting, openId, recent, shown]);
+  }, [canSend, deleting, openId, recent, shown]);
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
 

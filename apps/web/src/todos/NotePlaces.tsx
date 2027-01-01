@@ -121,6 +121,8 @@ export function NoteTags(props: {
 }) {
   const [open, setOpen] = useState(false);
   const { tags, onChange } = props;
+  // It does not open again by itself once they can be changed again.
+  if (open && onChange === undefined) setOpen(false);
   const words = tags.map((tag) => <span className="note-places__tag" key={tag}>{`#${tag}`}</span>);
   if (onChange === undefined)
     return tags.length === 0 ? null : <span className="note-places__set">{words}</span>;
