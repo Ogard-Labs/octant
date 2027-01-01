@@ -1,4 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { radii, typography } from "../../design-system";
+import { Text } from "../ui/Text";
 import type { MobileThreadVoiceCall } from "./useMobileVoiceCall";
 
 export interface MobileVoiceCallBarColors {
@@ -186,7 +188,7 @@ export function MobileVoiceCallBar(props: {
 const styles = StyleSheet.create({
   bar: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: radii.sm,
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 6,
@@ -202,17 +204,16 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 13,
-    fontWeight: "600",
+    ...typography.section,
   },
   meta: {
-    fontSize: 12,
+    ...typography.meta,
   },
   captions: {
     gap: 2,
   },
   caption: {
-    fontSize: 12,
+    ...typography.meta,
   },
   controls: {
     flexDirection: "row",
@@ -221,12 +222,12 @@ const styles = StyleSheet.create({
   },
   button: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: radii.sm,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
   buttonLabel: {
-    fontSize: 12,
+    ...typography.meta,
     fontWeight: "600",
   },
 });
