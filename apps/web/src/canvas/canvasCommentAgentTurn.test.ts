@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CanvasCommentThread } from "@octant/contracts/canvas-board";
-import type { ThreadMessageQueueSnapshot } from "@octant/contracts";
+import { decodeCodeOperationCommand, type ThreadMessageQueueSnapshot } from "@octant/contracts";
 import {
   canvasCommentAgentPrompt,
   canvasCommentAgentState,
@@ -237,7 +237,7 @@ describe("enqueueCanvasCommentTurn", () => {
     displayName: "Board",
     scope: "whole-canvas" as const,
   };
-  const snapshot = (mode: "chat" | "work"): ThreadMessageQueueSnapshot => ({
+  const snapshot = (mode: "chat" | "work" | "code"): ThreadMessageQueueSnapshot => ({
     scope: { mode, threadId: threadId as never },
     version: 4 as never,
     paused: false,
@@ -273,6 +273,52 @@ describe("enqueueCanvasCommentTurn", () => {
         canvasSelections: [{ ...selection, id: expect.any(String) }],
       },
     });
+  });
+
+  it("queues a Code thread's message with the same references, in a shape its turn accepts", async () => {
+    const execute = vi.fn(async (command) => ({
+      status: "applied" as const,
+      requestId: command.requestId,
+      snapshot: snapshot("code"),
+    }));
+    const outcome = await enqueueCanvasCommentTurn(
+      { read: async () => snapshot("code"), execute },
+      {
+        mode: "code",
+        threadId,
+        prompt: "Change only node b",
+        attemptKey: "code",
+        canvasSelection: selection,
+        moreSelections: [{ ...selection, sequence: 2 }],
+      },
+    );
+    expect(outcome).toEqual({ status: "sent" });
+    const [[command] = []] = execute.mock.calls;
+    if (command === undefined) throw new Error("Nothing was queued.");
+    const { mode, prompt, ...message } = command.payload;
+    expect({ mode, prompt }).toEqual({ mode: "code", prompt: "Change only node b" });
+    expect(message).toEqual({
+      canvasSelections: [
+        { ...selection, id: expect.any(String) },
+        { ...selection, sequence: 2, id: expect.any(String) },
+      ],
+    });
+    const operationId = "33333333-3333-4333-8333-333333333333";
+    expect(() =>
+      decodeCodeOperationCommand({
+        ...message,
+        kind: "start-provider-turn",
+        operationId,
+        sessionId: operationId,
+        threadId,
+        checkoutId: "44444444-4444-4444-8444-444444444444",
+        prompt: {
+          contentId: "55555555-5555-4555-8555-555555555555",
+          digest: "a".repeat(64),
+          byteLength: 18,
+        },
+      }),
+    ).not.toThrow();
   });
 
   it("queues a retried send under the same ids so the thread cannot take the turn twice", async () => {

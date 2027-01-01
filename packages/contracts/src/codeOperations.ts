@@ -95,6 +95,7 @@ import {
   ProviderSessionId,
   ProviderContextBreakdown,
 } from "./providers";
+import { CanvasContextSelection, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { FileMentionPathInput, MAX_FILE_MENTIONS_PER_TURN } from "./fileMention";
 import { ThreadMentionIds } from "./threadMentionIdentity";
 import { TrackerMentions } from "./trackerMention";
@@ -1433,6 +1434,12 @@ const StartProviderTurn = Schema.Struct({
    */
   fileMentionPaths: Schema.optional(
     Schema.Array(FileMentionPathInput).check(Schema.isMaxLength(MAX_FILE_MENTIONS_PER_TURN)),
+  ),
+  /** Opaque artifact/element references; the message's own text names the artifact and the part. */
+  canvasSelections: Schema.optional(
+    Schema.Array(CanvasContextSelection).check(
+      Schema.isMaxLength(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS),
+    ),
   ),
   /**
    * The posture this turn asks to run under. The host clamps it to the

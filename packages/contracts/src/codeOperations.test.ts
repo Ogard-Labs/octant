@@ -51,6 +51,7 @@ import {
   decodeCodeOperationEventFrame,
   decodeCodeOperationStreamFrame,
 } from "./codeOperationEvents";
+import { MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
 import { MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS } from "./threadMessageQueue";
 
@@ -2112,6 +2113,45 @@ it("decodes optional pullRequestLineNotesSource on start-provider-turn and rejec
         number: 42,
         author: "forged-by-client",
       },
+    }),
+  ).toThrow();
+});
+
+it("carries the Canvas parts a Code message points at, within the limit Chat and Work share", () => {
+  const base = {
+    kind: "start-provider-turn",
+    operationId: ids.operation,
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    sessionId: ids.providerSession,
+    prompt: { contentId: ids.content, digest: "a".repeat(64), byteLength: 18 },
+  };
+  const selection = {
+    id: ids.approval,
+    canvasId: ids.resourceOperation,
+    versionId: ids.git,
+    sequence: 3,
+    displayName: "Launch board",
+    scope: "element",
+    target: { kind: "node", blockId: "diagram-1", nodeId: "b", label: "Report" },
+  };
+  const withCanvas = { ...base, canvasSelections: [selection] };
+  expect(decodeCodeOperationCommand(withCanvas)).toEqual(withCanvas);
+  const many = (length: number) => ({
+    ...base,
+    canvasSelections: Array.from({ length }, () => selection),
+  });
+  expect(() =>
+    decodeCodeOperationCommand(many(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS)),
+  ).not.toThrow();
+  expect(() =>
+    decodeCodeOperationCommand(many(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS + 1)),
+  ).toThrow();
+  expect(() => decodeCodeOperationCommand({ ...base, canvasText: "Report" })).toThrow();
+  expect(() =>
+    decodeCodeOperationCommand({
+      ...base,
+      canvasSelections: [{ ...selection, text: "Text the browser read itself" }],
     }),
   ).toThrow();
 });
