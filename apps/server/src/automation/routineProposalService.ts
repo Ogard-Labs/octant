@@ -75,7 +75,7 @@ export type RequestedRoutineCreator = (input: {
   readonly active?: boolean;
 }) => Extract<RoutineProposalOutcome, { readonly status: "created" | "not-created" }>;
 
-/** Arms a wait-on-thread follow-up or routine run as the turn's window, with no card. */
+/** Arms a wait-on-thread follow-up or routine run as the turn's own principal, with no card. */
 export type FinishWaitArmer = (input: {
   readonly windowId: WindowId;
   readonly proposal: RoutineFinishWaitProposal;
@@ -220,10 +220,12 @@ interface PendingProposal {
  * confirming window, and that path, not this service, decides whether
  * anything changes.
  */
-/** The turn an agent's finish wait would be armed for: its window and its thread. */
+/** The turn an agent's finish wait would be armed for: its scope and its thread. */
 export interface FinishWaitTurn {
   readonly windowId: WindowId;
   readonly threadId: string;
+  /** Whether the turn runs at Full access, read at the call; a level Octant cannot read is not. */
+  readonly fullAccess: boolean;
 }
 
 export class RoutineProposalService {
@@ -380,9 +382,9 @@ export class RoutineProposalService {
 
   /**
    * `armsForTurn` says whether the turn is one the armer may act for: the
-   * armer arms as the turn's local window, so a turn from any other scope (a
-   * paired device's), or one a paired device has answered or steered, keeps
-   * the card rather than borrowing that window's identity.
+   * armer arms as the turn's local window or, at Full access, as the device the
+   * person paired at Full access that sent it. Every other turn keeps the card
+   * rather than borrowing a window's identity.
    */
   bindFinishWaitArmer(arm: FinishWaitArmer, armsForTurn: (turn: FinishWaitTurn) => boolean): void {
     this.#armFinishWait = arm;

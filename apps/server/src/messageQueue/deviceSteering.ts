@@ -43,7 +43,7 @@ export interface SteeringAdmission {
  *   routine keeps the level it was given. A turn above the level the device's
  *   own turn would run at takes no message from it, so that one waits.
  * - The tools only a window's turn has (a folder or document the person let
- *   that turn use, and arming a wait with no card). The turn takes the
+ *   that turn use, and, below Full access, arming a wait with no card). The turn takes the
  *   message and loses those from then on, before its runtime is asked.
  */
 export function createPersonSteering(

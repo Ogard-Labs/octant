@@ -1660,6 +1660,30 @@ describe("native harness composition", () => {
       expect(harness.ran).toEqual(["full:git push origin feature/mine"]);
     });
 
+    it("refuses a rebase it asks the forge for, and runs one that is part of an allowed merge", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        agentsMayMerge: true,
+      });
+      for (const command of ["gh pr update-branch 12 --rebase", "glab mr rebase 12"]) {
+        expect(await harness.bash(command), command).toMatchObject({
+          isError: true,
+          result: {
+            error: "forge-force-push-not-asked",
+            message: expect.stringContaining("octant_pull_request with operation force-push"),
+          },
+        });
+      }
+      expect(harness.ran).toEqual([]);
+      await harness.bash("gh pr update-branch 12");
+      await harness.bash("glab mr merge 12 --rebase");
+      expect(harness.ran).toEqual([
+        "full:gh pr update-branch 12",
+        "full:glab mr merge 12 --rebase",
+      ]);
+    });
+
     it("attributes a force-push to the GitLab Project even when the Harness refuses it", async () => {
       const harness = setup({
         fullAccessTag: "not-tagged",

@@ -35,6 +35,7 @@ import {
   GitPullRequest,
   type IconComponent,
   Ellipsis,
+  MessageSquare,
   Pin,
   PinOff,
   RotateCcw,
@@ -361,16 +362,22 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
   const openSnooze = useSnoozeDialog();
   // A waiting thread's answers lead the menu, as they do its right-click menu.
   const waiting = useContext(ThreadRowAskContext);
-  const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
+  const answers = waiting?.ask?.deny === undefined ? undefined : waiting;
   const overflowItems: ReadonlyArray<OctantMenuItem> = [
     ...(answers === undefined
       ? []
       : [
-          {
-            icon: <Check aria-hidden="true" size={16} />,
-            label: "Allow once",
-            value: "allow-once",
-          },
+          answers.ask?.allowOnce === undefined
+            ? {
+                icon: <MessageSquare aria-hidden="true" size={16} />,
+                label: "Open thread",
+                value: "open-thread",
+              }
+            : {
+                icon: <Check aria-hidden="true" size={16} />,
+                label: "Allow once",
+                value: "allow-once",
+              },
           { icon: <Ban aria-hidden="true" size={16} />, label: "Deny", value: "deny" },
         ]),
     ...(props.actions.onTurnIntoProject !== undefined &&
@@ -530,8 +537,10 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
           }
           items={overflowItems}
           onValueChange={(value) => {
-            if (answers !== undefined && (value === "allow-once" || value === "deny")) {
-              void answerThreadRowAsk(answers, value === "allow-once");
+            if (answers !== undefined) {
+              if (value === "open-thread") answers.onOpen();
+              if (value === "allow-once") void answerThreadRowAsk(answers, "allowOnce");
+              if (value === "deny") void answerThreadRowAsk(answers, "deny");
             }
             if (value === "turn-into-project") {
               props.actions.onTurnIntoProject?.(

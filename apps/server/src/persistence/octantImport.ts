@@ -35,6 +35,7 @@ import {
 } from "./octantImportMerge";
 import { settleOctantInFlightWork } from "./octantImportSettle";
 import { isExcludedOctantEvent } from "./octantImportTables";
+import { sweepPurgeLeftovers } from "./purgeLeftoverSweep";
 import { rebuildAll, verifyDatabase } from "./recovery";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { openReadOnlySqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
@@ -372,6 +373,9 @@ function prepareSnapshot(input: {
     if (snapshot.pragma("integrity_check", { simple: true }) !== "ok") throw fail("snapshot");
     try {
       applyMigrations(snapshot, MIGRATIONS, input.clock);
+      // Octant's own start may not have run it yet. Without it the text of
+      // threads Octant purged would come over with no purge record to follow.
+      sweepPurgeLeftovers(snapshot);
     } catch (error) {
       if (error instanceof DatabaseVersionTooNew) throw refuse("octant-newer");
       throw fail("migrate-snapshot");
@@ -485,6 +489,9 @@ function buildMergedStore(input: {
     const runtime = createPhase1RuntimeRegistries();
     let result;
     try {
+      // Nightly's own start may not have run it yet, and the rebuild below
+      // cannot replay what its purges left.
+      sweepPurgeLeftovers(merged);
       merged.exec(`ATTACH DATABASE '${escapeSqlPath(input.snapshotPath)}' AS octant`);
       // Replacing a setting's stream deletes rows that aggregate heads and
       // quarantine rows still name; the rebuild below rewrites both, and the

@@ -15,6 +15,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { decodeProjectMemoryProposalId } from "@octant/contracts/projects";
+import { toolKind } from "@octant/domain/tool-kinds";
 import { providerAnswerOutcome } from "../checkout/checkoutThreadControllerState";
 
 /** Rows the Needs you card lists before it says "+N more". */
@@ -186,6 +187,37 @@ export function isFindOnlyPendingRequest(
  */
 export function approvedOnlyInThread(request: ThreadPendingRequest): boolean {
   return request.kind === "approval" && request.approves !== "tool-call";
+}
+
+/** What the host writes before a call it names: the tool, and whether the call leaves the sandbox. */
+const NAMED_CALL = /^(File change|\S+)(?: outside the sandbox)? · \S/;
+
+/**
+ * What the host writes where it left part of a call out: a hidden path, address
+ * or secret, a cut, files it did not list, or one name for several files.
+ */
+const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\)|…$/;
+
+/**
+ * Whether a list may allow this approval: its one line, of at most `characters`,
+ * says the whole call. A sentence or an agent's own title does not, since the
+ * Code card may then read the call from the turn. Nor does a connector's tool,
+ * whose text leaves out what it is called with, a file or folder in Work, which
+ * is named without where it is, a call of more than one line, or a line the host left
+ * part of the call out of. The list must show that line uncut.
+ */
+export function approvedInRow(request: ThreadPendingRequest, characters: number): boolean {
+  if (request.kind !== "approval" || approvedOnlyInThread(request)) return false;
+  const { text } = request;
+  const tool = NAMED_CALL.exec(text)?.[1];
+  if (tool === undefined) return false;
+  const kind = toolKind(tool);
+  if (kind === "other" || kind === "mcp") return false;
+  const namesPath = kind === "read" || kind === "edit" || kind === "search";
+  if (request.mode === THREAD_ROUTE.folder && namesPath) return false;
+  return (
+    !LEFT_OUT.test(text) && text.length <= characters && text.replace(/\s+/g, " ").trim() === text
+  );
 }
 
 /**

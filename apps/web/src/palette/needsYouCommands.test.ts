@@ -172,6 +172,7 @@ describe("the Needs you commands", () => {
     { name: "a hidden secret", text: "Bash · deploy --token [redacted]" },
     { name: "one name for two files", text: "File change · report.md (2 places)" },
     { name: "files that are not listed", text: "File change · a.md, b.md and 3 more" },
+    { name: "a call the host cut", text: "Bash · npm te…" },
   ])("opens the thread instead of approving $name", ({ text }) => {
     const onOpenThread = vi.fn();
     const onAnswerApproval = vi.fn();
@@ -191,20 +192,22 @@ describe("the Needs you commands", () => {
     expect(onAnswerApproval).toHaveBeenCalledExactlyOnceWith(request, "denied");
   });
 
-  it("approves a file by name in Code, never in Work, which leaves its folder out", () => {
-    const text = "Edit · .zshrc";
-    const titles = buildNeedsYouCommands(
-      sources({
-        requests: [
-          { ...workApproval(), text },
-          { ...codeApproval(), text },
-        ],
-      }),
-    ).map((command) => command.title);
-    expect(titles).toContain("Approve: Fix the parser");
-    expect(titles).not.toContain("Approve: Quarterly report");
-    expect(titles).toContain("Deny: Quarterly report");
-  });
+  it.each(["Edit · .zshrc", "Grep · private"])(
+    "approves %s by name in Code, never in Work, which leaves out where it is",
+    (text) => {
+      const titles = buildNeedsYouCommands(
+        sources({
+          requests: [
+            { ...workApproval(), text },
+            { ...codeApproval(), text },
+          ],
+        }),
+      ).map((command) => command.title);
+      expect(titles).toContain("Approve: Fix the parser");
+      expect(titles).not.toContain("Approve: Quarterly report");
+      expect(titles).toContain("Deny: Quarterly report");
+    },
+  );
 
   it("never approves an ask one character longer than its row holds", () => {
     const listed = (characters: number) => {

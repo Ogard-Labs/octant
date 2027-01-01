@@ -1169,8 +1169,8 @@ export class GitService {
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       // The token covers every file and worktree of the repository, and a
-      // force-push always waits on a person while other work goes on there.
-      // What they allowed is this branch at this commit, both checked below;
+      // force-push mostly waits on a person while other work goes on there.
+      // What was allowed is this branch at this commit, both checked below;
       // Git's lease checks what the remote holds.
       if (input.force === undefined && current.stateToken !== input.expectedStateToken)
         return { status: "rejected", reason: "stale-state" };

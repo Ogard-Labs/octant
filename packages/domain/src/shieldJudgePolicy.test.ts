@@ -57,6 +57,8 @@ describe("Octant Shield's rule stages", () => {
       "timeout 20 git -c color.ui=false push --force-with-lease origin main",
       "rewrites-shared-history",
     ],
+    ["gh pr update-branch 12 --rebase", "rewrites-shared-history"],
+    ["glab mr rebase 12", "rewrites-shared-history"],
     ["gh -R owner/repo pr merge 7 --squash", "merges-pull-request"],
     [
       "gh api graphql -f 'query=mutation { mergePullRequest(input: {pullRequestId: \"id\"}) { clientMutationId } }'",

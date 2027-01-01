@@ -146,7 +146,7 @@ from the journal. Migration 156 (`add_extension_project_offer_mode`) adds the
 tri-state `mode` column (`inherit`, `pin`, `suppress`) to
 `extension_project_pin_projection` and backfills it from `pinned` while keeping
 `extension.project-pin-changed@1` frozen alongside
-`extension.project-offer-changed@1`. Migration 164
+`extension.project-offer-changed@1`. Migration 165
 (`accept_managed_onepassword_journal_records`) advances the store version for
 the redacted `managed-onepassword.*` records on `secret-store.recorded@1` so
 older builds fail closed instead of misreading the journal.
@@ -465,7 +465,10 @@ flowchart LR
   rebuild, at most once per start, and logs that it did. Damage the rebuild
   does not clear, a failed integrity check, a version gap inside the journal
   and a row this build cannot decode are journal damage and still refuse the
-  start with `recovery-required`, leaving the journal unchanged. The refusal
+  start with `recovery-required`. The start never repairs or removes the damaged
+  rows. What a start does before that check stands: it erases what
+  [earlier purges and unrecorded sessions left behind](thread-data.md), compacts,
+  and records that open checkouts and running work were cut off by the restart. The refusal
   record names what the store needs (`store-damaged`, or `removal-unfinished`
   for a staged local data removal), and the desktop's
   [recovery screen](host-lifecycle.md#quit-and-host-startup) offers only the matching actions.
@@ -1169,8 +1172,9 @@ flowchart LR
   the text), and how many of the person's comments there already carried it;
   only a higher count now shows the post landed, so an older identical comment
   ("Fixed.") never stands in for it. A comment record without that pull request
-  or count, or one whose branch now carries a different pull request, is never
-  judged against another pull request: it stays unconfirmed. An unconfirmed
+  or count can never be settled, so it ends `interrupted` and does not hold the
+  thread. One whose branch now carries a different pull request is never
+  judged against it, and stays unconfirmed. An unconfirmed
   update or merge cannot be told from an earlier one on GitHub, so the host
   never settles it; the thread's board card offers Mark resolved instead. The
   person checks GitHub and says it went through (`completed`), it did not

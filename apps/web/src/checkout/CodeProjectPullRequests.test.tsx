@@ -2144,15 +2144,17 @@ describe("CodeProjectPullRequests", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("offers the comment permission beside Agents may merge, off until chosen, and the default-branch push switch beside it", async () => {
+  it("offers the comment permission beside Agents may merge, off until chosen, and the default-branch push and own-branch switches beside it", async () => {
     const user = userEvent.setup();
     const setComments = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
     const setDefaultBranchPush = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
+    const setOwnBranchReplace = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
     renderWorkspace({
       agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
       agentForgeChoices: {
         comments: { enabledFor: () => false, setEnabled: setComments },
         defaultBranchPush: { enabledFor: () => false, setEnabled: setDefaultBranchPush },
+        ownBranchReplace: { enabledFor: () => false, setEnabled: setOwnBranchReplace },
       },
       storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
     });
@@ -2182,6 +2184,17 @@ describe("CodeProjectPullRequests", () => {
     expect(setDefaultBranchPush).toHaveBeenCalledTimes(1);
     expect(setDefaultBranchPush).toHaveBeenCalledWith(expect.anything(), true);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    await user.click(trigger);
+    const ownBranch = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents replace their own branch in Octant",
+    });
+    expect(ownBranch).toHaveAttribute("aria-checked", "false");
+    expect(ownBranch).toHaveTextContent("Agents may replace their own branch");
+    await user.click(ownBranch);
+    expect(setOwnBranchReplace).toHaveBeenCalledTimes(1);
+    expect(setOwnBranchReplace).toHaveBeenCalledWith(expect.anything(), true);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
   it("names the switch for issues by all it covers, as the Project's page does", async () => {
@@ -2192,6 +2205,7 @@ describe("CodeProjectPullRequests", () => {
       agentForgeChoices: {
         comments: choice,
         defaultBranchPush: choice,
+        ownBranchReplace: choice,
         keepLinkedIssuesCurrent: choice,
         agentsMayUpdateIssues: { enabledFor: () => true, setEnabled: setUpdates },
       },
@@ -3138,6 +3152,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
       agentForgeChoices: {
         comments: { enabledFor: () => true, setEnabled: setComments },
         defaultBranchPush: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
+        ownBranchReplace: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
       },
       storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
     });
@@ -3151,6 +3166,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(
       screen.queryByRole("menuitemcheckbox", { name: /push to the Platform app default branch/ }),
     ).toBeNull();
+    expect(screen.queryByRole("menuitemcheckbox", { name: /replace their own branch/ })).toBeNull();
     await user.click(comments);
     expect(setComments).toHaveBeenCalledWith(projectB, false);
   });
