@@ -1,10 +1,16 @@
-import type { OctantHarnessSettings, ProviderInstance, ShellSettings } from "@octant/contracts";
+import type {
+  OctantHarnessSettings,
+  ProviderInstance,
+  ProviderInstanceId,
+  ShellSettings,
+} from "@octant/contracts";
 import {
   OCTANT_HARNESS_OFF_MESSAGE,
   octantHarnessSettings,
   octantHarnessWithholds,
   providerRunsThreads,
 } from "@octant/domain/octant-harness-policy";
+import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect } from "effect";
 
@@ -31,6 +37,23 @@ export function accountRunsThreads(
   instance: Pick<ProviderInstance, "driverKind" | "enabled">,
 ): boolean {
   return providerRunsThreads(instance, readOctantHarness(store));
+}
+
+/**
+ * Whether Octant Harness runs the threads of an account. Read at each turn, so
+ * a thread moved to another provider gains or loses what is the harness's own
+ * with its next turn.
+ */
+export function runsOnOctantHarness(
+  store: {
+    readonly readProviderInstance: (
+      id: ProviderInstanceId,
+    ) => Pick<ProviderInstance, "driverKind"> | undefined;
+  },
+  providerInstanceId: ProviderInstanceId,
+): boolean {
+  const instance = store.readProviderInstance(providerInstanceId);
+  return instance !== undefined && isNativeHarnessDriverKind(instance.driverKind);
 }
 
 /**

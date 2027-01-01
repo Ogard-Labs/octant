@@ -252,6 +252,21 @@ describe("what Octant sends with a turn", () => {
     ]);
   });
 
+  it("counts the repository's instruction files under the name other runtimes report theirs by", () => {
+    const file = { kind: "repository-instructions", text: "x".repeat(400) } as const;
+    expect(
+      estimateSentContextParts({
+        sent: { instructions: [], skills: [], instructionFiles: [file] },
+      }),
+    ).toEqual([
+      {
+        kind: "memory-files",
+        tokens: Math.ceil(JSON.stringify(file).length / 4),
+        accuracy: "conservative-heuristic",
+      },
+    ]);
+  });
+
   it("names nothing a turn did not send", () => {
     expect(estimateSentContextParts({})).toEqual([]);
   });

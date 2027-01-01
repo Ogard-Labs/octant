@@ -32,6 +32,7 @@ import {
   type NativeHarnessWebFetchArguments,
   type NativeHarnessWebSearchArguments,
   type NativeHarnessWriteArguments,
+  type OctantHarnessSettings,
   type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
@@ -39,6 +40,7 @@ import {
   type ShieldWatcherLabel,
   type ToolActionAuthority,
 } from "@octant/contracts";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { planRefusesApprovalClass } from "@octant/domain/tool-call-policy";
 import { Schema } from "effect";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
@@ -57,8 +59,6 @@ import { nativeHarnessGoalSummary, type NativeHarnessGoalPort } from "./nativeHa
 import { executingToolTurnId } from "../toolEffects/toolEffectLedger";
 
 const MAX_TOOL_INPUT_BYTES = 64 * 1024;
-const MAX_SHELL_OUTPUT_BYTES = 32 * 1024;
-const DEFAULT_SHELL_TIMEOUT_MS = 120_000;
 /** A criterion's check is often a whole test suite; it gets longer than an ad hoc command. */
 const GOAL_CHECK_TIMEOUT_MS = 600_000;
 const MAX_FETCH_TEXT_BYTES = 128 * 1024;
@@ -301,6 +301,11 @@ export interface NativeHarnessToolPorts {
   >;
 }
 
+export type NativeHarnessCommandLimits = Pick<
+  OctantHarnessSettings,
+  "commandSeconds" | "commandOutputKilobytes"
+>;
+
 export interface CreateNativeHarnessToolsOptions {
   readonly threadId: string;
   readonly mode: ThreadRoute;
@@ -323,6 +328,12 @@ export interface CreateNativeHarnessToolsOptions {
   readonly resolveAuthority: () => ToolActionAuthority | undefined;
   readonly ports: NativeHarnessToolPorts;
   readonly uuid: () => string;
+  /**
+   * How long a command runs when the model names no time of its own and how
+   * much of its output the model reads, as Settings has them when the command
+   * starts. Absent, the defaults.
+   */
+  readonly commandLimits?: (() => NativeHarnessCommandLimits) | undefined;
   /** Told about every call, refused ones included, so a surface can show the turn's work. */
   readonly observe?: (call: NativeHarnessToolCall) => void;
   readonly clock?: () => string;
@@ -461,6 +472,8 @@ export function createNativeHarnessTools(
     });
     if (admission.status === "refused") return admission.outcome;
     const { request } = admission;
+    // Read once the call may run, so a command keeps the limits it started with.
+    const limits = options.commandLimits?.() ?? defaultOctantHarnessSettings(true);
     let outcome;
     try {
       outcome =
@@ -471,10 +484,12 @@ export function createNativeHarnessTools(
               options.ports,
               signal,
               String(request.actionId),
+              limits,
             )
           : await execute(name, args, options.ports, signal, String(request.actionId), {
               threadId: options.threadId,
               toolCallId,
+              limits,
             });
     } catch {
       return { ...refused("tool-execution-failed"), refused: false };
@@ -561,7 +576,11 @@ async function execute(
   ports: NativeHarnessToolPorts,
   signal: AbortSignal | undefined,
   callId: string,
-  call: { readonly threadId: string; readonly toolCallId: string | undefined },
+  call: {
+    readonly threadId: string;
+    readonly toolCallId: string | undefined;
+    readonly limits: NativeHarnessCommandLimits;
+  },
 ): Promise<{
   readonly result: unknown;
   readonly isError?: boolean;
@@ -626,7 +645,7 @@ async function execute(
         command: input.command,
         cwd: ports.filesystem!.root,
         ...shellExtraRoots(ports.filesystem ?? {}),
-        timeoutMs: input.timeoutMs ?? DEFAULT_SHELL_TIMEOUT_MS,
+        timeoutMs: input.timeoutMs ?? call.limits.commandSeconds * 1_000,
         callId,
         ...(signal === undefined ? {} : { signal }),
       });
@@ -636,7 +655,7 @@ async function execute(
           : refused(run.refusal.reason, run.refusal.message);
       }
       if (run.status === "cancelled") return refused("tool-interrupted");
-      const bounded = boundedTail(run.output, MAX_SHELL_OUTPUT_BYTES);
+      const bounded = boundedTail(run.output, call.limits.commandOutputKilobytes * 1_024);
       return {
         result: {
           status: run.status,
@@ -935,6 +954,7 @@ async function checkGoalCriterion(
   ports: NativeHarnessToolPorts,
   signal: AbortSignal | undefined,
   callId: string,
+  limits: NativeHarnessCommandLimits,
 ): Promise<{ readonly result: unknown; readonly isError?: boolean }> {
   const { goal: port, shell, filesystem } = ports;
   if (port === undefined || shell === undefined || filesystem === undefined) {
@@ -991,7 +1011,7 @@ async function checkGoalCriterion(
       observedAt: decodeUtcTimestamp(new Date().toISOString()),
     },
   });
-  const bounded = boundedTail(run.output, MAX_SHELL_OUTPUT_BYTES);
+  const bounded = boundedTail(run.output, limits.commandOutputKilobytes * 1_024);
   if (changed.status !== "recorded") return refused(changed.reason, changed.message);
   return ok({
     criterionId,

@@ -1,4 +1,5 @@
 import type {
+  OctantHarnessSettings,
   ProviderInstanceId,
   ProviderSessionId,
   ProviderToolDefinition,
@@ -90,6 +91,13 @@ export interface NativeHarnessEndpointHooks {
   readonly ownSearchOn?: (instanceId: ProviderInstanceId) => boolean;
   /** Each running turn's provider-search grant as the host decides it now. */
   readonly providerSearch?: NativeHarnessProviderSearchDecisions;
+  /**
+   * The harness's own limits as Settings has them at this moment. Each request
+   * reads how often it is tried and how long its model may be silent as it
+   * starts, so a change applies to the next one and never to one on its way.
+   * Absent, the defaults.
+   */
+  readonly limits?: () => OctantHarnessSettings;
   /** A test replaces the clock and the random source so no real time passes. */
   readonly retry?: EndpointRetryOptions;
   /** Where what a request teaches about its model's window is kept past the session. */
@@ -102,4 +110,12 @@ export interface NativeHarnessEndpointHooks {
    * again forgets it.
    */
   readonly unusedBackgroundSummaries?: UnusedBackgroundSummaries;
+}
+
+/** How long a model may be silent under these hooks, for the driver that reads its stream. */
+export function modelSilenceMsFrom(
+  hooks: Pick<NativeHarnessEndpointHooks, "limits"> | undefined,
+): (() => number) | undefined {
+  const limits = hooks?.limits;
+  return limits === undefined ? undefined : () => limits().modelSilenceSeconds * 1_000;
 }

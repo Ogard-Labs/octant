@@ -101,6 +101,7 @@ import { resolveAvailableTools } from "../scaffold/scaffoldFilesystem";
 import { hydrateAgentMessageProjectionFromJournal } from "../agentMessage/agentMessageProjection";
 import { createSideTaskTools } from "../sideTasks/sideTaskTools";
 import { defaultShellSettings, findWorkspacePresetTarget } from "@octant/domain";
+import { runsOnOctantHarness } from "../harness/octantHarnessSwitch";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { createBrowserAppManagedTools } from "../browser/browserAppManagedTools";
 import type { BrowserWiring } from "./browser";
@@ -582,6 +583,7 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       octantInstructionBlocks: ({ thread }) =>
         octantInstructions.contextBlocks({
           projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+          harness: runsOnOctantHarness(persistence, thread.providerInstanceId),
         }),
       markTurnTyped: ({ threadId, projectId, turnId }) =>
         personMemoryAccess.markTurnTyped({ mode: THREAD_ROUTE.text, threadId, projectId, turnId }),

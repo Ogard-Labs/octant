@@ -18879,6 +18879,9 @@ function runtimeFixture(options: {
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
+  repositoryInstructions?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["repositoryInstructions"];
   personMemoryBlock?: Parameters<typeof createCodeOperationRuntime>[0]["personMemoryBlock"];
   isCoordinatorThread?: Parameters<typeof createCodeOperationRuntime>[0]["isCoordinatorThread"];
   reviewFlowsBlock?: Parameters<typeof createCodeOperationRuntime>[0]["reviewFlowsBlock"];
@@ -19469,6 +19472,9 @@ function runtimeFixture(options: {
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),
+    ...(options.repositoryInstructions === undefined
+      ? {}
+      : { repositoryInstructions: options.repositoryInstructions }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -23614,6 +23620,95 @@ it("gives a Code session your and its Project's instructions after Octant's own,
     await fixture.runtime.close();
     fixture.close();
   }
+});
+
+describe("the repository's own instruction files in a checkout turn", () => {
+  const block = {
+    kind: "repository-instructions",
+    key: "repository-instructions",
+    text: "Contents of AGENTS.md:\n\nRun the checks.",
+  } as const;
+  const startTurn = async (
+    options: Parameters<typeof runtimeFixture>[0],
+    driverKind: "openai-compatible" | "codex",
+    onServer = false,
+  ) => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const repositoryInstructions = vi.fn(async () => block);
+    const fixture = runtimeFixture({
+      ...options,
+      provider: { ...providerDriver(connection), kind: driverKind },
+      repositoryInstructions,
+      octantInstructionBlocks: () => [
+        { kind: "person-instructions", key: "octant-person-instructions", text: "Be brief." },
+      ],
+    });
+    try {
+      if (onServer) fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1490),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const context = vi.mocked(connection.send).mock.calls[0]?.[0].context ?? [];
+      return { context, repositoryInstructions };
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  };
+
+  it("reach Octant Harness after the person's own instructions, read from the folder the turn works in", async () => {
+    const { context, repositoryInstructions } = await startTurn({}, "openai-compatible");
+    const kinds = context.map((sent) => sent.kind);
+    expect(context).toContainEqual(block);
+    expect(kinds.indexOf("repository-instructions")).toBe(kinds.indexOf("person-instructions") + 1);
+    expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith({
+      providerInstanceId: thread().providerInstanceId,
+      modelId: thread().modelId,
+      from: { kind: "host", workingFolder: expect.any(String) },
+    });
+  });
+
+  it("are left to a runtime that reads them itself", async () => {
+    const { context, repositoryInstructions } = await startTurn({}, "codex");
+    expect(context.map((sent) => sent.kind)).not.toContain("repository-instructions");
+    expect(repositoryInstructions).not.toHaveBeenCalled();
+  });
+
+  it("are read on the server for a server Project, and never from this computer", async () => {
+    const tools = { definitions: [], execute: async () => ({ result: {} }) };
+    const instructionFiles = {
+      read: async () => ({ kind: "refused", reason: "path-not-found" }) as const,
+    };
+    const bound = await startTurn(
+      {
+        holdsServerThread: () => true,
+        serverCheckoutTurn: () => ({ status: "bound", tools, instructionFiles }),
+      },
+      "openai-compatible",
+      true,
+    );
+    expect(bound.context).toContainEqual(block);
+    expect(bound.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: { kind: "server", files: instructionFiles } }),
+    );
+
+    const withoutFiles = await startTurn(
+      {
+        holdsServerThread: () => true,
+        serverCheckoutTurn: () => ({ status: "bound", tools }),
+      },
+      "openai-compatible",
+      true,
+    );
+    expect(withoutFiles.repositoryInstructions).not.toHaveBeenCalled();
+  });
 });
 
 it("lists the tasks a restart cut off in the next checkout turn's instructions, once", async () => {

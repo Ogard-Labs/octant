@@ -11,7 +11,11 @@ import {
   type RepoLessonFileName,
   type WindowId,
 } from "@octant/contracts";
-import { assignedCodexHome, threadReachesCheckout } from "@octant/domain";
+import {
+  assignedCodexHome,
+  isNativeHarnessDriverKind,
+  threadReachesCheckout,
+} from "@octant/domain";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
 import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
@@ -203,7 +207,10 @@ function checkoutHeadBinding(head: CodeCheckoutIdentity["head"]): string {
   }
 }
 
-function readingMessage(driver: ProviderDriverKind | undefined, name: RepoLessonFileName): string {
+export function readingMessage(
+  driver: ProviderDriverKind | undefined,
+  name: RepoLessonFileName,
+): string {
   if (driver === "codex" && name === "AGENTS.md") return "Codex reads AGENTS.md in this folder.";
   if (driver === "claude" && name === "CLAUDE.md")
     return "Claude Code reads CLAUDE.md in this folder.";
@@ -213,6 +220,10 @@ function readingMessage(driver: ProviderDriverKind | undefined, name: RepoLesson
     return "Codex uses AGENTS.md for Project instructions.";
   if (driver === "fx" && name === "AGENTS.md")
     return "fx reads AGENTS.md when it runs with its native setup.";
+  // The lesson file is the one the harness would read too: CLAUDE.md is named
+  // only where the folder has no AGENTS.md.
+  if (driver !== undefined && isNativeHarnessDriverKind(driver))
+    return `Octant Harness reads ${name} in this folder.`;
   if (driver === "grok") return "Grok Build reads Project instructions only for folders it trusts.";
   return `Whether this provider reads ${name} depends on its runtime and setup.`;
 }

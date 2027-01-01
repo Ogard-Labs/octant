@@ -355,6 +355,7 @@ import {
   readThreadExternalContentTaint,
 } from "../context/externalContentTaintProjection";
 import {
+  modelSilenceMsFrom,
   type NativeHarnessEndpointHooks,
   NativeHarnessEndpointRegistry,
   NativeHarnessProviderSearchGrants,
@@ -387,7 +388,11 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import type { WorkspaceWiring } from "./workspace";
 import { protectedAtLevel, secretGuardEntries } from "../process/secretGuard";
 import type { OpenCodeProtectedPaths } from "../providers/openCodeDriver";
-import { harnessOffRefusal, withOctantHarnessSwitch } from "../harness/octantHarnessSwitch";
+import {
+  harnessOffRefusal,
+  readOctantHarness,
+  withOctantHarnessSwitch,
+} from "../harness/octantHarnessSwitch";
 
 export interface ConfiguredProviderDriverOptions {
   readonly octantVersion?: string;
@@ -530,6 +535,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeOpenAiCompatibleDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         ...(options.octantVersion === undefined ? {} : { octantVersion: options.octantVersion }),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
@@ -549,6 +555,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeAnthropicCompatibleDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
         ...(options.credentialResolver === undefined
@@ -567,6 +574,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeAzureFoundryDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
         ...(options.credentialResolver === undefined
@@ -582,6 +590,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeAmazonBedrockDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
         ...(options.credentialResolver === undefined
@@ -2675,6 +2684,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const nativeHarnessProviderSearchGrants = new NativeHarnessProviderSearchGrants();
     const nativeHarnessEndpointHooks: NativeHarnessEndpointHooks = {
       endpoints: nativeHarnessEndpoints,
+      limits: () => readOctantHarness(persistence),
       // What a request teaches about its model's window is kept with the
       // provider's model catalogue; requests only run once the service exists.
       contextWindows: {
@@ -3688,7 +3698,9 @@ function blockableToolProvider(kind: ProviderDriverKind): BlockableToolProvider 
     kind === "pi" ||
     kind === "oh-my-pi"
     ? kind
-    : undefined;
+    : isNativeHarnessDriverKind(kind)
+      ? "octant-harness"
+      : undefined;
 }
 
 /**

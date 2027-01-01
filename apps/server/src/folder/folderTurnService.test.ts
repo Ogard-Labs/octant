@@ -4168,6 +4168,50 @@ describe("FolderTurnService", () => {
     expect(kinds.indexOf("project-memory")).toBe(yours + 3);
   });
 
+  it("sends Octant Harness the folder's own instruction files, and leaves them to a runtime that reads them itself", async () => {
+    const block = {
+      kind: "repository-instructions",
+      key: "repository-instructions",
+      text: "Contents of AGENTS.md:\n\nKeep the tables short.",
+    } as const;
+    const turn = async (kind: "openai-compatible" | "codex") => {
+      const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+      const repositoryInstructions = vi.fn(async () => block);
+      const fixture = serviceFixture({
+        repositoryInstructions,
+        octantInstructionBlocks: () => [
+          { kind: "person-instructions", key: "octant-person-instructions", text: "Use artifact." },
+        ],
+        resolveDriver: (_id, fallback) => ({ ...fallback, kind }),
+        turnRuntime: {
+          run: async (input) => {
+            contexts.push(input.context ?? []);
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      expect((await fixture.service.startFirstTurn(ids.window, startCommand())).kind).toBe(
+        "accepted",
+      );
+      await fixture.waitForIdle();
+      return { sent: contexts[0] ?? [], repositoryInstructions };
+    };
+
+    const harness = await turn("openai-compatible");
+    expect(harness.sent).toContainEqual(block);
+    const kinds = harness.sent.map((sent) => sent.kind);
+    expect(kinds.indexOf("repository-instructions")).toBeGreaterThan(
+      kinds.indexOf("person-instructions"),
+    );
+    expect(harness.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: { kind: "host", workingFolder: expect.any(String) } }),
+    );
+
+    const codex = await turn("codex");
+    expect(codex.sent.map((sent) => sent.kind)).not.toContain("repository-instructions");
+    expect(codex.repositoryInstructions).not.toHaveBeenCalled();
+  });
+
   it("hands the provider Octant's artifact command only as the request it stands for, and refuses a bare one that opens the thread's artifact", async () => {
     const runs: Array<string> = [];
     let deck: { readonly canvasId: string; readonly title: string } | undefined;
@@ -8636,7 +8680,7 @@ describe("a folder turn in a Project on a server", () => {
     bind: ReturnType<NonNullable<FolderTurnServiceDependencies["serverProjects"]>["bind"]>,
     extensions: Pick<
       NonNullable<Parameters<typeof serviceFixture>[0]>,
-      "resolveSelectedExtensions" | "pinnedExtensionIds"
+      "resolveSelectedExtensions" | "pinnedExtensionIds" | "repositoryInstructions"
     > = {},
   ) {
     const observe = vi.fn(() => undefined);
@@ -8681,6 +8725,36 @@ describe("a folder turn in a Project on a server", () => {
     expect(resolveAppManagedTools).not.toHaveBeenCalled();
     expect(observe).not.toHaveBeenCalled();
     expect(fixture.workingDirectories.resolve).not.toHaveBeenCalled();
+  });
+
+  it("reads the instruction file in the server's folder there, and none from this computer", async () => {
+    const repositoryInstructions = vi.fn(async () => undefined);
+    const bound = {
+      status: "bound",
+      folder: "/srv/notes",
+      tools: {
+        definitions: [],
+        execute: async () => ({ result: {} }),
+        close: async () => undefined,
+      },
+      transferAttachments: async () => ({ status: "transferred" as const, files: [] }),
+    } as const;
+    const instructionFiles = {
+      read: async () => ({ kind: "refused", reason: "path-not-found" }) as const,
+    };
+    const there = onServer({ ...bound, instructionFiles }, { repositoryInstructions });
+    await there.fixture.service.startFirstTurn(ids.window, startCommand());
+    await there.fixture.waitForIdle();
+    expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: { kind: "server", files: instructionFiles } }),
+    );
+
+    repositoryInstructions.mockClear();
+    const without = onServer(bound, { repositoryInstructions });
+    await without.fixture.service.startFirstTurn(ids.window, startCommand());
+    await without.fixture.waitForIdle();
+    expect(without.run).toHaveBeenCalledOnce();
+    expect(repositoryInstructions).not.toHaveBeenCalled();
   });
 
   it("a folder turn on a server may use a hosted connector", async () => {
@@ -8989,6 +9063,7 @@ function serviceFixture(
     readonly spendCeiling?: FolderTurnServiceDependencies["spendCeiling"];
     readonly nativeHarness?: FolderTurnServiceDependencies["nativeHarness"];
     readonly octantInstructionBlocks?: FolderTurnServiceDependencies["octantInstructionBlocks"];
+    readonly repositoryInstructions?: FolderTurnServiceDependencies["repositoryInstructions"];
     readonly personMemoryBlock?: FolderTurnServiceDependencies["personMemoryBlock"];
     readonly projectStatusFiles?: WorkProjectStatusFiles;
     readonly designSystemFiles?: FolderTurnServiceDependencies["designSystemFiles"];
@@ -9272,6 +9347,9 @@ function serviceFixture(
     ...(options.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
+    ...(options.repositoryInstructions === undefined
+      ? {}
+      : { repositoryInstructions: options.repositoryInstructions }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),

@@ -38,6 +38,11 @@ export interface ComposedCodeProfileContext {
 export interface CheckoutTurnSentContext {
   readonly instructions: ReadonlyArray<ProviderContextBlock>;
   readonly skills: ReadonlyArray<ProviderContextBlock>;
+  /**
+   * The repository's own instruction files, where Octant sent them. Counted
+   * under the name a runtime that reads them itself reports them by.
+   */
+  readonly instructionFiles?: ReadonlyArray<ProviderContextBlock>;
 }
 
 /**
@@ -155,7 +160,7 @@ export function estimateOctantToolsPart(
  * are inside the prompt, so a runtime that keeps its prompts holds one copy per
  * turn.
  */
-const SENT_KINDS = ["octant-instructions", "skills", "attachments"] as const;
+const SENT_KINDS = ["octant-instructions", "memory-files", "skills", "attachments"] as const;
 type SentKind = (typeof SENT_KINDS)[number];
 
 /**
@@ -198,6 +203,7 @@ export function estimateSentContextParts(input: {
     if (tokens > 0) parts.push({ kind, tokens, accuracy: "conservative-heuristic" });
   };
   push("octant-instructions", blockTokens(input.sent?.instructions ?? []));
+  push("memory-files", blockTokens(input.sent?.instructionFiles ?? []));
   push("skills", blockTokens(input.sent?.skills ?? []));
   push(
     "attachments",

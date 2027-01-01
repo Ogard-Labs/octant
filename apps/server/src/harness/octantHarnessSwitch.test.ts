@@ -1,4 +1,8 @@
-import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts";
+import {
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  type ProviderDriverKind,
+} from "@octant/contracts";
 import {
   OCTANT_HARNESS_OFF_MESSAGE,
   defaultOctantHarnessSettings,
@@ -9,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   accountRunsThreads,
   harnessOffRefusal,
+  runsOnOctantHarness,
   withOctantHarnessSwitch,
   type OctantHarnessSwitchStore,
 } from "./octantHarnessSwitch";
@@ -69,6 +74,23 @@ describe("Octant Harness's switch on the host", () => {
     expect(accountRunsThreads(store(true), endpoint)).toBe(true);
     expect(harnessOffRefusal(store(true), endpoint)).toBeUndefined();
     expect(accountRunsThreads(store(true), { ...endpoint, enabled: false })).toBe(false);
+  });
+
+  it("knows an account the harness runs, and says no for one that is gone", () => {
+    const account = decodeProviderInstanceId("00000000-0000-4000-8000-000000000001");
+    const at = (driverKind: ProviderDriverKind | undefined) => ({
+      readProviderInstance: () => (driverKind === undefined ? undefined : { driverKind }),
+    });
+    for (const kind of [
+      "openai-compatible",
+      "anthropic-compatible",
+      "azure-foundry",
+      "amazon-bedrock",
+      "ollama",
+    ] as const)
+      expect(runsOnOctantHarness(at(kind), account)).toBe(true);
+    expect(runsOnOctantHarness(at("codex"), account)).toBe(false);
+    expect(runsOnOctantHarness(at(undefined), account)).toBe(false);
   });
 
   it("names nothing for an account that is gone, whose own refusal says so", () => {

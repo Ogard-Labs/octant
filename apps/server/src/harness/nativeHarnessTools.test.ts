@@ -18,7 +18,11 @@ import { InMemoryGoalStore } from "../goal/goalService.test-support";
 import { buildPdfFixture } from "../preview/previewTestFixtures";
 import { NativeHarnessFileSystem } from "./nativeHarnessFileSystem";
 import { createNativeHarnessGoalPort } from "./nativeHarnessGoal";
-import { createNativeHarnessTools, type NativeHarnessToolPorts } from "./nativeHarnessTools";
+import {
+  createNativeHarnessTools,
+  type NativeHarnessCommandLimits,
+  type NativeHarnessToolPorts,
+} from "./nativeHarnessTools";
 
 const uuid = (() => {
   let counter = 0;
@@ -55,6 +59,7 @@ async function fixture(
   ports: Partial<NativeHarnessToolPorts> = {},
   mode: ThreadRoute = "code",
   turnExecutionPolicy?: () => ProviderExecutionPolicy | undefined,
+  commandLimits?: () => NativeHarnessCommandLimits,
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-harness-tools-")));
   await writeFile(join(root, "a.ts"), "hello\n");
@@ -79,12 +84,67 @@ async function fixture(
           : { ...authority, mode: "code" }) as unknown as ToolActionAuthority,
     ports: { filesystem, ...ports },
     uuid,
+    commandLimits,
   });
   return { root, tools };
 }
 
 const call = (tools: ReturnType<typeof createNativeHarnessTools>, name: string, input: unknown) =>
   tools.execute({ name, inputJson: JSON.stringify(input) });
+
+describe("the command limits the person set", () => {
+  it("applies each change to the next command, and leaves a time the model named alone", async () => {
+    const timeouts: number[] = [];
+    let limits: NativeHarnessCommandLimits = { commandSeconds: 300, commandOutputKilobytes: 4 };
+    const { tools } = await fixture(
+      {},
+      {
+        shell: {
+          run: async ({ timeoutMs }) => {
+            timeouts.push(timeoutMs);
+            // A change while the command runs is for the next one.
+            limits = { commandSeconds: 45, commandOutputKilobytes: 8 };
+            return { status: "ran", exitCode: 0, output: "x".repeat(20_000), truncated: false };
+          },
+        },
+      },
+      "code",
+      undefined,
+      () => limits,
+    );
+
+    const first = await call(tools, "bash", { command: "one" });
+    const second = await call(tools, "bash", { command: "two" });
+    await call(tools, "bash", { command: "three", timeoutMs: 9_000 });
+
+    expect(timeouts).toEqual([300_000, 45_000, 9_000]);
+    expect(first.result).toMatchObject({
+      output: "x".repeat(4 * 1_024),
+      bounds: { truncated: true, omittedBytes: 20_000 - 4 * 1_024 },
+    });
+    expect(second.result).toMatchObject({ output: "x".repeat(8 * 1_024) });
+  });
+
+  it("keeps two minutes and 32 KB where nothing sets them", async () => {
+    const timeouts: number[] = [];
+    const { tools } = await fixture(
+      {},
+      {
+        shell: {
+          run: async ({ timeoutMs }) => {
+            timeouts.push(timeoutMs);
+            return { status: "ran", exitCode: 0, output: "x".repeat(40_000), truncated: false };
+          },
+        },
+      },
+    );
+
+    const ran = await call(tools, "bash", { command: "one" });
+
+    expect(timeouts).toEqual([120_000]);
+    expect(ran.result).toMatchObject({ bounds: { returnedBytes: 32 * 1_024 } });
+  });
+});
 
 describe("native harness tools", () => {
   it("offers no file or shell tool in Chat and every read in Code", async () => {

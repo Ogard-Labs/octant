@@ -197,7 +197,7 @@ import { awsCliEnvironment } from "../secretStores/awsCliEnvironment";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
-import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
+import { harnessOffRefusal, readOctantHarness } from "../harness/octantHarnessSwitch";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly projectGithubAccounts: Pick<ProjectGithubAccounts, "launch">;
@@ -1758,6 +1758,7 @@ export function wireHarness(deps: HarnessDependencies) {
         serverWorkProjectOf(serverProjectStore, thread) !== undefined,
     }),
     isHarnessProvider,
+    commandLimits: () => readOctantHarness(persistence),
     externalQuestionSupport: (thread) => {
       const instance = persistence.readProviderInstance(thread.providerInstanceId);
       if (!instance?.enabled) return undefined;

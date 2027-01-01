@@ -14,17 +14,23 @@ import {
 import { normalizeOllamaBaseUrl } from "@octant/domain";
 import { unsupportedThreadCapabilities } from "@octant/provider-sdk/thread-conformance";
 import type { HarnessEndpointMessage } from "@octant/provider-sdk/harness-endpoint";
+import { modelFetch } from "./modelFetch";
 import { encodeChatCompletionsTools } from "./openAiToolEncoding";
 
 export type OllamaFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface OllamaHttpLimits {
+  /** How long a question about the service itself (its version, its models) may take in all. */
   readonly requestTimeoutMs: number;
+  /**
+   * How long a model may send nothing: while it loads, before its first byte,
+   * and between any two bytes of its answer. Never a limit on the whole answer.
+   */
+  readonly streamIdleTimeoutMs: number;
   readonly requestBodyBytes: number;
   readonly responseBodyBytes: number;
   readonly frameBytes: number;
   readonly maximumModels: number;
-  readonly maximumFrames: number;
   readonly maximumHistoryMessages: number;
 }
 
@@ -32,6 +38,8 @@ export interface OllamaEndpoint {
   readonly baseUrl: string;
   readonly fetch: OllamaFetch;
   readonly limits: OllamaHttpLimits;
+  /** The person's own limit in place of `streamIdleTimeoutMs`, read as each chat request starts. */
+  readonly modelSilenceMs?: () => number;
   readonly url: (path: "version" | "tags" | "show" | "chat") => string;
 }
 
@@ -73,11 +81,11 @@ export interface OllamaChatResult {
 
 const DEFAULT_LIMITS: OllamaHttpLimits = {
   requestTimeoutMs: 120_000,
+  streamIdleTimeoutMs: 120_000,
   requestBodyBytes: 1_048_576,
   responseBodyBytes: 16_777_216,
   frameBytes: 1_048_576,
   maximumModels: 256,
-  maximumFrames: 16_384,
   maximumHistoryMessages: 256,
 };
 
@@ -158,6 +166,7 @@ export function makeOllamaEndpoint(options: {
   readonly baseUrl: string;
   readonly fetch?: OllamaFetch;
   readonly limits?: Partial<OllamaHttpLimits>;
+  readonly modelSilenceMs?: (() => number) | undefined;
 }): OllamaEndpoint {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
   const limits = Object.freeze({ ...DEFAULT_LIMITS, ...options.limits });
@@ -168,8 +177,9 @@ export function makeOllamaEndpoint(options: {
   }
   return Object.freeze({
     baseUrl,
-    fetch: options.fetch ?? globalThis.fetch,
+    fetch: options.fetch ?? modelFetch,
     limits,
+    ...(options.modelSilenceMs === undefined ? {} : { modelSilenceMs: options.modelSilenceMs }),
     url: (path: "version" | "tags" | "show" | "chat") => `${baseUrl}/api/${path}`,
   });
 }
@@ -377,12 +387,14 @@ export async function sendOllamaChat(
   if (!ollamaChatInputFits(endpoint, input)) {
     throw failure("invalid-configuration", "The Ollama turn request is invalid or too large.");
   }
+  const silenceMs = endpoint.modelSilenceMs?.() ?? endpoint.limits.streamIdleTimeoutMs;
   const response = await request(
     endpoint,
     "chat",
     "POST",
     buildOllamaChatBody(input),
     input.signal,
+    silenceMs,
   );
   if (response.body === null) throw failure("protocol", "Ollama returned an empty stream.");
 
@@ -390,17 +402,12 @@ export async function sendOllamaChat(
     text: "",
     reasoning: "",
     done: false,
-    frames: 0,
     tools: [] as NativeHarnessTranscriptToolCall[],
     usage: undefined as OllamaChatResult["usage"],
     doneReason: "stop",
   };
-  for await (const line of decodeNdjson(response.body, endpoint.limits, input.signal)) {
+  for await (const line of decodeNdjson(response.body, endpoint.limits, silenceMs, input.signal)) {
     if (state.done) throw failure("protocol", "Ollama streamed data after completion.");
-    state.frames += 1;
-    if (state.frames > endpoint.limits.maximumFrames) {
-      throw failure("protocol", "Ollama returned too many stream frames.");
-    }
     let value: unknown;
     try {
       value = JSON.parse(line);
@@ -664,6 +671,8 @@ async function request(
   method: "GET" | "POST",
   body?: unknown,
   signal?: AbortSignal,
+  /** How long to wait for the response to begin. */
+  timeoutMs = endpoint.limits.requestTimeoutMs,
 ): Promise<Response> {
   if (signal?.aborted) throw failure("interrupted", "The Ollama request was interrupted.");
   const encoded = body === undefined ? undefined : JSON.stringify(body);
@@ -700,7 +709,7 @@ async function request(
       timeout = setTimeout(() => {
         controller.abort();
         reject(failure("unavailable", "The Ollama request timed out."));
-      }, endpoint.limits.requestTimeoutMs);
+      }, timeoutMs);
     });
     const response = await Promise.race([fetchRequest, deadline, aborted]);
     if (response.status >= 300 && response.status < 400) {
@@ -758,7 +767,7 @@ async function readBoundedBody(
   const deadline = Date.now() + timeoutMs;
   try {
     while (true) {
-      const { done, value } = await readChunk(reader, undefined, deadline);
+      const { done, value } = await readChunk(reader, undefined, deadline - Date.now());
       if (done) break;
       total += value.byteLength;
       if (total > maximum) {
@@ -784,16 +793,18 @@ async function readBoundedBody(
 async function* decodeNdjson(
   stream: ReadableStream<Uint8Array>,
   limits: OllamaHttpLimits,
+  silenceMs: number,
   signal?: AbortSignal,
 ): AsyncGenerator<string> {
   const reader = stream.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let buffer = "";
   let bytes = 0;
-  const deadline = Date.now() + limits.requestTimeoutMs;
   try {
     while (true) {
-      const { done, value } = await readChunk(reader, signal, deadline);
+      // Each read has the whole limit to itself, so any byte starts it over, a
+      // part of a line or an empty line included.
+      const { done, value } = await readChunk(reader, signal, silenceMs);
       if (done) break;
       bytes += value.byteLength;
       if (bytes > limits.responseBodyBytes) {
@@ -829,11 +840,10 @@ async function* decodeNdjson(
 async function readChunk(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   signal: AbortSignal | undefined,
-  deadline: number,
+  waitMs: number,
 ): Promise<Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>> {
   if (signal?.aborted) throw failure("interrupted", "The Ollama request was interrupted.");
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) throw failure("unavailable", "The Ollama response timed out.");
+  if (waitMs <= 0) throw failure("unavailable", "The Ollama response timed out.");
 
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
@@ -844,7 +854,7 @@ async function readChunk(
   const timedOut = new Promise<never>((_, reject) => {
     timeout = setTimeout(
       () => reject(failure("unavailable", "The Ollama response timed out.")),
-      remaining,
+      waitMs,
     );
   });
   try {

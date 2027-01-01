@@ -35,7 +35,11 @@ import {
   type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
-import { isProviderAllowedByProjectPolicy, resolveModelContextWindow } from "@octant/domain";
+import {
+  addTurnUsage,
+  isProviderAllowedByProjectPolicy,
+  resolveModelContextWindow,
+} from "@octant/domain";
 import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
 import {
   decideReturnCompactionOffer,
@@ -1200,7 +1204,14 @@ export class SessionCompactionService {
         Stream.runForEach((event) =>
           event.kind === "usage"
             ? Effect.sync(() =>
-                observeUsage({ inputTokens: event.inputTokens, outputTokens: event.outputTokens }),
+                observeUsage({
+                  inputTokens: event.inputTokens,
+                  outputTokens: event.outputTokens,
+                  ...(event.costUsd === undefined ? {} : { costUsd: event.costUsd }),
+                  ...(event.estimatedCostUsd === undefined
+                    ? {}
+                    : { estimatedCostUsd: event.estimatedCostUsd }),
+                }),
               )
             : event.kind === "completed" ||
                 event.kind === "failed" ||
@@ -1631,8 +1642,13 @@ function combinedUsage(
 ): ReportedCompactionUsage | undefined {
   if (left === undefined) return right;
   if (right === undefined) return left;
+  const { inputTokens, outputTokens, costUsd, estimatedCostUsd } = addTurnUsage(left, right);
+  // A charge only one of them named would read as the whole charge.
+  const wholeCharge = left.costUsd !== undefined && right.costUsd !== undefined;
   return {
-    inputTokens: left.inputTokens + right.inputTokens,
-    outputTokens: left.outputTokens + right.outputTokens,
+    inputTokens,
+    outputTokens,
+    ...(wholeCharge && costUsd !== undefined ? { costUsd } : {}),
+    ...(estimatedCostUsd === undefined ? {} : { estimatedCostUsd }),
   };
 }

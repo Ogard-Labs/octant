@@ -61,7 +61,10 @@ import type { OpenCodeProcessPort } from "./openCodeProcess";
 import { makeOllamaDriver } from "./ollamaDriver";
 import type { OllamaFetch } from "./ollamaEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
-import type { NativeHarnessEndpointHooks } from "../harness/nativeHarnessEndpointRegistry";
+import {
+  modelSilenceMsFrom,
+  type NativeHarnessEndpointHooks,
+} from "../harness/nativeHarnessEndpointRegistry";
 import type { NativeHarnessTranscriptStore } from "../harness/nativeHarnessTranscriptStore";
 import { makePiDriver } from "./piDriver";
 import { makeOhMyPiDriver } from "./ohMyPiDriver";
@@ -607,6 +610,7 @@ export function makeProviderDriver(
           instanceId: instance.id,
           configuration: instance.configuration,
           runtimeRegistry: options.runtimeRegistry,
+          modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
           ...(options.ollamaFetch === undefined ? {} : { fetch: options.ollamaFetch }),
         }),
         {

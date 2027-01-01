@@ -2176,6 +2176,11 @@ export const ProviderContextBlock = Schema.Struct({
     "project-instructions",
     "orchestration-instructions",
     "harness-instructions",
+    /**
+     * The instruction files a repository keeps for agents, read by the host
+     * for a runtime that does not read them itself. Not the person's words.
+     */
+    "repository-instructions",
     "review-flows",
     "person-memory",
     "project-memory",

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import type {
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { decodeWindowId } from "@octant/contracts";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
+import { serverRepositoryInstructions } from "../harness/repositoryInstructionFiles";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { ServerConnection } from "./serverConnection";
 import {
@@ -229,6 +230,24 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
     const answer = await call("read", { path: "NOTES.md" });
     expect(answer.outsideContent?.labels).toEqual(["agent-instructions"]);
     expect(ingested).toContain("shield-watcher-agent-instructions");
+  });
+
+  it("gives the host the folder's own instruction file, and never a protected one, at any access", async () => {
+    writeFileSync(join(folder, "AGENTS.md"), "Run the checks.\n");
+    mkdirSync(join(folder, ".aws"), { recursive: true });
+    writeFileSync(join(folder, ".aws", "config"), "[default]\n");
+    const { bound, asked } = turn({ level: () => "full-access" });
+    if (bound.status !== "bound") throw new Error("The harness tools were not bound.");
+    const sent = await serverRepositoryInstructions({
+      files: bound.instructionFiles,
+      maximumBytes: 1_000,
+    });
+    expect(sent?.text).toContain("Contents of AGENTS.md:\n\nRun the checks.");
+    expect(
+      await bound.instructionFiles.read({ path: ".aws/config", marksRead: false }),
+    ).toMatchObject({ kind: "refused" });
+    expect(asked).toEqual([]);
+    rmSync(join(folder, "AGENTS.md"));
   });
 
   it("asks nobody at Full access, and offers no command in Plan", async () => {

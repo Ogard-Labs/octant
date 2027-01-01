@@ -56,6 +56,7 @@ export interface FolderTurnContextContribution {
     | "workspace-context"
     | "octant-policy"
     | OctantInstructionsBlock["kind"]
+    | "user-instructions"
     | "person-memory"
     | "project-memory";
   readonly posture: "required" | "compressible";
@@ -119,6 +120,7 @@ export function planFolderTurnContext(input: {
         "project-instructions": "Project instructions",
         "orchestration-instructions": "Orchestration",
         "harness-instructions": "Octant Harness instructions",
+        "user-instructions": "Repository instructions",
         "person-memory": "Person memory",
         "project-memory": "Project memory",
       }[contribution.category],

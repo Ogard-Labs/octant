@@ -142,6 +142,7 @@ import {
 } from "../agentRun/agentRunChildWorktreePort";
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { AgentRunSettingsStore } from "../agentRun/agentRunSettingsStore";
 import { currentParentAuthorityForWaiter } from "../agentRun/agentRunWaiterAuthority";
 import { createAgentRunSettingsRouteHandler } from "../agentRun/agentRunSettingsRoutes";
@@ -1482,6 +1483,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           },
         ),
       sessionStore: agentRunSessionStore.sessions,
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       verifyCodeWorkspace: async ({ run, signal }) => {
         const workspace = run.workspaceReceipt;
         const refused = {

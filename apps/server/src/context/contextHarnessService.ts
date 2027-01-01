@@ -220,6 +220,9 @@ export type SessionCompactionPreview =
 export interface ReportedCompactionUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
+  /** What the provider said it cost, and the host's own estimate where it had one. */
+  readonly costUsd?: number;
+  readonly estimatedCostUsd?: number | null;
 }
 
 export type CompactionSummaryOutcome =
@@ -1517,10 +1520,7 @@ export class ContextHarnessService {
     const cost =
       usage === undefined || modelId === undefined
         ? undefined
-        : ledgerUsageCost(String(modelId), {
-            inputTokens: usage.inputTokens,
-            outputTokens: usage.outputTokens,
-          });
+        : ledgerUsageCost(String(modelId), usage);
     const before = outcome.tokensBefore;
     const completedAt = decodeTimestamp(this.#clock());
     const handover =
@@ -1849,10 +1849,7 @@ export class ContextHarnessService {
     materialTokens: number,
   ) {
     const modelId = basePlan.next.manifest.modelId;
-    const cost = ledgerUsageCost(String(modelId), {
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-    });
+    const cost = ledgerUsageCost(String(modelId), usage);
     return decodeUsageReconciliation({
       id: this.#uuid(),
       planId: basePlan.next.plan.id,

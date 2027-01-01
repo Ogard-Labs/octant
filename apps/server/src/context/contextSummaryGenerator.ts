@@ -76,6 +76,8 @@ export interface ContextSummaryGeneratorOptions {
   readonly observeUsage?: (usage: {
     readonly inputTokens: number;
     readonly outputTokens: number;
+    readonly costUsd?: number;
+    readonly estimatedCostUsd?: number | null;
   }) => void;
   readonly timeoutMs?: number;
   /** Bound on the teardown attempt; see {@link DEFAULT_SHUTDOWN_TIMEOUT_MS}. */
@@ -219,6 +221,10 @@ function runSummaryTurn(
                 options.observeUsage?.({
                   inputTokens: event.inputTokens,
                   outputTokens: event.outputTokens,
+                  ...(event.costUsd === undefined ? {} : { costUsd: event.costUsd }),
+                  ...(event.estimatedCostUsd === undefined
+                    ? {}
+                    : { estimatedCostUsd: event.estimatedCostUsd }),
                 });
               }
               if (isTerminal(event)) state.terminal = event;

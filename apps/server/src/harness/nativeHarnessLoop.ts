@@ -17,6 +17,7 @@ import {
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderModelId,
+  type ProviderModelPrice,
   type ProviderResumeCursor,
   type ProviderRuntimeEvent,
   type ProviderSessionId,
@@ -30,9 +31,13 @@ import type {
   ProviderConnection,
   ProviderSessionCompaction,
 } from "@octant/provider-sdk/driver";
+import { withheldHarnessTools } from "@octant/domain";
 import { preparesInBackground } from "@octant/domain/context-compaction";
 import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
-import { renderProviderTurnPrompt } from "@octant/provider-sdk/thread-conformance";
+import {
+  renderProviderContextSections,
+  renderProviderTurnPrompt,
+} from "@octant/provider-sdk/thread-conformance";
 import { Effect, Option, PubSub, Schema, Stream, type Scope } from "effect";
 import { PREDICT_NEXT_MESSAGE } from "../followUps/nativePromptPrediction";
 import { isContextOverflowFailure } from "../providers/contextOverflowRefusal";
@@ -149,6 +154,11 @@ const SUMMARY_LIVENESS_INTERVAL_MS = 5_000;
  * arguments that are not JSON would otherwise loop forever.
  */
 const MAX_SELF_CORRECTION_ROUNDS = 3;
+/**
+ * Steps in a row that may ask for nothing but blocked tools. None of them
+ * reaches the runner, so no one watching the turn would see it go in circles.
+ */
+const MAX_BLOCKED_TOOL_ROUNDS = 3;
 
 export interface NativeHarnessConnectionOptions {
   readonly instanceId: ProviderInstanceId;
@@ -189,6 +199,13 @@ export interface NativeHarnessConnectionOptions {
    * window fill when no compaction point carries a window.
    */
   readonly contextWindow?: (modelId: ProviderModelId) => number | undefined;
+  /**
+   * The price a person typed for a model on its account, or undefined where
+   * none is set and Octant's own list decides. It prices only what an endpoint
+   * reported no cost for. Read once per model and turn, so a price changed
+   * while a turn runs counts from the next one.
+   */
+  readonly modelPrice?: (target: NativeHarnessLeadTarget) => ProviderModelPrice | undefined;
   /**
    * Whether the person turned background compaction on, read at every step
    * boundary. Absent reads as off: a step that passes the compaction point
@@ -346,6 +363,13 @@ interface SessionState {
   }>;
   acceptingSteering: boolean;
   system: string | undefined;
+  /** The harness tools the person blocked, by name. */
+  readonly blockedTools: ReadonlyArray<string>;
+  /**
+   * Those, and the ones that go with them. They are left out of what the model
+   * is offered and refused if it asks anyway.
+   */
+  readonly withheldTools: ReadonlySet<string>;
   tools: ReadonlyArray<ProviderToolDefinition>;
   /** The provider's own web search the host let this turn offer, if any. */
   providerWebSearch: ProviderTurnInput["providerWebSearch"];
@@ -399,6 +423,8 @@ interface SessionState {
   steps: number;
   /** Steps this turn whose tool calls arrived malformed; a model that will not correct itself is cut off. */
   selfCorrections: number;
+  /** Steps in a row, up to now, whose every call was for a withheld tool. */
+  blockedRounds: number;
   /**
    * Where the agent's own text stands in this turn, once it has written any:
    * whether the request that wrote it has ended, and whether it ends in a line
@@ -418,6 +444,8 @@ interface SessionState {
   latestReportedUsage: NativeHarnessUsage | undefined;
   estimatedCostUsd: number | null;
   pricingBoundariesKnown: boolean;
+  /** The person's price for each model this turn ran on, or undefined where there is none. */
+  readonly turnPrices: Map<string, ProviderModelPrice | undefined>;
   requestEstimateUsd: number | null | undefined;
   /** When the request now in flight was sent, which dates the usage it reports. */
   requestStartedAt: string | undefined;
@@ -631,53 +659,62 @@ export function createNativeHarnessConnection(
       readonly endpoint: NativeHarnessTransportSession;
       readonly messages: NativeHarnessMessage[];
       readonly tools?: ReadonlyArray<ProviderToolDefinition> | undefined;
+      readonly blockedTools?: ReadonlyArray<string> | undefined;
       readonly compaction?: NativeHarnessTranscriptCompaction | undefined;
       readonly journalOffset?: number;
       readonly compactionPoint?: ProviderCompactionPoint | undefined;
-    }): SessionState => ({
-      predictionsEnabled: input.predictionsEnabled,
-      sessionId: input.sessionId,
-      transcriptId: input.transcriptId,
-      transcripts: input.transcripts,
-      modelId: input.modelId,
-      correlationId: options.correlationId() as CorrelationId,
-      endpoint: input.endpoint,
-      messages: input.messages,
-      steering: [],
-      acceptingSteering: false,
-      system: undefined,
-      tools: input.tools ?? [],
-      providerWebSearch: undefined,
-      providerWebSearchWithdrawn: false,
-      searchedOrAnswered: false,
-      providerSearches: new Map(),
-      pending: undefined,
-      answered: new Set(),
-      todoTaskIds: new Map(),
-      turn: undefined,
-      turnMessage: undefined,
-      fallback: undefined,
-      attempted: [],
-      nextSequence: 1,
-      inFlight: undefined,
-      abortController: undefined,
-      stopped: false,
-      steps: 0,
-      selfCorrections: 0,
-      agentText: undefined,
-      compactedThisTurn: false,
-      compactionPoint: input.compactionPoint,
-      background: undefined,
-      contextTokens: undefined,
-      usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
-      latestReportedUsage: undefined,
-      estimatedCostUsd: 0,
-      pricingBoundariesKnown: true,
-      requestEstimateUsd: undefined,
-      requestStartedAt: undefined,
-      compaction: input.compaction,
-      journalOffset: input.journalOffset ?? 0,
-    });
+    }): SessionState => {
+      const blockedTools = input.blockedTools ?? [];
+      const withheldTools = withheldHarnessTools(blockedTools);
+      return {
+        predictionsEnabled: input.predictionsEnabled,
+        sessionId: input.sessionId,
+        transcriptId: input.transcriptId,
+        transcripts: input.transcripts,
+        modelId: input.modelId,
+        correlationId: options.correlationId() as CorrelationId,
+        endpoint: input.endpoint,
+        messages: input.messages,
+        steering: [],
+        acceptingSteering: false,
+        system: undefined,
+        blockedTools,
+        withheldTools,
+        tools: withoutWithheld(input.tools ?? [], withheldTools),
+        providerWebSearch: undefined,
+        providerWebSearchWithdrawn: false,
+        searchedOrAnswered: false,
+        providerSearches: new Map(),
+        pending: undefined,
+        answered: new Set(),
+        todoTaskIds: new Map(),
+        turn: undefined,
+        turnMessage: undefined,
+        fallback: undefined,
+        attempted: [],
+        nextSequence: 1,
+        inFlight: undefined,
+        abortController: undefined,
+        stopped: false,
+        steps: 0,
+        selfCorrections: 0,
+        blockedRounds: 0,
+        agentText: undefined,
+        compactedThisTurn: false,
+        compactionPoint: input.compactionPoint,
+        background: undefined,
+        contextTokens: undefined,
+        usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+        latestReportedUsage: undefined,
+        estimatedCostUsd: 0,
+        pricingBoundariesKnown: true,
+        turnPrices: new Map(),
+        requestEstimateUsd: undefined,
+        requestStartedAt: undefined,
+        compaction: input.compaction,
+        journalOffset: input.journalOffset ?? 0,
+      };
+    };
 
     /**
      * The journal's number for a message of the session's conversation. One
@@ -790,6 +827,14 @@ export function createNativeHarnessConnection(
     const leadTarget = (state: SessionState): NativeHarnessLeadTarget =>
       state.fallback?.target ?? { providerInstanceId: options.instanceId, modelId: state.modelId };
 
+    /** What a request's tokens cost on the model it ran on, where the endpoint named no cost. */
+    const estimateOnLead = (state: SessionState, usage: NativeHarnessUsage): number | undefined => {
+      const target = leadTarget(state);
+      const key = `${String(target.providerInstanceId)}\u0000${String(target.modelId)}`;
+      if (!state.turnPrices.has(key)) state.turnPrices.set(key, options.modelPrice?.(target));
+      return estimateTurnCostUsd(String(target.modelId), usage, state.turnPrices.get(key));
+    };
+
     /**
      * Sends a request on the lead's model, and on its fallback when the
      * endpoint's own retries ran out without anything streaming. Each model
@@ -833,7 +878,7 @@ export function createNativeHarnessConnection(
             state.contextTokens = requestContextTokens(event);
             state.latestReportedUsage = addNativeHarnessUsage(state.usage, event);
             state.requestEstimateUsd = state.pricingBoundariesKnown
-              ? (estimateTurnCostUsd(String(leadTarget(state).modelId), event) ?? null)
+              ? (estimateOnLead(state, event) ?? null)
               : null;
           }
           emit(
@@ -1085,7 +1130,7 @@ export function createNativeHarnessConnection(
       const requestCost =
         usage === undefined || !state.pricingBoundariesKnown
           ? undefined
-          : estimateTurnCostUsd(String(leadTarget(state).modelId), usage);
+          : estimateOnLead(state, usage);
       state.estimatedCostUsd =
         state.estimatedCostUsd === null || requestCost === undefined
           ? null
@@ -1129,60 +1174,62 @@ export function createNativeHarnessConnection(
           idCounts.set(call.toolCallId, (idCounts.get(call.toolCallId) ?? 0) + 1);
         }
         for (const call of calls) {
-          const problem = toolCallProblem(state.tools, call, idCounts);
+          const problem = toolCallProblem(state, call, idCounts);
           if (problem === undefined) continue;
-          malformed.add(call.toolCallId);
+          // A blocked tool is refused like any other refusal: the model reads
+          // why and goes on, and it is not a mistake in the call's form.
+          if (problem.kind === "malformed") malformed.add(call.toolCallId);
           answers.set(call.toolCallId, {
             sessionId: state.sessionId,
             requestId: call.toolCallId,
-            resultJson: problem,
+            resultJson: problem.resultJson,
             isError: true,
           });
           state.transcripts.settle(state.transcriptId, {
             toolCallId: call.toolCallId,
-            resultJson: problem,
+            resultJson: problem.resultJson,
             isError: true,
           });
         }
         state.pending = { calls, answers, unsettled: new Set() };
-        if (malformed.size > 0) {
-          state.selfCorrections += 1;
-          if (state.selfCorrections > MAX_SELF_CORRECTION_ROUNDS) {
-            // The well-formed calls of this step will never run. Each gets a
-            // result that says so and the step is closed, so the journal and
-            // the next send do not carry calls without results.
-            for (const call of calls) {
-              if (malformed.has(call.toolCallId)) continue;
-              state.transcripts.settle(state.transcriptId, {
-                toolCallId: call.toolCallId,
-                resultJson: NOT_RUN_RESULT_JSON,
-                isError: true,
-              });
-              answers.set(call.toolCallId, {
-                sessionId: state.sessionId,
-                requestId: call.toolCallId,
-                resultJson: NOT_RUN_RESULT_JSON,
-                isError: true,
-              });
-            }
-            closePendingStep(state);
-            // This branch returns normally, so the step's catch does not run.
-            // A note queued during the step would otherwise stay pending.
-            state.acceptingSteering = false;
-            for (const note of state.steering.splice(0)) note.resolve("unsupported");
-            if (endBackgroundSummary(state)) reportTurnUsage(state);
-            emit(state, {
-              kind: "failed",
-              failure: failure(
-                "protocol",
-                "The provider repeatedly returned tool calls the harness could not run.",
-              ),
+        if (malformed.size > 0) state.selfCorrections += 1;
+        else if (calls.every((call) => answers.has(call.toolCallId))) state.blockedRounds += 1;
+        else state.blockedRounds = 0;
+        const hopeless =
+          state.selfCorrections > MAX_SELF_CORRECTION_ROUNDS
+            ? "The provider repeatedly returned tool calls the harness could not run."
+            : state.blockedRounds > MAX_BLOCKED_TOOL_ROUNDS
+              ? "The model kept asking for tools you blocked for Octant Harness, so the turn was stopped."
+              : undefined;
+        if (hopeless !== undefined) {
+          // The well-formed calls of this step will never run. Each gets a
+          // result that says so and the step is closed, so the journal and
+          // the next send do not carry calls without results.
+          for (const call of calls) {
+            if (answers.has(call.toolCallId)) continue;
+            state.transcripts.settle(state.transcriptId, {
+              toolCallId: call.toolCallId,
+              resultJson: NOT_RUN_RESULT_JSON,
+              isError: true,
             });
-            return;
+            answers.set(call.toolCallId, {
+              sessionId: state.sessionId,
+              requestId: call.toolCallId,
+              resultJson: NOT_RUN_RESULT_JSON,
+              isError: true,
+            });
           }
+          closePendingStep(state);
+          // This branch returns normally, so the step's catch does not run.
+          // A note queued during the step would otherwise stay pending.
+          state.acceptingSteering = false;
+          for (const note of state.steering.splice(0)) note.resolve("unsupported");
+          if (endBackgroundSummary(state)) reportTurnUsage(state);
+          emit(state, { kind: "failed", failure: failure("protocol", hopeless) });
+          return;
         }
         for (const call of calls) {
-          if (malformed.has(call.toolCallId)) continue;
+          if (answers.has(call.toolCallId)) continue;
           emit(state, {
             kind: "tool-request",
             requestId: call.toolCallId,
@@ -1192,7 +1239,7 @@ export function createNativeHarnessConnection(
         }
         // A step with nothing left for the runner to do continues at once,
         // carrying the error results back to the model.
-        if (calls.every((call) => malformed.has(call.toolCallId))) advanceAfterResults(state);
+        if (calls.every((call) => answers.has(call.toolCallId))) advanceAfterResults(state);
         return;
       }
       const message: NativeHarnessMessage = { role: "assistant", text: response.text };
@@ -1785,6 +1832,9 @@ export function createNativeHarnessConnection(
         | { readonly target: NativeHarnessLeadTarget; readonly ownSearch: boolean }
         | undefined,
     ): boolean => {
+      // Blocking the harness's search blocks the provider's own with it, on a
+      // fallback endpoint too: the person asked for no search, not for another.
+      if (state.withheldTools.has(WEB_SEARCH_TOOL_DEFINITION.name)) return false;
       if (state.providerWebSearchWithdrawn) return false;
       const sent = state.providerWebSearch;
       const asked = options.providerSearch?.now(
@@ -1863,7 +1913,8 @@ export function createNativeHarnessConnection(
         const report = () => {
           if (!outstanding) return;
           outstanding = false;
-          onUsage?.(usage);
+          if (usage === undefined || state === undefined) onUsage?.(usage);
+          else onUsage?.({ ...usage, estimatedCostUsd: estimateOnLead(state, usage) ?? null });
         };
         try {
           const last = state.messages.at(-1);
@@ -1958,6 +2009,7 @@ export function createNativeHarnessConnection(
               endpoint,
               messages: [],
               tools: input.tools,
+              blockedTools: input.blockedTools,
               ...(input.singleUse === true ? {} : { compactionPoint: input.compactionPoint }),
             });
             admit(state);
@@ -2022,6 +2074,7 @@ export function createNativeHarnessConnection(
               endpoint,
               messages: compacted.messages,
               tools: input.tools,
+              blockedTools: input.blockedTools,
               compaction: compacted.compaction,
               journalOffset: compacted.journalOffset,
               compactionPoint: input.compactionPoint,
@@ -2043,8 +2096,9 @@ export function createNativeHarnessConnection(
             const rejected = options.admitTurn(input, state.modelId);
             if (rejected !== undefined) throw rejected;
             const { system, rest } = splitInstructions(input.context);
-            state.system = composeSystem(system, input.tools);
-            state.tools = input.tools;
+            const offered = withoutWithheld(input.tools, state.withheldTools);
+            state.system = composeSystem(system, offered);
+            state.tools = offered;
             state.providerWebSearch = input.providerWebSearch;
             state.providerWebSearchWithdrawn = false;
             state.searchedOrAnswered = false;
@@ -2081,12 +2135,14 @@ export function createNativeHarnessConnection(
             state.turnMessage = live;
             state.steps = 0;
             state.selfCorrections = 0;
+            state.blockedRounds = 0;
             state.agentText = undefined;
             state.compactedThisTurn = false;
             state.usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
             state.latestReportedUsage = undefined;
             state.estimatedCostUsd = 0;
             state.pricingBoundariesKnown = true;
+            state.turnPrices.clear();
             state.acceptingSteering = true;
             void runStep(state, request);
           },
@@ -2235,6 +2291,16 @@ export function createNativeHarnessConnection(
 }
 
 /**
+ * A repository's own instruction files. They join the system prompt last, so
+ * the same files stay in the same place from turn to turn, and keep a tag that
+ * says what they are: text from a checkout must not read as Octant's or the
+ * person's own.
+ */
+function fromRepository(block: ProviderContextBlock): boolean {
+  return block.kind === "repository-instructions";
+}
+
+/**
  * Instructions blocks, Octant's and skills', become the system prompt, joined
  * in the order they came so the prefix stays byte-stable from turn to turn;
  * every other block, including one-turn instructions, rides in the user message
@@ -2266,11 +2332,18 @@ export function splitInstructions(context: ReadonlyArray<ProviderContextBlock> |
   readonly rest: ReadonlyArray<ProviderContextBlock>;
 } {
   const blocks = context ?? [];
+  const repository = blocks.filter(fromRepository);
   return {
-    system: [...blocks.filter(inSystemPrompt), ...blocks.filter(personWrittenInstructions)].map(
-      (block) => block.text,
+    system: [
+      ...[...blocks.filter(inSystemPrompt), ...blocks.filter(personWrittenInstructions)].map(
+        (block) => block.text,
+      ),
+      ...(repository.length === 0 ? [] : [renderProviderContextSections(repository)]),
+    ],
+    rest: blocks.filter(
+      (block) =>
+        !inSystemPrompt(block) && !personWrittenInstructions(block) && !fromRepository(block),
     ),
-    rest: blocks.filter((block) => !inSystemPrompt(block) && !personWrittenInstructions(block)),
   };
 }
 
@@ -2286,6 +2359,29 @@ export function composeSystem(
   return parts.length === 0 ? undefined : parts.join("\n\n");
 }
 
+/** The tools a turn offers without those the person's blocked tools withhold. */
+function withoutWithheld(
+  tools: ReadonlyArray<ProviderToolDefinition>,
+  withheld: ReadonlySet<string>,
+): ReadonlyArray<ProviderToolDefinition> {
+  return withheld.size === 0 ? tools : tools.filter((tool) => !withheld.has(tool.name));
+}
+
+/**
+ * What the model reads when it asks for a tool the person blocked. One they
+ * did not name went with `bash`, because it runs commands of its own, so it
+ * names what was blocked rather than claim the person blocked it.
+ */
+function blockedToolResult(toolName: string, blockedTools: ReadonlyArray<string>): string {
+  const blocked = blockedTools.includes(toolName)
+    ? `${toolName} is blocked`
+    : `${toolName} runs commands, and commands are blocked`;
+  return JSON.stringify({
+    error: "tool-blocked",
+    message: `${blocked} for Octant Harness in Octant Settings › Permissions › Blocked tools. Do not call it again. Go on without it, or tell the person what you need it for.`,
+  });
+}
+
 /**
  * Why a tool call the model made cannot be run, as the error result that goes
  * back to the model, or undefined when the call is well formed. A call whose
@@ -2296,20 +2392,25 @@ export function composeSystem(
  * is refused.
  */
 function toolCallProblem(
-  offered: ReadonlyArray<ProviderToolDefinition>,
+  turn: Pick<SessionState, "tools" | "blockedTools" | "withheldTools">,
   call: NativeHarnessTranscriptToolCall,
   idCounts: ReadonlyMap<string, number>,
-): string | undefined {
+): { readonly kind: "malformed" | "blocked"; readonly resultJson: string } | undefined {
+  const malformed = (problem: Readonly<Record<string, unknown>>) =>
+    ({ kind: "malformed", resultJson: JSON.stringify(problem) }) as const;
   if ((idCounts.get(call.toolCallId) ?? 0) > 1) {
     // One answer could satisfy several calls, so no call in a step that
     // reuses an id can run; every one of them goes back as an error.
-    return JSON.stringify({
+    return malformed({
       error: "The tool call id was reused within this step.",
       toolCallId: call.toolCallId,
     });
   }
-  if (!offered.some((tool) => tool.name === call.toolName)) {
-    return JSON.stringify({
+  if (turn.withheldTools.has(call.toolName)) {
+    return { kind: "blocked", resultJson: blockedToolResult(call.toolName, turn.blockedTools) };
+  }
+  if (!turn.tools.some((tool) => tool.name === call.toolName)) {
+    return malformed({
       error: `No tool named "${call.toolName}" was offered.`,
       tool: call.toolName,
     });
@@ -2317,7 +2418,7 @@ function toolCallProblem(
   try {
     JSON.parse(call.argumentsJson);
   } catch {
-    return JSON.stringify({
+    return malformed({
       error: "arguments were not valid JSON",
       arguments: call.argumentsJson.slice(0, 512),
     });

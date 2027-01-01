@@ -224,6 +224,12 @@ import type { FolderTurnFileObserver, FolderTurnObservation } from "./folderTurn
 import type { WorkProjectStatusFiles } from "./workProjectStatusFiles";
 import { designSystemFolders, type DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
+import type {
+  ReadRepositoryInstructions,
+  RepositoryInstructionsRequest,
+  ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
+import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import {
   DEFAULT_WORK_STATUS_STALE_AFTER_DAYS,
   WORK_STATUS_FILE_NAME,
@@ -491,6 +497,8 @@ export interface ServerFolderTurns {
         readonly status: "bound";
         readonly folder: string;
         readonly tools: AppManagedToolSet;
+        /** The folder there, for the instruction files it keeps for agents. */
+        readonly instructionFiles?: ServerInstructionFiles;
         /** Copies files the turn names by path to the thread's attachments folder on the server. */
         readonly transferAttachments: (
           files: ReadonlyArray<ProviderAttachmentInput>,
@@ -889,6 +897,11 @@ export interface FolderTurnServiceDependencies {
    * none, which sends the turn without design-system context.
    */
   readonly designSystemFiles?: Pick<DesignSystemFiles, "primary">;
+  /**
+   * The repository's own instruction files for a turn Octant Harness runs.
+   * Asked only for such a turn: every other runtime reads them itself.
+   */
+  readonly repositoryInstructions?: ReadRepositoryInstructions;
   /** Days before a status counts as stale and a new task opens by taking stock. */
   readonly statusStaleAfterDays?: number;
   /**
@@ -1078,6 +1091,7 @@ export class FolderTurnService {
   readonly #onProjectHookTurnSettled: FolderTurnServiceDependencies["onProjectHookTurnSettled"];
   readonly #projectStatusFiles: WorkProjectStatusFiles | undefined;
   readonly #designSystemFiles: Pick<DesignSystemFiles, "primary"> | undefined;
+  readonly #repositoryInstructions: ReadRepositoryInstructions | undefined;
   readonly #statusStaleAfterDays: number;
   readonly #resolveSideChatReturns: SideChatReturnResolver | undefined;
   readonly #resolveThreadMentionContext: FolderTurnServiceDependencies["resolveThreadMentionContext"];
@@ -1171,6 +1185,7 @@ export class FolderTurnService {
     this.#onProjectHookTurnSettled = dependencies.onProjectHookTurnSettled;
     this.#projectStatusFiles = dependencies.projectStatusFiles;
     this.#designSystemFiles = dependencies.designSystemFiles;
+    this.#repositoryInstructions = dependencies.repositoryInstructions;
     this.#statusStaleAfterDays =
       dependencies.statusStaleAfterDays ?? DEFAULT_WORK_STATUS_STALE_AFTER_DAYS;
     this.#resolveThreadMentionContext = dependencies.resolveThreadMentionContext;
@@ -3044,6 +3059,18 @@ export class FolderTurnService {
               command.threadId,
               previous === undefined,
             )),
+        ...(isNativeHarnessDriverKind(driver.kind)
+          ? await this.#repositoryInstructionsContributions({
+              providerInstanceId: command.authority.providerInstanceId,
+              modelId: command.authority.modelId,
+              from:
+                server === undefined
+                  ? { kind: "host", workingFolder: projectRoot }
+                  : server.instructionFiles === undefined
+                    ? undefined
+                    : { kind: "server", files: server.instructionFiles },
+            })
+          : []),
         // A server Project's folder is on another machine; its runtime reads it there.
         ...(project === undefined ||
         (thread !== undefined && this.#serverProjects?.holds(thread) === true)
@@ -5004,6 +5031,29 @@ export class FolderTurnService {
       });
     }
     return contributions;
+  }
+
+  /** The repository's own instruction files. They give way first when a turn is over its budget. */
+  async #repositoryInstructionsContributions(
+    request: Omit<RepositoryInstructionsRequest, "from"> & {
+      readonly from: RepositoryInstructionsRequest["from"] | undefined;
+    },
+  ): Promise<ReadonlyArray<FolderTurnContextContribution>> {
+    const { from } = request;
+    if (from === undefined) return [];
+    const block = await this.#repositoryInstructions?.({ ...request, from }).catch(() => undefined);
+    return block === undefined
+      ? []
+      : [
+          {
+            text: block.text,
+            sourceKind: "file",
+            referenceId: "repository-instructions",
+            category: "user-instructions",
+            posture: "compressible",
+            block,
+          },
+        ];
   }
 
   /**

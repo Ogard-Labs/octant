@@ -50,6 +50,7 @@ import {
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import { honestDirectEndpointCapabilities } from "./directEndpointSubscriptionOAuth";
 import { carryModelContextWindowFacts } from "./modelContextWindowFacts";
+import { modelFetch } from "./modelFetch";
 import { capabilityEchoToolDefinition, isCapabilityEchoToolCall } from "./openAiToolEncoding";
 import type { ProviderDriverRuntimeRegistry } from "./providerRuntimeRegistry";
 
@@ -111,6 +112,8 @@ export interface AmazonBedrockDriverOptions {
   readonly fetch?: BedrockFetch;
   readonly clock?: () => string;
   readonly limits?: Partial<BedrockConverseLimits>;
+  /** How long a model may send nothing before its request is given up, read as each request starts. */
+  readonly modelSilenceMs?: (() => number) | undefined;
 }
 
 /**
@@ -189,9 +192,10 @@ async function endpointFor(options: AmazonBedrockDriverOptions): Promise<Bedrock
   if (pointer.kind === "refused") throw refusedFailure(pointer.refusal);
   return {
     host: amazonBedrockRuntimeHost(options.configuration.region),
-    fetch: options.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+    fetch: options.fetch ?? modelFetch,
     authorize: signedAuthorization(options, pointer.credential),
     limits: { ...DEFAULT_BEDROCK_CONVERSE_LIMITS, ...options.limits },
+    modelSilenceMs: options.modelSilenceMs,
   };
 }
 

@@ -46,6 +46,7 @@ import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { decodeBrowserThreadId, type ProviderInstanceId, type Thread } from "@octant/contracts";
 import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
@@ -309,7 +310,7 @@ import { folderTurnToolLevel } from "../folder/folderTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
-import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
+import { harnessOffRefusal, runsOnOctantHarness } from "../harness/octantHarnessSwitch";
 
 export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
@@ -1514,6 +1515,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         octantInstructions.contextBlocks({
           projectId: String(thread.projectId),
           orchestrates: isFolderCoordinatorThread(String(thread.id)),
+          harness: runsOnOctantHarness(persistence, thread.providerInstanceId),
         }),
       isCoordinatorThread: (threadId) => isFolderCoordinatorThread(threadId),
       coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
@@ -2739,6 +2741,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       turnFileObserver: new FolderTurnFileObserver(),
       projectStatusFiles: workProjectStatusFiles,
       designSystemFiles: new DesignSystemFiles(),
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       threads: folderThreadService,
       peekIssueContextFramed: peekCreateFromIssueFramed,
       consumeIssueContextFramed: consumeCreateFromIssueFramed,

@@ -17,6 +17,7 @@ import type {
   NativeHarnessComposition,
   ServerFileTools,
 } from "../harness/nativeHarnessComposition";
+import type { ServerInstructionFiles } from "../harness/repositoryInstructionFiles";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ServerConnection } from "./serverConnection";
 import { ServerFileSystem } from "./serverFiles";
@@ -216,7 +217,12 @@ export function serverCodeCheckoutRoot(
 }
 
 export type ServerCheckoutTurnBinding =
-  | { readonly status: "bound"; readonly tools: AppManagedToolSet }
+  | {
+      readonly status: "bound";
+      readonly tools: AppManagedToolSet;
+      /** The thread's folder there, for the instruction files it keeps for agents. */
+      readonly instructionFiles: ServerInstructionFiles;
+    }
   /** The thread's runtime runs on the server itself, started through this placement. */
   | { readonly status: "placed"; readonly placement: ProviderServerPlacement }
   | { readonly status: "refused"; readonly message: string };
@@ -289,14 +295,15 @@ export function bindServerCheckoutTurn(
     const now = options.store.addressOf(projectId);
     return now.kind === "address" ? now.server : undefined;
   };
-  const filesystem: ServerFileTools = ({ fullAccess }) =>
+  const filesAt = (access: { readonly fullAccess?: () => boolean }) =>
     new ServerFileSystem({
       connection: options.connection,
       server: address,
       root: place.folder,
-      fullAccess,
+      ...access,
       attachmentsOf: String(input.thread.id),
     });
+  const filesystem: ServerFileTools = ({ fullAccess }) => filesAt({ fullAccess });
   const shell = createServerShell({
     connection: options.connection,
     server: () => {
@@ -377,5 +384,5 @@ export function bindServerCheckoutTurn(
   });
   return tools === undefined
     ? { status: "refused", message: SERVER_RUNTIME_NOT_HARNESS }
-    : { status: "bound", tools };
+    : { status: "bound", tools, instructionFiles: filesAt({}) };
 }
