@@ -223,6 +223,35 @@ describe("GitMutationPort", () => {
     ).resolves.toEqual({ status: "applied" });
   });
 
+  it("says a push made a branch only when every address of the remote had none", async () => {
+    const root = temporaryDirectory();
+    const repository = createRepository(root);
+    const [first, second] = ["main.git", "mirror.git"].map((name) => join(root, name));
+    for (const remote of [first, second])
+      execFileSync("git", ["init", "--bare", String(remote)], { stdio: "ignore" });
+    git(repository, "push", "--quiet", String(first), "main:refs/heads/fix/login");
+    git(repository, "remote", "add", "origin", String(first));
+    git(repository, "remote", "set-url", "--add", "--push", "origin", String(first));
+    git(repository, "remote", "set-url", "--add", "--push", "origin", String(second));
+    git(repository, "switch", "--quiet", "--create", "fix/login");
+    git(repository, "commit", "--allow-empty", "--message", "More work");
+    const push = (ref: string) =>
+      new GitMutationPort(undefined, confinedOptions()).push({
+        checkoutRoot: repository,
+        remote: "origin",
+        localRef: ref,
+        remoteRef: ref,
+        confirmation: { remote: "origin", refspec: `${ref}:${ref}` },
+      });
+
+    await expect(push("refs/heads/fix/login")).resolves.toEqual({ status: "applied" });
+    git(repository, "switch", "--quiet", "--create", "fix/new");
+    await expect(push("refs/heads/fix/new")).resolves.toEqual({
+      status: "applied",
+      createdBranch: true,
+    });
+  });
+
   it("fast-forwards a branch to its remote on the host's Git and refuses one that diverged", async () => {
     const root = temporaryDirectory();
     const repository = createRepository(root);

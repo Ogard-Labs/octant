@@ -4681,6 +4681,57 @@ describe("CodeOperationService", () => {
     },
   );
 
+  it("keeps that a push made the branch only for the repository the thread's own branch is in", async () => {
+    const attached = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
+    const branch = "refs/heads/feature/exact";
+    const describe = vi.fn();
+    const pushFrom = async (checkoutId: typeof attached) => {
+      describe.mockClear();
+      const { service } = providerTurnFixture({
+        thread: decodeThreadWithCheckout({
+          ...thread(),
+          executionPolicy: "full-access",
+          linkedCheckouts: [
+            { label: "other", checkoutId: attached, repositoryId: `repo_${"c".repeat(64)}` },
+          ],
+        }),
+        git: {
+          push: async () => ({ status: "applied" as const, createdBranch: true as const }),
+        } as never,
+        unconfirmedSteps: { list: () => [], settle: () => "settled", describe },
+      });
+      await expect(
+        service.execute(
+          ids.window,
+          {
+            kind: "push-git",
+            operationId: ids.operation,
+            threadId: ids.thread,
+            checkoutId,
+            gitOperationId: "65656565-6565-4656-8656-656565656565" as never,
+            remote: "origin",
+            localRef: branch,
+            remoteRef: branch,
+            expectedHeadOid: "a".repeat(40),
+            expectedStateToken: "b".repeat(64),
+            confirmation: { remote: "origin", refspec: `${branch}:${branch}` },
+            authorization: { kind: "full-access" },
+          },
+          { initiator: "user" },
+        ),
+      ).resolves.toMatchObject({ mutation: "push", state: "completed" });
+    };
+    await pushFrom(ids.checkout);
+    expect(describe).toHaveBeenCalledExactlyOnceWith(
+      ids.thread,
+      { id: "65656565-6565-4656-8656-656565656565", kind: "git" },
+      expect.objectContaining({ kind: "push", remoteRef: branch, createdBranch: true }),
+    );
+    // A branch of that name in the other repository says nothing about this one.
+    await pushFrom(attached);
+    expect(describe).not.toHaveBeenCalled();
+  });
+
   it("keeps the delivery-target baseRepository in PR results while recording a renamed canonicalBaseRepository in the link registry", async () => {
     const recordObservation = vi.fn(async () => ({ status: "ignored" as const }));
     const ensure = vi.fn(async () => ({
@@ -5846,6 +5897,7 @@ function providerTurnFixture(
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
       | "projectForge"
+      | "unconfirmedSteps"
       | "gitlabMergeRequests"
       | "threadReadOutsideContent"
       | "standingMergeAllowance"

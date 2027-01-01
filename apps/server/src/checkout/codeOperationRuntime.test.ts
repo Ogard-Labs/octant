@@ -14437,6 +14437,60 @@ describe("CodeOperationRuntime", () => {
         .filter((work) => work.id === String(operationId(id)))
         .at(-1)?.state;
 
+    const unread = async () => ({ status: "unavailable" as const });
+    const lost = async () => ({ status: "unavailable" as const, reason: "unavailable" as const });
+    it.each([
+      ["a merge refused while its checks run", "merge", { requiredChecks: "pending" }, "failed"],
+      ["a merge of a pull request that could not be read", "merge", { summary: unread }, "failed"],
+      ["a merge whose answer was lost", "merge", { merge: lost }, "ambiguous"],
+      ["a comment with no open pull request", "comment", { located: "none" }, "failed"],
+      [
+        "a comment whose pull request was not found out",
+        "comment",
+        { located: "unread" },
+        "failed",
+      ],
+      ["a comment whose answer was lost", "comment", { comment: lost }, "ambiguous"],
+      // Nothing says later whether it landed, so it must not hold the thread for good.
+      [
+        "a lost comment nothing can settle",
+        "comment",
+        { comment: lost, ownComments: unread },
+        "interrupted",
+      ],
+    ] as const)(
+      "holds the thread only for a step that may have landed: %s",
+      async (_case, kind, given, ends) => {
+        const { located, requiredChecks, ...actionsGiven } = {
+          located: "found",
+          requiredChecks: "passing",
+          ...given,
+        } as const;
+        const { fixture, locate } = actionFixture({
+          standing: ["project"],
+          requiredChecks: async () => requiredChecks,
+          ...(actionsGiven as object),
+        });
+        try {
+          if (located !== "found")
+            locate.mockResolvedValue({
+              status: located === "none" ? "none" : "unavailable",
+            } as never);
+          await fixture.runtime.execute(windowId, {
+            ...(kind === "merge"
+              ? { kind: "merge-pull-request" as const, method: "squash" as const, headSha: head }
+              : { kind: "comment-pull-request" as const, body: "Looks right." }),
+            ...scope(170),
+            authorization: approved(171),
+          });
+          expect(latestState(fixture, 170)).toBe(ends);
+          expect(fixture.boardActivity().awaitingInput).toBe(ends === "ambiguous");
+        } finally {
+          fixture.close();
+        }
+      },
+    );
+
     it.each([
       ["already reached the pull request", true, 1, "completed"],
       ["never reached the pull request", false, 2, "failed"],

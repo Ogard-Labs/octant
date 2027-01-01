@@ -153,7 +153,10 @@ hold for every action in it:
   the thread, by its agent's tool or the person's own click, made the branch
   there, and the push's record keeps that (`createdBranch`). A branch of the same
   name that was there first is someone else's work, whether someone pushed it
-  since the last fetch or the thread started from its pull request. What Octant
+  since the last fetch or the thread started from its pull request. A branch of a
+  second repository the thread works in does not count either. Known limit: a
+  branch someone makes again under the same name, after the thread's own was
+  deleted there, still counts as the thread's, and only the lease guards it. What Octant
   cannot show this for asks as before, such as a branch first pushed from a shell
   or one whose first push ended unconfirmed. It never covers another branch, the repository's
   default branch or one the host cannot tell from it, a branch that is the
@@ -163,8 +166,12 @@ hold for every action in it:
   command does not prove which branch it replaces. The record of the thread's
   push keeps the commit it set out to replace and that the Project allowed it.
   A push or pull-request step that an agent's tool sends ends on the thread's
-  record with the answer the tool got, as the person's own does, so a restart
-  holds only a step whose outcome the host really never learned.
+  record with the answer the tool got, as the person's own does. One Octant or
+  the forge refused, or that stopped before anything was sent, has failed. Only
+  one whose answer was lost after it was sent is held for a look at the remote,
+  or for the person's word. A comment that neither could ever settle, because
+  its record does not say where it was posted or what stood there before, ends
+  without holding the thread.
   A push to the default branch follows a
   Project setting (maintainer request, 2026-11-12). Built: the Code Project
   setting **Agents may push to the default branch** (`agentDefaultBranchPush`

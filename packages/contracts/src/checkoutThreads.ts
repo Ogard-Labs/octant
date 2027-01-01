@@ -1984,8 +1984,9 @@ export const CheckoutRuntimeRemoteStep = Schema.Union([
     commitOid: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
     /**
      * Git said this push made the branch on the remote: no one else's branch
-     * of that name was there. Absent when it was, or when the host never
-     * learned how the push ended.
+     * of that name was there. Kept for the thread's primary checkout only.
+     * Absent when one was there, or when the host never learned how the push
+     * ended.
      */
     createdBranch: Schema.optional(Schema.Literal(true)),
     /**

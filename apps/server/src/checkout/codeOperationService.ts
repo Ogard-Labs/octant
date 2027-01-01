@@ -6389,7 +6389,13 @@ export class CodeOperationService {
         // Kept on the push's record: only a branch this thread put on the
         // remote is its own to replace on the Project's choice.
         const step = checkoutRuntimeWorkPlan(command)?.remoteStep;
-        if (pushed.status === "applied" && pushed.createdBranch === true && step?.kind === "push") {
+        if (
+          pushed.status === "applied" &&
+          pushed.createdBranch === true &&
+          step?.kind === "push" &&
+          // Another repository of this thread may hold a branch of the same name.
+          String(command.checkoutId) === String(thread.checkoutId)
+        ) {
           this.#options.unconfirmedSteps?.describe(
             command.threadId,
             { id: command.gitOperationId, kind: "git" },
@@ -8692,10 +8698,10 @@ export class CodeOperationService {
     if (String(command.checkoutId) === String(thread.checkoutId)) {
       await this.#recordPullRequestLink(thread, located.pullRequest);
     }
-    if (actions === undefined) return this.#pullRequestUnavailable(command.operationId);
     const signal = new AbortController().signal;
-    const summary = await actions.summary(located.target, signal);
-    if (summary.status !== "read") return this.#pullRequestUnavailable(command.operationId);
+    const summary = await actions?.summary(located.target, signal);
+    if (actions === undefined || summary?.status !== "read")
+      return this.#failed(command.operationId, "failed", PULL_REQUEST_UNREAD);
     if (summary.state === "merged")
       return this.#pullRequestUnavailable(command.operationId, "already-merged");
     if (summary.state !== "open")
@@ -8801,11 +8807,11 @@ export class CodeOperationService {
     }
     return {
       status: "missing",
+      // Nothing was sent, so the step failed; it is not one whose answer was lost.
       result: (operationId) =>
-        this.#pullRequestUnavailable(
-          operationId,
-          located?.status === "none" ? "not-found" : undefined,
-        ),
+        located?.status === "none"
+          ? this.#pullRequestUnavailable(operationId, "not-found")
+          : this.#failed(operationId, "failed", PULL_REQUEST_UNREAD),
     };
   }
 
@@ -9081,7 +9087,15 @@ export class CodeOperationService {
       return this.#failed(operationId, "unsupported", GITLAB_LABELS);
     // The thread's own merge request, found by its branch, as GitHub's is.
     const located = await gitlab.agentLocate(caller.windowId, thread.id, signal);
-    if (located.status !== "found") return this.#gitlabRefusal(operationId, located);
+    if (located.status !== "found") {
+      const refused = this.#gitlabRefusal(operationId, located);
+      // Nothing was sent, so the step failed; it is not one whose answer was lost.
+      return refused.kind === "pull-request-state" &&
+        refused.state === "unavailable" &&
+        refused.failureCode === undefined
+        ? this.#failed(operationId, "failed", MERGE_REQUEST_UNREAD)
+        : refused;
+    }
     const number = located.number;
     const writes: ReadonlyArray<GitlabAgentWrite> =
       command.kind === "comment-pull-request"
@@ -10991,6 +11005,10 @@ const GITLAB_QUICK_ACTION =
 const UNOBSERVED = { status: "unobserved" } as const;
 const GITLAB_LABELS =
   "Labels on GitLab merge requests are not available in Octant yet. Nothing reached GitLab.";
+const PULL_REQUEST_UNREAD =
+  "Octant could not read the pull request on GitHub, so it stopped there. Try again when GitHub can be reached.";
+const MERGE_REQUEST_UNREAD =
+  "Octant could not read the merge request on GitLab, so it stopped there. Try again when GitLab can be reached.";
 const GITLAB_CREATE_UNOBSERVED =
   "GitLab took the merge request, but Octant could not find it again. Look for it on GitLab before opening another.";
 

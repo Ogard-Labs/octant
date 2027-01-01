@@ -629,8 +629,10 @@ export class GitMutationPort {
       input.executionPolicy,
     );
     if (result.exitCode !== 0) return failedPush(result);
-    // `git push --porcelain` marks a ref the remote did not have with a star.
-    return result.stdout.split("\n").some((line) => line.startsWith(`*\t${refspec}\t`))
+    // `git push --porcelain` marks a ref the remote did not have with a star,
+    // and answers once for each address the remote pushes to.
+    const pushed = result.stdout.split("\n").filter((line) => line.includes(`\t${refspec}\t`));
+    return pushed.length > 0 && pushed.every((line) => line.startsWith("*"))
       ? { status: "applied", createdBranch: true }
       : { status: "applied" };
   }

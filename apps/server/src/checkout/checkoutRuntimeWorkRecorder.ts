@@ -123,6 +123,11 @@ export class CheckoutRuntimeWorkRecorder {
    * Settling a record this recorder never opened returns `not-owned`: the work
    * either belongs to a different host process or was never observed starting,
    * and inventing an opening event for it would report work that did not run.
+   *
+   * A comment whose answer was lost is looked for by its pull request and the
+   * count taken before it was sent. Without both, no look and no person can
+   * ever settle it, so it ends `interrupted` and does not hold the thread; the
+   * answer to whoever sent it already said how it ended.
    */
   settle(input: {
     readonly id: CheckoutRuntimeWorkUnitId;
@@ -130,8 +135,15 @@ export class CheckoutRuntimeWorkRecorder {
     readonly kind: CheckoutRuntimeWorkKind;
     readonly state: CheckoutRuntimeWorkState;
   }): CheckoutRuntimeWorkRecordOutcome {
-    if (!this.#open.has(input.id)) return { status: "not-owned" };
-    return this.#settle(input);
+    const open = this.#open.get(input.id);
+    if (open === undefined) return { status: "not-owned" };
+    const step = open.remoteStep;
+    const nobodyCanTell =
+      input.state === "ambiguous" &&
+      step?.kind === "pull-request" &&
+      step.action === "comment" &&
+      (step.pullRequest === undefined || step.priorMatches === undefined);
+    return this.#settle(nobodyCanTell ? { ...input, state: "interrupted" } : input);
   }
 
   /**
@@ -454,7 +466,9 @@ export function checkoutRuntimeWorkStateFrom(
     case "pull-request-state":
       switch (result.state) {
         case "unavailable":
-          return "ambiguous";
+          // A code names why Octant or the forge refused, so nothing is left
+          // open. Without one the answer was lost and the change may be there.
+          return result.failureCode === undefined ? "ambiguous" : "failed";
         case "failed":
           return "failed";
         default:
