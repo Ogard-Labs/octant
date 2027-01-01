@@ -3746,7 +3746,7 @@ CREATE INDEX validation_evidence_authority_idx
     sql: "SELECT 1;",
   },
   {
-    version: 163,
+    version: 164,
     name: "accept_octant_harness_settings",
     // Changes no table. The host's settings gain Octant Harness's switch and
     // limits, a model a price the person typed, blocked tools the harness's
