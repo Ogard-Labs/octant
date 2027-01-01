@@ -581,6 +581,52 @@ describe("managed 1Password store and broker routes", () => {
     expect((await replacingStore.remove()).status).toBe("removed");
     expect(osTokens.size).toBe(0);
     expect((await replacingStore.status()).pendingDeletion).toBeUndefined();
+
+    // Repeated failed deletes during account replacement never silently drop an
+    // active or pending account ID: configure() refuses before exceeding the
+    // cleanup budget, and remove() cleans up every stored token once unlocked.
+    let blockDeletes = true;
+    const bulkTokens = new Map<string, string>();
+    const bulkStore: CredentialStore = {
+      set: async (id, value) => {
+        bulkTokens.set(id, value);
+      },
+      has: async (id) => bulkTokens.has(id),
+      resolve: async (id) => {
+        const value = bulkTokens.get(id);
+        if (value === undefined) throw new CredentialStoreFailure("missing");
+        return value;
+      },
+      delete: async (id) => {
+        if (blockDeletes) throw new CredentialStoreFailure("unavailable", "locked");
+        bulkTokens.delete(id);
+      },
+    };
+    const cappedStore = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(mkdtempSync(join(tmpdir(), "octant-managed-cap-"))),
+      tokenStore: bulkStore,
+      backend,
+    });
+    let refusedAt: number | undefined;
+    for (let attempt = 1; attempt <= 20; attempt += 1) {
+      const outcome = await cappedStore.configure({
+        displayName: `Account ${attempt}`,
+        token: makeServiceAccountToken(),
+        ownerConfirmedReadOnlyScope: true,
+      });
+      if (outcome.status !== "configured") {
+        expect(outcome.status).toBe("host-unlock-required");
+        refusedAt = attempt;
+        break;
+      }
+    }
+    expect(refusedAt).toBe(17);
+    expect(bulkTokens.size).toBe(16);
+
+    blockDeletes = false;
+    expect((await cappedStore.remove()).status).toBe("removed");
+    expect(bulkTokens.size).toBe(0);
+    expect((await cappedStore.status()).pendingDeletion).toBeUndefined();
   });
 
   it("enforces the 16-binding limit matching CredentialRequestCard and surfaces invalid-token separately from locked", async () => {

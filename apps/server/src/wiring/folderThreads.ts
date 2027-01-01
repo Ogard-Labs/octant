@@ -34,9 +34,6 @@ import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CheckoutThreadService } from "../checkout/checkoutThreadService";
-import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
-import type { CredentialRequests } from "../credentials/credentialRequests";
-import { registeredCredentialOperations } from "../credentials/credentialRequestTools";
 import { createCredentialTool } from "../credentials/credentialTool";
 import {
   closeSecretCardsOnMessage,
@@ -324,9 +321,6 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   readonly narrationForTurn: NarrationForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
   readonly threadSecretFacts: ThreadSecretTurnFacts;
-  readonly credentialRequests?: CredentialRequests;
-  readonly credentialOperations?: () => ReadonlyArray<CredentialOperation>;
-  readonly credentialScopeCurrent?: (scopeId: WindowId) => boolean;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
   /** Paged reads of the checkout threads a folder turn may read whole. */
@@ -524,9 +518,6 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
   const imageDescriber = deps.imageDescriber;
   const {
     threadSecretFacts,
-    credentialRequests,
-    credentialOperations,
-    credentialScopeCurrent,
     resolveThreadStrict,
     conversationInputTransfer,
     agentRunPersistence,
@@ -2423,55 +2414,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                   },
                 },
               });
-        const registeredCredentials =
-          !browserSupported ||
-          input.routineRun !== undefined ||
-          isRoutineHostScope(input.windowId) ||
-          credentialRequests === undefined ||
-          credentialOperations === undefined ||
-          credentialScopeCurrent === undefined
-            ? undefined
-            : registeredCredentialOperations({
-                service: credentialRequests,
-                windowId: String(input.windowId),
-                authority: {
-                  mode: THREAD_ROUTE.folder,
-                  threadId: String(input.thread.id),
-                  projectId: String(input.thread.projectId),
-                  bindingRevisionId:
-                    input.thread.bindingRevisionId === undefined
-                      ? undefined
-                      : String(input.thread.bindingRevisionId),
-                  providerInstanceId: String(input.thread.providerInstanceId),
-                  modelId: input.thread.modelId,
-                  readThread: () => {
-                    const current = folderThreadProjection.read(input.thread.id);
-                    if (current === undefined) return undefined;
-                    if (persistence.readProject(current.projectId)?.lifecycle !== "active") {
-                      return undefined;
-                    }
-                    const activeAccess =
-                      runningFolderTurns.get(String(current.id))?.access ?? current.access;
-                    return {
-                      lifecycle: current.lifecycle,
-                      projectId: String(current.projectId),
-                      bindingRevisionId:
-                        current.bindingRevisionId === undefined
-                          ? undefined
-                          : String(current.bindingRevisionId),
-                      providerInstanceId: String(current.providerInstanceId),
-                      modelId: current.modelId,
-                      executionPolicy: folderTurnToolLevel(activeAccess).posture,
-                    };
-                  },
-                },
-                operations: credentialOperations,
-                windowCurrent: () => credentialScopeCurrent(input.windowId),
-              });
         const secretTools = !browserSupported
           ? undefined
           : createCredentialTool({
-              ...(registeredCredentials === undefined ? {} : { registered: registeredCredentials }),
               secrets: folderThreadSecrets(threadSecretFacts, {
                 windowId: input.windowId,
                 thread: input.thread,

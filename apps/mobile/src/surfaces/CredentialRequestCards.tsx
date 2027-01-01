@@ -60,7 +60,7 @@ const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
   ),
   "rate-limited": t("The request was rate-limited. Wait a moment, then request a new card."),
   "host-unlock-required": t(
-    "Host unlock required on the computer before reading its credential store, then request a new card.",
+    "Unlock the computer's credential store before retrying, then request a new card.",
   ),
   "unverified-scope": t(
     "The connected 1Password vault scope could not be verified on the computer. Check Settings › Password manager, then request a new card.",

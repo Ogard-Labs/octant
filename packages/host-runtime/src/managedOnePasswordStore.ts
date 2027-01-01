@@ -28,6 +28,12 @@ import {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPERATION_ID_PATTERN = /^[a-z][a-z0-9-]{0,79}$/;
 const STATE_VERSION = 1;
+/**
+ * Maximum number of uncleaned OS token IDs retained in `managed-onepassword.json`.
+ * `configure()` reserves one slot so `remove()` can always record the active
+ * account without truncating or stranding any credential.
+ */
+const MAX_PENDING_DELETE_ACCOUNT_IDS = 16;
 
 interface StoredManagedAccount {
   readonly accountId: string;
@@ -407,6 +413,22 @@ export function makeManagedOnePasswordStore(
         return { status: verified.reason };
       }
 
+      // Drain any previously failed OS token deletions before storing a new
+      // token. If too many deletions remain blocked, refuse rather than
+      // accumulating untracked tokens or later dropping the active account ID.
+      const beforeConfigure = await load();
+      const existingPending = beforeConfigure.pendingDeleteAccountIds ?? [];
+      if (existingPending.length > 0) {
+        const drainedBefore = await drainPendingDeletes(existingPending);
+        await pruneDeletedPendingIds(drainedBefore.deletedIds).catch(() => undefined);
+        const projectedPending =
+          drainedBefore.remainingIds.length + (beforeConfigure.account === undefined ? 0 : 1);
+        if (projectedPending >= MAX_PENDING_DELETE_ACCOUNT_IDS) {
+          backend.dispose();
+          return { status: drainedBefore.failure ?? "unavailable" };
+        }
+      }
+
       const accountId = uuid();
       const revision = `${sessionToken}:${uuid()}`;
       const configuredAt = now();
@@ -434,9 +456,12 @@ export function makeManagedOnePasswordStore(
         revision,
       };
 
-      let idsToDelete: ReadonlyArray<string> = [];
+      type ConfigureUpdateOutcome =
+        | { readonly kind: "saved"; readonly pending: ReadonlyArray<string> }
+        | { readonly kind: "pending-full" };
+      let updateOutcome: ConfigureUpdateOutcome;
       try {
-        idsToDelete = await update((current) => {
+        updateOutcome = await update<ConfigureUpdateOutcome>((current) => {
           const previousAccountId = current.account?.accountId;
           const pending = mergePendingDeleteIds(
             current.pendingDeleteAccountIds,
@@ -444,6 +469,9 @@ export function makeManagedOnePasswordStore(
               ? [previousAccountId]
               : [],
           ).filter((id) => id !== accountId);
+          if (pending.length >= MAX_PENDING_DELETE_ACCOUNT_IDS) {
+            return { state: current, value: { kind: "pending-full" } };
+          }
           generation += 1;
           // Replacing the managed account drops old bindings tied to the prior account.
           return {
@@ -453,7 +481,7 @@ export function makeManagedOnePasswordStore(
               bindings: [],
               ...(pending.length === 0 ? {} : { pendingDeleteAccountIds: pending }),
             },
-            value: pending,
+            value: { kind: "saved", pending },
             bumpGeneration: true,
             disposeAfterWrite: true,
           };
@@ -463,6 +491,12 @@ export function makeManagedOnePasswordStore(
         backend.dispose();
         return { status: "unavailable" };
       }
+      if (updateOutcome.kind === "pending-full") {
+        await options.tokenStore.delete(accountId).catch(() => undefined);
+        backend.dispose();
+        return { status: "unavailable" };
+      }
+      const idsToDelete = updateOutcome.pending;
 
       // Immediately kill the probe helper and advance generation again after
       // rename so warm reuse keys cleanly to the persisted account.
@@ -797,7 +831,7 @@ function mergePendingDeleteIds(
   for (const id of added) {
     if (UUID_PATTERN.test(id)) unique.add(id);
   }
-  return [...unique].slice(0, 16);
+  return [...unique];
 }
 
 function parsePendingDeleteAccountIds(raw: unknown): ReadonlyArray<string> {
@@ -806,7 +840,6 @@ function parsePendingDeleteAccountIds(raw: unknown): ReadonlyArray<string> {
   for (const entry of raw) {
     if (typeof entry === "string" && UUID_PATTERN.test(entry)) {
       unique.add(entry);
-      if (unique.size >= 16) break;
     }
   }
   return [...unique];

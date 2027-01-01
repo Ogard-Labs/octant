@@ -2231,9 +2231,6 @@ export function startOctantServer(
       codeOperationRuntime,
       providerRuntimeNetwork,
       threadSecretFacts,
-      credentialRequests,
-      credentialOperations,
-      credentialScopeCurrent,
       narrationForTurn,
       hostSiblingThreadsSlot,
       checkoutThreadReads,
@@ -3614,43 +3611,6 @@ export function startOctantServer(
           visualAllowed: () =>
             readToolEnabledThreadWithoutFolder(persistence, thread.id)?.lifecycle === "active",
           projectId: thread.projectId === undefined ? null : String(thread.projectId),
-        }),
-      { results: "host-answers" },
-    );
-    contributeFolderlessTools(
-      (windowId, thread) =>
-        createCredentialTool({
-          registered: registeredCredentialOperations({
-            service: credentialRequests,
-            windowId: String(windowId),
-            authority: {
-              mode: THREAD_ROUTE.text,
-              threadId: String(thread.id),
-              projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
-              providerInstanceId: String(thread.providerInstanceId),
-              modelId: thread.modelId,
-              readThread: () => {
-                const current = readToolEnabledThreadWithoutFolder(persistence, thread.id);
-                if (current === undefined) return undefined;
-                if (
-                  current.projectId !== undefined &&
-                  persistence.readProject(current.projectId)?.lifecycle !== "active"
-                ) {
-                  return undefined;
-                }
-                return {
-                  lifecycle: current.lifecycle,
-                  toolsOff: current.toolsOff,
-                  projectId:
-                    current.projectId === undefined ? undefined : String(current.projectId),
-                  providerInstanceId: String(current.providerInstanceId),
-                  modelId: current.modelId,
-                };
-              },
-            },
-            operations: credentialOperations,
-            windowCurrent: () => credentialScopeCurrent(windowId),
-          }),
         }),
       { results: "host-answers" },
     );

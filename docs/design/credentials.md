@@ -209,14 +209,16 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
   ask the person, at an owning local window or a host-person-paired Full device,
   to authorize one supported integration operation.
   The first consumer is `linear-account-check`, a fixed read-only
-  `viewer { id }` request to `https://api.linear.app/graphql`. It is available
-  across text threads (Chat, with or without Project memory — strictly limited
-  to registered operations declaring `readOnly: true`, with zero commands,
-  files, reusable secrets or Side Chat tool expansion, and honoring Tools off),
-  folder threads (Work), and checkout threads (Code), independently of Bots,
-  when the provider carries app-managed tools, the thread is active and outside
-  Plan, the profile allowlist permits the tool where applicable, and the
-  integration is effective.
+  `viewer { id }` request to `https://api.linear.app/graphql`. The server's
+  registered-operation authority covers text threads (Chat, with or without
+  Project memory — strictly limited to registered operations declaring
+  `readOnly: true`, with zero commands, files, reusable secrets or Side Chat
+  tool expansion, and honoring Tools off), folder threads (Work), and checkout
+  threads (Code), independently of Bots, when the provider carries app-managed
+  tools, the thread is active and outside Plan, the profile allowlist permits
+  the tool where applicable, and the integration is effective; live turns offer
+  `octant_credential` `request` only on routes whose approval card surface is
+  mounted (currently Code, until Chat and Work card surfaces mount).
   A bundled Azure integration also registers `azure-subscriptions-check`: one
   fixed read-only HTTPS GET to `https://management.azure.com/subscriptions?api-version=2022-12-01`,
   using the person's unexpired short-lived Resource Manager bearer. The card
