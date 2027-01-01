@@ -110,7 +110,9 @@ export class ThreadTranscription {
           return {
             status: "refused",
             reason:
-              "Choose a provider's model under Transcribe with in Settings › Voice, images & video first.",
+              ready.status === "unavailable"
+                ? ready.reason
+                : "Choose a provider's model under Transcribe with in Settings › Voice, images & video first.",
           };
         }
         const target = destination(ready);
@@ -118,20 +120,25 @@ export class ThreadTranscription {
         if (root === undefined || !allowed()) {
           return { status: "refused", reason: "The turn no longer has access to this folder." };
         }
-        const current = async () => {
+        const checkCurrent = async (): Promise<string | undefined> => {
           const folder = await input.root();
+          if (folder !== root || !allowed()) {
+            return "The folder, access or Voice destination changed.";
+          }
           const now = input.endpoint();
-          return (
-            folder === root && allowed() && now.status === "ready" && destination(now) === target
-          );
+          if (now.status === "unavailable") {
+            return now.reason;
+          }
+          if (now.status !== "ready" || destination(now) !== target) {
+            return "The folder, access or Voice destination changed.";
+          }
+          return undefined;
         };
         const audio = await inspectAudio(root, relativePath);
         if ("reason" in audio) return { status: "refused", reason: audio.reason };
-        if (!(await current())) {
-          return {
-            status: "refused",
-            reason: "The folder, access or Voice destination changed.",
-          };
+        const beforeOfferProblem = await checkCurrent();
+        if (beforeOfferProblem !== undefined) {
+          return { status: "refused", reason: beforeOfferProblem };
         }
         // Keyed on what the provider would actually be sent, so a Voice
         // change it never sees still reuses the paid transcript, and one it
@@ -141,7 +148,12 @@ export class ThreadTranscription {
           thread,
           audio.digest,
           target,
-          transcriptionRequestIdentity(ready.instance.configuration.baseUrl, language, preferences),
+          transcriptionRequestIdentity(
+            ready.instance.configuration.baseUrl,
+            language,
+            preferences,
+            String(ready.modelId),
+          ),
         ]);
         const cached = this.#pages.get(key);
         if (cached !== undefined) return { status: "transcribed", text: cached.text };
@@ -178,11 +190,9 @@ export class ThreadTranscription {
           }
           remember = answer.rememberForThread;
         }
-        if (!(await current())) {
-          return {
-            status: "refused",
-            reason: "The folder, access or Voice destination changed.",
-          };
+        const afterOfferProblem = await checkCurrent();
+        if (afterOfferProblem !== undefined) {
+          return { status: "refused", reason: afterOfferProblem };
         }
         const release = input.gates.transcription.tryAcquire("shared");
         if (!release) {
@@ -196,11 +206,9 @@ export class ThreadTranscription {
               reason: "The audio file changed. Request a new transcription.",
             };
           }
-          if (!(await current())) {
-            return {
-              status: "refused",
-              reason: "The folder, access or Voice destination changed.",
-            };
+          const beforeCallProblem = await checkCurrent();
+          if (beforeCallProblem !== undefined) {
+            return { status: "refused", reason: beforeCallProblem };
           }
           if (remember) this.#consent.set(thread, { target, windowId: input.windowId });
           const result = await input.adapter(ready, preferences).transcribe({
@@ -210,7 +218,7 @@ export class ThreadTranscription {
             ...(language === undefined ? {} : { language }),
             ...(signal === undefined ? {} : { signal }),
           });
-          if (!(await current())) {
+          if ((await checkCurrent()) !== undefined) {
             return {
               status: "refused",
               reason: "The turn can no longer receive this transcript.",

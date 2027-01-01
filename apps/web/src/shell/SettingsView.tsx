@@ -1541,6 +1541,7 @@ function ActiveSectionContent({
   });
   const voiceLinks: AddEndpointLinks["voice"] = {
     settings: props.settings.voice,
+    instances: props.providerController?.instances ?? [],
     onUseForTranscription: (providerInstanceId, modelId) => {
       // Choosing an endpoint here replaces Apple Speech, as the Transcribe
       // with menu does.

@@ -3739,6 +3739,15 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 163,
+    name: "accept_voice_transcription_languages",
+    // Changes no table. Voice settings gain `languages` when a person chooses
+    // more than one dictation language, which an older build's decoder refuses;
+    // advancing the version makes that build refuse the store instead of
+    // calling it damaged.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 164,
     name: "accept_signal_landscape",
     // Changes no table. The theme's application background gains one more scene,
     // Signal as a landscape, that an older build refuses as it did the ones
@@ -3746,7 +3755,7 @@ CREATE INDEX validation_evidence_authority_idx
     sql: "SELECT 1;",
   },
   {
-    version: 164,
+    version: 165,
     name: "accept_octant_harness_settings",
     // Changes no table. The host's settings gain Octant Harness's switch and
     // limits, a model a price the person typed, blocked tools the harness's

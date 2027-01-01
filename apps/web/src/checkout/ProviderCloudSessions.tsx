@@ -140,9 +140,7 @@ export function ProviderCloudSessions(props: {
       {busy && view === undefined ? (
         <p role="status">Reading cloud-session availability…</p>
       ) : profiles.length === 0 ? (
-        <p>
-          Enable a supported endpoint in Settings → Models → Octant Harness to review a cloud task.
-        </p>
+        <p>Enable a supported endpoint in Settings → Octant Harness to review a cloud task.</p>
       ) : (
         <>
           <label>

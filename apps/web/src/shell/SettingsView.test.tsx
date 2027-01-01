@@ -2237,6 +2237,52 @@ describe("SettingsView", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /^Team gateway,/ })).toHaveFocus());
   });
 
+  it("compares a dictation model's price with the one in use on another OpenAI account", async () => {
+    const openAi = (id: string, displayName: string) =>
+      ({
+        id,
+        displayName,
+        driverKind: "openai-compatible",
+        configuration: {
+          kind: "openai-compatible-http",
+          baseUrl: "https://api.openai.com/v1",
+          authentication: "bearer",
+          protocol: "responses",
+          manualModelIds: [],
+        },
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      }) as unknown as ProviderInstance;
+    const inUse = openAi("80000000-0000-4000-8000-0000000000c2", "Old OpenAI account");
+    const opened = openAi("80000000-0000-4000-8000-0000000000c3", "New OpenAI account");
+    renderSettings({
+      providerController: {
+        ...providerControllerFixture(),
+        instances: [inUse, opened],
+        probeFailures: new Map(),
+      } as ProviderController,
+      settings: {
+        ...shellSettings(true),
+        voice: {
+          ...defaultShellSettings().voice,
+          transcription: { providerInstanceId: inUse.id, modelId: "whisper-1" as never },
+        },
+      },
+      initialDeepLink: { section: "harness" },
+    });
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("link", { name: /^New OpenAI account,/ }));
+
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      "Dictation will bill New OpenAI account using gpt-transcribe at $0.0045/min (25% less than whisper-1 at $0.006/min).",
+    );
+  });
+
   it("saves a model's context window from Octant Harness's own list of models", async () => {
     const user = userEvent.setup();
     const instanceId = "80000000-0000-4000-8000-000000000092";

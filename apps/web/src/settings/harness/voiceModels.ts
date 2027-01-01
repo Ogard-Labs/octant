@@ -1,5 +1,7 @@
 import {
+  OPENAI_TRANSCRIPTION_MODEL_PRESET,
   SPEECH_SYNTHESIS_MODEL_PRESETS,
+  SPEECH_TRANSCRIPTION_MODEL_PRESETS,
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderModel,
@@ -7,12 +9,14 @@ import {
   type ProviderObservedState,
 } from "@octant/contracts";
 import {
+  isOpenAiApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
+  isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
   isSpeechEligibleInstance,
   openAiSpeechAuthenticationProblem,
 } from "@octant/domain";
-import { endpointPresetForUrl } from "./addEndpointSteps";
+import { endpointPreset, endpointPresetForUrl } from "./addEndpointSteps";
 
 /** The voice models a preset knows its service serves, by model id. */
 export interface VoiceModelHint {
@@ -52,7 +56,7 @@ export function voiceModelsOf(
   ) {
     return {};
   }
-  const excludeRetiredOpenAiSpeech = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
+  const isOpenAi = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
   const ids = (models ?? []).map((model) => String(model.id));
   const pick = (
     hinted: string | undefined,
@@ -64,9 +68,13 @@ export function voiceModelsOf(
     }
     return ids.find((id) => pattern.test(id) && allow(id));
   };
-  const transcription = pick(hint?.transcription, TRANSCRIPTION_ID);
+  // On OpenAI's API, offer only the `gpt-transcribe` recorded-clip family
+  // (excluding both retiring legacy models and live-only realtime models).
+  const transcription = pick(hint?.transcription, TRANSCRIPTION_ID, (id) =>
+    isOpenAi ? isOpenAiGptTranscribeModelId(id) : true,
+  );
   const speech = pick(hint?.speech, SPEECH_ID, (id) =>
-    excludeRetiredOpenAiSpeech ? !isRetiredOpenAiTtsModelId(id) : true,
+    isOpenAi ? !isRetiredOpenAiTtsModelId(id) : true,
   );
   return {
     ...(transcription === undefined ? {} : { transcription }),
@@ -97,7 +105,47 @@ export function isSpeechUsable(instance: ProviderInstance): boolean {
 export function presetVoiceHintFor(instance: ProviderInstance): VoiceModelHint | undefined {
   if (!isSpeechEligibleInstance(instance)) return undefined;
   if (openAiSpeechAuthenticationProblem(instance) !== undefined) return undefined;
+  if (isOpenAiApiBaseUrl(instance.configuration.baseUrl)) return endpointPreset("openai-api").voice;
   return endpointPresetForUrl(instance.configuration.baseUrl)?.voice;
+}
+
+/**
+ * Suggested transcription model IDs for the selected endpoint in Voice
+ * settings. Retiring OpenAI transcription models and snapshots are omitted on
+ * OpenAI's own API (preferring `gpt-transcribe`) while remaining available for
+ * private compatible hosts that reuse those names.
+ */
+export function suggestedTranscriptionModelsFor(
+  instance: ProviderInstance | undefined,
+  observedStates?: ReadonlyArray<ProviderObservedState>,
+): ReadonlyArray<string> {
+  if (instance === undefined || !isSpeechEligibleInstance(instance)) return [];
+  if (openAiSpeechAuthenticationProblem(instance) !== undefined) return [];
+  const observed = observedStates?.find(
+    (state) => String(state.instanceId) === String(instance.id),
+  );
+  const isOpenAi = isOpenAiApiBaseUrl(instance.configuration.baseUrl);
+  // On OpenAI's API, suggest only the `gpt-transcribe` recorded-clip family
+  // (never retiring legacy models or live-only realtime models).
+  const allowTranscription = (id: string) => (isOpenAi ? isOpenAiGptTranscribeModelId(id) : true);
+  const preset = isOpenAi
+    ? endpointPreset("openai-api")
+    : endpointPresetForUrl(instance.configuration.baseUrl);
+  const suggestions: Array<string> = [];
+  const push = (id: string | undefined) => {
+    if (id === undefined || !allowTranscription(id) || suggestions.includes(id)) return;
+    suggestions.push(id);
+  };
+  push(preset?.voice?.transcription);
+  if (isOpenAi) push(OPENAI_TRANSCRIPTION_MODEL_PRESET);
+  for (const model of observed?.models ?? []) {
+    const id = String(model.id);
+    if (TRANSCRIPTION_ID.test(id)) push(id);
+  }
+  if (suggestions.length === 0 && !isOpenAi && preset === undefined) {
+    for (const id of SPEECH_TRANSCRIPTION_MODEL_PRESETS) push(id);
+  }
+  return suggestions;
 }
 
 /**

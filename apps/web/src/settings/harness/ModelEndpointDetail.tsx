@@ -6,7 +6,11 @@ import type {
   ProviderModelId,
   ProviderObservedState,
 } from "@octant/contracts";
-import { ollamaAddressReach, subscriptionDescriptorIdOf } from "@octant/domain";
+import {
+  isOpenAiApiSpeechEndpoint,
+  ollamaAddressReach,
+  subscriptionDescriptorIdOf,
+} from "@octant/domain";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AnthropicConfigurationForm,
@@ -129,7 +133,7 @@ const FOCUS_SELECTORS: Readonly<Record<EndpointDetailFocus, string>> = {
 };
 
 /**
- * Settings › Providers & Models › one endpoint. It leads with whether the endpoint
+ * Settings › Octant Harness › one endpoint. It leads with whether the endpoint
  * works and its one fix, then its sign-in or key, its models, where its data
  * goes, its name and address, the precise terms under Diagnostics (folded
  * unless it is failing), and Remove last.
@@ -509,6 +513,7 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
           disabled={props.disabled}
           instanceId={props.instance.id}
           instanceName={props.instance.displayName}
+          isOpenAiApi={isOpenAiApiSpeechEndpoint(props.instance)}
           links={props.voice}
           voiceModels={voiceModels}
         />

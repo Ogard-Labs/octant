@@ -1020,6 +1020,7 @@ export function startOctantServer(
           resolveTranscriptionEndpoint(
             persistence.readShellSettings()?.settings.voice ?? {},
             persistence.readProviderInstances(),
+            { now: Date.now() },
           ),
         preferences: () =>
           transcriptionPreferencesOf(persistence.readShellSettings()?.settings.voice ?? {}),
@@ -1027,6 +1028,7 @@ export function startOctantServer(
           makeOpenAiCompatibleSpeechAdapter({
             instance,
             transcriptionPreferences: preferences,
+            now: Date.now,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
           }),
       });
