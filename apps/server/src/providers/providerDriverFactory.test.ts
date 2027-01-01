@@ -501,8 +501,56 @@ describe("makeProviderDriver", () => {
     expect(driver.signOutCli).toBeUndefined();
   });
 
+  it("exposes Settings sign-in, logout, and plan usage for Grok Build subscription and isolated accounts", async () => {
+    const f = factoryFixture();
+    const build = (authentication: "subscription" | "isolated-account" | "api-key") =>
+      decodeProviderInstance({
+        ...provider("codex"),
+        driverKind: "grok",
+        configuration: {
+          kind: "grok-acp",
+          binaryPath: "/opt/tools/grok",
+          authentication,
+        },
+      });
+    const prepare = vi.fn(() =>
+      Effect.fail({ category: "unavailable" as const, message: "No isolated login." }),
+    );
+    const options = {
+      ...f.options,
+      acpProcess: { start: f.acpStart as AcpProcessPort["start"], prepareAccountSignIn: prepare },
+    };
+
+    const subscriptionDriver = makeProviderDriver(build("subscription"), options);
+    expect(subscriptionDriver.beginAuthentication).toBeDefined();
+    expect(subscriptionDriver.signOutCli).toBeDefined();
+    expect(subscriptionDriver.contextFacts).toBeDefined();
+
+    const apiKeyDriver = makeProviderDriver(build("api-key"), options);
+    expect(apiKeyDriver.beginAuthentication).toBeUndefined();
+    expect(apiKeyDriver.signOutCli).toBeUndefined();
+    expect(apiKeyDriver.contextFacts).toBeDefined();
+
+    const separate = build("isolated-account");
+    const separateDriver = makeProviderDriver(separate, options);
+    expect(makeProviderDriver(separate, f.options).beginAuthentication).toBeUndefined();
+    expect(makeProviderDriver(separate, f.options).contextFacts).toBeDefined();
+    expect(separateDriver.signOutCli).toBeUndefined();
+    expect(separateDriver.contextFacts).toBeDefined();
+    const allowed = process.platform === "linux" || process.platform === "darwin";
+    expect(Boolean(separateDriver.beginAuthentication)).toBe(allowed);
+    if (allowed) {
+      await expect(runProbe(separateDriver)).rejects.toThrow(/ACP process selected/);
+      const launch = f.acpStart.mock.calls[0]?.[0] as AcpProcessStartInput;
+      expect(prepare).toHaveBeenCalledExactlyOnceWith({
+        kind: "grok",
+        binaryPath: "/opt/tools/grok",
+        managedHome: launch.managedHome,
+      });
+    }
+  });
+
   it.each([
-    "grok",
     "kimi-code",
     "devin",
     "kilo",
@@ -537,15 +585,12 @@ describe("makeProviderDriver", () => {
       const driver = makeProviderDriver(separate, options);
       expect(makeProviderDriver(separate, f.options).beginAuthentication).toBeUndefined();
       expect(
-        makeProviderDriver(
-          build(kind === "grok" || kind === "devin" ? "subscription" : "provider-owned"),
-          options,
-        ).beginAuthentication,
+        makeProviderDriver(build(kind === "devin" ? "subscription" : "provider-owned"), options)
+          .beginAuthentication,
       ).toBeUndefined();
       const allowed =
         (process.platform === "linux" || process.platform === "darwin") &&
-        (kind === "grok" ||
-          kind === "kimi-code" ||
+        (kind === "kimi-code" ||
           kind === "devin" ||
           (kind === "kilo" && process.platform === "linux"));
       expect(Boolean(driver.beginAuthentication)).toBe(allowed);

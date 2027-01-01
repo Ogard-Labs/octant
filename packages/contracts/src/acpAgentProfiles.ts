@@ -202,6 +202,8 @@ export const ACP_AGENT_PROFILES = {
     signInGuidance:
       "Run grok login (or grok login --device-auth on a headless host), then check the connection again.",
     cliUpdateArgs: ["update"],
+    // `grok` with no arguments opens Grok Build's own interactive terminal UI.
+    interactiveArgs: [],
     bundledPluginSerial: 0xa,
   },
   goose: {

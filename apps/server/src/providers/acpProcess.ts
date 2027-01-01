@@ -74,6 +74,7 @@ import {
   ProcessConfinementError,
   seatbeltAllowLiteralReadRule,
   seatbeltDenyRule,
+  seatbeltExecRegexRule,
   seatbeltExecRule,
   type ProcessConfinementPort,
 } from "../process/seatbeltProfile";
@@ -99,6 +100,30 @@ export type { AcpSessionMode } from "./acpProfiles";
 
 /** See {@link AcpProviderProfile} `process.readsSystemKeychain`. */
 const SYSTEM_KEYCHAIN_PATH = "/Library/Keychains/System.keychain";
+
+/**
+ * See {@link AcpProviderProfile} `process.spawnsBundledNodeDaemon`. Measured
+ * live on macOS with Grok Build 2.0.31: `grok agent --no-leader stdio` launches
+ * its bundled `<GROK_HOME>/runtime/<sha256>/node/bin/node` service through
+ * `/bin/sh` (which macOS dispatches to `/bin/bash` or `/bin/dash`). Opening
+ * only these paths keeps open `process-exec` denied in probes, Chat, and Plan.
+ */
+function bundledNodeDaemonSeatbeltRules(profileHome: string): ReadonlyArray<string> {
+  let canonical = profileHome;
+  try {
+    canonical = realpathSync(profileHome);
+  } catch {
+    // Keep the configured absolute path when the isolated profile folder is not yet created.
+  }
+  // Seatbelt `#"..."` regex literals treat single backslashes as regex escapes.
+  const escaped = canonical.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll('"', '\\"');
+  return [
+    seatbeltExecRule("/bin/sh"),
+    seatbeltExecRule("/bin/bash"),
+    seatbeltExecRule("/bin/dash"),
+    seatbeltExecRegexRule(`^${escaped}/runtime/[0-9a-f]+/node/bin/node$`),
+  ];
+}
 
 /**
  * See {@link AcpProviderProfile} `process.readsLoginKeychain`. The same grant
@@ -973,6 +998,12 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
           platform === "linux" ? denyPaths.filter((path) => pathExists(path)) : denyPaths;
         const readsLoginKeychain =
           platform === "darwin" && profile.process.readsLoginKeychain === true;
+        const spawnsBundledNodeDaemon =
+          platform === "darwin" &&
+          profile.process.spawnsBundledNodeDaemon === true &&
+          (input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text);
+        const bundledDaemonHome =
+          hostAuthentication.environment.GROK_HOME ?? input.environment.GROK_HOME;
         const extraRules = [
           ...loopbackRules,
           ...(platform === "darwin" ? serverAccessSeatbeltRules(input.servers) : []),
@@ -989,6 +1020,9 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
             ? [seatbeltAllowLiteralReadRule(SYSTEM_KEYCHAIN_PATH)]
             : []),
           ...(readsLoginKeychain ? loginKeychainSeatbeltRules() : []),
+          ...(spawnsBundledNodeDaemon && bundledDaemonHome !== undefined
+            ? bundledNodeDaemonSeatbeltRules(bundledDaemonHome)
+            : []),
           ...(platform === "darwin" ? credentialFiles.map(seatbeltAllowLiteralReadRule) : []),
         ];
         const launch = yield* Effect.try({
@@ -1039,7 +1073,8 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
               allowProcessFork:
                 !(input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text) ||
                 profile.process.requiresChildServer === true ||
-                readsLoginKeychain,
+                readsLoginKeychain ||
+                spawnsBundledNodeDaemon,
               additionalWriteRoots: [managedHome, ...hostAuthentication.writePaths],
               // The managed home is this agent's account home under Octant's
               // provider data, which every launch is denied but for its own.

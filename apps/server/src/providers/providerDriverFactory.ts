@@ -53,6 +53,7 @@ import {
   readAntigravityRefusalUsageLimit,
 } from "./antigravityStatusLineUsage";
 import { makeDevinPlanUsageFacts } from "./devinPlanUsage";
+import { makeGrokPlanUsageFacts } from "./grokPlanUsage";
 import { makeMistralVibeUsageFacts } from "./mistralVibeUsage";
 import { makeExternalOpenCodeProcess } from "./openCodeExternal";
 import { makeOpenCodeDriver, type OpenCodeProtectedPaths } from "./openCodeDriver";
@@ -237,14 +238,58 @@ export function makeProviderDriver(
     ) {
       // A separate account never uses the shared login, logout or usage reader.
       const prepare = options.acpProcess.prepareAccountSignIn;
-      if (prepare === undefined) return driver;
-      const kind = instance.driverKind;
-      return withAccountSignIn(driver, {
-        instanceId: instance.id,
-        version: instance.version,
-        kind,
-        prepare: prepare({ kind, binaryPath: configuration.binaryPath, managedHome }),
-      });
+      const isolated =
+        prepare === undefined
+          ? driver
+          : withAccountSignIn(driver, {
+              instanceId: instance.id,
+              version: instance.version,
+              kind: instance.driverKind,
+              prepare: prepare({
+                kind: instance.driverKind,
+                binaryPath: configuration.binaryPath,
+                managedHome,
+              }),
+            });
+      if (instance.driverKind === "grok") {
+        return {
+          ...isolated,
+          contextFacts: makeGrokPlanUsageFacts({
+            instanceId: instance.id,
+            binaryPath: configuration.binaryPath,
+            authentication: configuration.authentication,
+            grokHome: join(managedHome, ".grok"),
+          }),
+        };
+      }
+      return isolated;
+    }
+    if (instance.driverKind === "grok") {
+      const subscription =
+        configuration.authentication === undefined ||
+        configuration.authentication === "subscription";
+      const account = subscription
+        ? withAccountSignIn(driver, {
+            instanceId: instance.id,
+            version: instance.version,
+            binaryPath: configuration.binaryPath,
+            args: ["login", "--device-auth"],
+            signOutArgs: ["logout"],
+            sharedLogin: "grok",
+            environment: sanitizeAcpEnvironment(profile, process.env, { managedHome }),
+            codeEntry: false,
+          })
+        : driver;
+      return {
+        ...account,
+        contextFacts: makeGrokPlanUsageFacts({
+          instanceId: instance.id,
+          binaryPath: configuration.binaryPath,
+          ...(configuration.authentication === undefined
+            ? {}
+            : { authentication: configuration.authentication }),
+        }),
+      };
     }
     if (instance.driverKind === "antigravity") {
       const personal =

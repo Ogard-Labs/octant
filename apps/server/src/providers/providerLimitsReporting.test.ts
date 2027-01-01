@@ -18,6 +18,7 @@ describe("provider limits reporting", () => {
     expect(unavailableLimitsReason("opencode", "silent")).toBe("not-ready");
     expect(unavailableLimitsReason("mistral-vibe", undefined)).toBe("not-ready");
     expect(unavailableLimitsReason("antigravity", undefined)).toBe("not-ready");
+    expect(unavailableLimitsReason("grok", undefined)).toBe("not-ready");
   });
 
   it("closes the question for runtimes that never report and for local models", () => {

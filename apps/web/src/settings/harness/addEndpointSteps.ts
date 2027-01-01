@@ -181,6 +181,16 @@ export const ENDPOINT_PRESETS: ReadonlyArray<EndpointPreset> = [
     voice: { transcription: "voxtral-mini-latest", speech: "voxtral-mini-tts-2603" },
   },
   {
+    id: "xai-api",
+    kind: "openai-compatible",
+    displayName: "xAI API",
+    detail: "Grok models billed through your xAI API account.",
+    glyph: "grok",
+    baseUrl: "https://api.x.ai/v1",
+    protocol: "chat-completions",
+    keyPage: { label: "the xAI Console", url: "https://console.x.ai" },
+  },
+  {
     id: "requesty",
     kind: "openai-compatible",
     displayName: "Requesty",

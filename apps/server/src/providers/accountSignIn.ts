@@ -53,8 +53,8 @@ export interface AccountSignInCommand {
   readonly isolatedKind?: AcpAccountSignInKind;
   readonly loginScope?: Scope.Closeable;
   readonly deviceAuth?: true;
-  /** The personal Google login belongs to the computer, across provider rows. */
-  readonly sharedLogin?: "antigravity";
+  /** A personal CLI login that belongs to the computer across provider rows. */
+  readonly sharedLogin?: "antigravity" | "grok";
   readonly onAuthenticated?: () => Promise<void>;
 }
 
@@ -155,6 +155,48 @@ function acpDevicePrompt(kind: keyof typeof ACP_DEVICE_PAGES, text: string) {
   return undefined;
 }
 
+const GROK_BROWSER_SIGN_IN_PAGE = "https://cursor.com/api/auth/login";
+
+function grokBrowserSignInPrompt(text: string): { readonly signInUrl: string } | undefined {
+  // Grok Build 2.0 `grok login --device-auth` prints a direct browser sign-in
+  // URL with a one-time deep-control challenge and no 8-character device code.
+  // Require a complete line and verify the exact auth host, path, and Grok
+  // Build CLI redirect parameters so arbitrary links are never relayed.
+  const lines = text
+    .split(/\r?\n/)
+    .slice(0, -1)
+    .map((line) => line.trim());
+  for (const line of lines) {
+    const candidate = line.split(/\s+/).at(-1);
+    if (candidate === undefined || !candidate.startsWith("https://")) continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      continue;
+    }
+    if (`${parsed.origin}${parsed.pathname}` !== GROK_BROWSER_SIGN_IN_PAGE) continue;
+    const redirectUri = parsed.searchParams.get("redirect_uri");
+    if (redirectUri === null || !redirectUri.startsWith("/loginDeepControl?")) continue;
+    let redirect: URL;
+    try {
+      redirect = new URL(redirectUri, parsed.origin);
+    } catch {
+      continue;
+    }
+    if (
+      redirect.pathname === "/loginDeepControl" &&
+      redirect.searchParams.get("redirectTarget") === "cli" &&
+      redirect.searchParams.get("surface") === "grok-build" &&
+      Boolean(redirect.searchParams.get("challenge")) &&
+      Boolean(redirect.searchParams.get("uuid"))
+    ) {
+      return { signInUrl: candidate };
+    }
+  }
+  return undefined;
+}
+
 function devinSignInPrompt(text: string) {
   // Only the authorization code flow. Older manual token prompts must
   // never ask the person to paste a durable credential into Settings.
@@ -189,6 +231,9 @@ function signInPrompt(
     return userCode === undefined ? undefined : { signInUrl: CODEX_DEVICE_PAGE, userCode };
   }
   if (command.isolatedKind === "devin") return devinSignInPrompt(text);
+  if (command.isolatedKind === "grok" || command.sharedLogin === "grok") {
+    return acpDevicePrompt("grok", text) ?? grokBrowserSignInPrompt(text);
+  }
   if (command.isolatedKind && command.isolatedKind !== "antigravity")
     return acpDevicePrompt(command.isolatedKind, text);
   const signInUrl =
@@ -404,7 +449,7 @@ export function checkAccountSignIn(input: {
   readonly attemptId: string;
   readonly code?: string;
   readonly version?: number | undefined;
-  readonly sharedLogin?: "antigravity";
+  readonly sharedLogin?: "antigravity" | "grok";
 }): AccountSignInCheck {
   const attempt = attempts.get(input.attemptId);
   if (

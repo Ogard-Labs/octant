@@ -165,6 +165,25 @@ describe("selectPreferredCandidate", () => {
 
     expect(preferred?.binaryPath).toBe("/opt/homebrew/bin/opencode2");
   });
+
+  it("prefers the newest Grok Build semver over an older legacy binary earlier on PATH", () => {
+    const preferred = selectPreferredCandidate([
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/opt/homebrew/bin/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 1.0.104 (abc123)",
+      }),
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/Users/test/.local/bin/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]",
+      }),
+    ]);
+
+    expect(preferred?.binaryPath).toBe("/Users/test/.local/bin/grok");
+  });
 });
 
 describe("first-run discovery enablement", () => {

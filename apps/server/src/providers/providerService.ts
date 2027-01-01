@@ -116,6 +116,7 @@ import {
   isMediaProfileDriverKind,
   isNativeHarnessDriverKind,
   providerLatestVersionNpmPackage,
+  providerLatestVersionUrl,
   type CapabilityEvidenceChange,
 } from "@octant/domain";
 import {
@@ -742,9 +743,12 @@ export class ProviderService implements ProviderServiceApi {
       this.#assertReady();
       const instance = this.#persistence.readProviderInstance(command.instanceId);
       if (instance === undefined) throw this.#invalid("Provider instance was not found.");
-      const packageName = providerLatestVersionNpmPackage(instance.driverKind);
+      const observed = this.#runtime.observedState(command.instanceId);
+      const versionSource =
+        providerLatestVersionUrl(instance.driverKind, observed?.detectedVersion) ??
+        providerLatestVersionNpmPackage(instance.driverKind);
       const latestVersion =
-        packageName === undefined ? undefined : await this.#latestNpmVersion(packageName);
+        versionSource === undefined ? undefined : await this.#latestNpmVersion(versionSource);
       return decodeProviderRegistryCommandResult({
         kind: "provider-latest-version",
         instanceId: command.instanceId,
@@ -878,7 +882,11 @@ export class ProviderService implements ProviderServiceApi {
           if (command.kind === "begin-provider-authentication") {
             if (command.expectedVersion !== undefined) {
               this.#assertVersion(instance.version, command.expectedVersion);
-            } else if (separateAccount || instance.driverKind === "antigravity") {
+            } else if (
+              separateAccount ||
+              instance.driverKind === "antigravity" ||
+              instance.driverKind === "grok"
+            ) {
               throw this.#invalid("Refresh Providers before signing in to this account.");
             }
           }
@@ -2571,16 +2579,29 @@ export class ProviderService implements ProviderServiceApi {
   }
 
   #sharingCliLogin(instance: ProviderInstance): ReadonlyArray<ProviderInstanceId> {
-    // Every personal Google profile on the computer follows the same login.
+    // Every personal Google profile or shared Grok Build subscription on the
+    // computer follows the same CLI login.
     const personalGoogle = (account: ProviderInstance) =>
       account.driverKind === "antigravity" &&
       (account.configuration.authentication === undefined ||
         account.configuration.authentication === "provider-owned");
-    if (!personalGoogle(instance)) return [instance.id];
-    return this.#persistence
-      .readProviderInstances()
-      .filter(personalGoogle)
-      .map((peer) => peer.id);
+    if (personalGoogle(instance)) {
+      return this.#persistence
+        .readProviderInstances()
+        .filter(personalGoogle)
+        .map((peer) => peer.id);
+    }
+    const sharedGrok = (account: ProviderInstance) =>
+      account.driverKind === "grok" &&
+      (account.configuration.authentication === undefined ||
+        account.configuration.authentication === "subscription");
+    if (sharedGrok(instance)) {
+      return this.#persistence
+        .readProviderInstances()
+        .filter(sharedGrok)
+        .map((peer) => peer.id);
+    }
+    return [instance.id];
   }
 
   #instancesSharingExecutable(executableKey: string): ReadonlyArray<ProviderInstance> {

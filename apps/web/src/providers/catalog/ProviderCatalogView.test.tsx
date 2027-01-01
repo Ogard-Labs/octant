@@ -252,6 +252,22 @@ describe("ProviderCatalogView", () => {
     expect(await screen.findByText("Installation stopped.")).toBeDefined();
   });
 
+  it("discloses the xAI installer before a person requests Grok Build", async () => {
+    const onInstallCli = vi.fn(async () => ({
+      status: "failed" as const,
+      message: "Installation stopped.",
+    }));
+    const view = props({ onInstallCli });
+    view.discovery = { ...view.discovery!, snapshot: snapshot([]) };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Grok Build, /);
+    expect(screen.getByText(/installer from x\.ai/)).toBeDefined();
+    expect(onInstallCli).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Install Grok Build" }));
+    expect(onInstallCli).toHaveBeenCalledWith("grok");
+    expect(await screen.findByText("Installation stopped.")).toBeDefined();
+  });
+
   it("says why an install failed and offers Try again", async () => {
     const view = props({
       onInstallCli: vi.fn(async () => ({

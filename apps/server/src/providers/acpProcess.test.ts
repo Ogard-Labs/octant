@@ -1667,9 +1667,13 @@ describe.each(denyDefaultProfiles)("ACP deny-default confinement ($displayName)"
     );
     expect(plan.args[1]).not.toContain(`(allow file-write* (subpath "${target.canonicalRoot}"))`);
     expect(plan.args[1]).not.toContain("(allow process-exec)");
-    // A keychain sign-in read forks `/usr/bin/security`, the only exec its
-    // rules add; no other profile forks in Plan.
-    if (profile.process.readsLoginKeychain === true) {
+    // A keychain sign-in read forks `/usr/bin/security` and Grok Build's
+    // bundled daemon forks its runtime Node binary; no other profile forks in
+    // Plan, and none opens general `process-exec`.
+    if (
+      profile.process.readsLoginKeychain === true ||
+      profile.process.spawnsBundledNodeDaemon === true
+    ) {
       expect(plan.args[1]).toContain("(allow process-fork)");
     } else {
       expect(plan.args[1]).not.toContain("(allow process-fork)");
@@ -2013,12 +2017,13 @@ describe("Grok Build consumed configuration", () => {
     expect(launch.environment.GROK_HOME).toBe(canonicalHostPath);
     expect(launch.environment.GROK_HOME).not.toBe(managedHome);
     expect(launch.environment.GROK_DISABLE_AUTOUPDATER).toBe("1");
+    expect(launch.environment.GROK_DISABLE_EXPERIMENTS).toBe("1");
+    expect(launch.environment.GROK_MODEL_LIST_REFRESH).toBe("0");
     expect(JSON.parse(launch.environment.GROK_CONFIG ?? "{}")).toEqual({
       features: {
         telemetry: false,
         feedback: false,
         codebase_indexing: false,
-        remote_fetch: false,
       },
     });
     expect(existsSync(join(managedHome, "config.toml"))).toBe(false);
@@ -2034,7 +2039,7 @@ describe("Grok Build consumed configuration", () => {
       "GROK_FEEDBACK_ENABLED",
     ];
     const closed = { telemetry: false, feedback: false };
-    const kept = { codebase_indexing: false, remote_fetch: false };
+    const kept = { codebase_indexing: false };
     const on = { telemetry: true, selfUpdate: false };
 
     const open = launch({ managedHome: "/x", strict: false, ownChannels: on });
@@ -4427,5 +4432,90 @@ describe("where an ACP thread's sessions live across its launches", () => {
     expect(open.XDG_DATA_HOME).toBe("/Users/test/agent-data");
     expect(strict.XDG_DATA_HOME).toBe("/Users/test/agent-data");
     expect(open.HOME).toBe(strict.HOME);
+  });
+});
+
+describe("Grok Build 2.0 unified profile", () => {
+  it("parses 2.0 unified version lines and verifies both 1.x and 2.0 initialize payloads", () => {
+    const version = grok.process.versionPattern.exec(
+      "grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]\n",
+    );
+    expect(version?.slice(1, 4)).toEqual(["2", "0", "31"]);
+    expect(
+      grok.process.versionPattern.exec("grok 2.1.0 (deadbeef) [unified-alpha]\n")?.slice(1, 4),
+    ).toEqual(["2", "1", "0"]);
+
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: {},
+        _meta: { grokShell: true },
+      }),
+    ).toBe(true);
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: { _meta: { "x.ai/fs_notify": true } },
+        authMethods: [{ id: "grok.com" }],
+        _meta: { grokShell: false, agentVersion: "2.0.31" },
+      }),
+    ).toBe(true);
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: {},
+        _meta: { grokShell: false },
+      }),
+    ).toBe(false);
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: { _meta: { "x.ai/fs_notify": true } },
+        _meta: {},
+      }),
+    ).toBe(false);
+  });
+
+  it("holds external compatibility loaders behind nativeSetup while keeping CLAUDE.md enabled", () => {
+    const strictEnv = sanitizeAcpEnvironment(
+      grok,
+      {},
+      { managedHome: "/x", executionPolicy: "approval-gated", mode: "code" },
+    );
+    expect(strictEnv.GROK_CLAUDE_SKILLS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CLAUDE_MCPS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CLAUDE_HOOKS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_SKILLS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_MCPS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_HOOKS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_AGENTS_ENABLED).toBe("0");
+    // GROK_CLAUDE_AGENTS_ENABLED scans CLAUDE.md project instructions and must never be blocked.
+    expect(strictEnv.GROK_CLAUDE_AGENTS_ENABLED).toBeUndefined();
+
+    const setupEnv = sanitizeAcpEnvironment(
+      grok,
+      {},
+      {
+        managedHome: "/x",
+        executionPolicy: "approval-gated",
+        mode: "code",
+        nativeSetup: {
+          subagents: true,
+          webTools: true,
+          skills: true,
+          toolServers: true,
+          hooks: true,
+          projectCode: true,
+        },
+      },
+    );
+    expect(setupEnv.GROK_CLAUDE_SKILLS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_SKILLS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CLAUDE_MCPS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_MCPS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CLAUDE_HOOKS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_HOOKS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_AGENTS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_SUBAGENTS).toBeUndefined();
   });
 });

@@ -52,8 +52,9 @@ current thread or Project spend ceiling.
 
 Claude Code, Codex, and the Octant Harness are Octant's **Tier-1 deep
 integrations** (maintainer decision, 2026-12-11), while OpenCode, Pi and ACP
-agents use the shared provider contracts. [Mistral Vibe](#mistral-vibe-surface)
-and [Google Antigravity](runtime-acp.md#google-antigravity) support
+agents use the shared provider contracts. [Mistral Vibe](#mistral-vibe-surface),
+[Google Antigravity](runtime-acp.md#google-antigravity), and
+[Grok Build](runtime-acp.md#grok-build) support
 release-gated ACP operations on that bridge
 ([Driver policy, catalog, and accounts](provider-registry.md#driver-policy-catalog-and-accounts);
 the other ACP agents are in
@@ -1712,17 +1713,20 @@ available version information and makes no extra registry lookup. Discovery
 never installs or updates anything.
 
 - **Who may check.** The host, for an enabled instance whose CLI Octant can
-  already update and whose official distribution is an npm package: Codex
-  (`@openai/codex`), Claude Code (`@anthropic-ai/claude-code`), Grok Build
-  (`@xai-official/grok`), GitHub Copilot (`@github/copilot`) and Cline
-  (`cline`). The package table lives with `providerLatestVersionNpmPackage`
-  in `@octant/domain`. A runtime without an official npm package (Devin,
-  Mistral Vibe, Kimi Code) and runtimes with no provider-owned updater (Pi,
-  OpenCode's managed copy aside) show no "update available".
+  already update and whose official distribution publishes a latest-version
+  source: Codex (`@openai/codex`), Claude Code (`@anthropic-ai/claude-code`),
+  Grok Build (`https://x.ai/cli/unified/latest` on 2.0+ unified builds,
+  `@xai-official/grok` on 1.x), GitHub Copilot (`@github/copilot`) and Cline
+  (`cline`). The lookup tables live with `providerLatestVersionUrl` and
+  `providerLatestVersionNpmPackage` in `@octant/domain`. A runtime without an
+  official feed or npm package (Devin, Mistral Vibe, Kimi Code) and runtimes
+  with no provider-owned updater (Pi, OpenCode's managed copy aside) show no
+  "update available".
 - **What is sent.** One plain `GET` of the package's `dist-tags` on the npm
-  registry, with the constrained User-Agent and an `Accept` header:
+  registry or the runtime's plain-text release version URL, with the
+  constrained User-Agent and an `Accept` header:
   no task data, thread, Project, account, instance or host identifier. The
-  answer's `latest` tag must be a plain version string or it is ignored.
+  answer must be a plain version string or it is ignored.
 - **When.** Never at discovery. The renderer asks when Providers settings loads
   an enabled instance, once per instance per session; the host caches the
   answer for a day (a failure for an hour). Turning off **Package downloads**
@@ -1743,21 +1747,23 @@ never installs or updates anything.
 
 ## Installing a missing runtime
 
-When Claude Code, Codex or Google Antigravity is missing, Octant offers **Install** where
+When Claude Code, Codex, Google Antigravity, or Grok Build is missing, Octant offers **Install** where
 the person would otherwise be told to install it from its maker: the
 runtime's setup step in the provider catalog, and its "Not installed" row in
 first run, which is there before the host holds an account for it. Discovery still never installs anything; only that click does.
 
 - **What runs.** The maker's own installer script: `https://claude.ai/install.sh`
-  for Claude Code, `https://chatgpt.com/codex/install.sh` for Codex and
-  `https://antigravity.google/cli/install.sh` for Google Antigravity. On Windows
-  all three use `install.ps1` at the same location. **Update CLI** for an
-  existing Antigravity installation runs the configured binary's `update` command.
+  for Claude Code, `https://chatgpt.com/codex/install.sh` for Codex,
+  `https://antigravity.google/cli/install.sh` for Google Antigravity, and
+  `https://x.ai/cli/unified/install.sh` for Grok Build. On Windows
+  all four use `install.ps1` at the same location. **Update CLI** for an
+  existing Antigravity or Grok Build installation runs the configured binary's
+  `update` command.
   The host fetches it over HTTPS only, following each redirect itself and
   refusing one that leaves HTTPS, at most 1 MiB within a minute, into a fresh folder under
   Octant's data folder. These two limits protect no hard line: they keep a
   wrong or hostile answer from filling the host's memory or disk and a stalled
-  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code and Antigravity) or `sh`
+  download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code, Antigravity, and Grok Build) or `sh`
   (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
   Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   Codex's script gets `CODEX_NON_INTERACTIVE=1` so it never prompts. The

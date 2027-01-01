@@ -81,6 +81,27 @@ function isReleasedOpenCodeBinaryPath(binaryPath: string): boolean {
   return name === "opencode" || name === "opencode.exe";
 }
 
+function grokCandidateVersion(
+  version: string | undefined,
+): readonly [number, number, number] | undefined {
+  if (version === undefined) return undefined;
+  const match = /^(?:grok\s+)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+\s]|$)/.exec(
+    version.trim(),
+  );
+  return match === null ? undefined : [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function compareSemverCore(
+  left: readonly [number, number, number],
+  right: readonly [number, number, number],
+): number {
+  for (let index = 0; index < 3; index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
 export function selectPreferredCandidate(
   candidates: ReadonlyArray<DiscoveryCandidate>,
 ): DiscoveryCandidate | undefined {
@@ -97,7 +118,35 @@ export function selectPreferredCandidate(
       (candidate) =>
         candidate.driverKind === "opencode" && isOpenCode2BinaryPath(candidate.binaryPath),
     );
-  return openCode2 ?? candidates[0];
+  if (openCode2 !== undefined) return openCode2;
+
+  // Grok Build 2.x installs into `~/.local/bin/grok` (and `~/.grok/bin/grok`),
+  // while older 1.x npm builds often remain earlier on PATH (for example
+  // `/opt/homebrew/bin/grok`). Prefer the newest reported release so the
+  // unified 2.x binary wins over a stale 1.x install.
+  if (candidates.some((candidate) => candidate.driverKind === "grok")) {
+    let best: DiscoveryCandidate | undefined;
+    let bestVersion: readonly [number, number, number] | undefined;
+    for (const candidate of candidates) {
+      if (candidate.driverKind !== "grok") continue;
+      const version = grokCandidateVersion(candidate.version);
+      if (best === undefined) {
+        best = candidate;
+        bestVersion = version;
+        continue;
+      }
+      if (
+        version !== undefined &&
+        (bestVersion === undefined || compareSemverCore(version, bestVersion) > 0)
+      ) {
+        best = candidate;
+        bestVersion = version;
+      }
+    }
+    if (best !== undefined) return best;
+  }
+
+  return candidates[0];
 }
 
 /**
