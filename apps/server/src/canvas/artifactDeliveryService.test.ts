@@ -188,6 +188,52 @@ describe("reviewed artifact delivery", () => {
     expect(current.view().receipts[0]?.status).toBe("conflict");
     expect(readFileSync(name, "utf8")).toBe("external changes");
   });
+  it("keeps numbered copies separate from the Keep latest baseline across rule changes and restart", async () => {
+    const { service, open, temp } = await setup();
+    const latest: ArtifactRoute = { ...route, targets: [{ ...folder, cadence: "latest" }] };
+    await configure(service);
+    await service.committed(sample(1)).finished;
+    await configure(service, latest);
+    const current = open();
+    await current.committed(sample(2)).finished;
+    expect(current.view().receipts[0]?.status).toBe("saved-local");
+    await configure(current);
+    await current.committed(sample(3)).finished;
+    await configure(current, latest);
+    const restarted = open();
+    await restarted.committed(sample(4)).finished;
+    expect(restarted.view().receipts[0]?.status).toBe("saved-local");
+    const directory = join(temp, "octant/artifacts/documents");
+    const files = readdirSync(directory);
+    expect(files).toHaveLength(3);
+    for (const [suffix, value] of [
+      ["-v1.md", "Report 1"],
+      ["-v3.md", "Report 3"],
+    ] as const) {
+      const name = files.find((file) => file.endsWith(suffix))!;
+      expect(readFileSync(join(directory, name), "utf8")).toBe(value);
+    }
+    const name = files.find((file) => !/-v\d+\.md$/.test(file))!;
+    expect(readFileSync(join(directory, name), "utf8")).toBe("Report 4");
+  });
+  it("keeps an uncertain delivery blocked when a rule changes cadence", async () => {
+    const { service, open, temp, journal } = await setup();
+    await configure(service);
+    const append = journal.append.bind(journal);
+    const spy = vi
+      .spyOn(journal, "append")
+      .mockImplementationOnce(append)
+      .mockImplementationOnce(() => {
+        throw new Error("Shutdown");
+      });
+    await expect(service.committed(sample(1)).finished).rejects.toThrow();
+    spy.mockRestore();
+    const restarted = open();
+    await configure(restarted, { ...route, targets: [{ ...folder, cadence: "latest" }] });
+    await restarted.committed(sample(2)).finished;
+    expect(restarted.view().receipts).toMatchObject([{ status: "unconfirmed", sequence: 1 }]);
+    expect(readdirSync(join(temp, "octant/artifacts/documents"))).toHaveLength(1);
+  });
   it("resumes Keep latest from the last verified file after a failed first or intervening attempt", async () => {
     const { service, temp, open, resolveArtifactRoot } = await setup();
     await configure(service, { ...route, targets: [{ ...folder, cadence: "latest" }] });

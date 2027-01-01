@@ -3014,7 +3014,9 @@ the intended window, thread or draft, Project and model when sending.
 Until a turn owns the attachment, the agent cannot list, read or change
 the original. A later turn must have the same authority and read the
 reviewed revision before proposing a replacement. A person can open the
-original without sharing a new revision. **Use current version** shares
+original without sharing a new revision. Keep the preview open while
+reporting the conflict detected by that read, including when the host
+clears the previous online snapshot. **Use current version** shares
 the revision shown. Require this review after a restore or loss of the
 in-memory online snapshot. Rewinding the conversation pauses linked
 access and ends automatic edits. A rewound turn no longer grants access
@@ -3075,9 +3077,11 @@ A separate program can still write between the final comparison and rename.
 If Octant cannot verify the result, offer a read-only check and never resend
 the write automatically. A matching read-back can confirm the save after
 reselection without transferring earlier history to the new link. If an
-authorized read shows a different, newer revision with different contents,
-the person can review and adopt it. That ends the conflict without reporting
-the previous save as successful. An unchanged, uncertain result stays blocked.
+authorized read shows a newer revision with different contents or a
+different local file identity, the person can review and adopt it. That
+includes a replacement with identical bytes. Adoption ends the conflict
+without reporting the previous save as successful. An unchanged, uncertain
+result stays blocked.
 
 A verified result says **Saved locally**, including in Jottacloud Sync. The
 sync client controls delivery to other devices. A matching name in an online

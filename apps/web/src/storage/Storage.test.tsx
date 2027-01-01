@@ -569,51 +569,62 @@ describe("Storage authority", () => {
       { kind: "check", threadId, linkId: link.linkId },
     ]);
   });
-  it("keeps a replacement open through its own conflict notice but closes it on unlink", async () => {
-    let replaced = false;
-    let removed = false;
-    const { host } = fixture((command) => {
-      if (command.kind === "state")
-        return {
-          outcome: "state",
-          historyEnabled: false,
-          links: removed
-            ? []
-            : [{ ...link, revision: "old", status: replaced ? "conflict" : "linked" }],
-        };
-      if (command.kind === "open") {
-        replaced = true;
-        return {
-          outcome: "preview",
-          name: link.name,
-          canEdit: true,
-          text: "Replacement",
-          base64: "",
-          revision: "new",
-        };
-      }
-      return;
-    });
-    render(
-      <StorageHostContext value={host}>
-        <StorageThreadProvider threadId={threadId} onTurn={vi.fn()}>
-          <StorageFileTools threadId={threadId} />
-        </StorageThreadProvider>
-      </StorageHostContext>,
-    );
-    await press("Changed in this thread");
-    await press("Open original");
-    expect(await screen.findByText("Replacement")).toBeVisible();
-    await act(async () => {
-      host.changes.dispatchEvent(new Event(threadId));
-    });
-    expect(screen.getByRole("button", { name: "Use current version" })).toBeVisible();
-    removed = true;
-    await act(async () => {
-      host.changes.dispatchEvent(new Event(threadId));
-    });
-    await waitFor(() => expect(screen.queryByText("Replacement")).toBeNull());
-  });
+  it.each(["local", "dropbox"])(
+    "keeps a %s replacement open through its own conflict notice but closes it on unlink",
+    async (provider) => {
+      let replaced = false;
+      let removed = false;
+      const { host } = fixture((command) => {
+        if (command.kind === "state")
+          return {
+            outcome: "state",
+            historyEnabled: false,
+            links: removed
+              ? []
+              : [
+                  {
+                    ...link,
+                    provider,
+                    revision: "old",
+                    status: replaced ? "conflict" : "linked",
+                    needsReview: replaced && provider !== "local",
+                  },
+                ],
+          };
+        if (command.kind === "open") {
+          replaced = true;
+          return {
+            outcome: "preview",
+            name: link.name,
+            canEdit: true,
+            text: "Replacement",
+            base64: "",
+            revision: "new",
+          };
+        }
+        return;
+      });
+      render(
+        <StorageHostContext value={host}>
+          <StorageThreadProvider threadId={threadId} onTurn={vi.fn()}>
+            <StorageFileTools threadId={threadId} />
+          </StorageThreadProvider>
+        </StorageHostContext>,
+      );
+      await press("Changed in this thread");
+      await press("Open original");
+      expect(await screen.findByText("Replacement")).toBeVisible();
+      await act(async () => {
+        host.changes.dispatchEvent(new Event(threadId));
+      });
+      expect(screen.getByRole("button", { name: "Use current version" })).toBeVisible();
+      removed = true;
+      await act(async () => {
+        host.changes.dispatchEvent(new Event(threadId));
+      });
+      await waitFor(() => expect(screen.queryByText("Replacement")).toBeNull());
+    },
+  );
   it("offers the exact proposed file for a separate destination after a conflict", async () => {
     const { host, request } = fixture((command) => {
       if (command.kind === "state")

@@ -38,6 +38,7 @@ const DeliveryIntent = Schema.Struct({
   part: Key,
   payload: Digest,
   location: Digest,
+  numbered: Schema.optional(Schema.Boolean),
   expected: Schema.optional(Digest),
 });
 type DeliveryIntent = typeof DeliveryIntent.Type;
@@ -190,8 +191,10 @@ export class ArtifactDeliveryJournal {
       const entry = { ...previous, outcome, at };
       this.#operations.set(outcome.operation, entry);
       this.#latest.set(entry.intent.target, entry);
-      // A failed attempt advances ordering but cannot replace the file's last verified baseline.
-      if (outcome.status === "saved-local") this.#verified.set(entry.intent.target, entry);
+      // Ordering and uncertain writes cover all cadences. Only a verified
+      // unnumbered copy can become the baseline for Keep latest.
+      if (outcome.status === "saved-local" && !entry.intent.numbered)
+        this.#verified.set(entry.intent.target, entry);
     }
   }
 }

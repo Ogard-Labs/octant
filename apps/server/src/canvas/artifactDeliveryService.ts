@@ -205,7 +205,7 @@ export class ArtifactDeliveryService {
           const verified = this.#journal.verified(key);
           const createOnly =
             target.cadence === "latest" &&
-            (previous?.outcome?.status === "conflict" ||
+            ((previous?.outcome?.status === "conflict" && !previous.intent.numbered) ||
               (!!verified && verified.intent.location !== artifactDigest(path)));
           if (createOnly)
             warnings.add(
@@ -441,6 +441,7 @@ export class ArtifactDeliveryService {
           part: format ?? "unavailable",
           date: this.#date(source),
           location: artifactDigest(path ?? ""),
+          numbered: target.cadence !== "latest",
           payload:
             bytes && !(bytes instanceof Uint8Array) ? bytes.sha256 : artifactDigest(bytes ?? ""),
           ...(expected ? { expected } : {}),

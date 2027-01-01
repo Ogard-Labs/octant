@@ -372,35 +372,55 @@ describe.skipIf(process.platform === "win32")("a report linked to a personal thr
       expect((await state()).remembered).toBe(false);
       expect(readFileSync(file, "utf8")).toBe("Another writer.");
     }));
-  it("requires a fresh review of a superseding version after a lost acknowledgement", () =>
-    fixture(
-      async ({ ids, send, propose, state, flags, loseAccessAfterWrite, reopen, file, approve }) => {
-        await send({ kind: "history-policy", threadId: ids.threadId, enabled: true });
-        await propose("stable", "higher");
-        const proposalId = (await state()).proposal!.proposalId;
-        loseAccessAfterWrite();
-        expect(await send({ kind: "save", ...ids, proposalId, remember: false })).toEqual({
-          outcome: "unconfirmed",
-        });
-        flags.current = true;
-        reopen();
-        expect(await send({ kind: "open", ...ids })).not.toHaveProperty("recoveryId");
-        writeFileSync(file, "A later change.");
-        expect(await send({ kind: "check", ...ids })).toEqual({ outcome: "unconfirmed" });
-        const preview = await send({ kind: "open", ...ids });
-        if (preview.outcome !== "preview" || !preview.revision || !preview.recoveryId)
-          throw new Error("No review");
-        const refresh = { kind: "refresh", ...ids, expectedRevision: preview.revision } as const;
-        expect(await send(refresh)).toEqual({ outcome: "refused" });
-        expect(await send({ ...refresh, recoveryId: preview.recoveryId })).toEqual({
-          outcome: "ok",
-        });
-        expect((await state()).status).toBe("linked");
-        expect(await propose("later", "reviewed")).toEqual({ outcome: "review" });
-        await approve();
-        expect(readFileSync(file, "utf8")).toBe("A reviewed change.");
-      },
-    ));
+  it.each([false, true])(
+    "requires review after an unconfirmed write and an outside edit (identical replacement = %s)",
+    (identical) =>
+      fixture(
+        async ({
+          ids,
+          send,
+          propose,
+          state,
+          flags,
+          loseAccessAfterWrite,
+          reopen,
+          file,
+          approve,
+        }) => {
+          await send({ kind: "history-policy", threadId: ids.threadId, enabled: true });
+          await propose("stable", "higher");
+          const proposalId = (await state()).proposal!.proposalId;
+          loseAccessAfterWrite();
+          expect(await send({ kind: "save", ...ids, proposalId, remember: false })).toEqual({
+            outcome: "unconfirmed",
+          });
+          flags.current = true;
+          reopen();
+          expect(await send({ kind: "open", ...ids })).not.toHaveProperty("recoveryId");
+          if (identical) {
+            writeFileSync(file + ".new", readFileSync(file));
+            renameSync(file + ".new", file);
+          } else writeFileSync(file, "A later change.");
+          expect(await send({ kind: "check", ...ids })).toEqual({ outcome: "unconfirmed" });
+          const preview = await send({ kind: "open", ...ids });
+          if (preview.outcome !== "preview" || !preview.revision || !preview.recoveryId)
+            throw new Error("No review");
+          const refresh = { kind: "refresh", ...ids, expectedRevision: preview.revision } as const;
+          expect(await send(refresh)).toEqual({ outcome: "refused" });
+          expect(await send({ ...refresh, recoveryId: preview.recoveryId })).toEqual({
+            outcome: "ok",
+          });
+          expect((await state()).status).toBe("linked");
+          expect(await propose(identical ? "higher" : "later", "reviewed")).toEqual({
+            outcome: "review",
+          });
+          await approve();
+          expect(readFileSync(file, "utf8")).toBe(
+            identical ? "Revenue was reviewed." : "A reviewed change.",
+          );
+        },
+      ),
+  );
   it("edits the same original twice, restarts, restores, and reverses only that restore", () =>
     fixture(
       async ({

@@ -25,6 +25,13 @@ export interface ArtifactMirrorSettingsProps {
 
 const DEFAULT_REPOSITORY_FOLDER = "docs/artifacts";
 
+interface DestinationDraft {
+  readonly version: MirrorSettings["version"] | undefined;
+  readonly selected?: ArtifactMirrorDestination["kind"];
+  readonly folder?: string;
+  readonly directory?: string;
+}
+
 const TIERS = [
   {
     kind: "internal-only" as const,
@@ -57,25 +64,26 @@ const TIERS = [
 export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
   const [open, setOpen] = useState(props.defaultOpen === true);
   const fallback = props.settings?.fallback;
-  const [selected, setSelected] = useState<ArtifactMirrorDestination["kind"]>();
-  const [folderDraft, setFolder] = useState<string>();
-  const [directoryDraft, setDirectory] = useState<string>();
-  const folder = folderDraft ?? (fallback?.kind === "global-folder" ? fallback.canonicalRoot : "");
+  const version = props.settings?.version;
+  const [pending, setPending] = useState<DestinationDraft>({ version });
+  const draft: DestinationDraft = pending.version === version ? pending : { version };
+  const folder = draft.folder ?? (fallback?.kind === "global-folder" ? fallback.canonicalRoot : "");
   const directory =
-    directoryDraft ??
+    draft.directory ??
     (fallback?.kind === "project-repository"
       ? fallback.relativeDirectory
       : DEFAULT_REPOSITORY_FOLDER);
-  const current = fallback?.kind ?? "internal-only";
-  const chosen = selected ?? current;
+  const current = fallback?.kind;
+  const chosen = draft.selected ?? current;
   const changed =
-    chosen !== fallback?.kind ||
-    (fallback.kind === "global-folder" && fallback.canonicalRoot !== folder.trim()) ||
-    (fallback.kind === "project-repository" && fallback.relativeDirectory !== directory.trim());
+    !!fallback &&
+    (chosen !== current ||
+      (fallback.kind === "global-folder" && fallback.canonicalRoot !== folder.trim()) ||
+      (fallback.kind === "project-repository" && fallback.relativeDirectory !== directory.trim()));
   const ready =
     chosen === "internal-only" ||
     (chosen === "global-folder" ? !!folder.trim() : !!directory.trim());
-  const canApply = !!fallback && !props.busy && changed && ready;
+  const canApply = !props.busy && changed && ready;
   const notMirrored = props.projects.filter(
     (status) => status.outcome === "refused" || status.outcome === "failed",
   );
@@ -88,7 +96,8 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
       <div className="artifact-mirror__line">
         <span className="artifact-mirror__name">File mirroring</span>
         <span className="artifact-mirror__now">
-          {TIERS.find((tier) => tier.kind === current)?.label}
+          {TIERS.find((tier) => tier.kind === current)?.label ??
+            (props.message ? "Unavailable" : "Loading…")}
         </span>
         <OctantButton
           aria-controls={open ? bodyId : undefined}
@@ -134,12 +143,12 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
           <OctantToggleGroup<ArtifactMirrorDestination["kind"]>
             aria-label="Artifact file destination"
             className="artifact-mirror__tiers"
-            disabled={props.busy}
+            disabled={props.busy || !fallback}
             onValueChange={(value) => {
               const next = value[0];
-              if (next) setSelected(next);
+              if (next) setPending({ ...draft, selected: next });
             }}
-            value={[chosen]}
+            value={chosen ? [chosen] : []}
           >
             {TIERS.map((tier) => (
               <OctantToggleGroupItem
@@ -171,7 +180,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
                 props.onChangeDestination({ kind: chosen, relativeDirectory: directory.trim() });
             }}
           >
-            {chosen === "internal-only" ? null : (
+            {!chosen || chosen === "internal-only" ? null : (
               <>
                 <label className="oct-row-label" htmlFor={fieldId}>
                   {chosen === "global-folder" ? "Folder" : "Folder inside the repository"}
@@ -182,8 +191,8 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
                   key={chosen}
                   onChange={(event) =>
                     chosen === "global-folder"
-                      ? setFolder(event.target.value)
-                      : setDirectory(event.target.value)
+                      ? setPending({ ...draft, folder: event.target.value })
+                      : setPending({ ...draft, directory: event.target.value })
                   }
                   placeholder={
                     chosen === "global-folder" ? "/Users/you/Artifacts" : DEFAULT_REPOSITORY_FOLDER
@@ -215,9 +224,11 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
             </p>
           )}
 
-          <p aria-live="polite" className="artifact-mirror__note">
-            {props.busy ? "Saving…" : changed ? "Changes not applied" : "Current destination"}
-          </p>
+          {fallback ? (
+            <p aria-live="polite" className="artifact-mirror__note">
+              {props.busy ? "Saving…" : changed ? "Changes not applied" : "Current destination"}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>

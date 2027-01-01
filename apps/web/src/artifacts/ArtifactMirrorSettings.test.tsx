@@ -20,6 +20,64 @@ function settings(overrides: Partial<MirrorSettings> = {}): MirrorSettings {
 }
 
 describe("choosing whether artifacts become files", () => {
+  it("shows no selected destination or pending changes before settings arrive", () => {
+    render(
+      <ArtifactMirrorSettings
+        busy={false}
+        defaultOpen
+        onChangeAutoCommit={vi.fn()}
+        onChangeDestination={vi.fn()}
+        onChooseFolderAgain={vi.fn()}
+        projects={[]}
+        settings={undefined}
+      />,
+    );
+    expect(screen.queryByText("Changes not applied")).toBeNull();
+    expect(screen.queryByText("Current destination")).toBeNull();
+    expect(screen.queryByRole("button", { pressed: true })).toBeNull();
+    expect(screen.getByRole("button", { name: "Apply destination" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Hide file mirroring settings" }).parentElement,
+    ).not.toHaveTextContent("Keep artifacts in Octant only");
+  });
+
+  it("keeps a draft for the version being edited and follows later host choices", async () => {
+    const user = userEvent.setup();
+    const change = vi.fn();
+    const mirror = (value: MirrorSettings) => (
+      <ArtifactMirrorSettings
+        busy={false}
+        onChangeAutoCommit={vi.fn()}
+        onChangeDestination={change}
+        onChooseFolderAgain={vi.fn()}
+        projects={[]}
+        settings={value}
+      />
+    );
+    const { rerender } = render(mirror(settings()));
+    await user.click(screen.getByRole("button", { name: "Configure file mirroring" }));
+    await user.click(screen.getByText("Mirror to a folder"));
+    await user.type(screen.getByLabelText("Folder"), "/reports");
+    rerender(mirror(settings()));
+    expect(screen.getByLabelText("Folder")).toHaveValue("/reports");
+    expect(change).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Apply destination" }));
+    const folderAt = (version: number, canonicalRoot: string) =>
+      settings({
+        version: version as MirrorSettings["version"],
+        fallback: { kind: "global-folder", canonicalRoot },
+      });
+    rerender(mirror(folderAt(2, "/reports")));
+    expect(screen.getByText("Current destination")).toBeVisible();
+    rerender(mirror(folderAt(3, "/updated")));
+    expect(screen.getByLabelText("Folder")).toHaveValue("/updated");
+    expect(screen.getByRole("button", { name: "Apply destination" })).toBeDisabled();
+    rerender(mirror(settings({ version: 4 as MirrorSettings["version"] })));
+    expect(screen.queryByLabelText("Folder")).toBeNull();
+    expect(screen.getByText("Current destination")).toBeVisible();
+    expect(change).toHaveBeenCalledTimes(1);
+  });
+
   it("applies a typed folder only on request and leaves the stored choice visible until acknowledged", async () => {
     const user = userEvent.setup();
     const change = vi.fn();

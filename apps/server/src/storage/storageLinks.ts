@@ -55,6 +55,12 @@ const Pending = Schema.Struct({
 });
 const decodePending = Schema.decodeUnknownSync(Pending, { onExcessProperty: "error" });
 
+function matchesPendingWrite(current: Snapshot, pending: typeof Pending.Type) {
+  return (
+    current.local?.identity === pending.localIdentity && digest(current.bytes) === pending.digest
+  );
+}
+
 function attachmentDigest(linkId: string, attachmentId: string) {
   return digest(linkId + ":" + attachmentId);
 }
@@ -436,7 +442,7 @@ export class StorageLinks {
       pending.operationId === op &&
       pending.regionKey === current.regionKey &&
       pending.previousRevision !== current.revision &&
-      digest(current.bytes) !== pending.digest &&
+      !matchesPendingWrite(current, pending) &&
       this.#records.links.get(link.linkId) === link
     )
       return op;
@@ -681,8 +687,7 @@ export class StorageLinks {
       pending.regionKey !== current.regionKey ||
       current.revision === pending.previousRevision ||
       (pending.linkId !== link.linkId && current.revision !== saved.revision) ||
-      digest(current.bytes) !== pending.digest ||
-      current.local?.identity !== pending.localIdentity
+      !matchesPendingWrite(current, pending)
     )
       return { outcome: "unconfirmed" };
     if (pending.entryId)

@@ -3754,7 +3754,10 @@ chosen now, and **Configure**, which opens its settings there. It is offered onc
 an artifact exists, or while somebody has chosen a mirror for the host or a
 Project; before that there is nothing to copy, and the host's own default folder
 is not a choice. A Project that is no longer mirrored is named there without
-opening anything. **Mirror to a folder** is sent with its folder, never before.
+opening anything. Wait for the host settings before showing a selected
+destination. **Apply destination** sends the choice and its folder together.
+An unsubmitted choice belongs to the settings version the person edited.
+When the host returns a newer version, show its current destination.
 
 The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
@@ -6014,9 +6017,12 @@ in the selected folder. The filename carries a title, a stable artifact
 suffix separate from mirror names, and the sequence for a versioned copy.
 Manual saves require review of a selected current version. Automation starts
 with versioned copies. Keep latest requires the same verified file, folder,
-location and revision before each replacement. A local receipt proves a
-local save only. A direct upload requires proof of the same account and
-inherited access and an exclusive create in the approved online location.
+location and revision before each replacement. Switching to Keep latest
+leaves numbered copies alone. Only the last verified unnumbered copy can
+be replaced. Switching cadence cannot bypass an unconfirmed save.
+A local receipt proves a local save only. A direct upload requires proof
+of the same account and inherited access and an exclusive create in the
+approved online location.
 A changed or unknown audience prevents a new send.
 
 Local creation, revision, board edits, accepted suggestions, restores and

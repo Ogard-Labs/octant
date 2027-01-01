@@ -312,7 +312,10 @@ export function StorageFiles(props: FilesProps) {
           opened.link.status !== "unconfirmed" &&
           opened.preview.revision !== opened.link.revision &&
           next.revision === opened.link.revision &&
-          next.needsReview === opened.link.needsReview &&
+          next.provider === opened.link.provider &&
+          // Opening an outside revision also retires the cached online snapshot.
+          (next.needsReview === opened.link.needsReview ||
+            (next.provider !== "local" && next.needsReview)) &&
           next.proposal?.proposalId === opened.link.proposal?.proposalId
         ) {
           setState(event.detail);
