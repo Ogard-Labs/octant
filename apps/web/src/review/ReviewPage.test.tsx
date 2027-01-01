@@ -12,6 +12,10 @@ import type { ReviewEntry } from "./reviewModel";
 import type { ReviewFacts, ReviewSource } from "./reviewSource";
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const NOW = Date.parse("2026-10-06T12:00:00Z");
 
 const entry = (threadId: string, title: string, updatedAt: string): ReviewEntry => ({

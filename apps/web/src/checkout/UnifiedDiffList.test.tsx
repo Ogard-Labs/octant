@@ -7,6 +7,10 @@ import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import { parseUnifiedDiff } from "./unifiedDiff";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("./monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 describe("UnifiedDiffList", () => {
   it("gives every file's line numbers the room the longest in the list needs", () => {
     const patch = (path: string, start: number) =>
