@@ -25,8 +25,8 @@ const TOOLS: ReadonlyArray<RailTool> = [
   { id: "hand", label: "Hand", icon: Move },
   { id: "comment", label: "Add comment", icon: MessageSquarePlus, startsGroup: true },
   { id: "area", label: "Area comment", icon: SquareDashed },
-  { id: "pen", label: "Pen", icon: Pencil },
-  { id: "text", label: "Text", icon: Type },
+  { id: "pen", label: "Draw a comment", icon: Pencil },
+  { id: "text", label: "Pin a note", icon: Type },
 ];
 
 /**

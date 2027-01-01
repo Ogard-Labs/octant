@@ -343,10 +343,6 @@ function SidebarRowPreviewList(props: {
 
 type PreviewSourceMode = "sample" | "live";
 
-/** The one sentence under the editor's name, in the dialog and on the Settings page. */
-export const SIDEBAR_ROW_LAYOUT_SENTENCE =
-  "Choose what each thread row shows, where it sits, and whether rows share one height.";
-
 interface DropTarget {
   readonly line: SidebarRowLineKey;
   readonly index: number;
@@ -886,7 +882,6 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     <div className="sidebar-row-layout-line">
       <div className="sidebar-row-layout-line__words">
         <span className="sidebar-row-layout-line__label">Layout</span>
-        <span className="sidebar-row-layout-line__hint">Drag items to move them.</span>
       </div>
       <div className="sidebar-row-layout-line__control">
         <OctantToggleGroup<SidebarRowLayoutPresetId>

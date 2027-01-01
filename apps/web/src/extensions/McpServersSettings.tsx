@@ -624,7 +624,6 @@ export function McpServersSettings(props: McpServersSettingsProps) {
                     server.key,
                   ),
               })}
-          offerable={offerable}
           offer={
             !offerable || target === undefined ? null : (
               <ServerNewThreadOffer
@@ -1160,8 +1159,6 @@ function InstalledDetails(props: {
   readonly busy: boolean;
   readonly canEdit: boolean;
   readonly signIn: ReactNode;
-  /** Whether the person may have every new thread start with it. */
-  readonly offerable: boolean;
   readonly offer: ReactNode;
   readonly actions: ReactNode;
   readonly pins?: ExtensionProjectPinListing;

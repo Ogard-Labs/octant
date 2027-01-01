@@ -278,7 +278,6 @@ function AddProjectForm(props: {
   if (props.page === "folder") {
     return (
       <HostFolderBrowser
-        hint={FOLDER_BROWSER_COPY.projectHint}
         mode={THREAD_ROUTE.checkout}
         onSelected={(chosen) => {
           setFolder(chosen);

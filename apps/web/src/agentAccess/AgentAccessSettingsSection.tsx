@@ -515,12 +515,7 @@ export function AgentAccessSettingsSection(props: {
         {/* The group's last row: a card of its own for one button read as a
             second section without a heading. */}
         {administration === undefined ? null : (
-          <SettingRow
-            description="Copy the setup for the app an agent runs in."
-            label="Connect an app"
-            scope="app"
-            settingId="agent-access-connect-an-app"
-          >
+          <SettingRow label="Connect an app" scope="app" settingId="agent-access-connect-an-app">
             <OctantButton
               onClick={() => setConnecting(true)}
               ref={connectOpener}

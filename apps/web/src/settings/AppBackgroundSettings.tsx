@@ -711,9 +711,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                     />
                   ))}
                   {photos.length === 0 ? (
-                    <p className="settings-app-background__gallery-empty">
-                      Photos you add appear here.
-                    </p>
+                    <p className="settings-app-background__gallery-empty">No photos yet.</p>
                   ) : null}
                 </OctantRadioGroup>
               </div>

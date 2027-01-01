@@ -487,11 +487,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         {props.overview.sharingEnabled ? (
           <OctantButton
             type="button"
-            aria-describedby={
-              consented
-                ? "canvas-share-description"
-                : "canvas-share-description canvas-share-reason"
-            }
+            aria-describedby={consented ? undefined : "canvas-share-reason"}
             aria-disabled={!consented || working ? true : undefined}
             data-testid="canvas-share-submit"
             onClick={() => {

@@ -186,9 +186,9 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
     <section aria-label="Actions" className="project-provider-policy project-actions">
       <div className="project-provider-policy__header">
         <p>
-          Each shows as a button in this Project's header and in the command palette. Octant shows
-          you the folder and branch before one runs, then its output and a Stop button beside the
-          thread.
+          Actions appear as buttons in this Project's header and in the command palette. Octant
+          shows you the folder and branch before one runs, then its output and a Stop button beside
+          the thread.
         </p>
       </div>
       {rows.map((row) => (

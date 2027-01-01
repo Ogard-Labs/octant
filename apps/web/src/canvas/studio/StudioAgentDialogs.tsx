@@ -141,6 +141,7 @@ export function StudioExploreDialog({
   readonly restoreFocus?: RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
+  const descriptionId = useId();
   const reasonId = useId();
   const options = useMemo(() => studioExploreModelOptions(providerGroups), [providerGroups]);
   const [drafts, setDrafts] = useState<ReadonlyArray<BriefDraft>>(() => [
@@ -149,10 +150,27 @@ export function StudioExploreDialog({
   ]);
   const { busy, problem, run } = useSend();
   const checked = studioExploreBriefs(drafts, options);
-  const emptyFieldMissing = drafts.some(
-    (draft) => draft.name.trim() === "" || draft.brief.trim() === "",
-  );
-  const shownReason = checked.ok || emptyFieldMissing ? undefined : checked.reason;
+  const nonEmptyError = useMemo(() => {
+    if (drafts.length < STUDIO_EXPLORE_MIN_DIRECTIONS) {
+      return "Explore needs at least two directions.";
+    }
+    const seen = new Set<string>();
+    for (const draft of drafts) {
+      const name = draft.name.trim();
+      if (name !== "") {
+        if (seen.has(name.toLowerCase())) return "Give each direction its own name.";
+        seen.add(name.toLowerCase());
+      }
+      const option = options.find((entry) => entry.id === draft.model);
+      const [providerInstanceId, modelId] =
+        draft.model === ROUTING || option === undefined ? [] : draft.model.split("\u0000");
+      if (draft.model !== ROUTING && (providerInstanceId === undefined || modelId === undefined)) {
+        return `Pick a model for ${name || "each direction"} again.`;
+      }
+    }
+    return undefined;
+  }, [drafts, options]);
+  const shownReason = checked.ok ? undefined : nonEmptyError;
   const update = (key: string, patch: Partial<Omit<BriefDraft, "key">>) =>
     setDrafts((current) =>
       current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)),
@@ -160,6 +178,7 @@ export function StudioExploreDialog({
   return (
     <OctantDialog
       className="design-studio-agent-dialog design-studio-agent-dialog--explore"
+      describedBy={descriptionId}
       label="Explore directions"
       labelledBy={titleId}
       onClose={() => {
@@ -176,7 +195,12 @@ export function StudioExploreDialog({
           void run(() => onStart(checked.briefs), onClose);
         }}
       >
-        <OctantDialogHeader title="Explore directions" titleId={titleId} />
+        <OctantDialogHeader
+          description="Each direction starts a separate agent using its selected model."
+          descriptionId={descriptionId}
+          title="Explore directions"
+          titleId={titleId}
+        />
         <OctantFieldGroup className="design-studio-agent-dialog__fields">
           {drafts.map((draft, index) => (
             <fieldset
@@ -361,7 +385,7 @@ export function StudioStartFromDialog({
           </OctantButton>
           <OctantButton
             {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
-            disabled={busy || reason !== undefined}
+            disabled={busy || !canStart}
             type="submit"
           >
             {busy ? "Sending…" : "Recreate"}

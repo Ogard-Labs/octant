@@ -240,9 +240,13 @@ function RecordedUsageWorkspace(
 
         {(() => {
           const status = statusMessage(controller.status, controller.stale);
-          return status === undefined ? null : (
-            <p aria-live="polite" className="usage-workspace__status" role="status">
-              {status}
+          return (
+            <p
+              aria-live="polite"
+              className={status === undefined ? "sr-only" : "usage-workspace__status"}
+              role="status"
+            >
+              {status ?? ""}
             </p>
           );
         })()}

@@ -18,11 +18,7 @@ import type { HostId } from "@octant/contracts/host";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { useRef, type ReactNode } from "react";
 import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
-import {
-  CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
-  CANVAS_IMAGE_PICKER_TITLE_ID,
-  CanvasImagePicker,
-} from "../canvas/CanvasImagePicker";
+import { CANVAS_IMAGE_PICKER_TITLE_ID, CanvasImagePicker } from "../canvas/CanvasImagePicker";
 import {
   CANVAS_PAGE_SETUP_DESCRIPTION_ID,
   CANVAS_PAGE_SETUP_TITLE_ID,
@@ -1052,7 +1048,6 @@ const PICTURE_RESULTS: ThreadImageResults = {
 function ImagePickerScene() {
   return (
     <OctantDialog
-      describedBy={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
       label="Insert a picture"
       labelledBy={CANVAS_IMAGE_PICKER_TITLE_ID}
       onClose={() => undefined}

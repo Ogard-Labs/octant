@@ -172,44 +172,6 @@
   background: transparent;
 }
 
-.command-palette__scope {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-line-meta);
-}
-
-.command-palette__footer {
-  display: flex;
-  min-height: 36px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  padding: 4px var(--oct-space-4);
-  border-top: 1px solid var(--octant-panel-foot-line);
-  background: var(--octant-panel-foot);
-}
-
-.command-palette__footer-keys {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-3);
-}
-
-.command-palette__close-hint {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-line-meta);
-}
-
 /* The navigation group role, as a menu's group label draws it: 12px under the
    group before it and 6px over its own first row (4px and the rows' 2px), so
    groups read as groups. */
@@ -371,8 +333,7 @@
   .command-palette__result-copy {
     grid-template-columns: minmax(0, 1fr);
   }
-  .command-palette :is(.command-palette__shortcut, .command-palette__result-hint),
-  .command-palette__footer {
+  .command-palette :is(.command-palette__shortcut, .command-palette__result-hint) {
     display: none;
   }
 }

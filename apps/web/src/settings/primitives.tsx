@@ -258,10 +258,10 @@ export interface SettingRowProps {
    */
   readonly labelledBySection?: boolean;
   /**
-   * What the row has to say beyond its one sentence: the mechanism, the
-   * exceptions, a safety condition's detail. It waits behind the details mark
-   * at the end of the sentence, so a person scanning the page reads one
-   * sentence per row and the row takes no line for it until it opens.
+   * What the row has to say beyond its label or one sentence: the mechanism,
+   * the exceptions, a safety condition's detail. It waits behind the details
+   * mark at the end of the sentence, or beside the label when the row needs
+   * no description, so the row takes no extra line for it until it opens.
    */
   readonly more?: ReactNode;
   /**

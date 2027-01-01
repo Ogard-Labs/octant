@@ -57,7 +57,7 @@ export function RoleSuggestionPreview(props: RoleSuggestionPreviewProps) {
       onConfirm={props.onUse}
       title="Use these suggested models?"
     >
-      Apply these models to the roles below.
+      Nothing changes until you confirm.
     </OctantConfirmDialog>
   );
 }

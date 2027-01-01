@@ -258,7 +258,7 @@ describe("ProjectSidebarSection thread nesting", () => {
       />,
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent("No threads match.");
+    expect(screen.getByRole("status")).toHaveTextContent("No threads match. Nothing was deleted.");
     // Project headers and menus remain visible and usable under visibility-only filtering!
     expect(screen.getByText(memoryProjectA.name)).toBeVisible();
     expect(
@@ -1564,7 +1564,7 @@ describe("ProjectSidebarSection activity view", () => {
       ],
       select,
     );
-    expect(screen.queryByText("Your threads gather here.")).toBeNull();
+    expect(screen.queryByText("No threads yet")).toBeNull();
     expect(screen.getByText("All threads are snoozed")).toBeVisible();
     const show = screen.getByRole("button", { name: "Show 2 snoozed threads" });
     show.focus();
@@ -1587,7 +1587,7 @@ describe("ProjectSidebarSection activity view", () => {
     ]);
     expect(screen.getByText("Snoozed")).toBeVisible();
     expect(screen.getByText("Settled")).toBeVisible();
-    expect(screen.queryByText("Your threads gather here.")).toBeNull();
+    expect(screen.queryByText("No threads yet")).toBeNull();
     expect(screen.queryByText("All threads are snoozed")).toBeNull();
   });
 
@@ -4134,7 +4134,7 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.getByText("No threads match.")).toBeVisible();
+    expect(screen.getByText("No threads match. Nothing was deleted.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Old/i })).not.toBeInTheDocument();
   });
 
@@ -4315,7 +4315,7 @@ describe("ProjectSidebarSection search", () => {
     );
 
     const empty = screen.getByRole("status");
-    expect(empty).toHaveTextContent("No threads match.");
+    expect(empty).toHaveTextContent("No threads match. Nothing was deleted.");
     expect(empty).toHaveTextContent("Clear filters");
     expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
   });
@@ -4363,7 +4363,7 @@ describe("ProjectSidebarSection search", () => {
     );
 
     const empty = screen.getByRole("status");
-    expect(empty).toHaveTextContent("No threads match.");
+    expect(empty).toHaveTextContent("No threads match. Nothing was deleted.");
     expect(empty).toHaveTextContent("Clear filters");
     expect(screen.queryByRole("button", { name: /Planning/i })).not.toBeInTheDocument();
   });

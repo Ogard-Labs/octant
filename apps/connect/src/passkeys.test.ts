@@ -545,7 +545,7 @@ describe("what its pages say", () => {
     const page = await open();
     expect(page.text).toContain("Add a passkey to Octant");
     await page.at("go").onclick?.();
-    expect(page.text).toBe("Almost done\nGo back to Octant to finish.\nGo back to Octant");
+    expect(page.text).toBe("Almost done\nGo back to Octant to finish");
     expect(await passkeysOf(studio.key)).toEqual([]);
     page.close();
     expect((await finish(studio.key, await make(studio.key, authenticator))).status).toBe("done");

@@ -1,6 +1,9 @@
 import type { CoordinatorWorkerListing, ProjectId } from "@octant/contracts";
 import { useState } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { OctantFieldError } from "../ui/base/OctantField";
+import { Info } from "../ui/icons";
 import { CoordinatorWorkerListingChecks } from "./CheckoutSettingsView";
 import { workerListingFor } from "./coordinatorWorkerListing";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
@@ -63,20 +66,25 @@ export function CodeProjectCoordinatorWorkerListing(props: {
   return (
     <section aria-label="Show workers" className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <Heading>Show workers</Heading>
+        <div className="setrow-head">
+          <Heading className="setrow-label">Show workers</Heading>
+          {"\u00a0"}
+          <OctantCollapsible
+            chevron="none"
+            className="setrow-more"
+            summary={<Info aria-hidden="true" size={16} />}
+            summaryClassName="setrow-more__summary"
+            summaryProps={{ "aria-label": "More about Show workers" }}
+          >
+            <div className="setrow-more__body">{LISTING_RULE}</div>
+          </OctantCollapsible>
+        </div>
       </header>
-      {/* One line, with the full rule as its tooltip and description, like the
-          cards beside it; a refusal takes the line's place. */}
-      {refused ? (
-        <p
-          aria-live="polite"
-          className="oct-row-detail code-project-planner__help"
-          data-refused="true"
-        >
-          This choice could not be saved.
+      {refused ? <OctantFieldError>This choice could not be saved.</OctantFieldError> : null}
+      {refused ? null : (
+        <p className="oct-row-detail code-project-planner__help">
+          Requests from workers always reach Needs you.
         </p>
-      ) : (
-        <p className="sr-only">{LISTING_RULE}</p>
       )}
       <div className="coordinator-worker-listing">
         <label className="coordinator-worker-listing__choice">

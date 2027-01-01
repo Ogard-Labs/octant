@@ -6166,5 +6166,13 @@
   "Building and booting stay on the Mac.": "Byggen och starter görs på Mac-datorn.",
   "Nothing is scheduled.": "Inget är schemalagt.",
   "No to-dos yet.": "Inget att göra ännu.",
-  "No snippets yet.": "Inga textavsnitt ännu."
+  "No snippets yet.": "Inga textavsnitt ännu.",
+  "Thread failed or interrupted": "Tråd misslyckades eller avbröts",
+  "Background turn completed": "Bakgrundskörning slutförd",
+  "No recent models yet.": "Inga senaste modeller ännu.",
+  "Nothing needs you.": "Inget väntar på dig.",
+  "Select an automation.": "Välj en automatisering.",
+  "Choose a repository.": "Välj ett arkiv.",
+  "This Goal is complete.": "Målet är uppnått.",
+  "Your next message in the thread continues from the latest run.": "Ditt nästa meddelande i tråden fortsätter från senaste körningen."
 }

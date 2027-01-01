@@ -560,7 +560,7 @@ describe("CommandPalette", () => {
     const touch = palette.slice(palette.indexOf("@media (pointer: coarse), (max-width: 560px)"));
     expect(touch).toContain("--oct-menu-row-h: var(--oct-control-height)");
     expect(touch).toMatch(
-      /command-palette__shortcut, \.command-palette__result-hint\),\s*\.command-palette__footer \{\s*display: none;/,
+      /command-palette__shortcut, \.command-palette__result-hint\) \{\s*display: none;/,
     );
   });
 

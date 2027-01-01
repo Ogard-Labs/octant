@@ -157,10 +157,7 @@ export function AgentRunSettingsPanel(props: {
 
   return (
     <section aria-label="Agents" className="agent-run-settings-panel">
-      <SettingsSection
-        description="A thread starts an agent to do part of its work and report back."
-        title="Agents"
-      >
+      <SettingsSection title="Agents">
         <div className="setgroup">
           <SettingRow
             description={DESCRIPTION[on ? "automatic" : "off"]}
@@ -177,7 +174,6 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            description="How many agents one thread may have working at the same time."
             more="An agent waiting for room or for another agent does not count. One waiting for your answer does. Agents at once under Limits caps this too."
             label="At once in one thread"
             scope="app"
@@ -236,6 +232,7 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             label="No time limit at Full access"
+            description="The thread's access level decides, even if its agent has less access."
             more={
               settings?.noWorkingTimeLimitAtFullAccess === undefined
                 ? `${STRICT_KEEPS_LIMIT} ${SILENT_PROVIDER}`
@@ -261,7 +258,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
             }
             defaultValue={`${String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)} min`}
-            description="Stops after waiting this long so you can try again."
+            description="An agent stops after waiting this long, and you can try again."
             scope="app"
             settingId="subagent-provider-wait-minutes"
           >
@@ -331,7 +328,6 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
   // In KB: 32768 with no unit in an 88px field read as a count of something.
   resultBytes: {
     label: "Step result size",
-    description: "How much text one step may hand on to the next.",
     unit: { suffix: "KB", factor: 1024 },
   },
 };

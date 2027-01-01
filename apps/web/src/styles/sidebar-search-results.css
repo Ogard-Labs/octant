@@ -13,7 +13,6 @@
 }
 
 .sidebar-search-results__count,
-.sidebar-search-results__foot,
 .sidebar-search-results__heading {
   margin: 0;
   padding-inline: var(--oct-nav-inset);

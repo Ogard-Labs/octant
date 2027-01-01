@@ -53,6 +53,7 @@ export function CodeReferences(props: {
         </OctantButton>
       </div>
       <p className="oct-meta">Checkout: {props.checkout}</p>
+      <p className="oct-meta">Results are a snapshot. Recheck after edits.</p>
       {props.busy ? (
         <p role="status">Finding references…</p>
       ) : result?.status === "references" ? (

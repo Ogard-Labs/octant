@@ -16,7 +16,6 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGr
 import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
 export const CANVAS_IMAGE_PICKER_TITLE_ID = "canvas-image-picker-title";
-export const CANVAS_IMAGE_PICKER_DESCRIPTION_ID = "canvas-image-picker-description";
 
 /** The words a picture is read as: what a reader who cannot see it is told. */
 const MAX_ALT_LENGTH = 300;
@@ -49,6 +48,7 @@ export interface CanvasImagePickerProps {
  */
 export function CanvasImagePicker(props: CanvasImagePickerProps) {
   const fieldId = useId();
+  const reasonId = useId();
   const [listing, setListing] = useState<Listing>({ kind: "loading" });
   const [picked, setPicked] = useState<ImageArtifactId | undefined>(undefined);
   const [alt, setAlt] = useState("");
@@ -80,6 +80,8 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
     results.artifact(picture.job.id, picture.attachmentId);
   const words = alt.trim();
   const ready = picked !== undefined && words.length > 0;
+  const reason =
+    picked !== undefined && words.length === 0 ? "Say what the picture shows." : undefined;
   return (
     <form
       aria-label="Insert a picture"
@@ -135,11 +137,15 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
           />
         </ArtifactField>
       </div>
-      <OctantDialogFooter>
+      <OctantDialogFooter reason={reason} reasonId={reasonId}>
         <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
-        <OctantButton disabled={!ready} type="submit">
+        <OctantButton
+          {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
+          disabled={!ready}
+          type="submit"
+        >
           Insert
         </OctantButton>
       </OctantDialogFooter>

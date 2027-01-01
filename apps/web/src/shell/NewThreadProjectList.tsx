@@ -38,8 +38,6 @@ export interface NewThreadProjectListProps {
   readonly onPick: (projectId: ProjectId | undefined) => void;
   /** Opens the add-project flow directly from the picker. */
   readonly onAddProject?: () => void;
-  /** Footer label for Escape (e.g., "Open draft" from the shell, "Close" from an open draft). */
-  readonly closeHint?: string;
   /** Escape or a press outside. */
   readonly onClose: () => void;
 }

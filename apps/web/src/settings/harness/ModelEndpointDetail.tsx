@@ -493,10 +493,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
   };
   const name = instance.displayName;
   return (
-    <SettingsSection
-      description="Shown models appear in the model picker and in Model roles."
-      title="Models"
-    >
+    <SettingsSection title="Models">
       {/* One group: Use this endpoint is its first row and the models follow
           it. Under one head, the switch in a card of its own and the list in
           another read as two sections. */}
@@ -875,7 +872,6 @@ function ConnectionSection(
           }}
         >
           <SettingRow
-            description="Shown in the model picker."
             htmlFor={`endpoint-${String(instance.id)}-name`}
             label="Name"
             scope="host"

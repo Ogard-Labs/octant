@@ -716,6 +716,8 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
         <SettingsSection title="Tailscale certificate">
           <div className="setgroup">
             <SettingRow
+              atDefault={!certificate.enabled}
+              defaultValue="Off"
               description="A browser on your Tailscale network then opens this web app without a warning."
               label="Use a Tailscale certificate"
               scope="host"

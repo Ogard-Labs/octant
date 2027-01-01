@@ -95,7 +95,6 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
             icon: <LayoutTemplate size={16} />,
             tile: {
               blocks: KIND_BLOCKS.dashboard,
-              line: "Plans, reports and prototypes.",
             },
             startsGroup: true as const,
             onSelect: onFromTemplate,

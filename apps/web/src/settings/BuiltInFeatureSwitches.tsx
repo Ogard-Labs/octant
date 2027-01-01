@@ -157,7 +157,6 @@ const WORKSPACE_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: ZEN_EXTENSION_ID,
     settingId: "feature-zen",
     label: "Zen workspace",
-    description: "Shows several threads side by side on one full screen.",
   },
 ];
 

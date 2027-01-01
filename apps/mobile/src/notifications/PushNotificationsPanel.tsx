@@ -996,10 +996,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           ) : null}
           <View style={styles.row} testID="mobile-push-kind-failure">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>{t("Thread failed")}</Text>
+              <Text style={styles.rowLabel}>{t("Thread failed or interrupted")}</Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel={t("Thread failed")}
+              accessibilityLabel={t("Thread failed or interrupted")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(
@@ -1016,10 +1016,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </View>
           <View style={styles.row} testID="mobile-push-kind-completion">
             <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>{t("Thread completed")}</Text>
+              <Text style={styles.rowLabel}>{t("Background turn completed")}</Text>
             </View>
             <ThemeSwitch
-              accessibilityLabel={t("Thread completed")}
+              accessibilityLabel={t("Background turn completed")}
               disabled={busy}
               onValueChange={(value) =>
                 void updatePreference(

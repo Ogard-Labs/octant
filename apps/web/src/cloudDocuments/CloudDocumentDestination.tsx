@@ -225,7 +225,7 @@ export function CloudCopyForm(props: {
         <OctantButton
           type="submit"
           {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
-          disabled={props.busy || reason !== undefined}
+          disabled={props.busy || !readyToCopy}
         >
           Create copy
         </OctantButton>
@@ -320,6 +320,11 @@ function CreateForm({
     options.includes(format),
   );
   const id = useId();
+  const reasonId = useId();
+  const reason =
+    !operation && format === "sheets" && Boolean(name.trim()) && !anchor.trim()
+      ? "Enter a cell or range."
+      : undefined;
   function submit() {
     const create = client.create;
     if (busy || !location || !create) return;
@@ -442,8 +447,12 @@ function CreateForm({
               Couldn't create the document. Check the name and destination.
             </OctantAlert>
           )}
-          <OctantDialogFooter>
-            <OctantButton disabled={(!operation && !ready) || busy} onClick={submit}>
+          <OctantDialogFooter {...(busy ? {} : { reason, reasonId })}>
+            <OctantButton
+              {...(reason === undefined || busy ? {} : { "aria-describedby": reasonId })}
+              disabled={(!operation && !ready) || busy}
+              onClick={submit}
+            >
               {operation ? "Check result" : "Create document"}
             </OctantButton>
           </OctantDialogFooter>

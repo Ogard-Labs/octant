@@ -6166,5 +6166,13 @@
   "Building and booting stay on the Mac.": "La compilation et le démarrage restent sur le Mac.",
   "Nothing is scheduled.": "Rien n’est programmé.",
   "No to-dos yet.": "Aucune tâche pour l’instant.",
-  "No snippets yet.": "Aucun extrait pour l’instant."
+  "No snippets yet.": "Aucun extrait pour l’instant.",
+  "Thread failed or interrupted": "Fil échoué ou interrompu",
+  "Background turn completed": "Tour en arrière-plan terminé",
+  "No recent models yet.": "Aucun modèle récent pour l’instant.",
+  "Nothing needs you.": "Rien ne vous attend.",
+  "Select an automation.": "Sélectionnez une automatisation.",
+  "Choose a repository.": "Choisissez un dépôt.",
+  "This Goal is complete.": "Cet objectif est atteint.",
+  "Your next message in the thread continues from the latest run.": "Votre message suivant dans le fil reprend à partir de la dernière exécution."
 }

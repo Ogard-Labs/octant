@@ -66,8 +66,7 @@ const INVALID_WORDS = {
 
 const FOLDER_WORDS = {
   "project-unavailable": "This Project is not available on this computer.",
-  "no-folder":
-    "This Project has no workflows yet. Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed here.",
+  "no-folder": "Add workflow files to .octant/workflows/ in the Project folder.",
   "folder-link": "The workflows folder is a link, which Octant does not follow.",
   "folder-unreadable": "The workflows folder cannot be read.",
 } as const;

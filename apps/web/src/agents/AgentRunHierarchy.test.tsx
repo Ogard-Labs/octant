@@ -577,9 +577,6 @@ describe("AgentRunHierarchy", () => {
     await screen.findByText("No agents yet");
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New/ })).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/They appear here when the thread hands off part of its work/),
-    ).toBeVisible();
   });
 
   it("opens a finished subagent and marks it reviewed at the version the host reported", async () => {
@@ -945,9 +942,7 @@ describe("AgentRunHierarchy", () => {
         settingsClient={settingsClient}
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByText(/They appear here when the thread hands off/)).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText("No agents yet")).toBeVisible());
     expect(screen.queryByText("Agents are turned off")).not.toBeInTheDocument();
     expect(settingsClient.current).toHaveBeenCalled();
   });

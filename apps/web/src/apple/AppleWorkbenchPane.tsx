@@ -233,7 +233,7 @@ function AppleWorkbenchState(
   >,
 ) {
   const presentation = {
-    loading: ["Loading Apple toolchain", "Discovering Xcode, SDKs, and Simulator destinations."],
+    loading: ["Loading Apple toolchain", undefined],
     waiting: ["No Apple results yet", undefined],
     unavailable: [
       "Apple toolchain unavailable",
@@ -254,9 +254,20 @@ function AppleWorkbenchState(
     >
       <span className="apple-workbench__eyebrow">Apple development</span>
       <LiveFrame {...props} />
-      <h1>{title}</h1>
-      {/* ui-boundary-exception: compact-status */}
-      <p role={props.status === "failed" ? "alert" : undefined}>{message}</p>
+      {props.status === "failed" && message === undefined ? (
+        <>
+          {/* ui-boundary-exception: compact-status */}
+          <h1 role="alert">{title}</h1>
+        </>
+      ) : (
+        <h1>{title}</h1>
+      )}
+      {message === undefined ? null : (
+        <>
+          {/* ui-boundary-exception: compact-status */}
+          <p role={props.status === "failed" ? "alert" : undefined}>{message}</p>
+        </>
+      )}
       {props.onRetry === undefined || props.status === "loading" ? null : (
         <OctantButton onClick={props.onRetry} type="button" variant="secondary">
           Retry
@@ -478,7 +489,7 @@ function EvidenceList(props: { readonly evidence: ReadonlyArray<AppleBuildEviden
     <section aria-labelledby="apple-evidence-heading" className="apple-workbench__section">
       <h2 id="apple-evidence-heading">Validation evidence</h2>
       {props.evidence.length === 0 ? (
-        <p>No Apple evidence has been recorded.</p>
+        <p>No results yet</p>
       ) : (
         <ol>
           {[...props.evidence].reverse().map((item) => (

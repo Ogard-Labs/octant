@@ -800,7 +800,7 @@ export function HostsScreen(props: {
               />
             ) : null}
             {hosts.length < 2 || placementFound === undefined ? null : (
-              <ListSection>
+              <ListSection footer={MOBILE_COPY.placementHint}>
                 <ChoiceRow
                   label={MOBILE_COPY.placementSection}
                   onSelect={(id) => {

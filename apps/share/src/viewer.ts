@@ -105,7 +105,7 @@ function notice(
       title,
       description: title,
       path: "/",
-      body: `<h1>${e(title)}</h1><p>${e(message)}</p>${
+      body: `<h1>${e(title)}</h1>${message === "" ? "" : `<p>${e(message)}</p>`}${
         backLink === undefined
           ? ""
           : `<p><a href="${e(backLink.href)}">${e(backLink.label)}</a></p>`
@@ -271,7 +271,7 @@ async function viewShare(
   }
   const lookup = ctx.store.lookup(id);
   if (lookup.status === "missing") {
-    return notice(ctx, 404, "Not found", "There is no artifact at this address.");
+    return notice(ctx, 404, "Artifact not found", "");
   }
   if (lookup.status === "gone") {
     return notice(
@@ -459,7 +459,7 @@ export function handleViewer(
   const match = /^\/s\/([^/]+)(\/report)?$/.exec(url.pathname);
   if (match === null) return undefined;
   const id = match[1] ?? "";
-  if (!isShareId(id)) return notice(ctx, 404, "Not found", "There is no artifact at this address.");
+  if (!isShareId(id)) return notice(ctx, 404, "Artifact not found", "");
   if (match[2] !== undefined) {
     return request.method === "POST" ? reportViaForm(request, ctx, id, client) : undefined;
   }

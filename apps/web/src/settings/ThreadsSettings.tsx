@@ -327,7 +327,6 @@ export function SettledThreadSettings({
     <SettingsSection title="Settled threads">
       <div className="setgroup">
         <SettingRow
-          description="Moves finished threads out of the main list."
           more="Un-settle brings one back."
           focused={focusedSetting === settingId("put-away-when-done")}
           label="Settle threads automatically"

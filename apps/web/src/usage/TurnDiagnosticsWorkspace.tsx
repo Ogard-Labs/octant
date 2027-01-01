@@ -364,7 +364,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
   ) : (
     <OctantEmpty
       layout="line"
-      detail="Turns are recorded when they end. Widen the range or clear a filter."
+      detail="Widen the range or clear a filter."
       title="No turns in this range"
     />
   );
@@ -430,9 +430,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
                 Updated {relativeTimeLabel(state.report.generatedAt)}
               </span>
             )}
-            <UsageInfoMark label="About these figures">
-              {`How Octant's turns ended, across every provider. ${zoneWords}.`}
-            </UsageInfoMark>
+            <UsageInfoMark label="About these figures">{`${zoneWords}.`}</UsageInfoMark>
             {range}
             <OctantButton
               aria-controls="turn-diagnostics-filters"

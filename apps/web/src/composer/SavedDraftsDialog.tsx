@@ -136,7 +136,11 @@ export function SavedDraftsDialog(props: {
         </OctantAlert>
       )}
       {props.entries.length === 0 ? (
-        <OctantEmpty layout="line" title="No saved drafts" />
+        <OctantEmpty
+          detail="Saved drafts stay on this computer until restored."
+          layout="line"
+          title="No saved drafts"
+        />
       ) : (
         <>
           <div className="saved-drafts__search">

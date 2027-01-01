@@ -101,8 +101,8 @@ export function ProjectBrandKitSection(props: ProjectBrandKitSectionProps) {
     <section aria-label="Brand kit" className="project-provider-policy project-brand-kit">
       <div className="project-provider-policy__header">
         <p>
-          Designs in this Project can use these with the brand theme. Fonts are the ones already on
-          the computer; Octant downloads none.
+          Designs in this Project can use this Project's colors and fonts with the brand theme.
+          Fonts are the ones already on the computer; Octant downloads none.
           {props.project.type === THREAD_ROUTE.text
             ? null
             : " A design system (DESIGN.md) with tokens takes the place of this kit."}

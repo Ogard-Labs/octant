@@ -2801,7 +2801,6 @@ function ProviderCatalogSection(props: {
           // A provider's setup replaces the catalog's lists, so it stands
           // without the fold's own row above it.
           {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-          state="Every provider Octant can set up"
           title="Provider catalog"
         >
           <ProviderCatalogView
@@ -3373,7 +3372,7 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
           <SettingRow
             description={
               <span className="settings-font-sample settings-font-sample--transcript">
-                A reply in a thread, at this size.
+                Sample text
               </span>
             }
             focused={focusedSetting === settingId("transcript-text-size")}
@@ -3950,6 +3949,7 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
         </SettingRow>
         {resetBoundsAvailable ? (
           <SettingRow
+            more="Your data is kept."
             focused={focusedSetting === settingId("reset-window-bounds")}
             label="Window size and position"
             scope="app"

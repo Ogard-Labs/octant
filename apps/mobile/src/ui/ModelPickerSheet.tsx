@@ -309,7 +309,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                     ? t("No models match.")
                     : shelf === "favorites"
                       ? t("Tap the star beside a model to save it here.")
-                      : t("Models you choose will appear here.")}
+                      : t("No recent models yet.")}
                 </Text>
               ) : null}
               {visible.map(({ model, group }, index) => {

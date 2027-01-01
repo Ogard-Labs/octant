@@ -130,13 +130,12 @@ const STRICT_ONLY = "With Strict off there is no limit.";
  */
 const SECTIONS: ReadonlyArray<{
   readonly title: string;
-  /** What the section's limits have in common, since their own sentences wait behind their names. */
-  readonly note: string;
+  /** What the section's limits have in common, when not obvious from the heading. */
+  readonly note?: string;
   readonly rows: ReadonlyArray<LimitRow>;
 }> = [
   {
     title: "Tool steps",
-    note: "How much of an agent's work Octant keeps, and how far it goes on by itself.",
     rows: [
       {
         key: "toolStepsPerTurn",
@@ -172,7 +171,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Wake-ups and messages",
-    note: "How often a thread may start again by itself, or because another thread wrote to it.",
     rows: [
       {
         key: "threadWakeupsWaitingLimit",
@@ -264,7 +262,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Pull requests",
-    note: "How long an agent keeps following a pull request and fixing what fails.",
     rows: [
       {
         key: "pullRequestWatchWakeLimit",
@@ -298,7 +295,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Waiting",
-    note: "How long something may wait before Octant gives it up.",
     rows: [
       {
         key: "browserWaitLimitMinutes",
@@ -340,7 +336,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Workflows",
-    note: "How much a Project's saved steps may do in one run.",
     rows: [
       {
         key: "workflowRunsActiveLimit",
@@ -589,7 +584,11 @@ export function OctantLimitsSettings(
         const missed = section.title === MISSED_WAKEUPS.section && visible(MISSED_WAKEUPS.id);
         if (rows.length === 0 && !missed) return null;
         return (
-          <SettingsSection description={section.note} key={section.title} title={section.title}>
+          <SettingsSection
+            {...(section.note === undefined ? {} : { description: section.note })}
+            key={section.title}
+            title={section.title}
+          >
             <div className="setgroup">
               {rows.map((row) => (
                 <LimitLine
@@ -673,6 +672,7 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
     <SettingsSection title="Automations">
       <div className="setgroup">
         <SettingRow
+          description="Lets an automation an agent sets up by itself at Full access start right away."
           more="Off, it waits until you turn it on. Below Full access, one on a schedule or a webhook waits either way, and one that follows new issues, pull requests or merge requests starts at once. One on a schedule or a webhook that you asked for starts at once, unless its thread has read outside content. A follow-up and a wait for another thread can start at once too. With Plan access or Strict on, none of these starts without you, except a schedule or a webhook at Full access with this switch on. One that repeats in the agent's own thread has its own rule, in the switch below."
           focused={props.focusedSetting === settingId("agent-routines-start-active")}
           label="Start agent-created automations active at Full access"
@@ -688,6 +688,7 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
           />
         </SettingRow>
         <SettingRow
+          description="Makes agents ask you before they repeat something in their own thread."
           more="Off, the automation starts at once with the access of the turn that made it, and at Full access the switch above decides that. With Strict on, agents ask either way. With Plan access they cannot set one up."
           focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
           label="Confirm automations an agent repeats in its own thread"

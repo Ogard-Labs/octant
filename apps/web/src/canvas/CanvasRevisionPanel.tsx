@@ -14,7 +14,6 @@ import { History, ReviewDiff, Undo2 } from "../ui/icons";
 
 /** The dialog that holds the form names itself by its title and its sentence. */
 export const CANVAS_REFINE_TITLE_ID = "canvas-refine-title";
-export const CANVAS_REFINE_DESCRIPTION_ID = "canvas-refine-description";
 
 export interface ReviseCanvasDraftProps {
   readonly expectedSequence: number;

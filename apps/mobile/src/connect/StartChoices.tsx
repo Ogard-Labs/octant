@@ -34,7 +34,6 @@ export function StartChoices(props: {
         />
       )}
       <Choice
-        body={MOBILE_COPY.startPairBody}
         icon="qr-code-outline"
         onPress={props.onPair}
         testID={props.testIDs.pair}
@@ -46,7 +45,7 @@ export function StartChoices(props: {
 
 function Choice(props: {
   readonly title: string;
-  readonly body: string;
+  readonly body?: string;
   readonly icon: MobileIconName;
   readonly onPress: () => void;
   readonly testID: string;
@@ -85,7 +84,7 @@ function Choice(props: {
   );
   return (
     <Pressable
-      accessibilityHint={props.body}
+      {...(props.body === undefined ? {} : { accessibilityHint: props.body })}
       accessibilityLabel={props.title}
       accessibilityRole="button"
       onPress={props.onPress}
@@ -97,7 +96,7 @@ function Choice(props: {
       </View>
       <View style={styles.words}>
         <Text style={styles.title}>{props.title}</Text>
-        <Text style={styles.body}>{props.body}</Text>
+        {props.body === undefined ? null : <Text style={styles.body}>{props.body}</Text>}
       </View>
       <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
     </Pressable>

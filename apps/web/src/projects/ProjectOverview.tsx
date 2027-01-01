@@ -963,7 +963,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                       <div className="project-overview-inspector__row">
                         <div>
                           <h3>Color</h3>
-                          <p>The Project&apos;s picture in the sidebar and in lists.</p>
                         </div>
                         <OctantMenu
                           align="end"
@@ -1023,7 +1022,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-providers`}
                     label="Provider access"
-                    summary="Choose which providers and models this Project may use"
                   >
                     <ProjectProviderPolicySection
                       disabled={archived || connectionStale}
@@ -1076,6 +1074,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-mode`}
                     label="Default access"
+                    summary="New threads only"
                   >
                     <ProjectPermissionModeSection
                       {...(props.onOpenSandboxRestrictions === undefined
@@ -1172,7 +1171,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-actions`}
                     label="Actions"
-                    summary="Run, Test, Dev and other named commands"
                   >
                     <ProjectActionsSection
                       {...(projectTerminalClient === undefined

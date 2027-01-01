@@ -1061,13 +1061,6 @@ function useTranscriptStyles() {
           letterSpacing: -0.4,
           textAlign: "center",
         },
-        emptyBody: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.body.fontSize,
-          lineHeight: mobileTypography.body.lineHeight,
-          textAlign: "center",
-          maxWidth: 280,
-        },
         promptMissing: { textAlign: "right" },
         metaText: {
           color: colors.textSecondary,

@@ -65,8 +65,8 @@ const failed = (error) => {
 const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
 
 /** What `back.js` submits or follows, the same as on the page a provider returns to. */
-function backButton(back) {
-  const textContent = "Go back to Octant";
+function backButton(back, adds = false) {
+  const textContent = adds ? "Go back to Octant to finish" : "Go back to Octant";
   if (back.kind === "app") {
     // The link holds the code, and somebody could be asked to copy it.
     const warning = "If someone sent you here, close this page and send its link to nobody.";
@@ -92,9 +92,9 @@ go.onclick = async () => {
     const done = await post("/sign-in/passkey/answer", { requestId, credential });
     if (done.status === "ok") {
       // Nothing is added before the computer that asked comes back for it.
-      if (adds) show("Almost done", "Go back to Octant to finish.");
+      if (adds) show("Almost done", "");
       else show("You are signed in", "");
-      go.replaceWith(...backButton(done.back));
+      go.replaceWith(...backButton(done.back, adds));
       // It only presses the button, which stands when this cannot be loaded.
       await import("./back.js").catch(() => undefined);
       return;

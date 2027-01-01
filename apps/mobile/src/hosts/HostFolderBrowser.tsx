@@ -46,8 +46,6 @@ interface FolderRequest {
 export function HostFolderBrowser(props: {
   readonly transport: MobileRemoteTransport;
   readonly mode: FolderBrowseMode;
-  /** What Select does with the folder, under the list. */
-  readonly hint: string;
   readonly onSelected: (folder: ChosenHostFolder) => void;
   readonly onSelecting?: ((selecting: boolean) => void) | undefined;
 }) {
@@ -388,7 +386,6 @@ export function HostFolderBrowserSheet(props: {
   readonly hostLabel: string;
   readonly transport: MobileRemoteTransport;
   readonly mode: FolderBrowseMode;
-  readonly hint: string;
   readonly testID: string;
   readonly onSelected: (folder: ChosenHostFolder) => void;
   readonly onClose: () => void;
@@ -405,7 +402,6 @@ export function HostFolderBrowserSheet(props: {
     >
       {props.visible ? (
         <HostFolderBrowser
-          hint={props.hint}
           mode={props.mode}
           onSelected={props.onSelected}
           onSelecting={setSelecting}

@@ -52,7 +52,7 @@ describe("a draft's Environment card", () => {
     expect(start).toHaveTextContent("Octant");
     expect(start).toHaveTextContent("~/Code/octant");
     expect(within(card).getByRole("group", { name: "Git" })).toHaveTextContent("mainNew worktree");
-    expect(card).not.toHaveTextContent("Nothing starts until you send.");
+    expect(card).toHaveTextContent("Nothing starts until you send.");
     // Nothing exists yet to open, measure or add to.
     expect(within(card).queryByRole("group", { name: "Running" })).toBeNull();
     expect(within(card).queryByRole("group", { name: "Usage" })).toBeNull();

@@ -1,6 +1,9 @@
 import type { CoordinatorStartingChoice, ProjectId } from "@octant/contracts";
 import { useState, type ReactNode } from "react";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
+import { Info } from "../ui/icons";
 import { ChooseBuilderFirst, type ProjectRolesClient } from "./ChooseBuilderFirst";
 import { COORDINATOR_STARTING_OPTIONS } from "./CheckoutSettingsView";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
@@ -95,6 +98,7 @@ export function CodeProjectCoordinatorStarting(props: {
     <>
       <ProjectChoiceSection<ProjectStartingChoice>
         {...shared}
+        help="The coordinator that surveys the board always needs your approval."
         label="Starting workers"
         onChoose={(next) =>
           void save("starting", {
@@ -115,6 +119,7 @@ export function CodeProjectCoordinatorStarting(props: {
       />
       <ProjectChoiceSection<ProjectReviewChoice>
         {...shared}
+        help="Runs only where workers start without asking, and only with a Builder in Model roles."
         label="Automatic worker review"
         beside={
           <ChooseBuilderFirst
@@ -168,23 +173,23 @@ function ProjectChoiceSection<Value extends string>(props: {
   return (
     <section aria-label={props.label} className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <Heading>{props.label}</Heading>
+        <div className="setrow-head">
+          <Heading className="setrow-label">{props.label}</Heading>
+          {"\u00a0"}
+          <OctantCollapsible
+            chevron="none"
+            className="setrow-more"
+            summary={<Info aria-hidden="true" size={16} />}
+            summaryClassName="setrow-more__summary"
+            summaryProps={{ "aria-label": `More about ${props.label}` }}
+          >
+            <div className="setrow-more__body">{props.rule}</div>
+          </OctantCollapsible>
+        </div>
       </header>
-      {props.refused ? (
-        <p
-          aria-live="polite"
-          className="oct-row-detail code-project-planner__help"
-          data-refused="true"
-        >
-          This choice could not be saved.
-        </p>
-      ) : props.help === undefined ? (
-        <p className="sr-only">{props.rule}</p>
-      ) : (
-        <p className="oct-row-detail code-project-planner__help" title={props.rule}>
-          {props.help}
-          <span className="sr-only"> {props.rule}</span>
-        </p>
+      {props.refused ? <OctantFieldError>This choice could not be saved.</OctantFieldError> : null}
+      {props.help === undefined || props.refused ? null : (
+        <p className="oct-row-detail code-project-planner__help">{props.help}</p>
       )}
       <div className="code-project-planner__controls">
         <OctantSelectField

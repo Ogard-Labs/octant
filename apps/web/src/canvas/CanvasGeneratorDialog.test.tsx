@@ -80,6 +80,7 @@ describe("CanvasGeneratorDialog", () => {
     );
     const dialog = screen.getByRole("dialog", { name: "New look" });
     expect(dialog).toBeVisible();
+    expect(dialog).toHaveAccessibleDescription("Starts a new thread immediately.");
     expect(screen.getByRole("heading", { level: 2, name: "New look" })).toHaveClass(
       "octant-dialog__title",
     );

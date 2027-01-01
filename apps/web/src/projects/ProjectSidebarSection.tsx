@@ -378,9 +378,9 @@ function CodeProjectViewGlyph(props: {
  * this explains that explicitly rather than leaving "no matching threads" to
  * read as data loss.
  */
-const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match.";
+const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted.";
 const CONFLICTING_COORDINATOR_FILTERS_MESSAGE =
-  "Only coordinators is on while Project conversations and Named coordinators are hidden.";
+  "Only coordinators is on while Project conversations and Named coordinators are hidden. Nothing was deleted.";
 
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {

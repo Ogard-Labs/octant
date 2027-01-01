@@ -98,13 +98,10 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   }
 
   const chips = draft.tags.length + draft.projects.length;
-  const reasonId = useId();
   const inDialog = props.onCancel !== undefined;
-  const held = inDialog && !busy && draft.title === "";
   const submit = (
     <OctantButton
       className="todo-quick-add__submit"
-      {...(held ? { "aria-describedby": reasonId } : {})}
       disabled={busy || draft.title === ""}
       onClick={() => void add()}
       type="button"

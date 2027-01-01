@@ -1860,7 +1860,6 @@ function ComputerClones(
 
       {transport === undefined ? null : (
         <HostFolderBrowserSheet
-          hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
           mode={THREAD_ROUTE.checkout}
           onClose={() => setFolderPickerTarget(undefined)}

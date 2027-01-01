@@ -155,7 +155,6 @@ import {
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
 import {
-  CANVAS_REFINE_DESCRIPTION_ID,
   CANVAS_REFINE_TITLE_ID,
   CanvasVersionHistoryPanel,
   ReviseCanvasDraft,
@@ -247,11 +246,7 @@ import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
 import { canvasMoveBlock } from "./canvasBlockOrder";
-import {
-  CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
-  CANVAS_IMAGE_PICKER_TITLE_ID,
-  CanvasImagePicker,
-} from "./CanvasImagePicker";
+import { CANVAS_IMAGE_PICKER_TITLE_ID, CanvasImagePicker } from "./CanvasImagePicker";
 import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import { decodeImageGenerationScopeId, type ImageJobThreadKind } from "@octant/contracts";
 import { canvasChartableSheets } from "@octant/domain/canvas-spreadsheet-sheet-tools";
@@ -4628,7 +4623,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <OctantDialogPresence>
         {dialog === "refine" ? (
           <OctantDialog
-            describedBy={CANVAS_REFINE_DESCRIPTION_ID}
             label="Refine artifact"
             labelledBy={CANVAS_REFINE_TITLE_ID}
             onClose={() => setDialog(undefined)}
@@ -4704,7 +4698,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <OctantDialogPresence>
         {imageAfter !== undefined && imagePicker !== undefined ? (
           <OctantDialog
-            describedBy={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
             label="Insert a picture"
             labelledBy={CANVAS_IMAGE_PICKER_TITLE_ID}
             onClose={() => setImageAfter(undefined)}
@@ -4849,11 +4842,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             className="canvas-workspace-tab__share-dialog"
             label="Share artifact"
             labelledBy="canvas-share-title"
-            // The panel's sentence describes the dialog only while the panel
-            // stands.
-            {...(snapshotOverview !== undefined && selectedVersionId !== undefined
-              ? { describedBy: "canvas-share-description" }
-              : {})}
             onClose={() => setDialog(undefined)}
             open
           >

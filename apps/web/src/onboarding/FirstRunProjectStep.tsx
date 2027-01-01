@@ -406,11 +406,13 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
 
   return (
     <div className="first-run__step">
-      {props.allowNoProject ? (
-        <div className="first-run__intro">
-          <p>A Project is a folder your agents work in. You can start without one.</p>
-        </div>
-      ) : null}
+      <div className="first-run__intro">
+        <p>
+          {props.allowNoProject
+            ? "A Project is a folder your agents work in. You can start without one."
+            : "Your access settings stay the same."}
+        </p>
+      </div>
 
       <div>
         {choices.length === 0 ? null : (

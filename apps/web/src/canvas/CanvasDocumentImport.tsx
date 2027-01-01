@@ -77,7 +77,6 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
   const fileId = useId();
   const chosenId = useId();
   const titleId = useId();
-  const reasonId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const reset = () => {
@@ -244,7 +243,6 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
           Cancel
         </OctantButton>
         <OctantButton
-          {...(file === undefined && !busy ? { "aria-describedby": reasonId } : {})}
           data-testid="canvas-import-document-submit"
           disabled={busy || file === undefined}
           type="submit"

@@ -490,7 +490,7 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 
 - The title says what the dialog is for, in one place and one role, with at most one line under it.
 - The answers stand on one bar at the foot, on a shade of its own with no line over it: the way out first and quiet, the acting answer last and filled. The title and the bar stay in view while a long dialog scrolls between them. A dialog with a dismissing answer has no close mark, and one without has exactly one.
-- An answer that cannot be given yet is quiet, and the foot says why.
+- An answer that cannot be given yet is quiet, and the foot says why when the form does not already show it.
 - What a person chooses between is rows with a radio or a check, and no box stands round an option or a group of them.
 - A dialog keeps its size while the person types or steps through it, so its answers never move.
 - A wrong or missing value gets one line under its own field, when the person leaves the field or presses the answer, and it goes as soon as the value is right. A required field that was never typed in stays quiet when left.

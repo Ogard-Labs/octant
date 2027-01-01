@@ -1496,7 +1496,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
       composerAccess.editable &&
       (selected?.mode === THREAD_ROUTE.folder || selected?.mode === THREAD_ROUTE.checkout),
   });
-  const threadHint = mode === THREAD_ROUTE.checkout ? mobileThreadHint(mode) : undefined;
+  const threadHint =
+    mode === THREAD_ROUTE.checkout || mode === THREAD_ROUTE.folder
+      ? mobileThreadHint(mode)
+      : undefined;
   const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) => {
     setLiveReadKick((count) => count + 1);
     return void sendNow(() =>

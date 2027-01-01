@@ -801,7 +801,6 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               Choose a repository
             </OctantButton>
           }
-          detail="Repositories your threads have used appear here."
           layout="line"
           title="Choose a repository to read its issues"
         />

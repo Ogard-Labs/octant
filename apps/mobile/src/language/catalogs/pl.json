@@ -6816,5 +6816,13 @@
   "Building and booting stay on the Mac.": "Budowanie i uruchamianie zostają na Macu.",
   "Nothing is scheduled.": "Nic nie zaplanowano.",
   "No to-dos yet.": "Nie ma jeszcze zadań.",
-  "No snippets yet.": "Nie ma jeszcze fragmentów."
+  "No snippets yet.": "Nie ma jeszcze fragmentów.",
+  "Thread failed or interrupted": "Wątek nie powiódł się lub został przerwany",
+  "Background turn completed": "Tura w tle zakończona",
+  "No recent models yet.": "Brak ostatnio używanych modeli.",
+  "Nothing needs you.": "Nic nie wymaga uwagi.",
+  "Select an automation.": "Wybierz automatyzację.",
+  "Choose a repository.": "Wybierz repozytorium.",
+  "This Goal is complete.": "Ten cel jest osiągnięty.",
+  "Your next message in the thread continues from the latest run.": "Twoja następna wiadomość w wątku kontynuuje od ostatniego uruchomienia."
 }

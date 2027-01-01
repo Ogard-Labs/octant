@@ -64,6 +64,9 @@ export function ProjectProviderPolicySection(props: ProjectProviderPolicySection
     <section aria-label="Provider access" className="project-provider-policy">
       <div className="project-provider-policy__header">
         <p>Applies to threads you already have too.</p>
+        {policy.mode === "all" ? null : (
+          <span className="project-provider-policy__default">Default: allow all</span>
+        )}
       </div>
       <label className="project-provider-policy__mode">
         <span>Policy</span>
