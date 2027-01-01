@@ -143,8 +143,9 @@ describe("which endpoints Voice can use", () => {
         speech: "voxtral-mini-tts-2603",
       });
 
-      // Even when OpenAI's /models response lists retired TTS or legacy transcription
-      // models and snapshots, they are omitted from suggestions on OpenAI's API.
+      // Even when OpenAI's /models response lists retired TTS, legacy transcription,
+      // or live-only realtime transcription models, only the `gpt-transcribe`
+      // recorded-clip family is offered on OpenAI's API.
       expect(
         voiceModelsOf(
           ids(
@@ -152,6 +153,8 @@ describe("which endpoints Voice can use", () => {
             "whisper-1",
             "gpt-4o-mini-transcribe-2025-03-20",
             "gpt-4o-transcribe-diarize",
+            "gpt-live-transcribe",
+            "gpt-realtime-whisper",
             "tts-1",
             "tts-1-hd-1106",
             "gpt-4o-mini-tts-2025-12-15",
@@ -162,11 +165,30 @@ describe("which endpoints Voice can use", () => {
       ).toEqual({});
       expect(
         voiceModelsOf(
-          ids("gpt-4.1", "whisper-1", "gpt-transcribe", "tts-1"),
+          ids(
+            "gpt-4.1",
+            "whisper-1",
+            "gpt-live-transcribe",
+            "gpt-realtime-whisper",
+            "gpt-transcribe",
+            "tts-1",
+          ),
           presetVoiceHintFor(openAi),
           { instance: openAi },
         ),
       ).toEqual({ transcription: "gpt-transcribe" });
+      expect(
+        voiceModelsOf(
+          ids(
+            "gpt-4.1",
+            "gpt-live-transcribe",
+            "gpt-realtime-whisper",
+            "gpt-transcribe-2026-10-01",
+          ),
+          presetVoiceHintFor(openAi),
+          { instance: openAi },
+        ),
+      ).toEqual({ transcription: "gpt-transcribe-2026-10-01" });
       expect(
         suggestedTranscriptionModelsFor(openAi, [
           {
@@ -176,11 +198,14 @@ describe("which endpoints Voice can use", () => {
               "gpt-4o-mini-transcribe",
               "gpt-4o-mini-transcribe-2025-03-20",
               "gpt-4o-transcribe-diarize",
+              "gpt-live-transcribe",
+              "gpt-realtime-whisper",
               "gpt-transcribe",
+              "gpt-transcribe-2026-10-01",
             ),
           } as never,
         ]),
-      ).toEqual(["gpt-transcribe"]);
+      ).toEqual(["gpt-transcribe", "gpt-transcribe-2026-10-01"]);
       expect(
         suggestedSynthesisModelsFor(openAi, [
           {

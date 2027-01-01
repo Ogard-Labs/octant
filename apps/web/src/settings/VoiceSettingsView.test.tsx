@@ -706,6 +706,51 @@ describe("VoiceSettingsView", () => {
     expect(screen.getByText(/800-character prompt limit and will not be sent/)).toBeVisible();
   });
 
+  it("compares OpenAI gpt-transcribe pricing against a prior whisper-1 only when the prior endpoint was OpenAI", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const snapshot = providerSnapshot({ withCustom: true });
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    let dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain(
+      "Dictation will bill OpenAI using gpt-transcribe at $0.0045/min.",
+    );
+    expect(dialog.textContent).not.toContain("25% less");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain("25% less than whisper-1 at $0.006/min");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  });
+
   it("saves the dictation language, and Automatic removes it", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();

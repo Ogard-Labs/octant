@@ -550,3 +550,87 @@ it("keys OpenAI gpt-transcribe cache on bilingual languages and keywords, refuse
   expect(makeTool()).toBeUndefined();
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+it("refuses with the OpenAI retirement reason and zero outbound requests when an offer is approved after the cutoff", async () => {
+  let clock = Date.parse("2027-02-25T23:59:59.000Z");
+  const windowId = decodeWindowId(randomUUID());
+  const scopeId = decodeImageGenerationScopeId(randomUUID());
+  const offers = new ServiceOfferService<ServiceOffer, ServiceOfferAnswer>(8, {
+    uuid: randomUUID,
+    now: () => clock,
+  });
+  const fetch = vi.fn(async () => Response.json({ text: "should never run" }));
+  const service = new ThreadTranscription();
+  const gates = createSpeechGates();
+  const openAiInstance = decodeProviderInstance({
+    id: "00000000-0000-4000-8000-00000000c010",
+    displayName: "OpenAI",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+  });
+  const tool = service.forTurn({
+    windowId,
+    threadKind: "thread.folder",
+    scopeId,
+    inPlan: () => false,
+    strict: () => true,
+    offers,
+    gates,
+    allowed: () => true,
+    root: async () => folder,
+    uuid: randomUUID,
+    recordExternalContentIngestion: () => ({
+      kind: "recorded" as const,
+      taint: { externalContentIngested: true, ingestedSources: ["octant_transcribe"] },
+    }),
+    endpoint: () =>
+      resolveSpeechEndpoint(
+        { providerInstanceId: openAiInstance.id, modelId: decodeProviderModelId("whisper-1") },
+        [openAiInstance],
+        { now: clock },
+      ),
+    adapter: (ready, prefs) =>
+      makeOpenAiCompatibleSpeechAdapter({
+        instance: ready.instance,
+        fetch,
+        credentialResolver: { has: async () => true, resolve: async () => "sk-test" },
+        transcriptionPreferences: prefs,
+        now: () => clock,
+      }),
+  });
+  if (!tool) throw new Error("expected tool before cutoff");
+
+  const pending = tool.execute({
+    name: "octant_transcribe",
+    inputJson: JSON.stringify({ relativePath: path }),
+  });
+  await vi.waitFor(() => expect(offers.listForWindow(windowId)).toHaveLength(1));
+  const [offer] = offers.listForWindow(windowId);
+  if (!offer) throw new Error("expected pending offer");
+  expect(fetch).not.toHaveBeenCalled();
+
+  // Advance clock across the February 26, 2027 UTC cutoff before answering the card.
+  clock = Date.parse("2027-02-26T00:00:00.000Z");
+  offers.claim(windowId, offer.offerId)?.settle({ status: "transcribe", rememberForThread: true });
+
+  const settled = await pending;
+  expect(settled).toMatchObject({
+    isError: true,
+    result: {
+      status: "refused",
+      reason: expect.stringMatching(/OpenAI retired whisper-1 on February 26, 2027/i),
+    },
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});

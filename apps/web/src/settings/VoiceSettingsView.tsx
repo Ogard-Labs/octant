@@ -524,10 +524,6 @@ function useLocalFallback(): string | undefined {
     : undefined;
 }
 
-/**
- * What the chosen transcription does, as the row's sentence: under the select
- * it stacked the row and pushed the select off the trailing edge.
- */
 function transcriptionDictionaryModeOf(
   settings: VoiceSettings,
   instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>,
@@ -552,6 +548,10 @@ function transcriptionDictionaryModeOf(
   return "prompt";
 }
 
+/**
+ * What the chosen transcription does, as the row's sentence: under the select
+ * it stacked the row and pushed the select off the trailing edge.
+ */
 function TranscriptionStatus(props: {
   readonly current: SpeechEndpointRef | undefined;
   readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
@@ -638,13 +638,23 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
           : `choice-${currentIndex}`;
   const fallback = useLocalFallback();
   const action = props.localChosen ? localEngineState(props.local, fallback).action : undefined;
+  const currentInstance =
+    current === undefined
+      ? undefined
+      : props.instances.find(
+          (candidate) => String(candidate.id) === String(current.providerInstanceId),
+        );
+  const currentIsOpenAi =
+    currentInstance !== undefined && isOpenAiApiSpeechEndpoint(currentInstance);
   const pendingOpenAiNote =
     pendingOpenAiChoice === undefined
       ? undefined
       : openAiTranscriptionPricingDisclosure({
           accountName: pendingOpenAiChoice.instanceName,
           targetModelId: String(pendingOpenAiChoice.modelId),
-          ...(current === undefined ? {} : { previousModelId: String(current.modelId) }),
+          ...(current !== undefined && currentIsOpenAi
+            ? { previousModelId: String(current.modelId) }
+            : {}),
         });
 
   return (
@@ -1039,14 +1049,22 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
   const now = props.now ?? Date.now();
   const effectiveOpenAiTranscriptionModel =
     typedModelId.trim().length > 0 ? typedModelId.trim() : OPENAI_TRANSCRIPTION_MODEL_PRESET;
+  const currentInstance =
+    props.current === undefined
+      ? undefined
+      : props.instances.find(
+          (candidate) => String(candidate.id) === String(props.current?.providerInstanceId),
+        );
+  const currentIsOpenAi =
+    currentInstance !== undefined && isOpenAiApiSpeechEndpoint(currentInstance);
   const openAiTranscriptionNote =
     props.direction === "transcription" && selectedIsOpenAi && selectedInstance !== undefined
       ? openAiTranscriptionPricingDisclosure({
           accountName: selectedInstance.displayName,
           targetModelId: effectiveOpenAiTranscriptionModel,
-          ...(props.current === undefined
-            ? {}
-            : { previousModelId: String(props.current.modelId) }),
+          ...(props.current !== undefined && currentIsOpenAi
+            ? { previousModelId: String(props.current.modelId) }
+            : {}),
         })
       : undefined;
   const dialogDescription =
@@ -1143,18 +1161,6 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           providerInstanceId: providerInstanceId as ProviderInstanceId,
           modelId: modelId as ProviderModelId,
         };
-        if (props.direction === "transcription") {
-          if (submittedInstance !== undefined && isOpenAiApiSpeechEndpoint(submittedInstance)) {
-            const cutoff = openAiTranscriptionRetirementCutoffForModel(modelId);
-            if (cutoff !== undefined && now >= cutoff.retiresAtMs) {
-              setProblem({
-                field: "model",
-                text: `OpenAI retired ${modelId} on ${cutoff.dateLabel}. Choose ${OPENAI_TRANSCRIPTION_MODEL_PRESET}, another provider, or Apple Speech.`,
-              });
-              return;
-            }
-          }
-        }
         if (props.direction === "synthesis") {
           props.onSave({ ...ref, voice: voice as SpeechSynthesisVoice });
         } else {

@@ -11,7 +11,7 @@ import {
 import {
   isOpenAiApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
-  isRetiredOpenAiTranscriptionModelId,
+  isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
   isSpeechEligibleInstance,
   openAiSpeechAuthenticationProblem,
@@ -56,7 +56,7 @@ export function voiceModelsOf(
   ) {
     return {};
   }
-  const excludeRetiredOpenAiSpeech = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
+  const isOpenAi = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
   const ids = (models ?? []).map((model) => String(model.id));
   const pick = (
     hinted: string | undefined,
@@ -68,11 +68,13 @@ export function voiceModelsOf(
     }
     return ids.find((id) => pattern.test(id) && allow(id));
   };
+  // On OpenAI's API, offer only the `gpt-transcribe` recorded-clip family
+  // (excluding both retiring legacy models and live-only realtime models).
   const transcription = pick(hint?.transcription, TRANSCRIPTION_ID, (id) =>
-    excludeRetiredOpenAiSpeech ? !isRetiredOpenAiTranscriptionModelId(id) : true,
+    isOpenAi ? isOpenAiGptTranscribeModelId(id) : true,
   );
   const speech = pick(hint?.speech, SPEECH_ID, (id) =>
-    excludeRetiredOpenAiSpeech ? !isRetiredOpenAiTtsModelId(id) : true,
+    isOpenAi ? !isRetiredOpenAiTtsModelId(id) : true,
   );
   return {
     ...(transcription === undefined ? {} : { transcription }),
@@ -123,8 +125,9 @@ export function suggestedTranscriptionModelsFor(
     (state) => String(state.instanceId) === String(instance.id),
   );
   const isOpenAi = isOpenAiApiBaseUrl(instance.configuration.baseUrl);
-  const allowTranscription = (id: string) =>
-    isOpenAi ? !isRetiredOpenAiTranscriptionModelId(id) : true;
+  // On OpenAI's API, suggest only the `gpt-transcribe` recorded-clip family
+  // (never retiring legacy models or live-only realtime models).
+  const allowTranscription = (id: string) => (isOpenAi ? isOpenAiGptTranscribeModelId(id) : true);
   const preset = isOpenAi
     ? endpointPreset("openai-api")
     : endpointPresetForUrl(instance.configuration.baseUrl);

@@ -111,6 +111,7 @@ describe("speech endpoint policy", () => {
     const resolution = resolveSpeechEndpoint(
       { providerInstanceId: compatibleId as never, modelId: "whisper-1" as never },
       instances,
+      { now: Date.parse("2027-01-01T00:00:00.000Z") },
     );
     expect(resolution.status).toBe("ready");
     if (resolution.status !== "ready") throw new Error("expected ready");

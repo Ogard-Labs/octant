@@ -881,12 +881,21 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   `languages[]` with legacy `language`). Voice settings keep the primary
   language in `language` (so single-language engines such as Apple Speech keep
   working) and store `languages` only when two or more languages are chosen;
-  `octant_transcribe` includes effective normalized languages and effective
-  keywords/prompt/context bias in its cache key. Voice settings choose
+  advancing the SQLite store version for `voice.languages` means a data
+  directory opened by this build cannot be downgraded to an older Octant build
+  (an older build refuses the store as too new rather than failing to decode
+  saved settings, while newer windows talking to an older host strip
+  `voice.languages` on save fallback). `octant_transcribe` includes effective
+  normalized languages and effective keywords/prompt/context bias in its cache
+  key. Voice settings choose
   transcription from one menu: Off, then each enabled OpenAI-compatible endpoint
-  with the transcription model it lists or its preset knows, saved on choice
+  with the transcription model it lists or its preset knows (restricting OpenAI
+  API suggestions to the `gpt-transcribe` recorded-clip family, excluding both
+  retiring legacy models and live-only realtime models), saved on choice
   (confirming selected account, effective model, and pricing consequence before
-  switching to OpenAI `gpt-transcribe` at `$0.0045/min`), with Other model… for
+  switching to OpenAI `gpt-transcribe` at `$0.0045/min`, showing OpenAI pricing
+  only on OpenAI API endpoints and comparing against the prior OpenAI model rate
+  only when the prior endpoint was also on OpenAI's API), with Other model… for
   a typed id; a Test microphone row plays a ten-second clip back in the window
   and sends it to the transcription route only on request. An endpoint page, and
   Add endpoint's last step, offer the endpoint's voice models to Voice settings
