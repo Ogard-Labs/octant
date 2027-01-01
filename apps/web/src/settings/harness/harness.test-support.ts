@@ -67,6 +67,20 @@ export const GATEWAY = instance(
   },
 );
 
+export const PLAN = instance(
+  "44444444-4444-4444-8444-444444444404",
+  "ChatGPT plan",
+  "openai-compatible",
+  {
+    kind: "openai-compatible-http",
+    baseUrl: "https://api.openai.com/v1",
+    authentication: "bearer",
+    oauthDescriptorId: "chatgpt-plan",
+    protocol: "responses",
+    manualModelIds: [],
+  },
+);
+
 export const LOCAL = instance("44444444-4444-4444-8444-444444444402", "Local models", "ollama", {
   kind: "ollama-native-http",
   baseUrl: "http://127.0.0.1:11434",
@@ -173,8 +187,18 @@ export function harnessProviders(
 }
 
 /** The harness's switch and limits, with what a screen asks of them. */
-export function harnessControl(enabled = true, busy = false) {
-  const onChange = vi.fn<OctantHarnessControl["onChange"]>();
+export function harnessControl(enabled = true, facts: Partial<OctantHarnessControl> = {}) {
+  const onChange = vi.fn<OctantHarnessControl["onChange"]>(async () => true);
   const settings = defaultOctantHarnessSettings(enabled);
-  return { control: { settings, busy, onChange }, settings, onChange };
+  const control: OctantHarnessControl = {
+    settings,
+    opening: false,
+    busy: false,
+    onChange,
+    ...facts,
+  };
+  return { control, settings, onChange };
 }
+
+/** The harness on a computer older than its switch. */
+export const OLDER_HARNESS = harnessControl(true, { settings: undefined }).control;

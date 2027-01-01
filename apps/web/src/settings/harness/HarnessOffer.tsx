@@ -18,7 +18,7 @@ export function HarnessOffer(props: {
   const [offered, setOffered] = useState(off);
   if (off && !offered) setOffered(true);
   if (props.harness === undefined || settings === undefined || !(offered || off)) return null;
-  const { busy, onChange } = props.harness;
+  const { onChange } = props.harness;
   return (
     <div className="host-settings__field harness-offer">
       <div>
@@ -30,9 +30,8 @@ export function HarnessOffer(props: {
       <OctantSwitch
         checked={settings.enabled}
         describedBy={`${id}-need`}
-        disabled={busy}
         label="Octant Harness"
-        onCheckedChange={(enabled) => onChange({ ...settings, enabled })}
+        onCheckedChange={(enabled) => void onChange({ enabled })}
       />
     </div>
   );

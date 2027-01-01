@@ -2504,7 +2504,7 @@ describe("ProviderSettingsView", () => {
     expect(onModelContextWindowChange).toHaveBeenLastCalledWith(id, "deployment-c", undefined);
   });
 
-  it("shows the stored window again when saving an override is refused, so it can be retried", async () => {
+  it("keeps a context window the computer refused, says so, and sends it again", async () => {
     const user = userEvent.setup();
     const onModelContextWindowChange = vi.fn(async () => false);
     renderExpanded(
@@ -2531,9 +2531,55 @@ describe("ProviderSettingsView", () => {
     await openModel(user, "Deployment A");
     const field = screen.getByLabelText("Context window for deployment-a");
     await user.type(field, "131072{Enter}");
-    await waitFor(() => expect(field).toHaveValue(""));
-    await user.type(field, "131072{Enter}");
+    expect(await screen.findByText(/Couldn't save this context window\./)).toBeVisible();
+    expect(field).toHaveValue("131072");
+    expect(field).toHaveAccessibleDescription(/Couldn't save this context window\./);
+
+    // Going to Retry is not leaving the box, and Retry hands the focus back to it.
+    await user.tab();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toHaveFocus();
+    expect(onModelContextWindowChange).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Enter}");
     expect(onModelContextWindowChange).toHaveBeenCalledTimes(2);
+    expect(onModelContextWindowChange).toHaveBeenLastCalledWith(id, "deployment-a", 131_072);
+    expect(field).toHaveFocus();
+  });
+
+  it("says a context window it cannot read, and keeps it in the box", async () => {
+    const user = userEvent.setup();
+    const onModelContextWindowChange = vi.fn(async () => true);
+    renderExpanded(
+      <ModelEndpointSettingsView
+        {...fixture({
+          instance: foundryProvider(),
+          observed: observation({
+            models: [
+              {
+                id: "deployment-a" as never,
+                displayName: "deployment-a",
+                source: "manual",
+                verification: "unverified",
+                reasoning: "unsupported",
+                inputModalities: ["text"],
+                options: [],
+              },
+            ],
+          }),
+        })}
+        onModelContextWindowChange={onModelContextWindowChange}
+      />,
+    );
+    await openModel(user, "Deployment A");
+    const field = screen.getByLabelText("Context window for deployment-a");
+    await user.type(field, "128K{Enter}");
+    expect(screen.getByText("Write a whole number of tokens, such as 200000.")).toBeVisible();
+    expect(field).toBeInvalid();
+    expect(field).toHaveValue("128K");
+    expect(onModelContextWindowChange).not.toHaveBeenCalled();
+
+    await user.clear(field);
+    expect(screen.queryByText("Write a whole number of tokens, such as 200000.")).toBeNull();
   });
 
   it("lets an Ollama model take a larger context window, held to the window it was trained for", async () => {

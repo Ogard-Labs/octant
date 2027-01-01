@@ -1,9 +1,11 @@
 import type { ProviderInstanceId } from "@octant/contracts";
+import { isMediaProfileDriverKind } from "@octant/domain/provider-policy";
 import { useState, type ReactNode } from "react";
 import { HarnessProviderRow, harnessProviderState } from "../../providers/HarnessProviderRow";
 import type { ProviderListHarness } from "../../providers/ProviderSettingsList";
 import type { ProviderSettingsViewProps } from "../../providers/ProviderSettingsView";
 import type { ProviderProbeFailure } from "../../providers/useProviderController";
+import { SettingsSkeletonRows } from "../primitives";
 import { AddProviderFlow, type AddEndpointLinks, type EndpointOpening } from "./AddProviderFlow";
 import type { OctantHarnessControl } from "./harnessPage";
 import { useEndpointStates } from "./useEndpointStates";
@@ -12,8 +14,7 @@ export interface HarnessAmongProvidersInput {
   readonly providers: Omit<ProviderSettingsViewProps, "discovery" | "harness">;
   readonly probeFailures: ReadonlyMap<ProviderInstanceId, ProviderProbeFailure>;
   readonly links: AddEndpointLinks;
-  /** Undefined until the computer's settings are read. */
-  readonly control: OctantHarnessControl | undefined;
+  readonly control: OctantHarnessControl;
   /** Shows the harness's page, on an endpoint's own when one is named. */
   readonly onOpenHarness: (opening?: EndpointOpening) => void;
 }
@@ -32,15 +33,21 @@ export function useHarnessAmongProviders(input: HarnessAmongProvidersInput): {
   const { providers, control, onOpenHarness } = input;
   const [adding, setAdding] = useState<"provider" | "endpoint">();
   const states = useEndpointStates({ ...providers, probeFailures: input.probeFailures });
-  const settings = control?.settings;
-  // A host older than the switch always runs it, and says so by its endpoints.
-  const enabled = settings?.enabled ?? true;
+  const { settings, opening } = control;
+  // Where the switch isn't known the endpoints say it: a host keeps threads off
+  // them while the harness is off, and one older than the switch always runs it.
+  const observed = providers.presentationObservedByInstance ?? providers.observedByInstance;
+  const enabled =
+    settings?.enabled ??
+    states.endpoints.every((instance) => observed.get(instance.id)?.threadsOff === undefined);
   const turnOn =
-    control === undefined || settings === undefined || settings.enabled
+    settings === undefined || settings.enabled
       ? undefined
-      : () => control.onChange({ ...settings, enabled: true });
-  const shown =
-    control !== undefined && ((settings?.enabled ?? false) || states.endpoints.length > 0);
+      : () => control.onChange({ enabled: true });
+  const shown = settings?.enabled === true || states.endpoints.length > 0;
+  const anotherIsOn = providers.instances.some(
+    (instance) => instance.enabled && !isMediaProfileDriverKind(instance.driverKind),
+  );
   const state = harnessProviderState(
     enabled,
     states.endpoints.map((instance) => ({ instance, ...states.describe(instance) })),
@@ -52,20 +59,27 @@ export function useHarnessAmongProviders(input: HarnessAmongProvidersInput): {
           standing: state.standing,
           row: (
             <HarnessProviderRow
-              disabled={providers.busy || providers.status !== "ready" || control.busy}
+              // Its switch keeps its place while the settings are read.
+              disabled={providers.busy || providers.status !== "ready" || opening}
               key="octant-harness"
               onAddEndpoint={() => setAdding("endpoint")}
               onEnabledChange={
-                settings === undefined
+                settings === undefined && !opening
                   ? undefined
-                  : (next) => control.onChange({ ...settings, enabled: next })
+                  : (next) => void control.onChange({ enabled: next })
               }
               onOpen={() => onOpenHarness()}
               state={state}
             />
           ),
         }
-      : undefined,
+      : // It may be on without an endpoint, so the page can't say yet that no provider is.
+        opening && !anotherIsOn
+        ? {
+            standing: "opening",
+            row: <SettingsSkeletonRows key="octant-harness" label="Reading settings…" rows={1} />,
+          }
+        : undefined,
     onAddProvider: () => setAdding("provider"),
     addDialog: (
       <AddProviderFlow

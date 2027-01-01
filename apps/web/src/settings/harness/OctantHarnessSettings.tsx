@@ -13,7 +13,12 @@ import {
   ModelEndpointSettingsView,
   type ModelEndpointSettingsViewProps,
 } from "../ModelEndpointSettingsView";
-import { SettingAnchor, SettingsEmptyRow, SettingsSection } from "../primitives";
+import {
+  SettingAnchor,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsSkeletonRows,
+} from "../primitives";
 import { settingId } from "../registry";
 import type { AddEndpointLinks, EndpointOpening } from "./AddProviderFlow";
 import { EndpointModels } from "./EndpointModels";
@@ -23,6 +28,7 @@ import { HarnessLimits } from "./HarnessLimits";
 import { HarnessSwitchRow } from "./HarnessSwitchRow";
 import { HarnessTools } from "./HarnessTools";
 import type { OctantHarnessControl } from "./harnessPage";
+import { useHarnessChanges } from "./useHarnessChanges";
 
 export interface OctantHarnessSettingsProps {
   readonly focusedSetting: SettingsSettingId | undefined;
@@ -55,6 +61,7 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
   const { focusedSetting, harness, providerController, routingClient, onEndpointOpenChange } =
     props;
   const { settings } = harness;
+  const { change, problemAt } = useHarnessChanges(harness);
   const [endpointOpen, setEndpointOpen] = useState(false);
   // Adding an endpoint can give it a role; the Advisor then reads the roles
   // again rather than keep a record whose version the host has moved past.
@@ -72,8 +79,8 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
   const onModelPriceChange = settings === undefined ? undefined : changePrice;
   const endpoints = onModelPriceChange === undefined ? withoutPrice : props.endpoints;
   const presentation = endpoints.presentationObservedByInstance ?? endpoints.observedByInstance;
-  const busy = endpoints.busy || endpoints.status !== "ready";
-  const inUse = endpoints.instances.filter(isModelEndpoint).filter(({ enabled }) => enabled);
+  const known = endpoints.instances.filter(isModelEndpoint);
+  const inUse = known.filter(({ enabled }) => enabled);
   return (
     <>
       {settings === undefined ? null : (
@@ -81,10 +88,10 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
           <SettingsSection title="Octant Harness" titleHidden>
             <div className="setgroup">
               <HarnessSwitchRow
-                busy={harness.busy}
                 focused={focused("octant-harness-enabled")}
-                onChange={harness.onChange}
+                onChange={change}
                 place="own-page"
+                problem={problemAt("enabled")}
                 settings={settings}
               />
             </div>
@@ -109,7 +116,9 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
       />
       <div className="settings-section-stack" hidden={endpointOpen}>
         <SettingsSection
-          description={`What the model picker offers from your endpoints. A model's name opens its context window${
+          description={`What the model picker offers ${
+            settings?.enabled === false ? "once Octant Harness is on" : "from your endpoints"
+          }. A model's name opens its context window${
             onModelPriceChange === undefined ? "" : " and price"
           }.`}
           title="Models"
@@ -120,16 +129,23 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
             settingId="harness-models"
           >
             {inUse.length === 0 ? (
-              <SettingsEmptyRow>
-                No models yet. They come with the endpoints you add.
-              </SettingsEmptyRow>
+              known.length === 0 && endpoints.status === "loading" ? (
+                <SettingsSkeletonRows label="Loading models" />
+              ) : (
+                <SettingsEmptyRow>
+                  {known.length > 0
+                    ? "Every endpoint is off. Turn one on to list its models."
+                    : endpoints.status === "ready"
+                      ? "No models yet. They come with the endpoints you add."
+                      : "No models to show while disconnected."}
+                </SettingsEmptyRow>
+              )
             ) : (
               <EndpointModels
                 endpoints={inUse.map((instance) => ({
                   instance,
                   observed: presentation.get(instance.id),
                   disabled:
-                    busy ||
                     endpoints.probingIds.has(instance.id) ||
                     endpoints.updatingIds?.has(instance.id) === true,
                 }))}
@@ -164,9 +180,12 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
               />
             )}
             <HarnessTools client={props.blockedToolsClient} focused={focused("harness-tools")} />
-            <div aria-busy={harness.busy} inert={harness.busy}>
-              <HarnessLimits onChange={harness.onChange} settings={settings} />
-            </div>
+            <HarnessLimits
+              onChange={change}
+              problemAt={problemAt}
+              saving={harness.busy}
+              settings={settings}
+            />
           </>
         )}
       </div>

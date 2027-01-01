@@ -1,9 +1,9 @@
 import type { OctantHarnessSettings } from "@octant/contracts/shell";
+import type { ReactNode } from "react";
 import { OctantBadge } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantSwitch } from "../../ui/base/OctantSwitch";
 import { SettingRow } from "../primitives";
-import type { OctantHarnessControl } from "./harnessPage";
 
 const MORE =
   "How it works can still change. Turning it off keeps your endpoints, their keys and your threads, and a turn it is running finishes. A workflow that needs it pauses. Voice, images and thread titles can go on using the endpoints.";
@@ -15,9 +15,10 @@ const MORE =
 export function HarnessSwitchRow(props: {
   readonly place: "experimental" | "own-page";
   readonly settings: OctantHarnessSettings;
-  readonly busy: boolean;
-  readonly onChange: OctantHarnessControl["onChange"];
+  readonly onChange: (change: Pick<OctantHarnessSettings, "enabled">) => void;
   readonly focused?: boolean;
+  /** Why the last press did not last, where the page around it doesn't say so. */
+  readonly problem?: ReactNode;
   /** Opens its page, from a place that is not that page. */
   readonly onOpenPage?: (() => void) | undefined;
 }) {
@@ -35,6 +36,7 @@ export function HarnessSwitchRow(props: {
       {...(props.focused === undefined ? {} : { focused: props.focused })}
       label={label}
       more={MORE}
+      problem={props.problem}
       scope="host"
       settingId={ownPage ? "octant-harness-enabled" : "octant-harness"}
     >
@@ -46,9 +48,8 @@ export function HarnessSwitchRow(props: {
         )}
         <OctantSwitch
           checked={settings.enabled}
-          disabled={props.busy}
           label={label}
-          onCheckedChange={(enabled) => props.onChange({ ...settings, enabled })}
+          onCheckedChange={(enabled) => props.onChange({ enabled })}
         />
       </div>
     </SettingRow>

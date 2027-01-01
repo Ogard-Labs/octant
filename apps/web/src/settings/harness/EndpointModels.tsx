@@ -5,7 +5,7 @@ import type {
   ProviderObservedState,
 } from "@octant/contracts";
 import { modelCarriesAppManagedTools } from "@octant/domain";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { ModelContextWindowField } from "../../providers/ModelContextWindowField";
 import type { ProviderSettingsViewProps } from "../../providers/ProviderSettingsView";
 import { readableModelId } from "../../providers/providerModelLabel";
@@ -19,6 +19,7 @@ import { SettingsCompactRow, SettingsFold } from "../primitives";
 import type { ModelEndpointInstance } from "./endpointStatus";
 import { modelFactsLine } from "./modelFacts";
 import { ModelPriceFields } from "./ModelPriceFields";
+import { runsOnPlan } from "./useEndpointStates";
 
 type ModelFilter = "shown" | "hidden" | "all";
 
@@ -29,6 +30,7 @@ export interface EndpointWithModels {
   readonly instance: ModelEndpointInstance;
   /** Last observed facts, kept while a check runs; presentation only. */
   readonly observed: ProviderObservedState | undefined;
+  /** While it is checked or read, its models are neither shown, hidden nor checked. */
   readonly disabled: boolean;
 }
 
@@ -67,13 +69,16 @@ export function EndpointModels(props: EndpointModelsProps) {
   const [filter, setFilter] = useState<ModelFilter>("all");
   const [foldChoices, setFoldChoices] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [verifying, setVerifying] = useState<string>();
-  const [verifyResult, setVerifyResult] = useState<{
+  /** What the last check or switch came to, where that is not plain from the row. */
+  const [outcome, setOutcome] = useState<{
     readonly tone: "success" | "neutral" | "warning";
     readonly text: string;
   }>();
-  const hidden = new Set(
-    props.hiddenModels.map((ref) => modelKey(ref.providerInstanceId, ref.modelId)),
-  );
+  // Shown as it is sent, and the next switch builds on it, so none undoes another.
+  const [sentHidden, setSentHidden] = useState<ReadonlyArray<HiddenProviderModelRef>>();
+  const newestSent = useRef(sentHidden);
+  const hiddenModels = sentHidden ?? props.hiddenModels;
+  const hidden = new Set(hiddenModels.map((ref) => modelKey(ref.providerInstanceId, ref.modelId)));
   const isHidden = (endpoint: EndpointWithModels, model: ProviderModel) =>
     hidden.has(modelKey(endpoint.instance.id, model.id));
   const modelsOf = (endpoint: EndpointWithModels) => endpoint.observed?.models ?? [];
@@ -83,7 +88,9 @@ export function EndpointModels(props: EndpointModelsProps) {
     0,
   );
   const search = query.trim().toLowerCase();
-  const narrowed = search !== "" || filter !== "all";
+  const asked = query !== "" || filter !== "all";
+  // With no model at any endpoint there is nothing to narrow, and each endpoint says why.
+  const narrowed = asked && total > 0;
   const rowsOf = (endpoint: EndpointWithModels) =>
     modelsOf(endpoint).filter((model) => {
       if (filter !== "all" && isHidden(endpoint, model) !== (filter === "hidden")) return false;
@@ -96,22 +103,32 @@ export function EndpointModels(props: EndpointModelsProps) {
 
   const setShown = (endpoint: EndpointWithModels, modelId: ProviderModelId, shown: boolean) => {
     const key = modelKey(endpoint.instance.id, modelId);
-    const next = props.hiddenModels.filter(
+    const next = hiddenModels.filter(
       (ref) => modelKey(ref.providerInstanceId, ref.modelId) !== key,
     );
     if (!shown) next.push({ providerInstanceId: endpoint.instance.id, modelId });
-    void props.onHiddenModelsChange(next);
+    newestSent.current = next;
+    setSentHidden(next);
+    setOutcome(undefined);
+    void props.onHiddenModelsChange(next).then((taken) => {
+      // A later switch carries this change with it, and its answer stands for both.
+      if (newestSent.current !== next) return;
+      setSentHidden(undefined);
+      if (!taken) {
+        setOutcome({ tone: "warning", text: "Couldn't save what the model picker shows." });
+      }
+    });
   };
   const verify = (endpoint: EndpointWithModels, modelId: ProviderModelId) => {
     setVerifying(modelKey(endpoint.instance.id, modelId));
-    setVerifyResult(undefined);
+    setOutcome(undefined);
     void props
       .onVerifyModelTools(endpoint.instance.id, modelId)
-      .then((outcome) => {
-        setVerifyResult(
-          outcome === "supported"
+      .then((verified) => {
+        setOutcome(
+          verified === "supported"
             ? { tone: "success", text: `${String(modelId)} can use Octant's tools.` }
-            : outcome === "unsupported"
+            : verified === "unsupported"
               ? {
                   tone: "neutral",
                   text: `${String(modelId)} answered without calling a tool. Tools stay off.`,
@@ -150,7 +167,7 @@ export function EndpointModels(props: EndpointModelsProps) {
 
   return (
     <>
-      {total === 0 ? null : (
+      {total === 0 && !asked ? null : (
         <>
           <div className="endpoint-models__tools">
             <OctantInput
@@ -182,15 +199,15 @@ export function EndpointModels(props: EndpointModelsProps) {
             </OctantToggleGroup>
           </div>
           <div aria-live="polite" className="endpoint-models__status">
-            {verifyResult === undefined ? null : (
-              <OctantAlert layout="row" role="status" tone={verifyResult.tone}>
-                {verifyResult.text}
+            {outcome === undefined ? null : (
+              <OctantAlert layout="row" role="status" tone={outcome.tone}>
+                {outcome.text}
               </OctantAlert>
             )}
           </div>
         </>
       )}
-      {total > 0 && listed.every(({ rows }) => rows.length === 0) && narrowed ? (
+      {narrowed && listed.length === 0 ? (
         // The filter can empty the list as the search can, so the way back
         // clears both and is named for what is set.
         <p className="endpoint-models__none" role="status">
@@ -276,7 +293,8 @@ function ModelRow(props: {
     ? observed?.toolChecks?.find((check) => String(check.modelId) === String(model.id))
     : undefined;
   const editable = onModelContextWindowChange !== undefined || onModelPriceChange !== undefined;
-  const facts = modelFactsLine(model);
+  const onPlan = runsOnPlan(instance);
+  const facts = modelFactsLine(model, onPlan);
   return (
     <li className="endpoint-models__row">
       <SettingsCompactRow
@@ -290,7 +308,6 @@ function ModelRow(props: {
                         Context window
                       </span>
                       <ModelContextWindowField
-                        disabled={disabled}
                         model={model}
                         onChange={(contextWindow) =>
                           onModelContextWindowChange(instance.id, model.id, contextWindow)
@@ -300,9 +317,9 @@ function ModelRow(props: {
                   )}
                   {onModelPriceChange === undefined ? null : (
                     <ModelPriceFields
-                      disabled={disabled}
                       model={model}
                       onChange={(price) => onModelPriceChange(instance.id, model.id, price)}
+                      onPlan={onPlan}
                     />
                   )}
                 </div>

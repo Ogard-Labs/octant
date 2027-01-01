@@ -45,9 +45,8 @@ export function ExperimentalSettings(props: {
           />
           {harness.settings === undefined ? null : (
             <HarnessSwitchRow
-              busy={harness.busy}
               focused={focusedSetting === settingId("octant-harness")}
-              onChange={harness.onChange}
+              onChange={(change) => void harness.onChange(change)}
               onOpenPage={props.onOpenHarness}
               place="experimental"
               settings={harness.settings}

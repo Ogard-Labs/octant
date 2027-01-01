@@ -434,7 +434,11 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
   const { instance } = props;
   return (
     <SettingsSection
-      description="Shown models appear in the model picker and in Model roles."
+      description={
+        props.observed?.threadsOff === undefined
+          ? "Shown models appear in the model picker and in Model roles."
+          : "Shown models appear in Model roles, and in the model picker once Octant Harness is on."
+      }
       title="Models"
     >
       {/* One group: Use this endpoint is its first row and the models follow
@@ -459,7 +463,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
           />
         </SettingRow>
         <EndpointModels
-          endpoints={[{ instance, observed: props.observed, disabled: props.disabled }]}
+          endpoints={[{ instance, observed: props.observed, disabled: props.checking }]}
           folded={false}
           hiddenModels={props.hiddenModels}
           onHiddenModelsChange={props.onHiddenModelsChange}

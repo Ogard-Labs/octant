@@ -70,6 +70,12 @@ export function signInOfferOf(instance: ModelEndpointInstance): SubscriptionOAut
   return boundSubscriptionOffer(instance);
 }
 
+/** Whether the endpoint runs on a plan the person pays for, where no request is billed by the token. */
+export function runsOnPlan(instance: ModelEndpointInstance): boolean {
+  const offer = signInOfferOf(instance);
+  return offer !== undefined && SIGN_IN_ENDPOINTS[offer.descriptor.descriptorId]?.plan === true;
+}
+
 /**
  * Which endpoints there are and the state each is in, read once for a page:
  * the endpoint rows, the dialog that adds one and Octant Harness's own row say

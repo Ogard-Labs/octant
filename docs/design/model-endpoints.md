@@ -226,7 +226,10 @@ endpoint's models are a fold under its name, which says how many there are and
 how many are hidden. A fold of at most twelve is open to begin with. One search
 and one choice of Shown, Hidden or All cover all of them, open the folds they
 find something in and leave out the rest. An endpoint's own page lists its
-models the same way, without the fold.
+models the same way, without the fold. With nothing to list, the section says
+which it is: the endpoints are still being read, there is none, or every one of
+them is off. While Octant Harness is off it says that the model picker offers
+these once it is on.
 
 A model's row has its name, with its id in the tooltip, its context window and
 price in one line, the plain tags "Reads images" and "No tools · Verify tools",
@@ -242,10 +245,16 @@ for it:
   Input and output go together, and without a price of its own a cached token
   costs what an input token does. Empty boxes show Octant's own price list,
   which then applies, so clearing them goes back to it. The three are one
-  setting, saved when the person leaves them or presses Enter, so half a price
-  is never sent. Every estimate of what a request on that model cost uses it,
-  whoever asked: a thread, an agent, the Advisor, a summary or a review. The
-  line under the boxes says that the service bills its own price.
+  setting, so half a price is never sent. Every estimate of what a request on
+  that model cost uses it, whoever asked: a thread, an agent, the Advisor, a
+  summary or a review. The line under the boxes says that the service bills its
+  own price. A ChatGPT plan bills nothing by the token, so there the line says
+  that instead, and the row names a price only where the person entered one.
+
+Both are saved when the person leaves their boxes or presses Enter, and no box
+closes while a save or a check runs: what is typed meanwhile stays, and so does
+the cursor. What cannot be read as a number or is refused also stays in the box,
+with what is wrong under it, and a refused one has **Retry**.
 
 ### Tools and limits
 
@@ -264,7 +273,8 @@ in a thread. Diagnostics and a goal's checks run commands, so they stop with
 web search of its own. A device that may change the list may use the switches.
 
 **Limits** holds four numbers. [Octant Harness](native-harness.md#limits) says
-what each one stops.
+what each one stops. A number is saved when the person leaves it or presses
+Enter, never while it is typed, because the next request already goes by it.
 
 | Limit                          | Standard | Range      |
 | ------------------------------ | -------- | ---------- |

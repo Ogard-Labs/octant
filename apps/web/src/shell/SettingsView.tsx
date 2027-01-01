@@ -2671,8 +2671,8 @@ function ProvidersSection(props: {
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
   readonly endpointLinks: AddEndpointLinks;
-  /** Octant Harness's switch on the computer shown; undefined until it is read. */
-  readonly harness: OctantHarnessControl | undefined;
+  /** Octant Harness's switch on the computer shown. */
+  readonly harness: OctantHarnessControl;
   readonly hostBridge?: ProviderKeyHost | null;
   readonly externalUrlHost?: ExternalUrlHost;
   readonly onOpenHarness: (opening?: EndpointOpening) => void;

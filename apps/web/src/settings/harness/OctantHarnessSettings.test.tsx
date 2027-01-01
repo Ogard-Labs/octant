@@ -1,6 +1,9 @@
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import type { BlockedToolsClient } from "@octant/client-runtime/blocked-tools-client";
-import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import {
+  NativeHarnessClientFailure,
+  type NativeHarnessClient,
+} from "@octant/client-runtime/native-harness-client";
 import {
   DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
   type ProviderInstance,
@@ -17,11 +20,19 @@ import type {
   OctantInstructionsCommand,
   OctantInstructionsResult,
 } from "@octant/contracts/octant-instructions";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { providerSettingsViewProps } from "../../providers/providerSettingsViewProps";
-import { GATEWAY, harnessControl, harnessProviders, LOCAL } from "./harness.test-support";
+import type { ProviderController } from "../../providers/useProviderController";
+import {
+  GATEWAY,
+  harnessControl,
+  harnessProviders,
+  LOCAL,
+  OLDER_HARNESS,
+} from "./harness.test-support";
+import { SettingsLinkedSetting } from "../primitives";
 import type { OctantHarnessControl } from "./harnessPage";
 import { OctantHarnessSettings } from "./OctantHarnessSettings";
 
@@ -102,30 +113,35 @@ function renderPage(
   input: {
     readonly control?: OctantHarnessControl;
     readonly instances?: ReadonlyArray<ProviderInstance>;
+    readonly status?: ProviderController["status"];
     readonly focusedSetting?: string;
     readonly instructionsClient?: OctantInstructionsClient;
     readonly blockedToolsClient?: BlockedToolsClient | null;
+    readonly routingClient?: NativeHarnessClient;
   } = {},
 ) {
-  const providers = harnessProviders(
-    input.instances === undefined ? {} : { instances: input.instances },
-  );
+  const providers = harnessProviders({
+    ...(input.instances === undefined ? {} : { instances: input.instances }),
+    ...(input.status === undefined ? {} : { status: input.status }),
+  });
   const onEndpointOpenChange = vi.fn();
   const draw = (focusedSetting?: string) => (
-    <OctantHarnessSettings
-      blockedToolsClient={
-        input.blockedToolsClient === null
-          ? undefined
-          : (input.blockedToolsClient ?? blockedTools().client)
-      }
-      endpoints={providerSettingsViewProps(providers.controller, null)}
-      focusedSetting={focusedSetting as SettingsSettingId | undefined}
-      harness={input.control ?? harnessControl().control}
-      instructionsClient={input.instructionsClient ?? instructions().client}
-      onEndpointOpenChange={onEndpointOpenChange}
-      providerController={providers.controller}
-      routingClient={routingClient}
-    />
+    <SettingsLinkedSetting.Provider value={focusedSetting as SettingsSettingId | undefined}>
+      <OctantHarnessSettings
+        blockedToolsClient={
+          input.blockedToolsClient === null
+            ? undefined
+            : (input.blockedToolsClient ?? blockedTools().client)
+        }
+        endpoints={providerSettingsViewProps(providers.controller, null)}
+        focusedSetting={focusedSetting as SettingsSettingId | undefined}
+        harness={input.control ?? harnessControl().control}
+        instructionsClient={input.instructionsClient ?? instructions().client}
+        onEndpointOpenChange={onEndpointOpenChange}
+        providerController={providers.controller}
+        routingClient={input.routingClient ?? routingClient}
+      />
+    </SettingsLinkedSetting.Provider>
   );
   const view = render(draw(input.focusedSetting));
   return {
@@ -158,12 +174,12 @@ describe("Models › Octant Harness", () => {
     ).not.toBe(0);
   });
 
-  it("saves its switch with the limits it holds", async () => {
+  it("turns off by its own switch", async () => {
     const user = userEvent.setup();
-    const on = harnessControl();
-    renderPage({ control: on.control });
+    const { control, onChange } = harnessControl();
+    renderPage({ control });
     await user.click(screen.getByRole("switch", { name: "Use Octant Harness" }));
-    expect(on.onChange).toHaveBeenCalledExactlyOnceWith({ ...on.settings, enabled: false });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ enabled: false });
   });
 
   it("keeps its endpoints and settings at hand while it is off", async () => {
@@ -179,7 +195,7 @@ describe("Models › Octant Harness", () => {
 
   it("leaves out what an older computer does not keep", async () => {
     const user = userEvent.setup();
-    renderPage({ control: { settings: undefined, busy: false, onChange: vi.fn() } });
+    renderPage({ control: OLDER_HARNESS });
     await part("Advisor");
 
     expect(headings().filter((title) => PARTS.includes(title ?? ""))).toEqual([
@@ -218,28 +234,73 @@ describe("Models › Octant Harness", () => {
     expect(screen.queryByRole("list", { name: "Gateway models" })).toBeNull();
   });
 
-  it("says where models come from while there is no endpoint", async () => {
-    renderPage({ instances: [] });
-    expect((await part("Models")).getByText(/They come with the endpoints you add/)).toBeVisible();
-    expect(screen.queryByRole("searchbox", { name: "Search models" })).toBeNull();
+  it.each([
+    ["is read", { status: "loading" }, "Loading models"],
+    ["cannot be reached", { status: "disconnected" }, "No models to show while disconnected."],
+    ["has no endpoint", {}, "No models yet. They come with the endpoints you add."],
+  ] as const)(
+    "says why there is no model while the computer %s",
+    async (_while, { ...facts }, sentence) => {
+      renderPage({ instances: [], ...facts });
+      const models = await part("Models");
+      expect(models.getByText(sentence)).toBeInTheDocument();
+      if (sentence !== "Loading models") expect(models.queryByText("Loading models")).toBeNull();
+      expect(screen.queryByRole("searchbox", { name: "Search models" })).toBeNull();
+    },
+  );
+
+  it("does not claim there are no endpoints while every one of them is off", async () => {
+    renderPage({ instances: [{ ...GATEWAY, enabled: false }] });
+    const models = await part("Models");
+    expect(
+      models.getByText("Every endpoint is off. Turn one on to list its models."),
+    ).toBeVisible();
+  });
+
+  it("says the model picker offers them, or will once the harness is on", () => {
+    renderPage();
+    const models = screen.getByRole("region", { name: "Models" });
+    expect(models).toHaveTextContent("What the model picker offers from your endpoints.");
+    cleanup();
+    renderPage({ control: harnessControl(false).control });
+    expect(screen.getByRole("region", { name: "Models" })).toHaveTextContent(
+      "What the model picker offers once Octant Harness is on.",
+    );
   });
 
   it.each([
-    ["octant-harness-enabled", "Use Octant Harness"],
-    ["harness-models", "Big model"],
-    ["advisor", "Advisor"],
-    ["harness-instructions", "How you want it to work and answer"],
-    ["harness-tools", "Run commands"],
-    ["harness-model-silence", "Wait for a silent model"],
-  ])("takes a link to %s to where it stands", async (setting, holds) => {
+    ["octant-harness-enabled", "switch", "Use Octant Harness"],
+    ["model-endpoints", "button", "Add endpoint"],
+    ["harness-models", "searchbox", "Search models"],
+    ["advisor", "button", "Advisor model"],
+    ["harness-instructions", "textbox", "Instructions for Octant Harness"],
+    ["harness-tools", "button", "Run commands"],
+    ["harness-model-silence", "spinbutton", "Wait for a silent model, in seconds"],
+  ] as const)("takes a link to %s to the first thing to use there", async (setting, role, name) => {
     const { focus } = renderPage();
     await part("Tools");
     await part("Instructions");
     await part("Advisor");
     focus(setting);
-    const target = document.querySelector<HTMLElement>(`[data-setting-id="${setting}"]`);
-    expect(target).not.toBeNull();
-    expect(target).toHaveTextContent(holds);
+    await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
+  });
+
+  it("says when the Advisor cannot be read, and reads it again when asked", async () => {
+    const user = userEvent.setup();
+    const routing = vi
+      .fn(routingClient.routing)
+      .mockRejectedValueOnce(new NativeHarnessClientFailure("Couldn't reach the computer.", 0));
+    renderPage({ routingClient: { ...routingClient, routing } });
+    const advisor = within(screen.getByRole("region", { name: "Advisor" }));
+    expect(await advisor.findByRole("alert")).toHaveTextContent("Couldn't reach the computer.");
+
+    await user.click(advisor.getByRole("button", { name: "Retry" }));
+    expect(
+      await within(screen.getByRole("region", { name: "Advisor" })).findByRole("button", {
+        name: "Advisor model",
+      }),
+    ).toBeVisible();
+    expect(routing).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -277,14 +338,19 @@ describe("what Octant Harness is told", () => {
     expect(field).toHaveValue("Mine.");
   });
 
-  it("says when they cannot be read, and leaves the rest of the page", async () => {
+  it("says when they cannot be read, reads them again when asked, and leaves the rest of the page", async () => {
+    const user = userEvent.setup();
     const { client, readHarness } = instructions();
-    readHarness.mockRejectedValue(new Error("offline"));
+    readHarness.mockRejectedValueOnce(new Error("offline"));
     renderPage({ instructionsClient: client });
-    expect(
-      await screen.findByText("These instructions could not be read from this computer."),
-    ).toBeVisible();
+    expect(await screen.findByText("Couldn't read these instructions.")).toBeVisible();
     expect(screen.getByRole("region", { name: "Limits" })).toBeVisible();
+
+    await user.click((await part("Instructions")).getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("textbox", { name: "Instructions for Octant Harness" }),
+    ).toBeVisible();
+    expect(screen.queryByText("Couldn't read these instructions.")).toBeNull();
   });
 });
 
@@ -385,13 +451,16 @@ describe("what Octant Harness may use", () => {
     expect((await part("Tools")).getByText("Change these on the computer itself.")).toBeVisible();
   });
 
-  it("says when the tools cannot be read", async () => {
+  it("says when the tools cannot be read, and reads them again when asked", async () => {
+    const user = userEvent.setup();
     const { client } = blockedTools();
-    client.settings.mockRejectedValue(new Error("offline"));
+    client.settings.mockRejectedValueOnce(new Error("offline"));
     renderPage({ blockedToolsClient: client });
-    expect(
-      await screen.findByText("The tools could not be read from this computer."),
-    ).toBeVisible();
+    expect(await screen.findByText("Couldn't read the tools.")).toBeVisible();
+
+    await user.click((await part("Tools")).getByRole("button", { name: "Retry" }));
+    expect(await toggle("Run commands")).toBeChecked();
+    expect(screen.queryByText("Couldn't read the tools.")).toBeNull();
   });
 });
 
@@ -401,19 +470,37 @@ describe("how long Octant Harness waits and how much it reads", () => {
     ["Tries when a service is busy", "3", { requestTries: 3 }],
     ["Time for a command, in seconds", "240", { commandSeconds: 240 }],
     ["Command output the model reads, in kilobytes", "16", { commandOutputKilobytes: 16 }],
-  ])("saves %s and leaves the other three", async (label, typed, changed) => {
+  ])("saves %s as the number it is left with, and nothing else", async (label, typed, changed) => {
     const user = userEvent.setup();
-    const { control, settings, onChange } = harnessControl();
+    const { control, onChange } = harnessControl();
     renderPage({ control });
     const field = screen.getByRole("spinbutton", { name: label });
     await user.clear(field);
-    await user.type(field, `${typed}{Enter}`);
-    expect(onChange).toHaveBeenLastCalledWith({ ...settings, ...changed });
+    await user.type(field, typed);
+    // 30 on the way to 300 would already count for the next request.
+    expect(onChange).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(changed);
   });
 
-  it("holds them still while the computer takes a change", () => {
-    const { control } = harnessControl(true, true);
+  it("saves nothing for a limit that was only passed through", async () => {
+    const user = userEvent.setup();
+    const { control, onChange } = harnessControl();
     renderPage({ control });
-    expect(screen.getByRole("region", { name: "Limits" }).closest("[inert]")).not.toBeNull();
+    await user.click(screen.getByRole("spinbutton", { name: "Tries when a service is busy" }));
+    await user.tab();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("stays open to the next change while the computer takes one", () => {
+    renderPage({ control: harnessControl(true, { busy: true }).control });
+    for (const field of [
+      screen.getByRole("switch", { name: "Use Octant Harness" }),
+      screen.getByRole("spinbutton", { name: "Tries when a service is busy" }),
+    ]) {
+      expect(field).toBeEnabled();
+      expect(field).not.toHaveAttribute("aria-disabled", "true");
+      expect(field.closest("[inert]")).toBeNull();
+    }
   });
 });

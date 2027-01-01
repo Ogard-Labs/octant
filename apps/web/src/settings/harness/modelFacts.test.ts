@@ -6,7 +6,6 @@ import {
   modelFactsLine,
   priceDraftOf,
   readPriceDraft,
-  samePrice,
 } from "./modelFacts";
 
 const draft = (input: string, output: string, cachedInput = "") => ({ input, cachedInput, output });
@@ -71,12 +70,10 @@ describe("the price a person types", () => {
     expect(readPriceDraft(draft(".", "15"))).toEqual({ kind: "invalid", field: "input" });
   });
 
-  it("shows a saved price as it was typed, and knows an equal one", () => {
-    const price = { input: 3, output: 15, cachedInput: 0.3 };
-    expect(priceDraftOf(price)).toEqual(draft("3", "15", "0.3"));
+  it("shows a saved price as it was typed", () => {
+    expect(priceDraftOf({ input: 3, output: 15, cachedInput: 0.3 })).toEqual(
+      draft("3", "15", "0.3"),
+    );
     expect(priceDraftOf(undefined)).toEqual(draft("", ""));
-    expect(samePrice(price, { ...price })).toBe(true);
-    expect(samePrice(price, { input: 3, output: 15 })).toBe(false);
-    expect(samePrice(undefined, undefined)).toBe(true);
   });
 });

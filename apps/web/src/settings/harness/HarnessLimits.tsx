@@ -12,6 +12,7 @@ import {
   MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
   type OctantHarnessSettings,
 } from "@octant/contracts/shell";
+import type { ReactNode } from "react";
 import { OctantNumberStepper } from "../../ui/base/OctantNumberStepper";
 import { SettingRow, SettingsSection } from "../primitives";
 
@@ -79,10 +80,18 @@ const LIMITS: ReadonlyArray<HarnessLimit> = [
   },
 ];
 
-/** Octant Harness › Limits: what the harness waits for and how much it reads. */
+/**
+ * Octant Harness › Limits: what the harness waits for and how much it reads. A
+ * limit counts for the next request, so a number is kept once the person leaves
+ * it or presses Enter, and never as the 60 they type on the way to 600.
+ */
 export function HarnessLimits(props: {
   readonly settings: OctantHarnessSettings;
-  readonly onChange: (settings: OctantHarnessSettings) => void;
+  /** A change is on its way, so a number shown may not be the computer's yet. */
+  readonly saving: boolean;
+  readonly onChange: (change: Partial<OctantHarnessSettings>) => void;
+  /** Why a number went back to the one the computer holds, where this page says so. */
+  readonly problemAt: (setting: keyof OctantHarnessSettings) => ReactNode;
 }) {
   const { settings, onChange } = props;
   return (
@@ -100,15 +109,20 @@ export function HarnessLimits(props: {
             key={limit.key}
             label={limit.label}
             more={limit.more}
+            problem={props.problemAt(limit.key)}
             scope="host"
             settingId={limit.id}
           >
             <OctantNumberStepper
+              commitOnly
               field
               label={limit.unit === undefined ? limit.label : `${limit.label}, in ${limit.unit}`}
               max={limit.max}
               min={limit.min}
-              onChange={(value) => onChange({ ...settings, [limit.key]: value })}
+              onChange={(value) => {
+                if (value !== settings[limit.key]) onChange({ [limit.key]: value });
+              }}
+              saved={!props.saving}
               {...(limit.suffix === undefined ? {} : { suffix: limit.suffix })}
               value={settings[limit.key]}
             />

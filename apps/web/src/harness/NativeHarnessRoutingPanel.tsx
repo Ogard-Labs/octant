@@ -259,9 +259,11 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               rows={advisorOnly ? 1 : 5}
             />
           ) : (
-            <OctantAlert tone="danger">
+            <OctantAlert onRetry={routing.retry} tone="danger">
               {message ??
-                (advisorOnly ? "The Advisor is unavailable." : "Model roles are unavailable.")}
+                (advisorOnly
+                  ? "Couldn't read the Advisor's settings."
+                  : "Couldn't read the model roles.")}
             </OctantAlert>
           )}
         </SettingsSection>

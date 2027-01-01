@@ -20,16 +20,16 @@ export function HarnessInstructions(props: {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setProblem(undefined);
     try {
       const result = await client.readHarness();
       if (result.kind === "harness-instructions") {
         setView(result);
-        setProblem(undefined);
       } else if (result.kind === "octant-instructions-refused") {
         setProblem(result.message);
       }
     } catch {
-      setProblem("These instructions could not be read from this computer.");
+      setProblem("Couldn't read these instructions.");
     }
   }, [client]);
   useEffect(() => {
@@ -57,7 +57,7 @@ export function HarnessInstructions(props: {
         setProblem(result.message);
       }
     } catch {
-      setProblem("These instructions could not be saved.");
+      setProblem("Couldn't save these instructions.");
     } finally {
       setBusy(false);
     }
@@ -68,9 +68,13 @@ export function HarnessInstructions(props: {
       <div className="setgroup">
         {view === undefined ? (
           <SettingAnchor focused={props.focused} settingId={SETTING}>
-            <SettingsState kind={problem === undefined ? "loading" : "error"}>
-              {problem ?? "Reading the instructions…"}
-            </SettingsState>
+            {problem === undefined ? (
+              <SettingsState kind="loading">Reading the instructions…</SettingsState>
+            ) : (
+              <SettingsState kind="error" onRetry={() => void load()}>
+                {problem}
+              </SettingsState>
+            )}
           </SettingAnchor>
         ) : (
           <InstructionsField

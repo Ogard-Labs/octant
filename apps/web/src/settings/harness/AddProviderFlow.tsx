@@ -46,7 +46,7 @@ export type AddProviderFlowProps = Omit<ProviderSettingsViewProps, "discovery" |
      * off and the person chose Octant Harness among the providers, so an
      * endpoint added for its own sake leaves the switch alone.
      */
-    readonly onTurnHarnessOn?: () => void;
+    readonly onTurnHarnessOn?: () => Promise<unknown>;
   };
 
 /**
@@ -81,7 +81,7 @@ function AddProviderDialog(props: AddProviderFlowProps) {
     if (added === undefined || settled.current === String(added.id)) return;
     settled.current = String(added.id);
     void onProbe(added.id, { quiet: true });
-    onTurnHarnessOn?.();
+    void onTurnHarnessOn?.();
   }, [added, onProbe, onTurnHarnessOn]);
 
   async function addSignInEndpoint(offer: SubscriptionOAuthOffer): Promise<void> {
@@ -105,7 +105,8 @@ function AddProviderDialog(props: AddProviderFlowProps) {
       instanceId,
     );
     if (!created) return;
-    onTurnHarnessOn?.();
+    // Its own page reads the switch as it opens, so the switch is set first.
+    await onTurnHarnessOn?.();
     // The dialog's choices carry the consent line under their buttons.
     props.onOpenEndpoint({ id: instanceId, startSignIn: true, consentShown: true });
   }

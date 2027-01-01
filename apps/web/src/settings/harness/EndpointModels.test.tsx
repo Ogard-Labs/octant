@@ -1,5 +1,5 @@
 import type { HiddenProviderModelRef } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { EndpointModels, type EndpointModelsProps } from "./EndpointModels";
@@ -11,6 +11,7 @@ import {
   LOCAL_SEEN,
   model,
   modelOf,
+  PLAN,
   seen,
 } from "./harness.test-support";
 
@@ -18,19 +19,19 @@ function renderModels(
   input: {
     readonly endpoints?: EndpointModelsProps["endpoints"];
     readonly hiddenModels?: ReadonlyArray<HiddenProviderModelRef>;
-    readonly savePrice?: boolean;
     readonly withoutPrice?: true;
   } = {},
 ) {
-  const onHiddenModelsChange = vi.fn(async () => true);
-  const onModelPriceChange = vi.fn(async () => input.savePrice ?? true);
+  const onHiddenModelsChange = vi.fn<EndpointModelsProps["onHiddenModelsChange"]>(async () => true);
+  const onModelContextWindowChange = vi.fn(async () => true);
+  const onModelPriceChange = vi.fn(async () => true);
   const draw = (endpoints: EndpointModelsProps["endpoints"]) => (
     <EndpointModels
       endpoints={endpoints}
       folded
       hiddenModels={input.hiddenModels ?? []}
       onHiddenModelsChange={onHiddenModelsChange}
-      onModelContextWindowChange={vi.fn(async () => true)}
+      onModelContextWindowChange={onModelContextWindowChange}
       onModelPriceChange={input.withoutPrice === true ? undefined : onModelPriceChange}
       onVerifyModelTools={vi.fn(async () => "supported" as const)}
     />
@@ -38,12 +39,14 @@ function renderModels(
   const view = render(draw(input.endpoints ?? both));
   return {
     onHiddenModelsChange,
+    onModelContextWindowChange,
     onModelPriceChange,
     redraw: (endpoints: EndpointModelsProps["endpoints"]) => view.rerender(draw(endpoints)),
   };
 }
 
 const gateway = GATEWAY as ModelEndpointInstance;
+const plan = PLAN as ModelEndpointInstance;
 const local = LOCAL as ModelEndpointInstance;
 const both = [
   { instance: gateway, observed: GATEWAY_SEEN, disabled: false },
@@ -118,6 +121,22 @@ describe("the models of every endpoint in one list", () => {
     expect(list("Local models")).toBeVisible();
   });
 
+  it("keeps a search while the models are away, and says why each endpoint lists none", async () => {
+    const user = userEvent.setup();
+    const { redraw } = renderModels();
+    const search = screen.getByRole("searchbox", { name: "Search models" });
+    await user.type(search, "coder");
+    redraw([{ instance: gateway, observed: seen(GATEWAY, []), disabled: true }]);
+    expect(search).toBeVisible();
+    expect(search).toHaveValue("coder");
+    expect(screen.getByText(/It lists no models\./)).toBeVisible();
+    expect(screen.queryByText("No models match.")).toBeNull();
+
+    redraw(both);
+    expect(list("Local models")).toBeVisible();
+    expect(list("Gateway")).toBeNull();
+  });
+
   it("hides one endpoint's model and keeps what is hidden at the others", async () => {
     const user = userEvent.setup();
     const coderHidden = {
@@ -133,6 +152,38 @@ describe("the models of every endpoint in one list", () => {
     ]);
     await user.click(screen.getByRole("switch", { name: "Show Coder in the model picker" }));
     expect(onHiddenModelsChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("builds on a switch whose change is still on its way, so neither undoes the other", async () => {
+    const user = userEvent.setup();
+    const { onHiddenModelsChange } = renderModels();
+    const first = Promise.withResolvers<boolean>();
+    onHiddenModelsChange.mockReturnValueOnce(first.promise);
+    const big = screen.getByRole("switch", { name: "Show Big model in the model picker" });
+
+    await user.click(big);
+    expect(big).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "Show Coder in the model picker" }));
+    expect(onHiddenModelsChange).toHaveBeenLastCalledWith([
+      { providerInstanceId: GATEWAY.id, modelId: "big-model" },
+      { providerInstanceId: LOCAL.id, modelId: "coder" },
+    ]);
+    // The later change carries the first one, so the first one's refusal says nothing.
+    await act(async () => first.resolve(false));
+    expect(screen.queryByText("Couldn't save what the model picker shows.")).toBeNull();
+  });
+
+  it("says a switch the computer did not take, and shows what it holds", async () => {
+    const user = userEvent.setup();
+    const { onHiddenModelsChange } = renderModels();
+    onHiddenModelsChange.mockResolvedValueOnce(false);
+    const big = screen.getByRole("switch", { name: "Show Big model in the model picker" });
+
+    await user.click(big);
+    expect(await screen.findByText("Couldn't save what the model picker shows.")).toBeVisible();
+    expect(big).toBeChecked();
+    await user.click(big);
+    expect(screen.queryByText("Couldn't save what the model picker shows.")).toBeNull();
   });
 });
 
@@ -207,16 +258,66 @@ describe("a model's price", () => {
     expect(onModelPriceChange).not.toHaveBeenCalled();
   });
 
-  it("shows the saved price again when the computer refuses a new one", async () => {
+  it("keeps a price the computer refused, says so, and sends it again when asked", async () => {
     const user = userEvent.setup();
-    const { onModelPriceChange } = renderModels({ savePrice: false });
-    await openModel(user, "Small model");
+    const { onModelPriceChange } = renderModels();
+    onModelPriceChange.mockResolvedValue(false);
+    const boxes = await openModel(user, "Small model");
 
     const output = screen.getByRole("textbox", { name: "Output price for Small model" });
     await user.clear(output);
     await user.type(output, "9{Enter}");
-    expect(onModelPriceChange).toHaveBeenCalledOnce();
-    await waitFor(() => expect(output).toHaveValue("2.5"));
+    expect(await within(boxes).findByRole("alert")).toHaveTextContent("Couldn't save this price.");
+    expect(output).toHaveValue("9");
+    expect(output).toHaveAccessibleDescription(/Couldn't save this price\./);
+    expect(onModelPriceChange).toHaveBeenCalledTimes(1);
+
+    // The reason goes as it is sent again, so the focus moves to the boxes it is about.
+    onModelPriceChange.mockResolvedValue(true);
+    await user.click(within(boxes).getByRole("button", { name: "Retry" }));
+    expect(onModelPriceChange).toHaveBeenCalledTimes(2);
+    expect(onModelPriceChange).toHaveBeenLastCalledWith(GATEWAY.id, "small-model", {
+      input: 0.6,
+      output: 9,
+    });
+    expect(within(boxes).queryByRole("alert")).toBeNull();
+    expect(boxes).toContainElement(document.activeElement as HTMLElement);
+    expect(output).toHaveValue("9");
+  });
+
+  it("sends a refused price again when the person leaves the boxes", async () => {
+    const user = userEvent.setup();
+    const { onModelPriceChange } = renderModels();
+    onModelPriceChange.mockResolvedValueOnce(false);
+    const boxes = await openModel(user, "Small model");
+    const output = screen.getByRole("textbox", { name: "Output price for Small model" });
+    await user.clear(output);
+    await user.type(output, "9{Enter}");
+    await within(boxes).findByRole("alert");
+
+    await user.click(screen.getByRole("searchbox", { name: "Search models" }));
+    expect(onModelPriceChange).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(within(boxes).queryByRole("alert")).toBeNull());
+  });
+
+  it("takes what is typed in the next box while the context window is being saved", async () => {
+    const user = userEvent.setup();
+    const { onModelContextWindowChange, redraw } = renderModels();
+    const saving = Promise.withResolvers<boolean>();
+    onModelContextWindowChange.mockReturnValueOnce(saving.promise);
+    await openModel(user, "Big model");
+
+    await user.type(screen.getByRole("textbox", { name: "Context window for Big model" }), "64000");
+    await user.tab();
+    expect(onModelContextWindowChange).toHaveBeenCalledOnce();
+    // The endpoint counts as busy meanwhile, as while it is checked.
+    redraw([{ instance: gateway, observed: GATEWAY_SEEN, disabled: true }]);
+    const input = screen.getByRole("textbox", { name: "Input price for Big model" });
+    expect(input).toHaveFocus();
+    await user.keyboard("3");
+    await act(async () => saving.resolve(true));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("3");
   });
 
   it("keeps what is being typed while the computer reports the same model again", async () => {
@@ -262,6 +363,26 @@ describe("a model's price", () => {
       "placeholder",
       "Not set",
     );
+  });
+
+  it("says no price of Octant's list on a plan, which bills none of it by the token", async () => {
+    const user = userEvent.setup();
+    const models = [
+      model("gpt-5.6-luna", "GPT-5.6 Luna", { contextLimit: 272_000 }),
+      model("gpt-5-pro", "GPT-5 Pro", { priceOverride: { input: 1, output: 2 } }),
+    ];
+    renderModels({
+      endpoints: [{ instance: plan, observed: seen(PLAN, models), disabled: false }],
+    });
+    const rows = within(list("ChatGPT plan")!).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("272K context");
+    expect(rows[0]).not.toHaveTextContent("$");
+    // One the person entered is theirs to see, and prices Octant's estimates.
+    expect(rows[1]).toHaveTextContent("$1 in, $2 out");
+
+    const boxes = await openModel(user, "GPT-5.6 Luna");
+    expect(boxes).toHaveTextContent("Your plan isn't billed by the token.");
+    expect(boxes).not.toHaveTextContent("The service bills its own price.");
   });
 
   it("is not offered where the computer keeps none, and the context window still is", async () => {

@@ -700,7 +700,11 @@ scan. The native file picker, secret store setup and desktop-managed OpenCode
 updater stay local. **Octant Harness** is the whole page on that computer: its
 switch, endpoints, keys, models, prices, Advisor, instructions, tools and limits
 are kept and checked there. Where that computer's settings cannot be read, the
-page says so and its endpoints can still be managed. **Orchestration** edits that computer's model
+page says so and its endpoints can still be managed. A change to its switch or a
+limit shows at once, and several are saved one after the other. One that is
+refused goes back to what that computer holds, and its row says why with
+**Reload settings**; reading the settings again keeps the page and what is typed
+on it. **Orchestration** edits that computer's model
 roles, its **Agents in threads you start** choice and its **Choose agent models per thread**
 switch (one record with the roles), its review flows (through the flows' own
 route, under the rule its model roles follow), whether its threads start agents,
@@ -742,7 +746,9 @@ endpoint answers, else Needs an endpoint, Needs you, Checking, Not checked, Its
 endpoints are off, or Off), then how many endpoints it has and how many of them
 wait for the person, and how many models it offers. Its switch is the one in
 Experimental, its arrow opens its own page, and with no endpoint it offers **Add
-endpoint**. On a computer older than the switch the row has none.
+endpoint**. On a computer older than the switch the row has none. While a paired
+computer's settings are being read, or cannot be read, the row says what that
+computer's endpoints say of the harness.
 
 With no provider added, the page is **Connect your first provider** with **Add
 provider**, the page's one thing to do. A window that may not change providers

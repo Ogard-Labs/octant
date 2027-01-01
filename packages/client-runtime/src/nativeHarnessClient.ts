@@ -380,20 +380,17 @@ async function send(
   try {
     response = await fetchImpl(url, init);
   } catch {
-    throw new NativeHarnessClientFailure("The native harness service is unavailable.", 0);
+    throw new NativeHarnessClientFailure("Couldn't reach the computer.", 0);
   }
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    throw new NativeHarnessClientFailure(
-      "The native harness response is malformed.",
-      response.status,
-    );
+    throw new NativeHarnessClientFailure("Couldn't read the computer's answer.", response.status);
   }
   if (response.status === 401 || response.status === 403) {
     throw new NativeHarnessClientFailure(
-      "The native harness request is unauthorized.",
+      "The computer doesn't let you do this from here.",
       response.status,
     );
   }
@@ -402,7 +399,7 @@ async function send(
     const message =
       typeof (body as { error?: unknown }).error === "string"
         ? (body as { error: string }).error
-        : "The native harness request failed.";
+        : "The computer couldn't do this.";
     throw new NativeHarnessClientFailure(message, response.status);
   }
   return body;

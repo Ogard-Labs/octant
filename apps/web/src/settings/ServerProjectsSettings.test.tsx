@@ -27,7 +27,7 @@ import { cleanup, render, screen, within, waitFor } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { harnessControl } from "./harness/harness.test-support";
+import { harnessControl, OLDER_HARNESS } from "./harness/harness.test-support";
 import type { OctantHarnessControl } from "./harness/harnessPage";
 import { ServerAccess, ServerProjectsSettings } from "./ServerProjectsSettings";
 import { ServerNumbersContext } from "./useServerPicker";
@@ -441,7 +441,7 @@ describe("ServerProjectsSettings", () => {
       expect(offer).not.toBeChecked();
       expect(offer).toHaveAccessibleDescription(/^Off\./);
       await user.click(offer);
-      expect(off.onChange).toHaveBeenCalledExactlyOnceWith({ ...off.settings, enabled: true });
+      expect(off.onChange).toHaveBeenCalledExactlyOnceWith({ enabled: true });
 
       harness(harnessControl(true).control);
       expect(offer).toBeChecked();
@@ -455,7 +455,7 @@ describe("ServerProjectsSettings", () => {
 
     it.each([
       ["already on", harnessControl(true).control],
-      ["older than its switch", { settings: undefined, busy: false, onChange: () => undefined }],
+      ["older than its switch", OLDER_HARNESS],
     ])("says nothing of it on a computer where it is %s", async (_why, control) => {
       const { user } = setup({ initial: { projects: [] }, harness: control });
       const form = await openForm(user);

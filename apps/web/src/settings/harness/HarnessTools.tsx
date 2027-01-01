@@ -102,9 +102,9 @@ export function HarnessTools(props: {
 
   const load = useCallback(async () => {
     if (client === undefined) return;
+    setLoadFailed(false);
     try {
       setSettings(await client.settings());
-      setLoadFailed(false);
     } catch {
       setLoadFailed(true);
     }
@@ -140,7 +140,7 @@ export function HarnessTools(props: {
         return;
       }
     } catch {
-      setProblem("The tools could not be changed.");
+      setProblem("Couldn't change the tools.");
     } finally {
       setBusy(false);
     }
@@ -158,9 +158,13 @@ export function HarnessTools(props: {
       {client === undefined ? (
         <SettingsState kind="empty">Change these on the computer itself.</SettingsState>
       ) : settings === undefined ? (
-        <SettingsState kind={loadFailed ? "error" : "loading"}>
-          {loadFailed ? "The tools could not be read from this computer." : "Reading the tools…"}
-        </SettingsState>
+        loadFailed ? (
+          <SettingsState kind="error" onRetry={() => void load()}>
+            Couldn't read the tools.
+          </SettingsState>
+        ) : (
+          <SettingsState kind="loading">Reading the tools…</SettingsState>
+        )
       ) : (
         <>
           <SettingAnchor className="setgroup" focused={props.focused} settingId="harness-tools">

@@ -15,6 +15,7 @@ import {
   harnessProviders,
   LOCAL,
   model,
+  OLDER_HARNESS,
   seen,
 } from "./harness.test-support";
 import type { OctantHarnessControl } from "./harnessPage";
@@ -27,7 +28,7 @@ const CODEX_SEEN = seen(CODEX, [model("gpt-5.6", "GPT-5.6")]);
 /** Providers & Models with the harness on it, as Settings puts the two together. */
 function ProvidersPage(props: {
   readonly controller: ProviderController;
-  readonly control: OctantHarnessControl | undefined;
+  readonly control: OctantHarnessControl;
   readonly onOpenHarness: (opening?: EndpointOpening) => void;
   readonly scan?: boolean;
 }) {
@@ -64,8 +65,7 @@ function ProvidersPage(props: {
 function renderProviders(
   input: {
     readonly enabled?: boolean;
-    /** `null` for a host whose settings are still being read. */
-    readonly control?: OctantHarnessControl | null;
+    readonly control?: OctantHarnessControl;
     readonly instances?: ReadonlyArray<ProviderInstance>;
     readonly seenStates?: ReadonlyArray<ProviderObservedState>;
   } = {},
@@ -78,7 +78,7 @@ function renderProviders(
   const onOpenHarness = vi.fn();
   render(
     <ProvidersPage
-      control={input.control === null ? undefined : (input.control ?? harness.control)}
+      control={input.control ?? harness.control}
       controller={providers.controller}
       onOpenHarness={onOpenHarness}
     />,
@@ -134,7 +134,7 @@ describe("Octant Harness among the providers", () => {
 
   it("stays on the list while it is off and keeps an endpoint, counted as off", async () => {
     const user = userEvent.setup();
-    const { onChange, settings, onOpenHarness } = renderProviders({
+    const { onChange, onOpenHarness } = renderProviders({
       instances: [CODEX, GATEWAY],
       seenStates: [CODEX_SEEN, GATEWAY_SEEN],
     });
@@ -146,21 +146,46 @@ describe("Octant Harness among the providers", () => {
     await user.click(within(row()!).getByRole("button", { name: "Open Octant Harness settings" }));
     expect(onOpenHarness).toHaveBeenCalledExactlyOnceWith();
     await user.click(within(row()!).getByRole("switch", { name: "Enable Octant Harness" }));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...settings, enabled: true });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ enabled: true });
   });
 
-  it("waits until the computer's settings are read", () => {
+  it("says what its endpoints say until the computer's settings are read", () => {
     renderProviders({
-      control: null,
-      instances: [CODEX, GATEWAY],
-      seenStates: [CODEX_SEEN, GATEWAY_SEEN],
+      control: harnessControl(true, { settings: undefined, opening: true }).control,
+      instances: [GATEWAY],
+      seenStates: [{ ...GATEWAY_SEEN, threadsOff: "octant-harness-off" }],
     });
-    expect(row()).toBeNull();
+    expect(row()).toHaveTextContent("Off");
+    const toggle = within(row()!).getByRole("switch", { name: "Enable Octant Harness" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText("Connect your first provider")).toBeNull();
+  });
+
+  it("does not call a page empty before it knows whether it is on", () => {
+    renderProviders({
+      control: harnessControl(true, { settings: undefined, opening: true }).control,
+      instances: [],
+      seenStates: [],
+    });
+    expect(screen.getByText("Reading settings…")).toBeInTheDocument();
+    expect(screen.queryByText("Connect your first provider")).toBeNull();
+    expect(screen.queryByText("None added yet.")).toBeNull();
+  });
+
+  it("says that it is off where only its endpoints could be read", () => {
+    renderProviders({
+      control: harnessControl(true, { settings: undefined }).control,
+      instances: [GATEWAY],
+      seenStates: [{ ...GATEWAY_SEEN, threadsOff: "octant-harness-off" }],
+    });
+    expect(row()).toHaveTextContent("Off");
+    expect(within(row()!).queryByRole("switch")).toBeNull();
   });
 
   it("has no switch on a computer older than it, where it always runs", () => {
     renderProviders({
-      control: { settings: undefined, busy: false, onChange: vi.fn() },
+      control: OLDER_HARNESS,
       instances: [CODEX, GATEWAY],
       seenStates: [CODEX_SEEN, GATEWAY_SEEN],
     });
@@ -172,15 +197,13 @@ describe("Octant Harness among the providers", () => {
 describe("adding Octant Harness as a provider", () => {
   it("turns it on once the endpoint is there, and not before", async () => {
     const user = userEvent.setup();
-    const { onChange, settings, createOllama, probe } = renderProviders();
+    const { onChange, createOllama, probe } = renderProviders();
     const dialog = await chooseHarness(user);
     expect(within(dialog).getByText("Adding one turns Octant Harness on.")).toBeVisible();
     expect(onChange).not.toHaveBeenCalled();
 
     await addOllama(user, dialog);
-    await waitFor(() =>
-      expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...settings, enabled: true }),
-    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledExactlyOnceWith({ enabled: true }));
     expect(createOllama).toHaveBeenCalledOnce();
     expect(probe).toHaveBeenCalledWith(LOCAL.id, { quiet: true });
   });

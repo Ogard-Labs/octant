@@ -22,10 +22,13 @@ export function effectiveModelPrice(
   return model.priceOverride ?? standardModelPrice(String(model.id));
 }
 
-/** `200K context · $3 in, $15 out`, leaving out what nobody has named. */
-export function modelFactsLine(model: ProviderModel): string | undefined {
+/**
+ * `200K context · $3 in, $15 out`, leaving out what nobody has named. On a plan
+ * nothing is billed by the token, so only a price the person entered is said.
+ */
+export function modelFactsLine(model: ProviderModel, onPlan = false): string | undefined {
   const window = resolveModelContextWindow(model);
-  const price = effectiveModelPrice(model);
+  const price = onPlan ? model.priceOverride : effectiveModelPrice(model);
   const facts = [
     window === undefined ? undefined : `${compactTokenCount(window.contextWindow)} context`,
     price === undefined
@@ -86,15 +89,4 @@ export function readPriceDraft(draft: PriceDraft): PriceDraftReading {
     kind: "price",
     price: { input, output, ...(cachedInput === undefined ? {} : { cachedInput }) },
   };
-}
-
-export function samePrice(
-  left: ProviderModelPrice | undefined,
-  right: ProviderModelPrice | undefined,
-): boolean {
-  return (
-    left?.input === right?.input &&
-    left?.output === right?.output &&
-    left?.cachedInput === right?.cachedInput
-  );
 }

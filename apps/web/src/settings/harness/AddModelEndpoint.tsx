@@ -16,6 +16,8 @@ export const SIGN_IN_ENDPOINTS: Readonly<
       readonly description: string;
       readonly glyph: string;
       readonly protocol: OpenAiCompatibleProviderConfiguration["protocol"];
+      /** Requests run against a plan the person pays for, so none is billed by the token. */
+      readonly plan?: true;
     }
   >
 > = {
@@ -27,6 +29,7 @@ export const SIGN_IN_ENDPOINTS: Readonly<
     description: "Use your ChatGPT subscription. No API key.",
     glyph: "openai-image",
     protocol: "responses",
+    plan: true,
   },
   openrouter: {
     action: "Sign in with OpenRouter",

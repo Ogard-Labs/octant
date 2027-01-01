@@ -13,19 +13,19 @@ import type { RemoteProviderControllers } from "../settings/RemoteComputerProvid
 import { SettingsProblem } from "./RemoteHostParitySections";
 import { useRemoteShellSettings, type RemoteShellSettingsState } from "./useRemoteShellSettings";
 
-/**
- * Octant Harness's switch and limits on a paired computer: undefined while its
- * settings are read. Where they can't be read its endpoints can still be
- * managed, so it then counts as a computer that says nothing of the switch.
- */
+/** Octant Harness's switch and limits on a paired computer, as far as its settings are known. */
 export function pairedHarnessControl(
   shell: RemoteShellSettingsState,
   providers: Pick<ProviderController, "refresh">,
-): OctantHarnessControl | undefined {
-  if (shell.settings === undefined && shell.error === undefined) return undefined;
+): OctantHarnessControl {
   return octantHarnessControl({
     settings: shell.settings ?? {},
+    opening: shell.opening,
     busy: shell.busy,
+    refusal:
+      shell.settings === undefined || shell.error === undefined
+        ? undefined
+        : { message: shell.error, reload: shell.retry },
     save: shell.update,
     providers,
   });
@@ -54,11 +54,13 @@ export function RemoteHarnessSettings(
     }),
     [port],
   );
-  const harness = pairedHarnessControl(shell, providerController);
+  // Once it is there the page stays, also while the settings are read again:
+  // it holds a draft of the instructions, a search and what is being added.
+  // Where they can't be read, its endpoints can still be managed.
   return (
     <div className="settings-section-stack" id="settings-remote-harness">
-      <SettingsProblem state={shell} />
-      {harness === undefined ? null : (
+      {shell.settings === undefined ? <SettingsProblem state={shell} /> : null}
+      {shell.opening ? null : (
         <OctantHarnessSettings
           blockedToolsClient={clients.blockedTools}
           endpoints={{
@@ -77,7 +79,7 @@ export function RemoteHarnessSettings(
             onProviderOAuth: remote.providerOAuth,
           }}
           focusedSetting={remote.focusedSetting}
-          harness={harness}
+          harness={pairedHarnessControl(shell, providerController)}
           instructionsClient={clients.instructions}
           onEndpointOpenChange={remote.onEndpointOpenChange ?? ignore}
           opening={remote.opening}

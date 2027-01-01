@@ -224,7 +224,8 @@ export type ProviderSettingsListProps = Pick<
 };
 
 export interface ProviderListHarness {
-  readonly standing: "ready" | "needs-setup" | "off";
+  /** `opening` while it isn't known whether it is on; the summary then leaves it out. */
+  readonly standing: "ready" | "needs-setup" | "off" | "opening";
   readonly row: ReactNode;
 }
 
@@ -1968,7 +1969,6 @@ function ProviderRow(props: ProviderRowProps) {
                           {props.onModelContextWindowChange === undefined ||
                           (!isHttp && !isAnthropicHttp && !isFoundry && !isOllama) ? null : (
                             <ModelContextWindowField
-                              disabled={disabled}
                               model={model}
                               onChange={(contextWindow) =>
                                 props.onModelContextWindowChange?.(

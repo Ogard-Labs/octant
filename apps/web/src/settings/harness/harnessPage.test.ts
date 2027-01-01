@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { CODEX, LOCAL } from "./harness.test-support";
 import { harnessPageListed, octantHarnessControl } from "./harnessPage";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe("Octant Harness's switch and limits on one computer", () => {
   function control(answer: boolean | void = undefined) {
     const save = vi.fn(async () => answer as boolean);
@@ -24,26 +22,27 @@ describe("Octant Harness's switch and limits on one computer", () => {
 
   it("saves the whole setting, and reads the providers again once the switch is taken", async () => {
     const { settings, save, refresh, control: harness } = control(true);
-    harness.onChange({ ...settings, enabled: true });
+    const taken = harness.onChange({ enabled: true });
     expect(save).toHaveBeenCalledExactlyOnceWith({ octantHarness: { ...settings, enabled: true } });
-    await settled();
+    expect(refresh).not.toHaveBeenCalled();
+    await expect(taken).resolves.toBe(true);
     expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("reads them again where the save says nothing about its outcome", async () => {
-    const { settings, refresh, control: harness } = control();
-    harness.onChange({ ...settings, enabled: true });
-    await settled();
+    const { refresh, control: harness } = control();
+    await expect(harness.onChange({ enabled: true })).resolves.toBe(true);
     expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("leaves the providers alone for a limit, and for a switch the computer refused", async () => {
     const limit = control(true);
-    limit.control.onChange({ ...limit.settings, requestTries: 2 });
+    await expect(limit.control.onChange({ requestTries: 2 })).resolves.toBe(true);
+    expect(limit.save).toHaveBeenCalledExactlyOnceWith({
+      octantHarness: { ...limit.settings, requestTries: 2 },
+    });
     const refused = control(false);
-    refused.control.onChange({ ...refused.settings, enabled: true });
-    await settled();
-    expect(limit.save).toHaveBeenCalledOnce();
+    await expect(refused.control.onChange({ enabled: true })).resolves.toBe(false);
     expect(limit.refresh).not.toHaveBeenCalled();
     expect(refused.refresh).not.toHaveBeenCalled();
   });
