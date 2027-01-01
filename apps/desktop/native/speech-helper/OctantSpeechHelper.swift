@@ -316,7 +316,7 @@ private func transcribeStream(_ locale: Locale, _ request: Request) async throws
         return confirmed
     }
 
-    let analyzing = Task<CMTime?, Error> {
+    let analyzing = Task {
         try await analyzer.analyzeSequence(inputs)
     }
 
