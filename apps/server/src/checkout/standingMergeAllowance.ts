@@ -2,6 +2,8 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationDefinition,
   AutomationRun,
+  CodeCheckoutIdentity,
+  CheckoutRuntimeWork,
   CodeMergeStandingSource,
   ThreadWithCheckout,
   Project,
@@ -9,6 +11,7 @@ import type {
 import {
   codeProjectAgentsMayComment,
   codeProjectAgentsMayMerge,
+  codeProjectAgentsMayReplaceOwnBranch,
 } from "@octant/domain/project-policy";
 
 /**
@@ -51,21 +54,69 @@ export function standingMergeAllowanceFor(input: {
 }
 
 /**
- * The Project's two stored choices about what reaches the forge without the
+ * The Project's stored choices about what reaches the forge without the
  * person's approval for the act: a comment or review reply below Full access,
- * and an ordinary push to the default branch. Like the merge choice, the host
- * reads them again at every post and push, so switching one off stops the
- * next act. A Project that is gone or is not a checkout Project allows neither.
+ * an ordinary push to the default branch, and a force-push of the thread's own
+ * branch. Like the merge choice, the host reads them again at every post and
+ * push, so switching one off stops the next act. A Project that is gone or is
+ * not a checkout Project allows none of them.
  */
 export interface ProjectForgeChoices {
   readonly comments: boolean;
   readonly defaultBranchPush: boolean;
+  readonly ownBranchReplace: boolean;
 }
 
-export function projectForgeChoicesFor(project: Project | undefined): ProjectForgeChoices {
+export function projectForgeChoicesFor(
+  project: Project | undefined,
+  /** Whether this thread's branch is not its alone; left out, it counts as shared. */
+  ownBranchShared: () => boolean = () => true,
+): ProjectForgeChoices {
   return {
     comments: codeProjectAgentsMayComment(project),
     defaultBranchPush:
       project?.type === THREAD_ROUTE.checkout && project.agentDefaultBranchPush === "enabled",
+    ownBranchReplace: codeProjectAgentsMayReplaceOwnBranch(project) && !ownBranchShared(),
   };
+}
+
+/**
+ * Whether the thread's branch is not its alone, so that replacing it could
+ * replace other work too. Any of these makes it so:
+ *
+ * - The thread works in a folder that is not a worktree Octant made for a
+ *   thread, such as the Project's own checkout, whose branch was there first.
+ * - No push of this thread made the branch on the remote. A branch of that
+ *   name may then have been there before: one someone pushed since the last
+ *   fetch, or the pull request the thread started from.
+ * - Another active thread of the same Project works on it.
+ */
+export function ownBranchIsShared(input: {
+  readonly thread: Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget">;
+  readonly checkoutKind: CodeCheckoutIdentity["kind"] | undefined;
+  readonly threads: ReadonlyArray<
+    Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget" | "lifecycle">
+  >;
+  /** What this thread has run, its pushes among it. */
+  readonly runtimeWorks: ReadonlyArray<CheckoutRuntimeWork>;
+}): boolean {
+  const { thread } = input;
+  const { remoteName, branchIntent } = thread.deliveryTarget;
+  if (input.checkoutKind !== "managed-worktree") return true;
+  const madeHere = input.runtimeWorks.some(
+    ({ state, remoteStep: step }) =>
+      state === "completed" &&
+      step?.kind === "push" &&
+      step.createdBranch === true &&
+      step.remote === remoteName &&
+      step.remoteRef === `refs/heads/${branchIntent}`,
+  );
+  if (!madeHere) return true;
+  return input.threads.some(
+    (other) =>
+      String(other.projectId) === String(thread.projectId) &&
+      String(other.id) !== String(thread.id) &&
+      other.lifecycle === "active" &&
+      other.deliveryTarget.branchIntent === branchIntent,
+  );
 }

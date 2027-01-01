@@ -123,16 +123,56 @@ hold for every action in it:
   delivery branch. Every force-push, with or without a lease, happens only with
   the person's approval for that one act, which a standing Full access grant
   does not stand in for; the person's own click in a window is that approval.
+  The one standing choice that stands in for it is the Project setting below.
   It covers the branch, the commit it replaces, the new head and the remote's
   address, so other work in the repository while the card waits does not take it
   back, and a new commit on the branch does. The thread's journal keeps the card
-  and who answered it. `octant_pull_request` never force-pushes the repository's
+  and who answered it. A rebase GitHub or GitLab makes at an agent's request is a
+  force-push too, because the forge rewrites the branch (maintainer decision,
+  2027-01-01). No Octant tool asks a forge for one on its own: the agent rebases
+  in its checkout and sends `force-push`. A rebase that is part of a merge the
+  person already allowed follows that merge's rule and is no force-push of its
+  own. `octant_pull_request` never force-pushes the repository's
   default branch. Where neither Git nor the forge names it, a thread's branch
   that is also its base, as on the Project's own checkout, counts as it. A provider runtime's own shell is
   the exception: it follows that runtime's permission mode, and Octant records
   the push and says so ([below](#local-actions)). Not built, and asking each
-  time until then: taking the person's own words in the thread as the request,
-  and a Project switch that lets agents replace their own branch without a card.
+  time until then: taking the person's own words in the thread as the request.
+  The Code Project setting **Agents may replace their own branch**
+  (`agentOwnBranchReplace` on the Project,
+  `change-code-project-agent-own-branch-replace`, journaled as
+  `project.code-agent-own-branch-replace-changed@1`) lets an agent's
+  `force-push` run with no card (maintainer decision, 2027-01-01). It is off by
+  default, is set where the default-branch setting below is, and shows in the
+  menu of a GitHub Project only, since Octant cannot read which branch is the
+  default on GitLab. With it on, the push shows no card where an ordinary push
+  shows none: at Full access, and below it outside Strict. The host reads the
+  setting again at the push. It covers Octant's own tool, with a lease, and
+  nothing else. It covers only a thread in a worktree Octant made for it, and
+  only a branch the thread itself put on the remote: Git said that a push from
+  the thread, by its agent's tool or the person's own click, made the branch
+  there, and the push's record keeps that (`createdBranch`). A branch of the same
+  name that was there first is someone else's work, whether someone pushed it
+  since the last fetch or the thread started from its pull request. A branch of a
+  second repository the thread works in does not count either. Known limit: a
+  branch someone makes again under the same name, after the thread's own was
+  deleted there, still counts as the thread's, and only the lease guards it. What Octant
+  cannot show this for asks as before, such as a branch first pushed from a shell
+  or one whose first push ended unconfirmed. It never covers another branch, the repository's
+  default branch or one the host cannot tell from it, a branch that is the
+  thread's base too, a branch another active thread of the Project works on, or
+  Plan; what it does not cover asks as before. A force-push from a shell Octant reads first, and a
+  rebase the forge makes, stay refused and point to the tool, because such a
+  command does not prove which branch it replaces. The record of the thread's
+  push keeps the commit it set out to replace and that the Project allowed it.
+  A push or pull-request step that an agent's tool sends ends on the thread's
+  record with the answer the tool got, as the person's own does. One refused for
+  a reason Octant can name, or stopped because the pull request could not be
+  read first, has failed. One that ended without a reason Octant can name may
+  have landed, and is held for a look at the remote, or for the person's word. A
+  comment that neither could ever settle, because its record does not say where
+  it was posted or what stood there before, ends without holding the thread, and
+  whoever sent it is told it may be there.
   A push to the default branch follows a
   Project setting (maintainer request, 2026-11-12). Built: the Code Project
   setting **Agents may push to the default branch** (`agentDefaultBranchPush`
@@ -152,8 +192,8 @@ hold for every action in it:
   gated as an agent's. The one agent tool that sends it is
   `octant_pull_request`: `create` pushes the thread's own branch, fast-forward
   only, before it opens the pull request, and `force-push` replaces that branch
-  on the remote after the person allows it on a card, at every level (see the
-  authority table). When that branch is the
+  on the remote after the person allows it on a card, at every level, or on the
+  Project's own-branch setting (see the authority table). When that branch is the
   base it pushes nothing: a pull request merges one branch into a different
   base, so there is no head to push, and this is what a pull request is rather
   than a refusal. A `create` that names `head` pushes and opens from that local
@@ -949,7 +989,9 @@ hold for every action in it:
       for the rebase to finish **and** the head to change. It then answers
       `stale`. The person or agent must review the new head and merge again
       so the next call pins and checks the head that can land. Failure or
-      timeout also stops the merge.
+      timeout also stops the merge. This rebase is part of the merge the person
+      allowed, so it asks nothing of its own, and the merge's record keeps the
+      new head.
     - **Trains and stacks.** Both Merge and Merge when ready join a
       project's merge train through `auto_merge`. The train handles its
       own rebase. On these projects an open merge request with auto-merge
@@ -1030,7 +1072,7 @@ hold for every action in it:
 | Open a draft pull request                  | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | As for opening                                                                                                                                                                  | Yes (`create-pull-request` with `draft`)                                                                                                                                                                                                                                                                                              |
 | Mark ready for review                      | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread does not own                                                                                                                                          | Yes (`update-pull-request`, `draft: false`)                                                                                                                                                                                                                                                                                           |
 | Stacked pull request on its parent         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A parent branch no thread or linked thread of this one owns                                                                                                                     | Yes (`create-pull-request` with `base`; the parent branch needs an open pull request)                                                                                                                                                                                                                                                 |
-| Amend and push with force-with-lease       | Agent or person, own branch only                                                                                | The person's approval for this one act, at every level; their own click is that approval                                                                                                                                                                                                                                                                                           | A protected or a shared branch; any other thread's branch                                                                                                                       | Yes (`octant_pull_request` `force-push`, which sends `push-git` with `force: with-lease`; a standing Full access grant does not cover it)                                                                                                                                                                                             |
+| Amend and push with force-with-lease       | Agent or person, own branch only                                                                                | The person's approval for this one act, at every level; their own click is that approval; for an agent, the Project switch "Agents may replace their own branch" (off by default) stands in for it where an ordinary push shows no card and the thread put the branch on the remote                                                                                                | A protected or a shared branch; any other thread's branch                                                                                                                       | Yes (`octant_pull_request` `force-push`, which sends `push-git` with `force: with-lease`; a standing Full access grant does not cover it, and the Project switch does)                                                                                                                                                                |
 | Plain force-push, or to the default branch | Agent or person, when the person asks in that turn                                                              | The person's approval for this one act, at every level; a push to the default branch follows the Project switch "Agents may push to the default branch"                                                                                                                                                                                                                            | Without that approval; another thread's branch                                                                                                                                  | Yes (`push-git`; a standing Full access grant does not cover it, and the Project switch covers only an ordinary push to the default branch; no agent tool sends a plain force)                                                                                                                                                        |
 | Edit title or body                         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread did not open and is not linked to                                                                                                                     | Yes (`update-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                             |
 | Add or remove labels                       | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | Creating repository-wide labels                                                                                                                                                 | Yes (`update-pull-request` with labels; the person's `actions` route)                                                                                                                                                                                                                                                                 |
@@ -1121,21 +1163,43 @@ Which path reaches the forge depends on the thread's
   usable call id.
 
   An Octant Harness command is read before it
-  runs: at Full access one that force-pushes, with or without a lease, deletes a
+  runs: at Full access one that force-pushes, with or without a lease or by
+  asking the forge to rebase a branch, deletes a
   branch other than the thread's own, names another active Code thread's branch in the
   same Project (`--all` and `--mirror` count when there is one), or merges where
   the Project's Agents may merge switch is off or cannot be read, is refused as
   `forge-<line>` with a message that names the merge tool or
   `octant_pull_request` `force-push`, which ask the person for that act (a merge
-  while Agents may merge is off, a force-push at every level), and journaled
+  while Agents may merge is off, a force-push at every level unless the Project
+  lets agents replace their own branch), and journaled
   `refused`. A Work thread, a child run, a workflow command step and Windows
   under Strict have no such tool, so there the push is left to the person, as is
-  a branch that is not the thread's own. Not read as a force-push yet: a command
+  a branch that is not the thread's own. A rebase the forge makes reads as a
+  plain force-push and a pull-request write: `gh pr update-branch --rebase`, a
+  GraphQL `updatePullRequestBranch` whose method is `REBASE`, and the GitLab
+  forms below. A branch the command names is held to the rules above. A number
+  or an address shows no branch, so the record says `unreadable`, and the
+  command is refused all the same, since no setting covers a force-push from a
+  shell.
+  `gh pr update-branch` without `--rebase` and GitHub's REST `update-branch`
+  merge the base in and stay pull-request writes. `gh pr merge --rebase`,
+  `glab mr merge --rebase` and a merge train stay merges. Not read as a
+  force-push yet: a command
   typed in `octant_terminal` or in the terminal Octant runs for an ACP agent, a
   command on a server Project, a branch moved through `gh api`, deleting the
-  branch and pushing it again, and a rebase the forge makes (`gh pr
-  update-branch --rebase`, `glab mr rebase`). Every
-  other Full access command runs and is journaled `ran` with its exit code,
+  branch and pushing it again, and a forge rebase asked for in text Octant
+  cannot read (a `gh api graphql` body from a file, a note a connector posts, or a
+  `glab api` note whose endpoint Octant cannot read, which counts as an
+  unreadable merge). A line that ends in a backslash is read both ways, since the
+  text does not say which shell runs it: carried on to the next line, and ended
+  there, as on Windows, where a path may end in one. After a backslash that
+  stands alone, `gh` and `glab` count as a command only when one of their own
+  commands follows, since a list carried over lines may name them; one that
+  stands alone inside double quotes ends no line, so a command in a nested
+  script's escaped quotes goes unread, as it does on one line. A command with
+  more such lines than anyone writes by hand is read as an unreadable merge and
+  force-push.
+  Every other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
   is also refused when the branches other threads own cannot be read;
   unavailable authority never becomes an empty branch list. A provider runtime
@@ -1163,8 +1227,7 @@ Which path reaches the forge depends on the thread's
   outside a `gh` command is not read here. An alias under another of gh's
   command groups (`gh repo m`) is not yet read. _Rationale:_ a
   refusal is not a prompt, so Full access still asks nothing; the agent is
-  sent to the tool whose approval the rules above already require at every
-  level. A push to the default branch through the shell is recorded, not
+  sent to the tool, and the rules above decide whether that asks. A push to the default branch through the shell is recorded, not
   refused, because only the sentence above names the acts Octant stops
   there.
 
@@ -1185,22 +1248,27 @@ Which path reaches the forge depends on the thread's
     it counts only as merge. `create`/`new` with `--auto-merge` enables
     auto-merge. With `--push`, or `--fill` unless `--push=false`, it also
     pushes the named source or current branch under the existing branch
-    rules. `glab stack sync` counts as a plain force-push with an unreadable
+    rules. `glab mr rebase` counts as a plain force-push and a merge-request
+    write. `glab stack sync` counts as a plain force-push with an unreadable
     target and a merge-request write. Other stack commands are local.
   - **API.** A `glab api` call writes with POST, PUT, PATCH or DELETE,
     or when it supplies fields, a form or an input with no explicit method.
     On a write the reader fills `--placeholder` values
     and decodes the endpoint. An unreadable endpoint or unresolved custom
-    placeholder counts as an unreadable merge. Writes under `merge_requests`
+    placeholder counts as an unreadable merge, unless the endpoint as written
+    is a merge request's rebase. Writes under `merge_requests`
     and `merge_trains` count as merge-request writes. Both
     `merge_requests/N/merge` and `merge_trains/merge_requests/N` count as
-    merges. In GraphQL, `mergeRequestAccept` merges, other merge-request
+    merges, and `merge_requests/N/rebase` as a plain force-push too. In
+    GraphQL, `mergeRequestAccept` merges, other merge-request
     mutations and note creations or updates write, and an unreadable body
     counts as an unreadable merge. Other readable mutations are outside
     this merge-request policy.
   - **Quick actions and push options.** GitLab can merge from a line such
     as `/merge`. A quick-action line in note or description text, including
-    on create or in an API write, counts as both merge and auto-merge.
+    on create or in an API write, counts as both merge and auto-merge. A
+    `/rebase` line is the exception: it counts as a plain force-push, and as a
+    merge only when another quick action stands beside it.
     Unreadable text from a file, template, editor, stdin or expansion counts
     as an unreadable merge. The reader cannot see commit text supplied by
     `--fill` or `--fill-description`. On any forge, `git push` options supplied with `-o`,
@@ -1299,7 +1367,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     service runs (hard line: authority is checked on the host). Not built for
     agents: this is a window action only, no agent tool sends it, and an
     agent-grant session is refused; an agent rebases its own branch in the
-    shell and replaces it on the remote with `force-push`, which asks. Not built for server Projects, which
+    shell and replaces it on the remote with `force-push`, which asks unless the Project lets agents replace their own branch and the thread put it there. Not built for server Projects, which
     answer `unavailable`.
   - **What a stack is.** A line of open pull requests, bottom first, each based
     on the head branch of the one below, on the named base, with the

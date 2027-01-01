@@ -172,7 +172,8 @@
     load; provider command scan; server Projects and cloud jobs; file and
     event routines; extensions; Full access; person
     memory on its turns; stopping any Computer use session; Project switches
-    (memory writes, default-branch push, pull request comments, toolchain,
+    (memory writes, default-branch push, replacing an agent's own branch, pull
+    request comments, toolchain,
     image generation); wake-ups; Safe networks and Network limits; resource
     limits and Agents settings; growing an MCP grant; its own Project
     terminal, ended on revoke or a quiet minute; a Private page; agent
@@ -203,8 +204,8 @@
     page, which the person takes over and hands back; Project memory confirmation cards and one-use credential cards;
     expandable structured tool-call records on Chat and Work tool rows (Code
     threads already carry structured tool-activity rows); each Project's
-    switches beside its default mode (no default-branch push switch, as in a
-    window). Work and Code's **Project tools** lists a terminal, the Project's
+    switches beside its default mode (the default-branch and own-branch push
+    switches are in a window's pull-request menu only). Work and Code's **Project tools** lists a terminal, the Project's
     running terminals to pick up (each with where it was opened), saved Project
     terminal actions (for Code Projects and Work Projects with Developer tools
     enabled, local and Server Projects, through the host-resolved review

@@ -16,6 +16,7 @@ import {
   type MemoryProject,
   type CheckoutProject,
   type CodeProjectAgentDefaultBranchPush,
+  type CodeProjectAgentOwnBranchReplace,
   type CodeProjectAgentMerge,
   type CodeProjectDelegatedCode,
   type CodeProjectOwnToolchain,
@@ -817,6 +818,41 @@ export function changeCodeProjectAgentDefaultBranchPush(
     reject("invalid-lifecycle", "Project default-branch push setting is already selected");
   }
   return { ...project, agentDefaultBranchPush, version: nextVersion(project), updatedAt };
+}
+
+/**
+ * Whether an agent replaces its thread's own branch on the remote without the
+ * person's approval for that one push. Only a stored `"enabled"` allows it; a
+ * Project that is gone or is not a checkout Project allows nothing.
+ */
+export function codeProjectAgentsMayReplaceOwnBranch(
+  project:
+    | {
+        readonly type: Project["type"];
+        readonly agentOwnBranchReplace?: CodeProjectAgentOwnBranchReplace | undefined;
+      }
+    | undefined,
+): boolean {
+  return project?.type === THREAD_ROUTE.checkout && project.agentOwnBranchReplace === "enabled";
+}
+
+/**
+ * Let agents replace their own branch without the person's approval for each
+ * push, or stop that. Absence reads as disabled. Rejects a non-Code Project
+ * and a no-op change, as the merge setting does.
+ */
+export function changeCodeProjectAgentOwnBranchReplace(
+  project: Project,
+  agentOwnBranchReplace: CodeProjectAgentOwnBranchReplace,
+  updatedAt: UtcTimestamp,
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support replacing an agent's own branch");
+  }
+  if ((project.agentOwnBranchReplace ?? "disabled") === agentOwnBranchReplace) {
+    reject("invalid-lifecycle", "Project own-branch replacement setting is already selected");
+  }
+  return { ...project, agentOwnBranchReplace, version: nextVersion(project), updatedAt };
 }
 
 /**

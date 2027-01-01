@@ -90,7 +90,7 @@ export function hostRecoveryScreenFor(refusal: HostStartupRefusal): HostRecovery
     return {
       heading: "Octant's local data needs repair",
       explanation:
-        "Octant keeps a full history of your work and builds what you see from it. It already tried rebuilding from that history at startup, and something is still wrong. Nothing has been deleted. You can rebuild again, or put back the last backup Octant verified.",
+        "Octant keeps a full history of your work and builds what you see from it. It already tried rebuilding from that history at startup, and something is still wrong. None of the work you can still open has been deleted. You can rebuild again, or put back the last backup Octant verified.",
       detail,
       actions: ["rebuild", "restore", "retry", "quit"],
     };

@@ -23,7 +23,10 @@ export const ThreadRowAskContext = createContext<ThreadRowAsk | undefined>(undef
  * Answers from a menu, which has no line to show a refusal on: when the host
  * refuses, the thread is opened, where its own card says what stands.
  */
-export async function answerThreadRowAsk(waiting: ThreadRowAsk, approved: boolean): Promise<void> {
-  const result = await waiting.ask?.answer?.(approved);
+export async function answerThreadRowAsk(
+  waiting: ThreadRowAsk,
+  answer: "allowOnce" | "deny",
+): Promise<void> {
+  const result = await waiting.ask?.[answer]?.();
   if (result?.status === "refused") waiting.onOpen();
 }

@@ -1106,8 +1106,10 @@ the connector from managed tool discovery, closes its sessions and withdraws
 pending approval; a connector set to Off is never offered by a Project pin or
 by **Offer in every new thread**. An in-flight write may have completed and needs checking
 before any retry. Plan, Strict, Project bounds, and service approval still
-apply. A host-owned routine or limited remote device cannot inherit the
-interactive Allow. Unsaved choices use the existing tool approval policy.
+apply. A device the person paired at Full access is that person, so its turns
+use Allow as a window's do. A routine, another turn the host runs as itself, a
+device paired below Full access and a device whose approval is not proved
+cannot, and ask each time. Unsaved choices use the existing tool approval policy.
 
 The host journals the connection's extension and component IDs, the saved
 choice, a binding digest and the actor. The digest binds the catalog route
