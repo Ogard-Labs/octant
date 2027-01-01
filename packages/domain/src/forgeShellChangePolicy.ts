@@ -75,6 +75,8 @@ export type ForgeShellHardLine = "merge-not-asked" | "force-push-not-asked" | "o
 
 const MAX_NESTING = 3;
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"]);
+/** The programs whose commands are read: the forge ones, and those that run another command. */
+const READ_PROGRAMS = new Set(["git", "gh", "glab", "eval", ...SHELLS]);
 const PREFIX_WORDS = new Set([
   "sudo",
   "command",
@@ -258,6 +260,8 @@ interface Segment {
   readonly wordExpands: ReadonlyArray<boolean>;
   /** A word holds an expansion, a glob, or an escape the shell resolves at run time. */
   readonly expands: boolean;
+  /** Where a line ended in a backslash: the word that was open there, and how much of it was read. */
+  readonly carried: ReadonlyArray<{ readonly word: number; readonly offset: number }>;
 }
 
 /** One word of a command, and whether the shell may still change it. */
@@ -280,6 +284,7 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
   let inWord = false;
   let expands = false;
   let currentExpands = false;
+  let carried: Array<Segment["carried"][number]> = [];
   const endWord = () => {
     if (inWord) {
       words.push(current);
@@ -291,10 +296,11 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
   };
   const endSegment = () => {
     endWord();
-    if (words.length > 0) segments.push({ words, wordExpands, expands });
+    if (words.length > 0) segments.push({ words, wordExpands, expands, carried });
     words = [];
     wordExpands = [];
     expands = false;
+    carried = [];
   };
   // A here-document's body is data for its command, not commands: a commit
   // message that mentions `gh pr merge` is not a merge.
@@ -303,6 +309,7 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
     const char = text.charAt(index);
     // A backslash before a line break carries the command on to the next line.
     if (char === "\\" && text.charAt(index + 1) === "\n") {
+      carried.push({ word: words.length, offset: current.length });
       index += 1;
       continue;
     }
@@ -1367,62 +1374,101 @@ function readGlabGraphql(
 }
 
 function changesIn(text: string, depth: number): ForgeShellChange[] {
-  const changes: ForgeShellChange[] = [];
-  for (const segment of segmentsOf(text)) {
-    const start = commandStart(segment.words);
-    const words = segment.words.slice(start);
-    const read: ReadonlyArray<Word> = words.map((word, index) => ({
-      text: word,
-      expands: segment.wordExpands[start + index] === true,
-    }));
-    const program = programName(words[0] ?? "");
-    if (SHELLS.has(program) && depth < MAX_NESTING) {
-      // `-c`, or a cluster that holds it (`-lc`, `-ec`): the next word is the script.
-      const script = words.findIndex((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word));
-      const inner = script === -1 ? undefined : words[script + 1];
-      if (inner !== undefined) changes.push(...changesIn(inner, depth + 1));
+  return segmentsOf(text).flatMap((segment) => {
+    const commands = [segment, ...carriedCommands(segment)];
+    return commands.flatMap((command) => commandChanges(command, text, depth));
+  });
+}
+
+/**
+ * What follows a backslash at a line's end, where it starts a program this
+ * reader knows. A POSIX shell carries the command on, but on Windows a path
+ * may end in that backslash, and the next line is then a command of its own.
+ * The text does not say which shell runs it, so both readings count.
+ */
+function carriedCommands(segment: Segment): ReadonlyArray<Segment> {
+  const commands: Segment[] = [];
+  // The joined reading already covers the program it starts itself.
+  const read = new Set([programAt(segment.words, 0)?.key]);
+  for (const { word, offset } of segment.carried) {
+    const rest = (segment.words[word] ?? "").slice(offset);
+    const from = rest === "" ? word + 1 : word;
+    const words = [...(rest === "" ? [] : [rest]), ...segment.words.slice(word + 1)];
+    const program = programAt(words, from);
+    if (program === undefined || read.has(program.key) || !READ_PROGRAMS.has(program.name)) {
       continue;
     }
-    if (program === "eval" && depth < MAX_NESTING) {
-      changes.push(...changesIn(words.slice(1).join(" "), depth + 1));
-      continue;
-    }
-    if (program === "git") {
-      let index = 1;
-      const pushOptions: Word[] = [];
-      while (index < words.length && (words[index] ?? "").startsWith("-")) {
-        const option = words[index] ?? "";
-        const value = read[index + 1];
-        // `git -c push.pushOption=…` sends a push option as `-o` does.
-        if (option === "-c" && value !== undefined) {
-          const equals = value.text.indexOf("=");
-          const key = equals === -1 ? value.text : value.text.slice(0, equals);
-          // A key that holds an expansion may name the push option.
-          if (/[$`]/.test(key) && value.expands) pushOptions.push({ text: key, expands: true });
-          else if (key.toLowerCase() === "push.pushoption" && equals !== -1) {
-            pushOptions.push({ text: value.text.slice(equals + 1), expands: value.expands });
-          }
-        }
-        // `--config-env` takes the value from the environment, which no reader sees.
-        if (/^--config-env=push\.pushoption=/i.test(option)) {
-          pushOptions.push({ text: option, expands: true });
-        }
-        index += GIT_OPTIONS_WITH_VALUE.has(option) ? 2 : 1;
-      }
-      if (words[index] === "push") {
-        changes.push(...readPush(read.slice(index + 1), segment.expands, pushOptions));
-      }
-      continue;
-    }
-    if (program === "glab") {
-      changes.push(...readGlab(read.slice(1), segment.expands));
-      continue;
-    }
-    if (program === "gh") {
-      changes.push(...readGh(words.slice(afterGhOptions(words, 1)), text, segment.expands));
-    }
+    read.add(program.key);
+    commands.push({
+      words,
+      wordExpands: segment.wordExpands.slice(from),
+      expands: segment.expands,
+      carried: [],
+    });
   }
-  return changes;
+  return commands;
+}
+
+/** The program these words run, and a key that tells it from another in the same segment. */
+function programAt(
+  words: ReadonlyArray<string>,
+  from: number,
+): { readonly name: string; readonly key: string } | undefined {
+  const start = commandStart(words);
+  const word = words[start];
+  if (word === undefined) return undefined;
+  const name = programName(word);
+  return { name, key: `${from + start}:${name}` };
+}
+
+function commandChanges(segment: Segment, text: string, depth: number): ForgeShellChange[] {
+  const start = commandStart(segment.words);
+  const words = segment.words.slice(start);
+  const read: ReadonlyArray<Word> = words.map((word, index) => ({
+    text: word,
+    expands: segment.wordExpands[start + index] === true,
+  }));
+  const program = programName(words[0] ?? "");
+  if (SHELLS.has(program) && depth < MAX_NESTING) {
+    // `-c`, or a cluster that holds it (`-lc`, `-ec`): the next word is the script.
+    const script = words.findIndex((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word));
+    const inner = script === -1 ? undefined : words[script + 1];
+    return inner === undefined ? [] : changesIn(inner, depth + 1);
+  }
+  if (program === "eval" && depth < MAX_NESTING) {
+    return changesIn(words.slice(1).join(" "), depth + 1);
+  }
+  if (program === "git") {
+    let index = 1;
+    const pushOptions: Word[] = [];
+    while (index < words.length && (words[index] ?? "").startsWith("-")) {
+      const option = words[index] ?? "";
+      const value = read[index + 1];
+      // `git -c push.pushOption=…` sends a push option as `-o` does.
+      if (option === "-c" && value !== undefined) {
+        const equals = value.text.indexOf("=");
+        const key = equals === -1 ? value.text : value.text.slice(0, equals);
+        // A key that holds an expansion may name the push option.
+        if (/[$`]/.test(key) && value.expands) pushOptions.push({ text: key, expands: true });
+        else if (key.toLowerCase() === "push.pushoption" && equals !== -1) {
+          pushOptions.push({ text: value.text.slice(equals + 1), expands: value.expands });
+        }
+      }
+      // `--config-env` takes the value from the environment, which no reader sees.
+      if (/^--config-env=push\.pushoption=/i.test(option)) {
+        pushOptions.push({ text: option, expands: true });
+      }
+      index += GIT_OPTIONS_WITH_VALUE.has(option) ? 2 : 1;
+    }
+    return words[index] === "push"
+      ? readPush(read.slice(index + 1), segment.expands, pushOptions)
+      : [];
+  }
+  if (program === "glab") return readGlab(read.slice(1), segment.expands);
+  if (program === "gh") {
+    return readGh(words.slice(afterGhOptions(words, 1)), text, segment.expands);
+  }
+  return [];
 }
 
 /** Every push, merge, and pull-request change the command reads as making. */

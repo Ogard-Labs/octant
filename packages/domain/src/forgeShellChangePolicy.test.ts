@@ -120,6 +120,34 @@ describe("forge changes a shell command makes", () => {
     );
   });
 
+  it("a program after a line that ends in a backslash is read too: on Windows a path may end in one", () => {
+    const forced = { kind: "push", branches: ["feature/mine"], force: "plain" };
+    for (const command of [
+      "cd C:\\repo\\\ngit push --force origin feature/mine",
+      "cd C:\\repo\\\n  git push --force origin feature/mine",
+      "git clone https://github.com/a/b C:\\tmp\\\ngit push --force origin feature/mine",
+      "cd C:\\a\\\ngit add C:\\a\\b\\\ngit push --force origin feature/mine",
+      "cd C:\\repo\\\nsudo git push --force origin feature/mine",
+      "cd C:\\repo\\\nbash -c 'git push --force origin feature/mine'",
+      // A wrapper this reader does not know, carried on in a POSIX shell.
+      "op run --env-file .env -- \\\n  git push --force origin feature/mine",
+    ])
+      expect(forgeShellChanges(command), command).toMatchObject([forced]);
+    expect(forgeShellChanges("mise exec -- \\\n  gh pr merge 7")).toMatchObject([
+      { kind: "merge" },
+    ]);
+
+    // One program is one change, however its line was carried.
+    for (const command of [
+      "sudo \\\n  git push --force origin feature/mine",
+      "sudo \\\n  -n \\\n  git push --force origin feature/mine",
+      "/usr/bin/\\\ngit push --force origin feature/mine",
+      "cd C:\\repo\\\nsudo \\\n  git push --force origin feature/mine",
+    ])
+      expect(forgeShellChanges(command), command).toMatchObject([forced]);
+    expect(forgeShellChanges("echo one \\\n  two \\\n  three")).toEqual([]);
+  });
+
   it("a rebase that is part of a merge follows the merge's rule", () => {
     for (const command of [
       "gh pr merge 7 --rebase",
