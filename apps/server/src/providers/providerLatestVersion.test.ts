@@ -56,4 +56,23 @@ describe("provider latest-version check", () => {
     allowed = true;
     await expect(check("cline")).resolves.toBe("1.0.0");
   });
+
+  it("reads a plain-text HTTPS release feed such as Grok Build 2.0 unified", async () => {
+    const requests: Array<{ url: string; headers: Headers }> = [];
+    const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(input), headers: new Headers(init?.headers) });
+      return new Response("2.0.31\n", { status: 200 });
+    };
+    const check = createProviderLatestVersionCheck({ fetch });
+    await expect(check("https://x.ai/cli/unified/latest")).resolves.toBe("2.0.31");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toBe("https://x.ai/cli/unified/latest");
+    expect(requests[0]?.headers.get("accept")).toBe("text/plain");
+    expect([...(requests[0]?.headers.keys() ?? [])].sort()).toEqual(["accept", "user-agent"]);
+
+    const bad = createProviderLatestVersionCheck({
+      fetch: async () => new Response("<html>not a version</html>", { status: 200 }),
+    });
+    await expect(bad("https://x.ai/cli/unified/latest")).resolves.toBeUndefined();
+  });
 });

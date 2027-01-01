@@ -2227,14 +2227,20 @@ export class FolderTurnService {
         thread.providerInstanceId,
         thread.modelId,
       );
-      if (unsupportedModelOptionValues(thread.modelOptionValues, model?.options ?? []).length > 0) {
+      const policyProject = this.#persistence.readProject(thread.projectId);
+      const policyProvider = this.#persistence.readProviderInstance(thread.providerInstanceId);
+      if (
+        unsupportedModelOptionValues(
+          thread.modelOptionValues,
+          model?.options ?? [],
+          policyProvider?.driverKind,
+        ).length > 0
+      ) {
         throw this.#failure(
           "invalid",
           "Selected model no longer offers the saved model options. Choose a supported level or Default.",
         );
       }
-      const policyProject = this.#persistence.readProject(thread.projectId);
-      const policyProvider = this.#persistence.readProviderInstance(thread.providerInstanceId);
       if (policyProject?.type === THREAD_ROUTE.folder && policyProvider !== undefined) {
         try {
           assertProviderAllowedByProjectPolicy(

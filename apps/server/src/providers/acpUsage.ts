@@ -214,9 +214,9 @@ export function acpTurnUsage(
   const input = reported?.inputTokens;
   const output = reported?.outputTokens;
   const total = optionalCount(reported?.totalTokens);
-  const thought = optionalCount(reported?.thoughtTokens);
+  const thought = optionalCount(reported?.thoughtTokens ?? reported?.reasoningTokens);
   const cacheRead = optionalCount(reported?.cachedReadTokens);
-  const cacheWrite = optionalCount(reported?.cachedWriteTokens);
+  const cacheWrite = optionalCount(reported?.cachedWriteTokens ?? reported?.cacheCreationTokens);
   if (
     !count(input) ||
     !count(output) ||

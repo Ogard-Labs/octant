@@ -31,6 +31,7 @@ const InitializeResult = Schema.Struct({
         resume: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
       }),
     ),
+    _meta: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   }),
   authMethods: Schema.optional(
     Schema.Array(
@@ -154,6 +155,7 @@ const ExistingSessionResult = Schema.Struct({
 const PromptResult = Schema.Struct({
   stopReason: Schema.Trimmed.check(Schema.isNonEmpty()),
   usage: Schema.optional(Schema.Unknown),
+  _meta: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 export type AcpPromptResult = typeof PromptResult.Type;
 

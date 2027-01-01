@@ -113,6 +113,7 @@ import {
   resolveStrict,
   showsStrictNotice,
   strictKeptSentence,
+  withModelOptionValue,
 } from "@octant/domain";
 import {
   NEEDS_YOU_PRESENTATION,
@@ -5404,13 +5405,18 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       ? {}
                       : { modelOptionValues: thread.modelOptionValues })}
                     onModelOptionChange={(optionId, value) => {
-                      const values = { ...thread.modelOptionValues };
-                      if (value === undefined) delete values[optionId];
-                      else values[optionId] = value;
+                      const driverKind = (props.providerGroups ?? []).find(
+                        (group) => String(group.instance.id) === String(thread.providerInstanceId),
+                      )?.instance.driverKind;
                       void changeProvider({
                         providerInstanceId: thread.providerInstanceId,
                         modelId: thread.modelId,
-                        modelOptionValues: values,
+                        modelOptionValues: withModelOptionValue(
+                          thread.modelOptionValues,
+                          optionId,
+                          value,
+                          driverKind,
+                        ),
                       });
                     }}
                     onSelect={changeProvider}

@@ -53,6 +53,7 @@ import {
   readAntigravityRefusalUsageLimit,
 } from "./antigravityStatusLineUsage";
 import { makeDevinPlanUsageFacts } from "./devinPlanUsage";
+import { makeGrokPlanUsageFacts } from "./grokPlanUsage";
 import { makeMistralVibeUsageFacts } from "./mistralVibeUsage";
 import { makeExternalOpenCodeProcess } from "./openCodeExternal";
 import { makeOpenCodeDriver, type OpenCodeProtectedPaths } from "./openCodeDriver";
@@ -232,19 +233,82 @@ export function makeProviderDriver(
     if (
       (instance.driverKind === "antigravity" &&
         configuration.authentication === "isolated-google") ||
-      (configuration.authentication === "isolated-account" &&
-        supportsIsolatedAcpSignIn(instance.driverKind, process.platform))
+      configuration.authentication === "isolated-account"
     ) {
-      // A separate account never uses the shared login, logout or usage reader.
-      const prepare = options.acpProcess.prepareAccountSignIn;
-      if (prepare === undefined) return driver;
-      const kind = instance.driverKind;
-      return withAccountSignIn(driver, {
-        instanceId: instance.id,
-        version: instance.version,
-        kind,
-        prepare: prepare({ kind, binaryPath: configuration.binaryPath, managedHome }),
+      // A separate account never uses the shared login, logout or usage reader,
+      // even on platforms (such as Windows) where browser sign-in is unavailable.
+      const signInKind =
+        instance.driverKind === "antigravity"
+          ? "antigravity"
+          : supportsIsolatedAcpSignIn(instance.driverKind, process.platform)
+            ? instance.driverKind
+            : undefined;
+      const prepare =
+        signInKind === undefined ? undefined : options.acpProcess.prepareAccountSignIn;
+      const isolated =
+        prepare === undefined || signInKind === undefined
+          ? driver
+          : withAccountSignIn(driver, {
+              instanceId: instance.id,
+              version: instance.version,
+              kind: signInKind,
+              prepare: prepare({
+                kind: signInKind,
+                binaryPath: configuration.binaryPath,
+                managedHome,
+              }),
+            });
+      if (instance.driverKind === "grok") {
+        const prepareLaunch = options.acpProcess.prepareGrokPlanUsage?.({
+          binaryPath: configuration.binaryPath,
+          managedHome,
+          isolated: true,
+        });
+        return {
+          ...isolated,
+          contextFacts: makeGrokPlanUsageFacts({
+            instanceId: instance.id,
+            binaryPath: configuration.binaryPath,
+            authentication: configuration.authentication,
+            grokHome: join(managedHome, ".grok"),
+            ...(prepareLaunch === undefined ? {} : { prepareLaunch }),
+          }),
+        };
+      }
+      return isolated;
+    }
+    if (instance.driverKind === "grok") {
+      const subscription =
+        configuration.authentication === undefined ||
+        configuration.authentication === "subscription";
+      const account = subscription
+        ? withAccountSignIn(driver, {
+            instanceId: instance.id,
+            version: instance.version,
+            binaryPath: configuration.binaryPath,
+            args: ["login", "--device-auth"],
+            signOutArgs: ["logout"],
+            sharedLogin: "grok",
+            environment: sanitizeAcpEnvironment(profile, process.env, { managedHome }),
+            codeEntry: false,
+          })
+        : driver;
+      const prepareLaunch = options.acpProcess.prepareGrokPlanUsage?.({
+        binaryPath: configuration.binaryPath,
+        managedHome,
+        isolated: false,
       });
+      return {
+        ...account,
+        contextFacts: makeGrokPlanUsageFacts({
+          instanceId: instance.id,
+          binaryPath: configuration.binaryPath,
+          ...(configuration.authentication === undefined
+            ? {}
+            : { authentication: configuration.authentication }),
+          ...(prepareLaunch === undefined ? {} : { prepareLaunch }),
+        }),
+      };
     }
     if (instance.driverKind === "antigravity") {
       const personal =

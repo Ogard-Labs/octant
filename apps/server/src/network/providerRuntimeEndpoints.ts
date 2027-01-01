@@ -49,7 +49,9 @@ const ACP_ENDPOINTS: Readonly<Record<AcpProviderKind, ReadonlyArray<string>>> = 
   devin: ["devin.ai", "cognition.ai"],
   "mistral-vibe": ["mistral.ai"],
   "kimi-code": ["moonshot.ai", "moonshot.cn", "kimi.com"],
-  grok: ["x.ai", "grok.com"],
+  // Grok Build 2.0 unified accounts authenticate and route through x.ai,
+  // grok.com, cursor.com, and cursor.sh.
+  grok: ["x.ai", "grok.com", "cursor.com", "cursor.sh"],
   goose: MODEL_PROVIDERS,
   glm: ["z.ai", "bigmodel.cn"],
   gemini: [

@@ -9771,7 +9771,13 @@ export class CheckoutThreadService {
     if (selectedModel === undefined) {
       throw this.#failure("invalid", "Selected model is unavailable.");
     }
-    if (unsupportedModelOptionValues(modelOptionValues, selectedModel.options).length > 0) {
+    if (
+      unsupportedModelOptionValues(
+        modelOptionValues,
+        selectedModel.options,
+        this.#persistence.readProviderInstance?.(providerInstanceId)?.driverKind,
+      ).length > 0
+    ) {
       throw this.#failure("invalid", "Selected model does not offer these options.");
     }
   }

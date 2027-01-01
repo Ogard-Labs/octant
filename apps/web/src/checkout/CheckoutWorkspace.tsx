@@ -94,6 +94,7 @@ import {
   threadAccessOf,
   showsStrictNotice,
   strictKeptSentence,
+  withModelOptionValue,
   type PickerGroup,
 } from "@octant/domain";
 import {
@@ -4998,11 +4999,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     ? {}
                     : { modelOptionValues: thread.modelOptionValues })}
                   onModelOptionChange={(id, value) => {
-                    const remaining = Object.fromEntries(
-                      Object.entries(thread.modelOptionValues ?? {}).filter(([key]) => key !== id),
-                    );
+                    const driverKind = threadModelGroups.find(
+                      (group) => String(group.instance.id) === String(thread.providerInstanceId),
+                    )?.instance.driverKind;
                     void changeModelOptions(
-                      value === undefined ? remaining : { ...remaining, [id]: value },
+                      withModelOptionValue(thread.modelOptionValues, id, value, driverKind),
                     );
                   }}
                   onSelect={changeProvider}
