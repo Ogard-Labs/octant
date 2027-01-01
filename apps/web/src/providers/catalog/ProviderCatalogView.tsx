@@ -395,6 +395,9 @@ function BundledPackageFacts(props: {
   const { state } = props;
   return (
     <SettingsSection title="Package">
+      <p className="settings-section-line">
+        The catalog cannot change what a package is allowed to do.
+      </p>
       <dl className="provider-catalog__facts">
         <div className="provider-catalog__fact">
           <dt>Source</dt>

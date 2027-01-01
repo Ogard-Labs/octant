@@ -12,7 +12,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { History, ReviewDiff, Undo2 } from "../ui/icons";
 
-/** The dialog that holds the form names itself by its title and its sentence. */
+/** The dialog that holds the form names itself by its title. */
 export const CANVAS_REFINE_TITLE_ID = "canvas-refine-title";
 
 export interface ReviseCanvasDraftProps {
@@ -89,8 +89,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
       }}
     >
       {/* The title names the field, so the field carries no second label
-          that says the same two words in the body's type. The line under it
-          says what the empty box is for. */}
+          that says the same two words in the body's type. */}
       <OctantDialogHeader title="Refine artifact" titleId={CANVAS_REFINE_TITLE_ID} />
       <OctantTextarea
         id="canvas-revise-prompt"

@@ -23,8 +23,8 @@ export interface ArtifactStart {
   readonly value: string;
   readonly label: string;
   readonly icon: ReactNode;
-  /** What the start tile draws and says; a way to start without it is in the menu alone. */
-  readonly tile?: { readonly blocks: ReadonlyArray<MiniatureBlock>; readonly line?: string };
+  /** What the start tile draws; a way to start without it is in the menu alone. */
+  readonly tile?: { readonly blocks: ReadonlyArray<MiniatureBlock> };
   readonly startsGroup?: true;
   readonly onSelect: () => void;
 }

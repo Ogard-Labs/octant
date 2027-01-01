@@ -1198,14 +1198,16 @@ function InstalledDetails(props: {
     ...(problems.length === 0
       ? []
       : [{ label: "Problems", value: display.text(problems.join(" "), "host") }]),
-    ...(fit.sentence === "" && fit.limits.length === 0
-      ? []
-      : [
-          {
-            label: "Threads",
-            value: [fit.sentence, ...fit.limits].filter((part) => part !== "").join(" "),
-          },
-        ]),
+    ...(() => {
+      const threadsParts = [
+        ...(server.component !== undefined && (props.offer === null || props.offer === undefined)
+          ? ["A thread gets it when you name it with @ or use it in the thread's Project."]
+          : []),
+        fit.sentence,
+        ...fit.limits,
+      ].filter((part) => part !== "");
+      return threadsParts.length === 0 ? [] : [{ label: "Threads", value: threadsParts.join(" ") }];
+    })(),
     { label: "Version", value: String(pkg.version) },
   ];
   return (

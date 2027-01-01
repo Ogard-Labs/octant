@@ -6184,5 +6184,6 @@
   "Select an automation.": "Vælg en automatisering.",
   "Choose a repository.": "Vælg et repository.",
   "This Goal is complete.": "Målet er nået.",
-  "Your next message in the thread continues from the latest run.": "Din næste besked i tråden fortsætter fra den seneste kørsel."
+  "Your next message in the thread continues from the latest run.": "Din næste besked i tråden fortsætter fra den seneste kørsel.",
+  "Merging asks you first. Conflict resolution stays on the desktop host.": "Du bliver spurgt før merge. Konflikter løses på computeren."
 }

@@ -1494,9 +1494,6 @@ function ComputerClones(
               <View style={styles.switchRow}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.cardTitle}>{t("Add as Projects")}</Text>
-                  <Text style={styles.cardDetail}>
-                    {t("Turn off to clone to disk without adding Projects.")}
-                  </Text>
                 </View>
                 <ThemeSwitch
                   onValueChange={setAddAsCodeProjects}

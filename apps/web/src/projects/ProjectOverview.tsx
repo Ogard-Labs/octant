@@ -1137,7 +1137,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-ceiling`}
                     label="Spend ceiling"
-                    summary="Optional limits on tokens, turns, run time, and money"
                   >
                     <ProjectSpendCeilingSection
                       client={props.spendCeilingClient}
@@ -1318,7 +1317,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-pr-reviewer`}
                     label="Pull request reviewer"
-                    summary="Optional second-model review on pushed pull request heads"
+                    summary="Reviews each push with a second model"
                   >
                     <ProjectPullRequestReviewerSection
                       client={props.pullRequestReviewClient}

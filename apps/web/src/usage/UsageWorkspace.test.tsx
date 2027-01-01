@@ -289,8 +289,8 @@ describe("UsageWorkspace", () => {
     render(<UsageWorkspace client={client} />);
 
     expect(await screen.findByText(/this is not a report that the range is empty/)).toBeVisible();
-    expect(screen.queryByRole("status", { name: "No usage" })).toBeNull();
-    expect(screen.queryByText("No usage in this range.")).toBeNull();
+    expect(screen.queryByRole("region", { name: "No usage" })).toBeNull();
+    expect(screen.queryByText("No usage in this range")).toBeNull();
   });
 
   it("renders host totals without recomputing them", async () => {

@@ -730,9 +730,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         )
       )}
       <Text style={styles.help}>
-        {t(
-          "Focused review on the phone. Merging asks you first. Conflict resolution stays on the desktop host.",
-        )}
+        {t("Merging asks you first. Conflict resolution stays on the desktop host.")}
       </Text>
       {mergeTarget !== undefined && review.pullRequestState === "open" ? (
         <View style={styles.block} testID="mobile-pr-merge">

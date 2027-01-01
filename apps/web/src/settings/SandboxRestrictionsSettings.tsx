@@ -472,7 +472,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-add-folder"
                     scope={rowScope}
                     label="Add folder"
-                    description="Type the full path of a folder on this computer."
+                    description="Use the full path."
                   >
                     <SettingsAddField
                       addDisabled={held || path.trim() === ""}

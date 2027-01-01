@@ -6184,5 +6184,6 @@
   "Select an automation.": "Välj en automatisering.",
   "Choose a repository.": "Välj ett arkiv.",
   "This Goal is complete.": "Målet är uppnått.",
-  "Your next message in the thread continues from the latest run.": "Ditt nästa meddelande i tråden fortsätter från senaste körningen."
+  "Your next message in the thread continues from the latest run.": "Ditt nästa meddelande i tråden fortsätter från senaste körningen.",
+  "Merging asks you first. Conflict resolution stays on the desktop host.": "Vid merge tillfrågas du först. Konfliktlösning görs på värddatorn."
 }

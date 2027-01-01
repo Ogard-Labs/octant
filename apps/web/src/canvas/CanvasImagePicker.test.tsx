@@ -54,9 +54,13 @@ describe("CanvasImagePicker", () => {
 
     const insert = screen.getByRole("button", { name: "Insert" });
     expect(insert).toBeDisabled();
+    expect(screen.queryByText("Say what the picture shows.")).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Picture 1" }));
     expect(insert).toBeDisabled();
+    expect(screen.getByText("Say what the picture shows.")).toBeVisible();
+    expect(insert).toHaveAccessibleDescription("Say what the picture shows.");
     await userEvent.type(screen.getByRole("textbox", { name: "What it shows" }), "  A harbour  ");
+    expect(screen.queryByText("Say what the picture shows.")).toBeNull();
     await userEvent.click(insert);
     expect(onPick).toHaveBeenCalledWith({ attachmentId: "new", alt: "A harbour" });
     expect(onClose).toHaveBeenCalled();

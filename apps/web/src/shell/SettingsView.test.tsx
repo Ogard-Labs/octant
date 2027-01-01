@@ -3858,7 +3858,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Lets an agent save files from web pages.")).toBeVisible();
+    expect(screen.getByLabelText("More about Let agents download files")).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
   });

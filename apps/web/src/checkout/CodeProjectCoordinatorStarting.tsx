@@ -174,7 +174,7 @@ function ProjectChoiceSection<Value extends string>(props: {
     <section aria-label={props.label} className="code-project-planner">
       <header className="code-project-overview__section-header">
         <div className="setrow-head">
-          <Heading className="setrow-label">{props.label}</Heading>
+          <Heading>{props.label}</Heading>
           {"\u00a0"}
           <OctantCollapsible
             chevron="none"

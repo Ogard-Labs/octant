@@ -156,17 +156,6 @@
   white-space: nowrap;
 }
 
-.picture-tile__line {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-snug);
-  text-wrap: pretty;
-}
-
 /* A look drawn in itself (canvas/CanvasLookTile.tsx). The look's own roles are
    set on the picture, so the ground, the inks, the faces and the series below
    are the look's, whatever theme the app is in. */

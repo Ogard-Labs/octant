@@ -1372,7 +1372,6 @@ export function DesignStudio({
     if (host?.ask !== undefined) {
       items.push({
         label: "Ask about a selection",
-        description: "Point, select, or mark, then prompt",
         value: "ask",
       });
     }
@@ -1393,7 +1392,6 @@ export function DesignStudio({
     if (host?.startFrom !== undefined && !readOnly) {
       items.push({
         label: "Start from a picture…",
-        description: "Recreate a screenshot as layers",
         value: "start-from",
       });
     }

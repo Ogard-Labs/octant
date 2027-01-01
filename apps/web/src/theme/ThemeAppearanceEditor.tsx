@@ -819,10 +819,13 @@ function TypographyControl(props: {
           value={props.value.family}
         />
       </SettingRow>
-      <SettingsFold className="settings-font-picker__custom" title="Custom font stack">
+      <SettingsFold
+        className="settings-font-picker__custom"
+        state="Separate font names with commas. The first one found is used."
+        title="Custom font stack"
+      >
         <OctantInput
           aria-label={`${props.familyLabel} custom stack`}
-          placeholder="Comma-separated font names; first installed is used"
           onChange={(event) => props.onChange({ family: event.currentTarget.value })}
           value={props.value.family}
         />

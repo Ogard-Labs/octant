@@ -67,7 +67,7 @@ export function CodeProjectCoordinatorWorkerListing(props: {
     <section aria-label="Show workers" className="code-project-planner">
       <header className="code-project-overview__section-header">
         <div className="setrow-head">
-          <Heading className="setrow-label">Show workers</Heading>
+          <Heading>Show workers</Heading>
           {"\u00a0"}
           <OctantCollapsible
             chevron="none"

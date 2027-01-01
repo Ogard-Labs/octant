@@ -6184,5 +6184,6 @@
   "Select an automation.": "Selecciona una automatización.",
   "Choose a repository.": "Elige un repositorio.",
   "This Goal is complete.": "Este objetivo está completado.",
-  "Your next message in the thread continues from the latest run.": "Tu siguiente mensaje en el hilo continúa desde la última ejecución."
+  "Your next message in the thread continues from the latest run.": "Tu siguiente mensaje en el hilo continúa desde la última ejecución.",
+  "Merging asks you first. Conflict resolution stays on the desktop host.": "Antes de hacer merge se te pregunta. Los conflictos se resuelven en el equipo principal."
 }

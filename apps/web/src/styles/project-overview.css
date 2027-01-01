@@ -279,11 +279,6 @@
   line-height: var(--oct-leading-snug);
 }
 
-/* A refusal takes the help line's place, in the warning ink. */
-.project-overview[data-project-type] .code-project-planner__help[data-refused="true"] {
-  color: var(--oct-fg);
-}
-
 /* Show workers checkboxes may mount on Project Overview before Settings'
    stylesheet loads, so flex layout and label spacing belong here too. */
 .project-overview[data-project-type] .code-project-planner .coordinator-worker-listing {

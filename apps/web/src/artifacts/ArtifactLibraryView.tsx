@@ -175,9 +175,6 @@ function ArtifactStartTiles(props: { readonly handlers: ArtifactStartHandlers })
                 </span>
                 <span className="picture-tile__words">
                   <span className="picture-tile__name">{start.label}</span>
-                  {start.tile.line === undefined ? null : (
-                    <span className="picture-tile__line">{start.tile.line}</span>
-                  )}
                 </span>
               </OctantButton>
             </li>

@@ -267,7 +267,6 @@ const SECTIONS: ReadonlyArray<{
         key: "pullRequestWatchWakeLimit",
         id: "pull-request-watch-wakes",
         label: "Turns per pull-request watch",
-        description: "How many turns a watch may start in its thread.",
         more: "Babysitting a pull request counts the turns that answer review feedback by themselves, against the same number.",
         defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
         max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_WAKES_SETTING,
@@ -393,7 +392,6 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "childRunWaitLimitSeconds",
     id: "child-run-wait-limit",
     label: "Longest wait for an agent",
-    description: "How long a thread waits for one of its agents before it goes on.",
     more: "It is then told that the agent is still working.",
     suffix: "s",
     unit: "seconds",
@@ -404,7 +402,6 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "siblingThreadWaitLimitSeconds",
     id: "sibling-thread-wait-limit",
     label: "Longest wait for another thread",
-    description: "How long a thread waits for another thread before it goes on.",
     more: "A provider may end the wait sooner, as Claude Code does after 11 minutes.",
     suffix: "s",
     unit: "seconds",
@@ -539,7 +536,7 @@ export function limitDefaultsPatch(settings: ShellSettings): Partial<ShellSettin
 export function LimitLine(props: {
   readonly id: string;
   readonly label: string;
-  readonly description: ReactNode;
+  readonly description?: ReactNode;
   readonly more?: ReactNode;
   readonly meta?: string;
   /** What Octant starts with, given only while the value is another. */
@@ -551,7 +548,7 @@ export function LimitLine(props: {
     <SettingsCompactRow
       detail={
         <>
-          <p>{props.description}</p>
+          {props.description === undefined ? null : <p>{props.description}</p>}
           {props.more === undefined ? null : <p>{props.more}</p>}
         </>
       }

@@ -313,7 +313,6 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
     keyof PlaybookLimits,
     {
       readonly label: string;
-      readonly description?: string;
       /** Shown and typed in this unit; stored in the limit's own. */
       readonly unit?: { readonly suffix: string; readonly factor: number };
     }
@@ -343,12 +342,7 @@ function PlaybookLimitRow(props: {
   const row = PLAYBOOK_LIMIT_ROWS[props.limit];
   const factor = row.unit?.factor ?? 1;
   return (
-    <SettingRow
-      {...(row.description === undefined ? {} : { description: row.description })}
-      label={row.label}
-      scope="app"
-      settingId={props.settingId}
-    >
+    <SettingRow label={row.label} scope="app" settingId={props.settingId}>
       <OctantNumberStepper
         field
         label={row.label}

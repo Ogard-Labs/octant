@@ -2538,8 +2538,8 @@ covered: the card stands on any side with room.
 | ---- | ---------------------------------------------------- | ---------------------------------------------------------------- |
 | 1    | The composer's box, without the queue held over it   | Choose the Project, the model and what the agent may do          |
 | 2    | The first thread in the list (or the rail's button)  | Each one names its Project, and those at work gather at the foot |
-| 3    | The side panel's button in the thread's header       | Files, Review, Browser and Terminal open here                    |
-| 3    | The account face or row, where no thread is open yet | Providers, look and feel, and permissions live here              |
+| 3    | The side panel's button in the thread's header       | Files, Review, Browser and Terminal open in the side panel       |
+| 3    | The account face or row, where no thread is open yet | Providers, appearance and permissions                            |
 
 A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat
 thread with no side panel) is skipped, and the count holds
