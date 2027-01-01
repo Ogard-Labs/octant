@@ -67,6 +67,7 @@ import {
   changeProjectNewThreadWorkspace,
   changeCodeProjectGithubProfile,
   changeCodeProjectAgentDefaultBranchPush,
+  changeCodeProjectAgentOwnBranchReplace,
   changeCodeProjectIssueUpdates,
   changeCodeProjectAgentMerge,
   changeCodeProjectOwnToolchain,
@@ -1229,6 +1230,14 @@ export class ProjectService implements ProjectServiceApi {
           );
           kind = "code-project-agent-default-branch-push-changed";
           eventName = "project.code-agent-default-branch-push-changed@1";
+        } else if (command.kind === "change-code-project-agent-own-branch-replace") {
+          project = changeCodeProjectAgentOwnBranchReplace(
+            current,
+            command.agentOwnBranchReplace,
+            timestamp,
+          );
+          kind = "code-project-agent-own-branch-replace-changed";
+          eventName = "project.code-agent-own-branch-replace-changed@1";
         } else if (command.kind === "change-code-project-issue-updates") {
           project = changeCodeProjectIssueUpdates(current, command, timestamp);
           kind = "code-project-issue-updates-changed";

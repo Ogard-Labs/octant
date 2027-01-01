@@ -11,6 +11,7 @@ import {
   resolveHostRuntimePaths,
 } from "@octant/host-runtime";
 import { decodeWindowId } from "@octant/contracts";
+import { THREAD_RETENTION_EVENT_NAMES } from "@octant/contracts/thread-retention";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { ShellService } from "./shellService";
@@ -19,6 +20,10 @@ import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { SHELL_SETTINGS_AGGREGATE_ID } from "./persistence/shellProjection";
 import { decodePersistedShellSettings } from "./persistence/shellPersistenceSchema";
 import { openSqlite } from "./persistence/sqlitePort";
+import {
+  THREAD_RETENTION_AGGREGATE,
+  THREAD_RETENTION_AGGREGATE_ID,
+} from "./persistence/threadRetentionProjection";
 
 const directories: Array<string> = [];
 const now = "2026-07-13T10:00:00.000Z";
@@ -489,6 +494,56 @@ describe("database CLI runtime composition", () => {
     expect(inspected.prepare("SELECT * FROM event_journal").all()).toEqual(journalBefore);
     expect(inspected.prepare("SELECT * FROM event_quarantine").all()).toEqual(quarantineBefore);
     inspected.close();
+  });
+
+  it("rebuilds a store that still holds the to-dos of a purged thread, and erases them", () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-db-cli-purged-"));
+    directories.push(directory);
+    const purged = "00000000-0000-4000-8000-000000001301";
+    const store = openSqlite(join(directory, "octant.sqlite3"));
+    applyMigrations(store, MIGRATIONS, () => now);
+    const plant = (stream: string, id: string, eventName: string, payload: unknown) =>
+      store
+        .prepare(
+          `INSERT INTO event_journal (
+            event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
+            correlation_id, actor_kind, actor_id, occurred_at, payload_json
+          ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, ?)`,
+        )
+        .run(
+          randomUUID(),
+          stream,
+          id,
+          eventName,
+          randomUUID(),
+          "00000000-0000-4000-8000-000000001302",
+          now,
+          JSON.stringify(payload),
+        );
+    plant(
+      THREAD_RETENTION_AGGREGATE,
+      THREAD_RETENTION_AGGREGATE_ID,
+      THREAD_RETENTION_EVENT_NAMES.threadPurged,
+      { kind: "thread-purged", mode: "chat", threadId: purged, purgedAt: now },
+    );
+    plant("thread-work-list", purged, "thread.work-updated@1", {
+      kind: "work-updated",
+      workItem: {
+        id: "00000000-0000-4000-8000-000000001303",
+        threadId: purged,
+        title: "Private to-do",
+        status: "pending",
+        position: 0,
+        origin: "user",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    store.close();
+
+    expect(runCli(directory, "rebuild")).toMatchObject({ exitCode: 0, stderr: "" });
+    expect(readJournalRows(directory)).toMatchObject([{ stream: THREAD_RETENTION_AGGREGATE }]);
   });
 
   it("rebuilds an exact legacy shell store, retires stale quarantine, and preserves journal bytes", async () => {
