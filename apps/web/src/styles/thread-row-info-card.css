@@ -403,6 +403,13 @@
   overflow-wrap: anywhere;
 }
 
+/* Allow once allows what these words say, so beside it they are never cut. */
+.sidebar-request__ask[data-whole] {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: none;
+}
+
 .sidebar-request__actions {
   display: flex;
   align-items: center;
