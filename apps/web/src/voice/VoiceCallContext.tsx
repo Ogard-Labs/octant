@@ -888,7 +888,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             startedAtMs: Date.now(),
             statusNote: blocked
               ? "Action needed on screen. Microphone paused for approval."
-              : "Listening — speak naturally or use Hold to talk.",
+              : prev.holdToTalk
+                ? "Hold to talk enabled — press and hold to speak."
+                : "Listening — speak naturally or use Hold to talk.",
           },
     );
 

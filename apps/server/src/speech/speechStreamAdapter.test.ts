@@ -426,4 +426,40 @@ describe("cloud streaming speech-to-text adapters", () => {
       vi.useRealTimers();
     }
   });
+
+  it("finishes silent Gemini live dictation cleanly after the 1.5s settle window instead of timing out", async () => {
+    vi.useFakeTimers();
+    try {
+      const socket = new FakeSocket();
+      const started = await startCloudSpeechStream({
+        provider: "google-live-transcribe",
+        instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+        modelId: ProviderModelId.make("gemini-transcribe-live-1"),
+        credentialResolver: { has: async () => true, resolve: async () => "goog-key" },
+        createWebSocket: () => {
+          queueMicrotask(() => socket.emit("open"));
+          return socket;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(started.status).toBe("ready");
+      if (started.status !== "ready") return;
+
+      socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+      expect(await started.session.sendFrame(new Uint8Array(320))).toEqual({ status: "accepted" });
+
+      const finishPromise = started.session.finish();
+      // Gemini ends the turn with no recognized words; must settle cleanly at 1.5s rather than failing at 5s.
+      socket.emit("message", {
+        data: JSON.stringify({ serverContent: { turnComplete: true } }),
+      });
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await finishPromise).toEqual({
+        status: "completed",
+        text: "",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
