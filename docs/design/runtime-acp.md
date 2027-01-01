@@ -377,8 +377,12 @@ an agent's own sandbox replaces Octant's profile only where it keeps other
 providers' sign-ins unreadable: one provider never reads another's
 credentials, Strict or not, as OpenCode's launch outside Strict keeps the
 Provider sign-ins group refused (`protectedFiles: "provider-sign-ins"`).
-Each agent below keeps Octant's profile below Full access, and Strict and
-Full access are as they were.
+No agent below was switched to its own sandbox. Each keeps Octant's profile
+wherever a launch below Full access has one: in Chat and Plan, under Strict,
+with a kept or chosen sandbox, and where the agent cannot hold the level
+itself. Any other Work or Code launch outside Strict starts with no Octant
+sandbox, on the agent's own approvals
+([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)).
 
 - **Gemini CLI** 0.68.0 runs each tool command in its own sandbox when
   `security.toolSandboxing` is set (Seatbelt on macOS, Bubblewrap on Linux),
@@ -1214,18 +1218,17 @@ An untrusted agent at Full access gets the wall Accept edits has, since it
 is not yet trusted to run open. `own` is the launch every shipped ACP
 profile gets outside Strict below Full access: the agent's own settings
 decide what Strict would fix (its channels, the fixed environment, Octant's
-protected files inside its folders). An added agent has no checked sandbox
-of its own, so on macOS that launch still keeps Octant's Seatbelt wall, as
-it does for every shipped profile that has none
-([Own sandboxes checked and not switched](#own-sandboxes-checked-and-not-switched)); on Windows it starts unconfined with the
-agent's own approvals. A command is an absolute executable path with
+protected files inside its folders). In Work and Code it starts with no
+Octant sandbox, on the agent's own approvals
+([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)).
+A command is an absolute executable path with
 literal arguments, never run through a shell; a relative path, a control
 character, more than 32 arguments, or an argument that names a key, token,
 secret or password is refused before the agent is added
 (`acpAgentCommandRefusal`), because the arguments are journaled with the
 agent. Under Octant's sandbox the home folder is unreadable, so an agent
 that keeps its sign-in there reaches its provider only through a key in its
-environment or at Full access.
+environment or in a launch without that sandbox.
 
 Built, the host side: one driver kind, `acp-agent`, for every added agent,
 outside the closed rows of `ACP_AGENT_PROFILES` and admitted by one bundled

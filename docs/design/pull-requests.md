@@ -98,8 +98,11 @@ hold for every action in it:
 - **Where.** Only the repository the thread's Project binds, and only a base
   inside that repository.
 - **Whose branch.** A thread owns the branch its checkout works on, the head
-  of its Git binding. It never acts on another thread's branch, and acts
-  on the default or a protected branch only through a merge under the rule below
+  of its Git binding. It never acts on another thread's branch,
+  except that a `create` may push and open from the `head` it names while a
+  worktree of the same repository holds that branch, fast-forward only
+  (Force-push, below). It acts on the default or a protected
+  branch only through that `create`, a merge under the rule below
   or a force-push the person asked for (the forge's own protection still
   applies); a stacked pull
   request may only target
@@ -380,8 +383,8 @@ hold for every action in it:
   `gh` validates and is unaffected by the GitHub plugin switch, so the
   pull-request plumbing stays on when that plugin is off
   ([Plugin boundaries](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)).
-- **Credential.** Octant stores no forge token, as under the merge rules
-  below.
+- **Credential.** Octant stores no forge token for Git or pull request work, as
+  under the merge rules below.
 - **GitLab host.** The bundled GitLab plugin (`gitlab`) answers for a host the
   adapter claims: `gitlab.com` (an `altssh.gitlab.com` remote counts as
   `gitlab.com`), a host with a DNS label exactly `gitlab` whose last label is a
@@ -622,7 +625,7 @@ hold for every action in it:
     project", so the credential is never attached to it; the check repeats on
     every redirect and on the retry after a 401. The port keeps the credential
     on the host and the check on the host, as
-    [Octant stores no forge token](../architecture.md#hard-lines) and
+    [Octant stores no forge token for Git or pull request work](../architecture.md#hard-lines) and
     "authority is checked on the host before any side effect" require. The
     GraphQL `POST` is admitted only when all of these hold:
     - The sign-in carries a GraphQL allowlist (GitLab's sits beside its REST
@@ -1410,7 +1413,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   on refresh. A timeout or rate limit leaves the saved login and cached
   data intact. Only confirmed loss of access marks the login signed out.
 - **Credential.** The host's installed `gh` CLI with its own stored login for
-  the repository's GitHub host. Octant stores no GitHub token. The four ambient
+  the repository's GitHub host. Octant stores no GitHub token for pull request work. The four ambient
   token variables (`GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and
   `GITHUB_ENTERPRISE_TOKEN`) are stripped, as are `GH_HOST` and `GH_REPO`, and
   prompts are disabled. An ambient token hides none of `gh`'s stored profiles.

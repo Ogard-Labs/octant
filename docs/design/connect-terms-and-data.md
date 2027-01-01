@@ -150,8 +150,8 @@ phone's Connect page.
   runs it deletes it there again.
 - **Backups lose it** when they are deleted, which is up to whoever runs the service, and their
   notice says when.
-- **Shares with other people** are not built. [Their
-  specification](connect-shared-artifacts.md) adds a signed end to each before the account goes.
+- **Shares with other people** are closed or left with a signed entry, on a computer that may do
+  it at once ([When an account goes](connect-shared-artifacts.md#when-an-account-goes)).
 
 _Hard line protected:_ somebody in the person's mail can neither end their account nor read what
 it keeps. It is the rule of [the library](connect-artifact-library.md#deleting-everything) for
