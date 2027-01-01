@@ -1117,13 +1117,17 @@ export function useShellController(options: ShellControllerOptions) {
         committedShell.current = next;
         setAuthoritative({ ...next, settings });
       }
-      const result = await sendWithNewField(client, settings, [withoutHiddenDisplays], (sent) =>
-        client.execute({
-          kind: "replace-settings",
-          windowId: options.windowId,
-          expectedVersion: previous.settingsVersion,
-          settings: sent,
-        }),
+      const result = await sendWithNewField(
+        client,
+        settings,
+        [withoutVoiceLanguages, withoutHiddenDisplays],
+        (sent) =>
+          client.execute({
+            kind: "replace-settings",
+            windowId: options.windowId,
+            expectedVersion: previous.settingsVersion,
+            settings: sent,
+          }),
       );
       if (!isCurrentRequest(generation, requestGeneration, mounted)) return false;
       if (result.kind !== "settings-replaced") throw invalidResult();
@@ -2204,6 +2208,13 @@ function withoutHiddenDisplays(settings: ShellSettings): ShellSettings {
   const { hiddenDisplays: _projects, ...projects } = layouts.projects;
   const { hiddenDisplays: _activity, ...activity } = layouts.activity;
   return { ...settings, sidebarRowLayouts: { projects, activity } };
+}
+
+/** The settings as a host from before multiple dictation languages were saved reads them. */
+function withoutVoiceLanguages(settings: ShellSettings): ShellSettings {
+  if (settings.voice.languages === undefined) return settings;
+  const { languages: _languages, ...voice } = settings.voice;
+  return { ...settings, voice };
 }
 
 function shellFailure(error: unknown): { readonly category: string; readonly message: string } {
