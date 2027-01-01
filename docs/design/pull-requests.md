@@ -1191,7 +1191,13 @@ Which path reaches the forge depends on the thread's
   `glab api` note whose endpoint Octant cannot read, which counts as an
   unreadable merge). A line that ends in a backslash is read both ways, since the
   text does not say which shell runs it: carried on to the next line, and ended
-  there, as on Windows, where a path may end in one.
+  there, as on Windows, where a path may end in one. After a backslash that
+  stands alone, `gh` and `glab` count as a command only when one of their own
+  commands follows, since a list carried over lines may name them; one that
+  stands alone inside double quotes ends no line, so a command in a nested
+  script's escaped quotes goes unread, as it does on one line. A command with
+  more such lines than anyone writes by hand is read as an unreadable merge and
+  force-push.
   Every other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
   is also refused when the branches other threads own cannot be read;

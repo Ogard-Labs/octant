@@ -159,10 +159,23 @@ describe("forge changes a shell command makes", () => {
       'git commit -m "docs: run \\"op run -- \\\n  git push --force origin main\\" by hand"',
     ])
       expect(forgeShellChanges(command), command).toEqual([]);
-    // On Windows the backslash before a quote belongs to the path.
-    expect(
-      forgeShellChanges('cd "C:\\repo\\"\ncd C:\\a\\\ngit push --force origin feature/mine'),
-    ).toMatchObject([{ kind: "push", branches: ["feature/mine"], force: "plain" }]);
+    // On Windows the backslash before a quote belongs to the path, also when
+    // another path ends the same line.
+    for (const command of [
+      'cd "C:\\repo\\"\ncd C:\\a\\\ngit push --force origin feature/mine',
+      'Copy-Item "C:\\Build Output\\" D:\\share\\\ngit push --force origin feature/mine',
+    ])
+      expect(forgeShellChanges(command), command).toMatchObject([
+        { kind: "push", branches: ["feature/mine"], force: "plain" },
+      ]);
+  });
+
+  it("after a path that ends in a backslash, a forge tool's alias or extension may merge as on any line", () => {
+    for (const command of ["gh m 7", "glab m 7", "gh $cmd merge 7", "gh merge-queue 7"]) {
+      const alone = forgeShellChanges(command);
+      expect(alone, command).toMatchObject([{ kind: "merge", unreadable: true }]);
+      expect(forgeShellChanges(`cd C:\\repo\\\n${command}`), command).toEqual(alone);
+    }
   });
 
   it("stops reading a command that carries on without end, and says what it did not read may be anything", () => {
@@ -178,6 +191,19 @@ describe("forge changes a shell command makes", () => {
     );
     // What stands after it is still read.
     expect(changes.at(-1)).toMatchObject({ branches: ["feature/mine"], force: "plain" });
+  });
+
+  it("stops looking for a command on lines that start none", () => {
+    const outer = "bash \\\n".repeat(63);
+    const inner = "env \\\n".repeat(2_600);
+    const started = performance.now();
+    const changes = forgeShellChanges(`${outer}bash -c 'x \\\n${inner}'`);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(changes).toContainEqual({ kind: "merge", unreadable: true });
+    // A long list written by hand is far from the limit.
+    expect(
+      forgeShellChanges(`sudo apt-get install -y \\\n${"  pkg \\\n".repeat(400)}  jq`),
+    ).toEqual([]);
   });
 
   it("a rebase that is part of a merge follows the merge's rule", () => {

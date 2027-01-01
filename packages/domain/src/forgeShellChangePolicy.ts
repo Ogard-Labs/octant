@@ -313,7 +313,10 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
     const char = text.charAt(index);
     // A backslash before a line break carries the command on to the next line.
     if (char === "\\" && text.charAt(index + 1) === "\n") {
-      if (!quoted) carried.push({ word: words.length, offset: current.length });
+      // Standing alone inside a message's quotes it ends no line. Attached to a
+      // word it may be the end of a path, whatever the quotes before it say.
+      if (!quoted || current.length > 0)
+        carried.push({ word: words.length, offset: current.length });
       index += 1;
       continue;
     }
@@ -1387,13 +1390,16 @@ function readGlabGraphql(
   return [gitlabWrite(false), ...quickActionChanges(text.replace(/"|\\n/g, "\n"), false)];
 }
 
-/** How many more carried commands one call reads; each may hold a script that holds more. */
+/** What one call still reads of carried lines; a command on one may hold a script with more. */
 interface ReadBudget {
-  carried: number;
+  commands: number;
+  /** Lines looked at for a command, whether or not one starts there. */
+  lines: number;
 }
 
-/** More than anyone writes by hand. What is past it is unread, so it may hold anything. */
+/** More than anyone writes by hand. What is past them is unread, so it may hold anything. */
 const MAX_CARRIED_COMMANDS = 64;
+const MAX_CARRIED_LINES = 2_000;
 const PAST_THE_BUDGET: ReadonlyArray<ForgeShellChange> = [
   { kind: "merge", unreadable: true },
   {
@@ -1410,9 +1416,15 @@ function changesIn(text: string, depth: number, budget: ReadBudget): ForgeShellC
   const changes: ForgeShellChange[] = [];
   for (const segment of segmentsOf(text)) {
     changes.push(...commandChanges(segment, text, depth, budget));
-    for (const command of budget.carried < 0 ? [] : carriedCommands(segment)) {
-      budget.carried -= 1;
-      if (budget.carried < 0) {
+    if (budget.commands < 0 || budget.lines < 0) continue;
+    budget.lines -= segment.carried.length;
+    if (budget.lines < 0) {
+      changes.push(...PAST_THE_BUDGET);
+      continue;
+    }
+    for (const command of carriedCommands(segment)) {
+      budget.commands -= 1;
+      if (budget.commands < 0) {
         changes.push(...PAST_THE_BUDGET);
         break;
       }
@@ -1437,7 +1449,8 @@ function carriedCommands(segment: Segment): ReadonlyArray<Segment> {
     const from = rest === "" ? word + 1 : word;
     const words = [...(rest === "" ? [] : [rest]), ...segment.words.slice(word + 1)];
     const program = programAt(words, from);
-    if (program === undefined || read.has(program.key) || !readsCarried(program)) continue;
+    if (program === undefined || read.has(program.key)) continue;
+    if (!(offset > 0 ? READ_PROGRAMS.has(program.name) : readsCarried(program))) continue;
     read.add(program.key);
     commands.push({
       words,
@@ -1450,9 +1463,11 @@ function carriedCommands(segment: Segment): ReadonlyArray<Segment> {
 }
 
 /**
- * Whether a carried line that starts with this program is read as its command.
- * `gh` and `glab` are also names in a list, as in `brew install`, and the last
- * part of a path, so there the next word has to be one of their commands.
+ * Whether a line that starts with this program is read as its command after a
+ * backslash that stands alone, as between the parts of one long command. `gh`
+ * and `glab` are also names in a list there, as in `brew install`, and the last
+ * part of a path, so the next word has to be one of their commands. After a
+ * path that ends in a backslash the line is not a list's.
  */
 function readsCarried(program: CarriedProgram): boolean {
   if (program.name === "gh") return GH_COMMANDS.has(program.command);
@@ -1538,7 +1553,7 @@ function commandChanges(
 
 /** Every push, merge, and pull-request change the command reads as making. */
 export function forgeShellChanges(command: string): ReadonlyArray<ForgeShellChange> {
-  return changesIn(command, 0, { carried: MAX_CARRIED_COMMANDS });
+  return changesIn(command, 0, { commands: MAX_CARRIED_COMMANDS, lines: MAX_CARRIED_LINES });
 }
 
 /**
