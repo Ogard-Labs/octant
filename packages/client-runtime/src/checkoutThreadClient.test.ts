@@ -1086,6 +1086,43 @@ describe("code client", () => {
     );
   });
 
+  it("reads open Code follow-ups in one batch and remembers an older host's 404", async () => {
+    const view = {
+      threadId: ids.thread,
+      followUpVersion: 3,
+      followUp: {
+        threadId: ids.thread,
+        state: "open",
+        origin: "automatic",
+        reason: "Awaiting approval",
+        triggerSequence: 7,
+        acknowledgedThroughSequence: 0,
+        createdAt: now,
+      },
+    } as const;
+    const fetch = vi.fn().mockResolvedValue(Response.json({ followUps: [view] }));
+    const client = createCheckoutThreadClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.listOpenFollowUps?.()).resolves.toEqual({ followUps: [view] });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/follow-ups`,
+      expect.objectContaining({
+        method: "GET",
+        headers: { "x-octant-window-capability": capability },
+      }),
+    );
+
+    const legacyFetch = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    const legacyClient = createCheckoutThreadClient({
+      baseUrl,
+      fetch: legacyFetch,
+      windowCapability: capability,
+    });
+    await expect(legacyClient.listOpenFollowUps?.()).resolves.toBeUndefined();
+    await expect(legacyClient.listOpenFollowUps?.()).resolves.toBeUndefined();
+    expect(legacyFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("executes a Code follow-up command and decodes the updated marker", async () => {
     const command = {
       kind: THREAD_COMMAND.checkout.completeFollowUp,

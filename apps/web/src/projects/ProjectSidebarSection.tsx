@@ -1,5 +1,6 @@
 import type { CoordinatorProgressLine } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { samePollingData } from "../polling/samePollingData";
 import {
   coordinatorFilterHasNonDefaultVisibility,
   type CoordinatorFilter,
@@ -2852,6 +2853,10 @@ function ActivityRows(
         />
       );
     }
+    const parentTitle = lineageParentTitle(thread, props.lineageThreads);
+    const canTurnIntoProject =
+      commands.onTurnIntoProject !== undefined &&
+      commands.canTurnIntoProject?.(thread.navigationId, thread.projectId) !== false;
     return (
       <ActivityThreadButton
         // Only a row among the pinned ones is unpinned when it is dragged out.
@@ -2865,9 +2870,10 @@ function ActivityRows(
           ? { takesThreads: true }
           : {})}
         actions={commands}
+        canTurnIntoProject={canTurnIntoProject}
         isOpen={openThreadSet?.has(rowKey) === true}
         key={rowKey}
-        lineageThreads={props.lineageThreads}
+        {...(parentTitle === undefined ? {} : { lineageParentTitle: parentTitle })}
         onSelectThread={props.onSelectThread}
         selected={props.activeThreadId === rowKey}
         {...(similar?.has(thread.title) === true ? { similarTitle: true } : {})}
@@ -2978,14 +2984,16 @@ function InSidebarSlot(props: {
   return <div className="project-nav__toolbar-home">{props.children}</div>;
 }
 
-const ActivityThreadButton = memo(function ActivityThreadButton(props: {
+interface ActivityThreadButtonProps {
   /** The row sits among the pinned ones, so dragging it out unpins it. */
   readonly inPinnedGroup?: boolean;
   /** A thread dropped on this one makes a group of the two. */
   readonly takesThreads?: boolean;
   readonly isOpen: boolean;
-  readonly lineageThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly lineageParentTitle?: string;
   readonly actions: ThreadRowActions;
+  /** Resolved at render time so memoized rows track predicate inputs that live behind refs. */
+  readonly canTurnIntoProject: boolean;
   readonly selected: boolean;
   readonly onSelectThread: SelectSidebarThread;
   /** Another thread in the list starts with the same two words. */
@@ -2993,7 +3001,56 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   readonly thread: SidebarActivityThread;
   /** The heading the row stands under, which says a state for every row below it. */
   readonly headedBy?: string;
-}) {
+}
+
+function sameThreadRowGrouping(
+  left: ThreadRowActions["grouping"],
+  right: ThreadRowActions["grouping"],
+): boolean {
+  if (Object.is(left, right)) return true;
+  if (left === undefined || right === undefined) return false;
+  return (
+    left.groups === right.groups &&
+    left.thread.mode === right.thread.mode &&
+    left.thread.threadId === right.thread.threadId
+  );
+}
+
+function sameThreadRowActions(left: ThreadRowActions, right: ThreadRowActions): boolean {
+  if (Object.is(left, right)) return true;
+  const leftRecord = left as Readonly<Record<string, unknown>>;
+  const rightRecord = right as Readonly<Record<string, unknown>>;
+  const keys = new Set([...Object.keys(leftRecord), ...Object.keys(rightRecord)]);
+  for (const key of keys) {
+    if (key === "grouping") {
+      if (!sameThreadRowGrouping(left.grouping, right.grouping)) return false;
+      continue;
+    }
+    if (!Object.is(leftRecord[key], rightRecord[key])) return false;
+  }
+  return true;
+}
+
+function sameActivityThreadButtonProps(
+  previous: ActivityThreadButtonProps,
+  next: ActivityThreadButtonProps,
+): boolean {
+  return (
+    previous.inPinnedGroup === next.inPinnedGroup &&
+    previous.takesThreads === next.takesThreads &&
+    previous.isOpen === next.isOpen &&
+    previous.lineageParentTitle === next.lineageParentTitle &&
+    previous.canTurnIntoProject === next.canTurnIntoProject &&
+    previous.selected === next.selected &&
+    previous.onSelectThread === next.onSelectThread &&
+    previous.similarTitle === next.similarTitle &&
+    previous.headedBy === next.headedBy &&
+    sameThreadRowActions(previous.actions, next.actions) &&
+    samePollingData(previous.thread, next.thread)
+  );
+}
+
+const ActivityThreadButton = memo(function ActivityThreadButton(props: ActivityThreadButtonProps) {
   const shows = useSidebarRowProperties();
   const layout = useSidebarRowLayout();
   const rowLayout = layout;
@@ -3005,7 +3062,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const dragTargets = useContext(SidebarThreadDragContext);
   const drag = props.thread.toolsOff === true ? null : dragTargets;
   const rowId = props.thread.navigationId;
-  const parentTitle = lineageParentTitle(props.thread, props.lineageThreads);
+  const parentTitle = props.lineageParentTitle;
   const selected = props.selected;
   const showsProject =
     rowLayout === undefined
@@ -3277,7 +3334,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       {listed}
     </ThreadRowAskContext.Provider>
   );
-});
+}, sameActivityThreadButtonProps);
 
 type DeleteProjectView = (viewId: string, trigger: RefObject<HTMLButtonElement | null>) => void;
 

@@ -885,7 +885,23 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   choose one. The host serves `/api/speech/status`, `/api/speech/transcriptions`,
   and `/api/speech/synthesis` behind window authority, sniffs and bounds the
   audio, persists nothing, and reports each direction `ready`, `unconfigured`,
-  or `unavailable` with the Settings link that fixes it.
+  or `unavailable` with the Settings link that fixes it. OpenAI's classic
+  `/audio/speech` text-to-speech models (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`,
+  and their dated or named snapshots) on OpenAI's API hosts
+  (`https://api.openai.com` and regional data-residency endpoints `us`, `eu`,
+  `au`, `ca`, `jp`, `in`, `sg`, `kr`, `gb`, and `ae` under `.api.openai.com`,
+  including trailing DNS dots and repeated path slashes) are omitted from OpenAI
+  endpoint and Voice suggestions; saved
+  settings targeting them remain inspectable, warn before 6 January 2027 UTC,
+  and fail closed locally from that cutoff onward with zero outbound calls to
+  OpenAI and a **Change voice** repair path. ChatGPT plan sign-in on OpenAI's
+  API hosts is refused for speech independently of the date, while private
+  OpenAI-compatible hosts reusing those model IDs and working third-party voices
+  keep working unchanged. Read-aloud distinguishes a saved provider voice that
+  cannot play from no provider voice selected, never silently switching to
+  system voices, another account, or another billing route, while keeping paired
+  read-aloud and file narration unavailable until the person chooses a working
+  route or explicitly switches back to this computer's voices.
   **Apple Speech on this Mac** is a Transcribe with choice (Voice settings'
   `transcriptionEngine`; absent keeps the endpoint, so nothing changes for
   anyone who does not pick it). It runs on the host, not in the window: the

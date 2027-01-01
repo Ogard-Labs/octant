@@ -209,6 +209,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "DELETE", path: "/api/chat/attachments/:id" },
   { method: "GET", path: "/api/code/bootstrap" },
   { method: "GET", path: "/api/code/navigation" },
+  { method: "GET", path: "/api/code/follow-ups" },
   { method: "GET", path: "/api/video/jobs" },
   { method: "POST", path: "/api/video/clip" },
   { method: "GET", path: "/api/video/clip" },

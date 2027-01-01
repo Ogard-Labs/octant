@@ -773,3 +773,170 @@ it.each(["archive", "window"] as const)(
     expect(existsSync(join(folder, "b.mp3"))).toBe(false);
   },
 );
+
+it("refuses retired OpenAI TTS routes for narration with zero outbound calls or files, and keeps supported routes with approval and format checks working", async () => {
+  const beforeCutoff = Date.parse("2027-01-05T23:59:59.000Z");
+  const atCutoff = Date.parse("2027-01-06T00:00:00.000Z");
+  let currentNow = atCutoff;
+  const openAiInstance = decodeProviderInstance({
+    id: "00000000-0000-4000-8000-00000000c099",
+    displayName: "OpenAI",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+  });
+  const fetch = vi.fn(
+    async () =>
+      new Response(Uint8Array.from(mp3Bytes), {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" },
+      }),
+  );
+  const service = new ThreadNarration();
+  const offers = new ServiceOfferService<ServiceOffer, ServiceOfferAnswer>(8, {
+    uuid: randomUUID,
+    now: () => currentNow,
+  });
+  const gates = createSpeechGates();
+  const windowId = decodeWindowId(randomUUID());
+  const scopeId = decodeImageGenerationScopeId(randomUUID());
+
+  const makePort = (model: string, instance = openAiInstance) =>
+    service.portForTurn({
+      windowId,
+      threadKind: "thread.folder",
+      scopeId,
+      posture: () => "ask",
+      strict: () => true,
+      offers,
+      gates,
+      allowed: () => true,
+      root: async () => folder,
+      endpoint: () =>
+        resolveSpeechEndpoint(
+          {
+            providerInstanceId: instance.id,
+            modelId: decodeProviderModelId(model),
+            voice: "alloy",
+          },
+          [instance],
+          { now: currentNow },
+        ),
+      adapter: (ready) =>
+        makeOpenAiCompatibleSpeechAdapter({
+          instance: ready.instance,
+          fetch,
+          now: () => currentNow,
+        }),
+    });
+
+  // 1. After cutoff on OpenAI API: tool is unavailable and direct narrate refuses with zero outbound calls or files.
+  const retiredPort = makePort("gpt-4o-mini-tts-2025-12-15");
+  expect(retiredPort.isAvailable()).toBe(false);
+  const retiredOutcome = await retiredPort.narrate({
+    text: "Never send to retired OpenAI TTS.",
+    relativePath: "retired.mp3" as never,
+    format: "mp3",
+  });
+  expect(retiredOutcome).toEqual({
+    status: "refused",
+    reason: expect.stringMatching(/January 6, 2027.*Settings › Voice, images & video/),
+  });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(existsSync(join(folder, "retired.mp3"))).toBe(false);
+
+  // 2. If the clock crosses the January 6 cutoff while the approval card waits, approval still sends nothing and writes nothing.
+  currentNow = beforeCutoff;
+  const crossingPort = makePort("tts-1-1106");
+  expect(crossingPort.isAvailable()).toBe(true);
+  const pending = crossingPort.narrate({
+    text: "Waiting on approval when shutdown hits.",
+    relativePath: "crossed.mp3" as never,
+    format: "mp3",
+  });
+  await vi.waitFor(() => expect(offers.listForWindow(windowId)).toHaveLength(1));
+  const waitingOffer = offers.listForWindow(windowId)[0]!;
+  currentNow = atCutoff;
+  offers.claim(windowId, waitingOffer.offerId)?.settle({
+    status: "narrate",
+    rememberForThread: false,
+  });
+  expect(await pending).toEqual({
+    status: "refused",
+    reason: "The folder, access or Voice destination changed.",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(existsSync(join(folder, "crossed.mp3"))).toBe(false);
+
+  // 3. Supported custom compatible route after cutoff still requires approval, verifies real format bytes, and saves.
+  const customInstance = decodeProviderInstance({
+    id: "00000000-0000-4000-8000-00000000c098",
+    displayName: "Local Studio",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "http://127.0.0.1:7401/v1",
+      authentication: "none",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+  });
+  const supportedPort = makePort("tts-1", customInstance);
+  expect(supportedPort.isAvailable()).toBe(true);
+
+  // Wrong bytes for requested WAV format fail format validation without writing a file.
+  const badFormat = supportedPort.narrate({
+    text: "Format mismatch check.",
+    relativePath: "mismatch.wav" as never,
+    format: "wav",
+  });
+  await vi.waitFor(() => expect(offers.listForWindow(windowId)).toHaveLength(1));
+  offers.claim(windowId, offers.listForWindow(windowId)[0]!.offerId)?.settle({
+    status: "narrate",
+    rememberForThread: false,
+  });
+  expect(await badFormat).toEqual({
+    status: "failed",
+    reason: "The provider returned audio that does not match the requested wav format.",
+  });
+  expect(existsSync(join(folder, "mismatch.wav"))).toBe(false);
+
+  // Valid WAV bytes pass approval and format check and write the new file.
+  fetch.mockResolvedValueOnce(
+    new Response(Uint8Array.from(wavBytes), {
+      status: 200,
+      headers: { "content-type": "audio/wav" },
+    }),
+  );
+  const goodFormat = supportedPort.narrate({
+    text: "Supported custom host after cutoff.",
+    relativePath: "supported.wav" as never,
+    format: "wav",
+  });
+  await vi.waitFor(() => expect(offers.listForWindow(windowId)).toHaveLength(1));
+  offers.claim(windowId, offers.listForWindow(windowId)[0]!.offerId)?.settle({
+    status: "narrate",
+    rememberForThread: false,
+  });
+  expect(await goodFormat).toEqual({
+    status: "saved",
+    relativePath: "supported.wav",
+    bytes: wavBytes.byteLength,
+  });
+  expect(new Uint8Array(await readFile(join(folder, "supported.wav")))).toEqual(wavBytes);
+});
