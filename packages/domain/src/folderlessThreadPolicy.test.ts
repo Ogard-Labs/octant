@@ -30,6 +30,7 @@ import {
   archiveFolderlessThread,
   beginFolderlessTurn,
   beginToolsOffThreadTurn,
+  canonicalizeModelOptionValues,
   changeFolderlessProvider,
   changeFolderlessResearch,
   folderlessTurnsRemovedByRewind,
@@ -43,6 +44,7 @@ import {
   standingAttemptOutcome,
   transitionFolderlessAttempt,
   unsupportedModelOptionValues,
+  withModelOptionValue,
 } from "./folderlessThreadPolicy";
 
 const ids = {
@@ -980,7 +982,7 @@ describe("folderlessTurnRunning", () => {
 });
 
 describe("unsupportedModelOptionValues", () => {
-  it("accepts legacy thinking values against a reasoning_effort option while still rejecting invalid levels", () => {
+  it("scopes legacy thinking <-> reasoning_effort compatibility strictly to Grok and canonicalizes updates", () => {
     const options = [
       {
         id: "reasoning_effort",
@@ -989,12 +991,36 @@ describe("unsupportedModelOptionValues", () => {
         values: ["low", "medium", "high"] as [string, ...string[]],
       },
     ];
-    expect(unsupportedModelOptionValues({ thinking: "high" }, options)).toEqual([]);
-    expect(unsupportedModelOptionValues({ thinking: "ultra" }, options)).toEqual([
-      { optionId: "thinking", value: "ultra" },
-    ]);
-    expect(unsupportedModelOptionValues({ thinking: "high" }, [])).toEqual([
+    // Accepted for Grok, rejected for every other provider.
+    expect(unsupportedModelOptionValues({ thinking: "high" }, options, "grok")).toEqual([]);
+    expect(unsupportedModelOptionValues({ thinking: "high" }, options, "claude")).toEqual([
       { optionId: "thinking", value: "high" },
     ]);
+    expect(unsupportedModelOptionValues({ thinking: "high" }, options)).toEqual([
+      { optionId: "thinking", value: "high" },
+    ]);
+    expect(unsupportedModelOptionValues({ thinking: "ultra" }, options, "grok")).toEqual([
+      { optionId: "reasoning_effort", value: "ultra" },
+    ]);
+    expect(unsupportedModelOptionValues({ thinking: "high" }, [], "grok")).toEqual([
+      { optionId: "thinking", value: "high" },
+    ]);
+
+    // Changing or clearing effort on an upgraded Grok thread drops the obsolete key.
+    expect(withModelOptionValue({ thinking: "high" }, "reasoning_effort", "low", "grok")).toEqual({
+      reasoning_effort: "low",
+    });
+    expect(
+      withModelOptionValue({ thinking: "high" }, "reasoning_effort", undefined, "grok"),
+    ).toEqual({});
+    // Non-Grok providers keep exact key semantics.
+    expect(withModelOptionValue({ thinking: "high" }, "reasoning_effort", "low", "claude")).toEqual(
+      { thinking: "high", reasoning_effort: "low" },
+    );
+
+    // Canonicalizing dual keys prefers the explicit active option value.
+    expect(
+      canonicalizeModelOptionValues({ thinking: "high", reasoning_effort: "low" }, options, "grok"),
+    ).toEqual({ reasoning_effort: "low" });
   });
 });

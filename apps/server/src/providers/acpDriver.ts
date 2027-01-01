@@ -2504,8 +2504,11 @@ function makeConnection(
             // model call resets a level it did not set, and Grok Build 2.0
             // takes `yoloMode` / `autoMode` in `_meta`.
             const requestedLevel =
-              input.modelOptionValues?.[profile.reasoningOptionId] ??
-              input.modelOptionValues?.["reasoning_effort"];
+              profile.kind === "grok"
+                ? (input.modelOptionValues?.["reasoning_effort"] ??
+                  input.modelOptionValues?.[profile.reasoningOptionId])
+                : (input.modelOptionValues?.[profile.reasoningOptionId] ??
+                  input.modelOptionValues?.["reasoning_effort"]);
             const trimmedLevel =
               requestedLevel !== undefined && requestedLevel.trim().length > 0
                 ? requestedLevel.trim()
@@ -2687,23 +2690,28 @@ function makeConnection(
             }
             // Turns carry only the prompt. Restore model settings against the
             // selected session's fresh choices before it can send; apply effort
-            // first because dependent controls can change with it. Translate
-            // legacy `thinking` <-> `reasoning_effort` keys when resuming a
-            // thread across Grok Build 1.x -> 2.0 upgrades.
+            // first because dependent controls can change with it. For Grok
+            // Build, canonicalize legacy `thinking` <-> `reasoning_effort` keys
+            // (dropping any obsolete alias when the active key is explicitly set).
             const reasoningId = resolveReasoningOption(profile, configOptions)?.id;
             const confirmSettings =
               profile.discoverModelOptions === true || (canSwitch && sourceSessionId !== undefined);
             const rawSettings = input.modelOptionValues ?? {};
             const normalizedSettings = new Map<string, string>();
             for (const [id, value] of Object.entries(rawSettings)) {
-              const isReasoningAlias =
+              const isGrokReasoningAlias =
+                profile.kind === "grok" &&
                 reasoningId !== undefined &&
                 id !== reasoningId &&
                 (id === profile.reasoningOptionId ||
                   id === "thinking" ||
-                  id === "reasoning_effort") &&
-                !(reasoningId in rawSettings);
-              normalizedSettings.set(isReasoningAlias ? reasoningId : id, value);
+                  id === "reasoning_effort");
+              if (isGrokReasoningAlias) {
+                if (reasoningId in rawSettings) continue;
+                normalizedSettings.set(reasoningId, value);
+                continue;
+              }
+              normalizedSettings.set(id, value);
             }
             const requestedSettings = [...normalizedSettings.entries()].sort(
               ([left], [right]) => Number(right === reasoningId) - Number(left === reasoningId),

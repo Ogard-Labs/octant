@@ -371,19 +371,25 @@
       (`<GROK_HOME>/runtime/<sha256>/node/bin/node`) via `/bin/sh` on every
       session (including probes, folderless threads, Plan, and `grok usage --json`).
       Before launching, Octant unpacks any missing runtime inside an offline,
-      fork-free, exec-free Seatbelt step; the session profile then locks
-      `<GROK_HOME>/runtime` read-only (`deny file-write*`), denies pre-existing
+      fork-free, exec-free Seatbelt step (walking the executable's symlink
+      chain so `~/.local/bin/grok` -> `~/.grok/bin/grok` -> `~/.grok/downloads/...`
+      unpacks cleanly into empty isolated homes); the session profile then
+      locks `<GROK_HOME>/runtime`, `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads`
+      read-only (`deny file-write*`), denies renaming `<GROK_HOME>` or
+      `<GROK_HOME>/agent-host` (`deny file-write-unlink`), denies pre-existing
       peer `agent-host/daemon-*.sock*` and `leader*.sock*` sockets, scopes
       Unix sockets under proxied network to `<GROK_HOME>/agent-host`, and
       narrows `process-exec` in probes, folderless threads, and Plan to exact
       literal rules for `/bin/sh`, `/bin/bash`, `/bin/dash`, and the verified
       immutable `node` path(s). Accepted trade-off: `/bin/sh` and `node` can
-      run builtins or scripts if Grok's own `ask`/`plan` mode fails, while
-      bound-root writes, secret-guard files, runtime writes, peer sockets, and
-      arbitrary host binaries remain Seatbelt-denied. Legacy Grok 1.x keeps
-      fork and exec fully denied. Linux Bubblewrap retains its fork/exec
-      denials; Grok Build 2.0 unified startup under Bubblewrap is not yet
-      live-verified.
+      run builtins or scripts if Grok's own `ask`/`plan` mode fails, and a
+      sibling Grok daemon started after launch under the same shared `~/.grok`
+      creates a new socket under `agent-host/` that literal pre-existing rules
+      do not name; bound-root writes, secret-guard files, runtime/binary
+      writes, pre-existing peer sockets, and arbitrary host binaries remain
+      Seatbelt-denied. Legacy Grok 1.x keeps fork and exec fully denied. Linux
+      Bubblewrap retains its fork/exec denials; Grok Build 2.0 unified startup
+      under Bubblewrap is not yet live-verified.
   - **ACP agents, OpenCode and Pi outside Strict** (maintainer decision, 2026-11-21;
     built): a Work or Code launch below Full access starts unwrapped, as on
     Windows, and the provider's own approvals hold the thread's level

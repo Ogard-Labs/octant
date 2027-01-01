@@ -7452,6 +7452,46 @@ describe("Grok Build 2.0 unified driver behavior", () => {
       "reasoning_effort",
       "high",
     );
+
+    // When both obsolete `thinking` and explicit `reasoning_effort` are present
+    // on an upgraded thread, the explicit `reasoning_effort` wins in session
+    // metadata and the obsolete `thinking` key is dropped instead of failing confirmation.
+    client.resumeSession.mockImplementationOnce(async (id) => ({
+      sessionId: id,
+      configOptions: grok2Options,
+      models: { currentModelId: modelId, availableModels: [{ modelId, name: "Grok" }] },
+    }));
+    client.setConfigOption.mockClear();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.resume({
+            sessionId,
+            resumeCursor: {
+              driverKind: "grok",
+              value: "legacy-grok-session-2",
+              binding: { instanceId, sessionId, projectRoot, mode: "code", modelId },
+            },
+            modelId,
+            executionPolicy: "approval-gated",
+            modelOptionValues: { thinking: "high", reasoning_effort: "low" },
+          });
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+    expect(client.resumeSession).toHaveBeenLastCalledWith(
+      "legacy-grok-session-2",
+      projectRoot,
+      [],
+      expect.objectContaining({ reasoningEffort: "low" }),
+    );
+    expect(client.setConfigOption).toHaveBeenCalledExactlyOnceWith(
+      "legacy-grok-session-2",
+      "reasoning_effort",
+      "low",
+    );
   });
 
   it("reads result._meta.usage only for Grok Build and not for unrelated ACP profiles", async () => {

@@ -1,4 +1,5 @@
-import { homedir } from "node:os";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeProviderInstanceId, type UtcTimestamp } from "@octant/contracts";
 import { Effect } from "effect";
@@ -416,11 +417,65 @@ describe("Grok Build plan usage", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    // A non-on-demand read starts a fresh refresh rather than returning account A's 99%.
+    // A non-on-demand read immediately after the late response must NOT return
+    // account A's stale 99% reading; it reports unavailable and starts a fresh
+    // background refresh for account B.
+    await expect(
+      Effect.runPromise(Effect.scoped(facts.observeServiceLimits({ instanceId }))),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(runUsageCommand).toHaveBeenCalledTimes(2);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Once the fresh background refresh settles, subsequent reads return account B's 12%.
     const fresh = await Effect.runPromise(
-      Effect.scoped(facts.observeServiceLimits({ instanceId, onDemand: true })),
+      Effect.scoped(facts.observeServiceLimits({ instanceId })),
     );
     expect(fresh.rateLimitWindows?.[0]?.utilization).toBe(0.12);
     expect(runUsageCommand).toHaveBeenCalledTimes(2);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "escalates to SIGKILL for SIGTERM-ignoring descendants in the usage process group after launcher exits",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "octant-grok-usage-pg-"));
+      const pidFile = join(dir, "child.pid");
+      try {
+        await expect(
+          runGrokUsageCommand({
+            binaryPath: process.execPath,
+            launch: {
+              command: process.execPath,
+              args: [
+                "-e",
+                `const { spawn } = require("node:child_process");
+                 const fs = require("node:fs");
+                 const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 10000);"], { stdio: "ignore" });
+                 fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+                 process.on("SIGTERM", () => process.exit(0));
+                 setTimeout(() => {}, 10000);`,
+              ],
+              cwd: dir,
+              environment: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+            },
+            timeoutMs: 250,
+          }),
+        ).rejects.toThrow(/timed out/i);
+
+        const grandchildPid = Number(readFileSync(pidFile, "utf8").trim());
+        expect(Number.isInteger(grandchildPid) && grandchildPid > 0).toBe(true);
+
+        // Wait past the 500ms SIGKILL escalation window and confirm the descendant is dead.
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        let alive = true;
+        try {
+          process.kill(grandchildPid, 0);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ESRCH") alive = false;
+        }
+        expect(alive).toBe(false);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

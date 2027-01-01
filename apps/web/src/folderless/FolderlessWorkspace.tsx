@@ -182,6 +182,7 @@ import type { MoveToProjectChoice } from "./MoveToProjectDialog";
 import {
   activeFolderlessTurns,
   standingAttemptOutcome,
+  withModelOptionValue,
 } from "@octant/domain/folderless-thread-policy";
 import {
   decideHarnessProviderSearch,
@@ -1527,14 +1528,16 @@ function OrdinaryFolderlessWorkspace(
       ) {
         return { value: undefined, base: previous };
       }
-      const { [optionId]: _cleared, ...rest } = base.values;
+      const driverKind = (props.providerGroups ?? []).find(
+        (group) => String(group.instance.id) === String(base.providerInstanceId),
+      )?.instance.driverKind;
       const result = await props.controller.execute({
         kind: THREAD_COMMAND.text.changeProvider,
         threadId: thread.id,
         expectedVersion: base.version,
         providerInstanceId: base.providerInstanceId,
         modelId: base.modelId,
-        modelOptionValues: value === undefined ? rest : { ...rest, [optionId]: value },
+        modelOptionValues: withModelOptionValue(base.values, optionId, value, driverKind),
       });
       return { value: undefined, base: baseFromResult(result) };
     }).catch(() => undefined);

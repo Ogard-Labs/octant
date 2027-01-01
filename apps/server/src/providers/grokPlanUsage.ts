@@ -172,6 +172,19 @@ export function grokUsageCommandEnvironment(
   };
 }
 
+function usageProcessGroupExists(child: ChildProcess): boolean {
+  if (child.pid === undefined) return false;
+  try {
+    process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (nothingLeftToSignal(error, child.pid)) return false;
+    if (code === "EPERM" && (child.exitCode !== null || child.signalCode !== null)) return false;
+    return true;
+  }
+}
+
 function signalUsageProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   try {
@@ -218,11 +231,10 @@ export function runGrokUsageCommand(options: GrokUsageCommandRunnerInput): Promi
     const chunks: Buffer[] = [];
     let totalBytes = 0;
     let settled = false;
-    let exited = false;
+    let terminating = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
 
     const clearKillTimer = () => {
-      exited = true;
       if (killTimer !== undefined) {
         clearTimeout(killTimer);
         killTimer = undefined;
@@ -235,18 +247,26 @@ export function runGrokUsageCommand(options: GrokUsageCommandRunnerInput): Promi
     };
 
     const terminateChild = () => {
-      if (exited) return;
+      if (terminating) return;
+      terminating = true;
+      if (!usageProcessGroupExists(child)) return;
       signalUsageProcessGroup(child, "SIGTERM");
       if (killTimer !== undefined) return;
+      // Keep the SIGKILL escalation alive even if the direct launcher exits on
+      // SIGTERM so any descendant ignoring SIGTERM in the process group is reaped.
       killTimer = setTimeout(() => {
         killTimer = undefined;
-        if (exited) return;
+        if (!usageProcessGroupExists(child)) return;
         signalUsageProcessGroup(child, "SIGKILL");
       }, 500);
       killTimer.unref?.();
     };
 
-    child.once("exit", clearKillTimer);
+    child.once("exit", () => {
+      if (!terminating || !usageProcessGroupExists(child)) {
+        clearKillTimer();
+      }
+    });
 
     const fail = (message: string) => {
       if (settled) return;
@@ -286,7 +306,9 @@ export function runGrokUsageCommand(options: GrokUsageCommandRunnerInput): Promi
     });
 
     child.on("close", (code) => {
-      clearKillTimer();
+      if (!terminating || !usageProcessGroupExists(child)) {
+        clearKillTimer();
+      }
       if (settled) return;
       settled = true;
       cleanup();

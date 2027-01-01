@@ -803,14 +803,16 @@ Octant's shared ACP stack, supporting both legacy 1.x npm releases and unified
   `GROK_CAMPAIGNS=0`, `GROK_SHARED_DAEMON=0`, `GROK_MODEL_LIST_REFRESH=0`,
   `GROK_CURSOR_PROJECT_POLICY=0`, telemetry, feedback, and auto-updater guards
   remain closed. On macOS for Grok 2.0+, Octant unpacks any missing runtime in
-  an offline, fork-free, exec-free Seatbelt step, locks `<GROK_HOME>/runtime`
-  read-only, denies pre-existing peer `agent-host/daemon-*.sock*` and
-  `leader*.sock*` sockets, scopes proxied Unix sockets to
-  `<GROK_HOME>/agent-host`, and in probes, folderless threads, and Plan narrows
-  `process-exec` to `/bin/sh`, `/bin/bash`, `/bin/dash`, and exact verified
-  literal `<GROK_HOME>/runtime/<sha256>/node/bin/node` paths (legacy 1.x keeps
-  fork and exec denied; Linux Bubblewrap keeps fork and exec denied and is not
-  yet live-verified on unified 2.0). Subscription OAuth tokens are never
+  an offline, fork-free, exec-free Seatbelt step (walking multi-hop executable
+  symlinks into empty isolated homes), locks `<GROK_HOME>/runtime`,
+  `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads` read-only, denies unlinking or
+  renaming `<GROK_HOME>` and `<GROK_HOME>/agent-host`, denies pre-existing peer
+  `agent-host/daemon-*.sock*` and `leader*.sock*` sockets, scopes proxied Unix
+  sockets to `<GROK_HOME>/agent-host`, and in probes, folderless threads, and
+  Plan narrows `process-exec` to `/bin/sh`, `/bin/bash`, `/bin/dash`, and exact
+  verified literal `<GROK_HOME>/runtime/<sha256>/node/bin/node` paths (legacy
+  1.x keeps fork and exec denied; Linux Bubblewrap keeps fork and exec denied
+  and is not yet live-verified on unified 2.0). Subscription OAuth tokens are never
   extracted for Octant Harness; direct xAI API use in Octant Harness goes
   through the `xAI API` API-key preset (`https://api.x.ai/v1`).
 
