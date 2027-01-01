@@ -27,7 +27,9 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { agentMentionLabel, agentMentionName as safe } from "./agentMentionDraft";
 import { applyFileMention, type ActiveFileMention } from "./fileMentions";
+import { fieldPaint } from "./fieldPaint";
 import { hapticSelect } from "./haptics";
+import { FileMark } from "./FileMark";
 import { Icon } from "./Icon";
 import type { MobileIconName } from "./IconButton";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
@@ -53,6 +55,8 @@ interface Row {
   readonly detail?: string;
   readonly spoken: string;
   readonly icon: MobileIconName;
+  /** The path of the file it names, whose type's mark stands for the icon. */
+  readonly file?: string;
   readonly driver?: string;
   readonly more?: boolean;
   readonly choose: () => void;
@@ -294,7 +298,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       const folder = kind === "directory";
       return {
         id: "file-" + path,
-        icon: folder ? "folder-outline" : "document-text-outline",
+        icon: folder ? "folder-outline" : "document-outline",
+        ...(folder ? {} : { file: path }),
         title: label.slice(split + 1),
         ...(split > 0 ? { detail: label.slice(0, split) } : {}),
         spoken: folder ? t`Mention folder ${label}` : t`Mention file ${label}`,
@@ -392,7 +397,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
           autoCapitalize="none"
           value={filter}
           onChangeText={setFilter}
-          style={[styles.search, { color: colors.textPrimary, backgroundColor: colors.control }]}
+          style={[styles.search, fieldPaint(colors), { color: colors.textPrimary }]}
           placeholderTextColor={colors.textTertiary}
           onSubmitEditing={() => handleKey("Enter")}
         />
@@ -433,6 +438,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         >
           {row.driver && hasProviderMark(row.driver) ? (
             <ProviderMark driverKind={row.driver} size={17} />
+          ) : row.file !== undefined ? (
+            <FileMark path={row.file} size={17} />
           ) : (
             <Icon name={row.icon} size={17} color={colors.textSecondary} />
           )}
@@ -491,7 +498,6 @@ const styles = StyleSheet.create({
   search: {
     padding: space.sm,
     marginHorizontal: space.md,
-    borderRadius: radii.md,
     fontSize: typography.detail.fontSize,
   },
 });

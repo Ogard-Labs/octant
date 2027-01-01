@@ -14,7 +14,16 @@ interface ElementProps {
   readonly testID?: string;
   readonly onPress?: () => void;
   readonly disabled?: boolean;
+  readonly style?: unknown;
+  readonly onLayout?: (event: unknown) => void;
 }
+const CANVAS = "#16171c";
+const CONTROL = "#2a2b32";
+const screen = vi.hoisted(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
+const ground = (style: unknown) => Object.assign({}, ...[style].flat(9)).backgroundColor;
+/** All that can change how much room it takes. */
+const box = (style: unknown) =>
+  JSON.stringify({ ...Object.assign({}, ...[style].flat(9)), backgroundColor: undefined });
 const appState = vi.hoisted(() => ({
   currentState: "active" as AppStateStatus,
   listeners: new Set<(next: AppStateStatus) => void>(),
@@ -31,11 +40,28 @@ vi.mock("react-native", () => ({
   Pressable: (props: ElementProps) =>
     createElement(
       "button",
-      { "data-testid": props.testID, onClick: props.onPress, disabled: props.disabled },
+      {
+        "data-testid": props.testID,
+        "data-stands-on": ground(
+          typeof props.style === "function" ? props.style({ pressed: false }) : props.style,
+        ),
+        "data-box": box(
+          typeof props.style === "function" ? props.style({ pressed: false }) : props.style,
+        ),
+        onClick: props.onPress,
+        disabled: props.disabled,
+      },
       props.children,
     ),
-  View: (props: ElementProps) =>
-    createElement("div", { "data-testid": props.testID }, props.children),
+  View: (props: ElementProps) => {
+    const { onLayout } = props;
+    useEffect(() => onLayout?.({ nativeEvent: { layout: { height: 300 } } }), [onLayout]);
+    return createElement(
+      "div",
+      { "data-testid": props.testID, "data-ground": ground(props.style) },
+      props.children,
+    );
+  },
   ActivityIndicator: () => createElement("span", null, "Checking"),
   Platform: { OS: "ios" },
   StyleSheet: {
@@ -43,12 +69,16 @@ vi.mock("react-native", () => ({
     flatten: (style: unknown) => Object.assign({}, ...[style].flat(9).filter(Boolean)),
     hairlineWidth: 1,
   },
-  useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
+  useWindowDimensions: () => screen,
+}));
+vi.mock("../appearance/OpeningScenery", () => ({
+  SceneryAbove: () => null,
+  SceneryBehind: () => null,
 }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../ui/OctantMark", () => ({ OctantMark: () => null }));
 vi.mock("../../design-system", async () => ({
-  useTheme: () => ({ colors: {} }),
+  useTheme: () => ({ colors: { canvas: CANVAS, control: CONTROL } }),
   GlassSurface: (props: ElementProps) => createElement("div", null, props.children),
   // The real scales: the screen names its sizes and corners by role.
   ...(await import("../../design-system/tokens")),
@@ -58,6 +88,8 @@ let root: Root | undefined;
 afterEach(async () => {
   await act(async () => root?.unmount());
   appState.currentState = "active";
+  screen.width = 390;
+  screen.height = 844;
   document.body.replaceChildren();
   vi.useRealTimers();
 });
@@ -82,6 +114,7 @@ const NO_PASSCODE: DeviceAuthenticator = {
 async function mount(
   readHosts: NonNullable<Parameters<typeof MobileEntryGate>[0]["readHosts"]>,
   live?: ReactNode,
+  sample?: ReactNode,
 ) {
   const mounted = vi.fn();
   const container = document.createElement("div");
@@ -93,11 +126,13 @@ async function mount(
         readHosts,
         live: live ?? createElement(Live, { mounted }),
         demo: (leave) =>
-          createElement(
-            "button",
-            { "data-testid": "leave-demo", onClick: leave },
-            "Offline sample",
-          ),
+          sample === undefined
+            ? createElement(
+                "button",
+                { "data-testid": "leave-demo", onClick: leave },
+                "Offline sample",
+              )
+            : sample,
       }),
     ),
   );
@@ -298,6 +333,45 @@ describe("public offline entry", () => {
     expect(readHosts).toHaveBeenCalledTimes(1);
     await click("mobile-entry-connect");
     expect(mounted).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the first screen's colour while the demo is made, and not the bare window", async () => {
+    const { container } = await mount(async () => ({ kind: "ok", hosts: [] }), undefined, null);
+    const grounds = () =>
+      [...container.querySelectorAll("[data-ground]")].map((view) =>
+        view.getAttribute("data-ground"),
+      );
+    expect(grounds()).toContain(CANVAS);
+    await click("mobile-entry-demo");
+    expect(container.textContent).toBe("");
+    expect(grounds()).toEqual([CANVAS]);
+  });
+  it("gives the demo's small words a surface where the landscape lies behind them", async () => {
+    const standsOn = async (width: number) => {
+      screen.width = width;
+      await mount(async () => ({ kind: "ok", hosts: [] }));
+      const demo = document.querySelector('[data-testid="mobile-entry-demo"]');
+      const surface = demo?.getAttribute("data-stands-on");
+      await act(async () => root?.unmount());
+      document.body.replaceChildren();
+      return surface;
+    };
+    expect(await standsOn(1194)).toBe(CONTROL);
+    expect(await standsOn(390)).toBeNull();
+  });
+  it("gives that surface no room of its own, which would take the picture's and bring it back", async () => {
+    screen.width = 844;
+    const boxes: Array<string | null | undefined> = [];
+    for (const height of [844, 320]) {
+      screen.height = height;
+      await mount(async () => ({ kind: "ok", hosts: [] }));
+      const demo = document.querySelector('[data-testid="mobile-entry-demo"]');
+      // The words take 300 of it, so the lower window has no room for a picture.
+      expect(demo?.getAttribute("data-stands-on")).toBe(height === 844 ? CONTROL : null);
+      boxes.push(demo?.getAttribute("data-box"));
+      await act(async () => root?.unmount());
+      document.body.replaceChildren();
+    }
+    expect(boxes[0]).toBe(boxes[1]);
   });
   it("tells the app once which way in was chosen, so unlocking it opens that page", async () => {
     for (const choice of ["connect", "pair"] as const) {

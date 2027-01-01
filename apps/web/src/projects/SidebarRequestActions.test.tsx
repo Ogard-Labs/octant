@@ -31,11 +31,14 @@ const waiting: ThreadNavigationItem = {
   updatedAt: new Date(BOARD_NOW - 2 * 60_000).toISOString(),
 };
 
+/** One line that says the whole call, so the card may offer Allow once beside it. */
+const ASK = "Bash · gh secret set STAGING_KEY";
+
 const approval = codeRequest({
   threadId: "thread-waiting",
   threadTitle: "Rotate the dev API keys",
   kind: "approval",
-  text: "Wants to set a repository secret",
+  text: ASK,
   minutesAgo: 2,
 });
 
@@ -178,13 +181,13 @@ describe("answering a Needs-you row from the sidebar", () => {
         <Sidebar source={source([approval])} />
       </ServerCodeProjectsContext.Provider>,
     );
-    await rowSays("Wants to set a repository secret");
+    await rowSays(ASK);
     expect(within(row()).getByText("Needs you")).toBeVisible();
-    expect(row()).not.toHaveTextContent("Wants to set a repository secret");
+    expect(row()).not.toHaveTextContent(ASK);
     expect(row()).toHaveTextContent("This computer");
     expect(answers()).toBeNull();
     const card = await openCard();
-    expect(card).toHaveTextContent("Wants to set a repository secret");
+    expect(card).toHaveTextContent(ASK);
     const group = await answersOnceRead();
     // Open thread first, then the two answers with the approving one last.
     expect(
@@ -217,7 +220,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     const user = userEvent.setup();
     const clients = answerClients();
     render(<Sidebar source={source([approval], clients)} />);
-    await rowSays("Wants to set a repository secret");
+    await rowSays(ASK);
     await user.click(await screen.findByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("menuitem", { name: "Allow once" })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "Deny" }));
@@ -230,7 +233,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     const user = userEvent.setup();
     const clients = answerClients();
     render(<Sidebar source={source([approval], clients)} />);
-    await rowSays("Wants to set a repository secret");
+    await rowSays(ASK);
     await user.pointer({ keys: "[MouseRight>]", target: row() });
     await user.click(await screen.findByRole("menuitem", { name: "Allow once" }));
     expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
@@ -326,6 +329,105 @@ describe("answering a Needs-you row from the sidebar", () => {
     }
   });
 
+  /** An approval that is one tool call, with these words. */
+  const asking = (text: string, more: object = {}) =>
+    ({ ...approval, text, ...more }) as ThreadPendingRequest;
+  const names = (group: HTMLElement, role = "button") =>
+    within(group)
+      .getAllByRole(role)
+      .map((item) => item.textContent);
+
+  it.each([
+    ["a long call", asking(`Bash · ${"a".repeat(114)}`, { answers: { reason: true } })],
+    ["a long call from a host that takes no reason", asking(`Bash · ${"a".repeat(114)}`)],
+    ["a call of two lines", asking("Bash · # tidy\nrm -rf dist")],
+    ["a force-push", asking("Force-push feature/x to origin?\norigin/feature/x: 1a2b3c → 4d5e6f")],
+    ["a sentence that names no call", asking("Claude requests permission to use Write.")],
+    ["a connector's tool", asking("mcp__github__delete_file · README.md")],
+    ["a hidden path", asking("Bash · rm -rf [redacted path]")],
+    ["files the host did not list", asking("File change · a.md, b.md and 3 more")],
+    ["a call the host cut", asking("Bash · npm te…")],
+  ])("offers no Allow once where the card shows only part of it: %s", async (_case, request) => {
+    const user = userEvent.setup();
+    const clients = answerClients();
+    render(<Sidebar source={source([request], clients)} />);
+    await openCard();
+    await screen.findByRole("button", { name: "Deny" });
+    const group = answers() as HTMLElement;
+    expect(names(group)).toEqual(["Open thread", "Deny"]);
+    expect(group.previousElementSibling).not.toHaveAttribute("data-whole");
+    await user.click(within(group).getByRole("button", { name: "Deny" }));
+    expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
+    );
+  });
+
+  it("offers no Allow once for a file in Work, which is named without its folder", async () => {
+    const user = userEvent.setup();
+    const clients = answerClients();
+    const request = workRequest({
+      threadId: "thread-waiting",
+      threadTitle: "Rotate the dev API keys",
+      kind: "approval",
+      text: "Edit · .zshrc",
+      minutesAgo: 2,
+    });
+    render(<Sidebar source={source([request], clients)} />);
+    await openCard();
+    await screen.findByRole("button", { name: "Deny" });
+    const group = answers() as HTMLElement;
+    expect(names(group)).toEqual(["Open thread", "Deny"]);
+    await user.click(within(group).getByRole("button", { name: "Deny" }));
+    expect(clients.workRequestClient.execute).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "resolve-work-request",
+        resolution: expect.objectContaining({ approved: false }),
+      }),
+    );
+  });
+
+  it("shows an ask of 120 characters whole beside Allow once, and never cuts the words there", async () => {
+    const text = `Bash · ${"a".repeat(113)}`;
+    render(<Sidebar source={source([asking(text, { answers: { reason: true } })])} />);
+    const group = await answersOnceRead();
+    expect(group.previousElementSibling).toHaveTextContent(text);
+    expect(group.previousElementSibling).toHaveAttribute("data-whole", "true");
+    // jsdom lays nothing out, so the lifted cut is read from the stylesheet.
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../styles/thread-row-info-card.css"),
+      "utf8",
+    );
+    expect(css).toMatch(
+      /\.sidebar-request__ask\[data-whole\] \{[^}]*overflow: visible;[^}]*-webkit-line-clamp: none;/,
+    );
+  });
+
+  it.each(["the row's menu", "the overflow menu"])(
+    "puts Open thread in the place of Allow once in %s where the card shows only part of the ask",
+    async (menu) => {
+      const user = userEvent.setup();
+      const clients = answerClients();
+      const onSelectThread = vi.fn();
+      const request = asking("Force-push feature/x to origin?\norigin/feature/x: 1a2b3c → 4d5e6f");
+      render(<Sidebar onSelectThread={onSelectThread} source={source([request], clients)} />);
+      await rowSays("Force-push feature/x to origin?");
+      const open = async () => {
+        if (menu === "the row's menu") await user.pointer({ keys: "[MouseRight>]", target: row() });
+        else await user.click(await screen.findByRole("button", { name: "Thread actions" }));
+        return screen.findByRole("menuitem", { name: "Deny" });
+      };
+      await open();
+      expect(screen.queryByRole("menuitem", { name: "Allow once" })).toBeNull();
+      await user.click(screen.getByRole("menuitem", { name: "Open thread" }));
+      expect(onSelectThread).toHaveBeenCalledWith("thread-waiting");
+      expect(clients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
+      await user.click(await open());
+      expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: "answer-provider-approval", decision: "denied" }),
+      );
+    },
+  );
+
   it("still answers from a Needs-you row when the person hides the Status row property", async () => {
     const user = userEvent.setup();
     const clients = answerClients();
@@ -336,7 +438,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       />,
     );
     const group = await answersOnceRead();
-    expect(group.parentElement).toHaveTextContent("Wants to set a repository secret");
+    expect(group.parentElement).toHaveTextContent(ASK);
     await user.click(within(group).getByRole("button", { name: "Allow once" }));
     expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "answer-provider-approval", decision: "approved" }),
@@ -480,7 +582,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     });
     for (const requests of [[question], [approval, { ...question, kind: "approval" }]]) {
       const { unmount: next } = render(<Sidebar source={source(requests as never)} />);
-      await rowSays(/Which key should go first\?|Wants to set a repository secret/);
+      await rowSays(/Which key should go first\?|gh secret set STAGING_KEY/);
       await openCard();
       expect(
         within(answers() as HTMLElement)

@@ -54,6 +54,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { lostStepCannotBeSettled } from "@octant/domain/checkout-thread-policy";
 import { codeOperationEventIsTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
 import { Schema } from "effect";
@@ -1447,12 +1448,14 @@ export function reconcileCheckoutThreadRestart(input: {
     // push nobody can account for. File, terminal, test, review, and local Git
     // work has no process left to wait for and its result is in the checkout,
     // so it is `interrupted`; calling a dead shell "waiting" would leave the
-    // thread blocked forever. Delivery work recorded before `remoteStep`
+    // thread blocked forever, and so would a lost comment that no look at the
+    // pull request can find. Delivery work recorded before `remoteStep`
     // existed is still a GitHub call, so its kind alone decides.
     const state =
       work.kind === "provider-turn"
         ? "waiting"
-        : work.remoteStep !== undefined || work.kind === "delivery"
+        : (work.remoteStep !== undefined || work.kind === "delivery") &&
+            !lostStepCannotBeSettled(work.remoteStep)
           ? "ambiguous"
           : "interrupted";
     // `updatedAt` keeps the moment this work last actually moved. Stamping the

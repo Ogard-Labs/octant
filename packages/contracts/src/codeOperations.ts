@@ -411,6 +411,19 @@ const CommentAuthorization = Schema.Union([
     allowedBy: Schema.Literal("project"),
   }),
 ]);
+/**
+ * What allowed a push. Besides the approval for one act and Full access, the
+ * Project's "Agents may replace their own branch" switch stands in for the
+ * approval a force-push needs. As for a merge, the command only names the
+ * choice; the host reads it again and refuses a claim it does not back.
+ */
+const PushAuthorization = Schema.Union([
+  GitAuthorization,
+  Schema.Struct({
+    kind: Schema.Literal("standing"),
+    allowedBy: Schema.Literal("project"),
+  }),
+]);
 const GitPushConfirmation = Schema.Struct({
   remote: GitRemoteName,
   refspec: boundedNonEmptyText(1_024).check(
@@ -856,7 +869,8 @@ const PushGit = Schema.Struct({
    * names the remote head it expects to replace, so a branch that moved since
    * is refused by Git; `plain` overwrites whatever is there. The host accepts
    * either on the thread's own branch only, and only with an approval for this
-   * one act, never on a standing grant.
+   * one act, never on a standing Full access grant. A Project that lets agents
+   * replace their own branch stands in for the approval, with a lease only.
    */
   force: Schema.optional(
     Schema.Union([
@@ -867,14 +881,15 @@ const PushGit = Schema.Struct({
       Schema.Struct({ mode: Schema.Literal("plain") }),
     ]),
   ),
-  authorization: GitAuthorization,
+  authorization: PushAuthorization,
 })
 
   .check(
     Schema.makeFilter(
       (command) =>
         command.confirmation.remote === command.remote &&
-        command.confirmation.refspec === `${command.localRef}:${command.remoteRef}`,
+        command.confirmation.refspec === `${command.localRef}:${command.remoteRef}` &&
+        (command.authorization.kind !== "standing" || command.force?.mode === "with-lease"),
     ),
   );
 export const MAX_CHECKOUT_TURN_CHANGED_PATHS = 32;

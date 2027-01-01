@@ -111,7 +111,7 @@ export function PairingPanel(props: PairingPanelProps) {
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
           borderRadius: radii.sm,

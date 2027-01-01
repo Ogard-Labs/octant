@@ -1,7 +1,7 @@
 /* The ground behind the whole window (docs/design/application-ground.md). One
    picture lies under everything and is sharp where nothing is written. Where
    something is read a sheet lies over it: the same picture out of focus (its
-   frost, theme/frost.ts) under a coat of the page's colour. The window places
+   frost, @octant/theme/frost) under a coat of the page's colour. The window places
    the frost, not the sheet's own box, so sheets that meet or lie over one
    another show no seam and need no line between them. */
 .shell--app-backdrop.shell-frame {

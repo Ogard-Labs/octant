@@ -59,6 +59,7 @@ import {
   type RebuildResult,
 } from "./persistence/recovery";
 import { ProjectionQuarantined, ProjectionStorageFailed } from "./persistence/projection";
+import { sweepPurgeLeftovers } from "./persistence/purgeLeftoverSweep";
 import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import {
@@ -274,7 +275,7 @@ function redactOperationalError(error: unknown): {
   if (error instanceof ProjectionQuarantined) {
     return failure(
       "recovery-required",
-      "Octant stopped at a quarantined event; the journal was not changed.",
+      "Octant stopped at a quarantined event and did not rebuild.",
     );
   }
   if (error instanceof ProjectionStorageFailed) {
@@ -515,9 +516,19 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
     const result = runDatabaseCommand(args, {
       status: () => databaseStatus(recovery()),
       verify: () => verifyDatabase(recovery()),
-      rebuildAll: () => rebuildAll(recovery()),
-      rebuildProjection: (projectionName) =>
-        rebuildProjectionByName({ ...recovery(), projectionName }),
+      // No rebuild can replay what an earlier purge left of a thread that is gone.
+      rebuildAll: () => {
+        sweepPurgeLeftovers(activeConnection);
+        return rebuildAll(recovery());
+      },
+      rebuildProjection: (projectionName) => {
+        const input = { ...recovery(), projectionName };
+        // A name no projection has rebuilds nothing, so nothing is erased for it.
+        if (input.projections.get(projectionName) !== undefined) {
+          sweepPurgeLeftovers(activeConnection);
+        }
+        return rebuildProjectionByName(input);
+      },
       backup: () =>
         createStoreBackup({
           connection: activeConnection,

@@ -18,6 +18,6 @@ export function waitingBubble(colors: ThemeColors): ViewStyle {
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: radii.bubble,
-    backgroundColor: withAlpha(colors.textStrong, 0.05),
+    backgroundColor: withAlpha(colors.washInk, 0.05),
   };
 }

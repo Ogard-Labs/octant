@@ -1,4 +1,4 @@
-import { hashUnit, noise1 } from "./appBackdropScenes";
+import { hashUnit, noise1 } from "./noise";
 import {
   asideOf,
   cellsAround,

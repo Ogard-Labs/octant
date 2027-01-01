@@ -38,7 +38,7 @@ export function CreateIssueSheet(props: {
   readonly onCreated: (issue: MobileIssueRouteParams) => void;
 }) {
   const { visible, transport, tracker, workspace, teams } = props;
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [repository, setRepository] = useState(props.repository);

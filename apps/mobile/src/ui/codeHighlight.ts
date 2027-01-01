@@ -1,4 +1,10 @@
-import type { HighlighterCore, LanguageRegistration, ThemedToken } from "@shikijs/core";
+import type {
+  HighlighterCore,
+  LanguageRegistration,
+  ThemeRegistration,
+  ThemedToken,
+} from "@shikijs/core";
+import type { ThemeColors } from "../../design-system/tokens";
 
 /**
  * Syntax colours for code in replies and diffs, drawn by Shiki's grammars on
@@ -109,10 +115,16 @@ export function grammarForPath(path: string): string | undefined {
   return dot <= 0 ? undefined : grammarForFence(base.slice(dot + 1));
 }
 
-/** One coloured run of a line. `color` is absent where the theme leaves the ink. */
+/** The theme's colours that code is drawn in. */
+export type CodeInk = Extract<
+  keyof ThemeColors,
+  "codeKeyword" | "codeString" | "codeName" | "codeValue" | "codeComment" | "success" | "danger"
+>;
+
+/** One run of a line. `ink` is absent where it is the text's own. */
 export interface CodeToken {
   readonly text: string;
-  readonly color?: string;
+  readonly ink?: CodeInk;
   readonly italic?: boolean;
   readonly bold?: boolean;
 }
@@ -123,7 +135,125 @@ export type CodeHighlight =
   | { readonly status: "highlighted"; readonly lines: CodeTokenLines }
   | { readonly status: "plain"; readonly reason: "no-grammar" | "too-long" | "failed" };
 
-const THEMES = { light: "light-plus", dark: "dark-plus" } as const;
+/** What a run with no hue of its own is drawn in, and the text around it too. */
+const READING_INK = "textPrimary";
+
+/**
+ * One reading for every language, as the desktop's editor has it: a language's
+ * own words, its text, what is named and plain values each have a hue, a
+ * comment steps back, and the rest is the text's ink. A colour here is the name
+ * of one of the theme's, so a block is read once and drawn in any theme.
+ */
+const READING: ThemeRegistration = {
+  name: "octant",
+  fg: READING_INK,
+  bg: READING_INK,
+  settings: [
+    ...draw(
+      "codeKeyword",
+      "keyword",
+      "storage",
+      "constant.language",
+      "variable.language",
+      "support.type.primitive",
+      "support.type.builtin",
+      "support.type.python",
+      "support.function.builtin.python",
+      // An operator that is a word.
+      "keyword.operator.expression",
+      "keyword.operator.new",
+      "keyword.operator.logical.python",
+      "keyword.operator.sizeof",
+      "entity.name.section",
+      "markup.heading",
+      "punctuation.definition.list",
+    ),
+    ...draw(
+      "codeString",
+      "string",
+      "string.regexp constant",
+      "string.regexp keyword",
+      "string.regexp keyword.operator",
+      "constant.character.escape",
+      "storage.type.string.python",
+      "markup.inline.raw",
+      "markup.underline.link",
+    ),
+    ...draw(
+      "codeName",
+      "entity.name.type",
+      "entity.name.namespace",
+      "entity.name.package",
+      "entity.name.tag",
+      "entity.other.inherited-class",
+      "storage.type.java",
+      "storage.type.generic",
+      "storage.type.object",
+      "support.class",
+      "support.type",
+      "support.function.builtin.shell",
+      // A key is the name of what follows it.
+      "constant.language.symbol.hashkey",
+      "keyword.other.definition",
+      "variable.other.key",
+      // A style sheet's selectors are its names.
+      "entity.other.attribute-name.class",
+      "entity.other.attribute-name.id",
+      "entity.other.attribute-name.pseudo-class",
+      "entity.other.attribute-name.pseudo-element",
+    ),
+    ...draw(
+      "codeValue",
+      "constant.numeric",
+      "constant.language.json",
+      "constant.language.symbol",
+      "constant.other.color",
+      "constant.other.date",
+      "constant.other.option",
+      "constant.other.timestamp",
+      "keyword.other.unit",
+      "entity.other.attribute-name",
+      "source.css support.type.property-name",
+      "source.css support.type.vendored",
+      "support.function.aggregate",
+      // What a declaration is marked with.
+      "punctuation.decorator",
+      "punctuation.definition.annotation",
+      "storage.type.annotation",
+      "storage.modifier.attribute",
+      "entity.name.type.annotation",
+      "entity.name.function.decorator",
+      "meta.decorator entity.name.function",
+      "meta.attribute.rust",
+    ),
+    ...draw("codeComment", "comment", "markup.quote", "meta.diff.header", "meta.diff.range"),
+    ...draw("success", "markup.inserted"),
+    ...draw("danger", "markup.deleted", "invalid"),
+    // What those take too wide: signs, a shell's bare words, and code inside a text.
+    ...draw(
+      READING_INK,
+      "keyword.operator",
+      "storage.type.function.arrow",
+      "storage.type.format",
+      "storage.modifier.import",
+      "storage.modifier.package",
+      "string.unquoted.argument",
+      "punctuation.definition.template-expression",
+      "punctuation.section.embedded",
+      "meta.template.expression",
+      "meta.embedded",
+      "meta.interpolation",
+      "string variable",
+      "string variable.other",
+    ),
+    { scope: "markup.bold", settings: { fontStyle: "bold" } },
+    { scope: "markup.italic", settings: { fontStyle: "italic" } },
+  ],
+};
+
+function draw(foreground: CodeInk | typeof READING_INK, ...scope: ReadonlyArray<string>) {
+  return [{ scope: [...scope], settings: { foreground } }];
+}
 
 let highlighter: Promise<HighlighterCore> | undefined;
 const grammarLoads = new Map<string, Promise<void>>();
@@ -135,7 +265,7 @@ function loadHighlighter(): Promise<HighlighterCore> {
       import("@shikijs/engine-javascript"),
     ]);
     return createHighlighterCore({
-      themes: [import("@shikijs/themes/light-plus"), import("@shikijs/themes/dark-plus")],
+      themes: [READING],
       langs: [],
       // A pattern Hermes cannot run is skipped rather than failing the block.
       engine: createJavaScriptRegexEngine({ target: "ES2018", forgiving: true }),
@@ -155,31 +285,27 @@ async function ensureGrammar(core: HighlighterCore, grammar: string): Promise<vo
   await pending;
 }
 
-/**
- * A run in the theme's plain foreground carries no colour, so it takes the
- * block's own ink, which follows the app's palette and increased contrast.
- */
-function toCodeToken(token: ThemedToken, foreground: string): CodeToken {
+function toCodeToken(token: ThemedToken): CodeToken {
   // Shiki's font style is a bit set: 1 italic, 2 bold.
   const style = token.fontStyle ?? 0;
   const { color } = token;
   return {
     text: token.content,
-    ...(color === undefined || color.toLowerCase() === foreground ? {} : { color }),
+    // It gives back what `READING` named the colour.
+    ...(color === undefined || color === READING_INK ? {} : { ink: color as CodeInk }),
     ...((style & 1) === 0 ? {} : { italic: true }),
     ...((style & 2) === 0 ? {} : { bold: true }),
   };
 }
 
 /**
- * Colours `code` line by line for the light or dark scheme. Code in a
- * language with no grammar here, code past the length cap, and a grammar that
- * fails to load all come back plain, so the caller draws the text as it was.
+ * Reads `code` line by line. Code in a language with no grammar here, code past
+ * the length cap, and a grammar that fails to load all come back plain, so the
+ * caller draws the text as it was.
  */
 export async function highlightCode(
   code: string,
   grammar: string | undefined,
-  scheme: "light" | "dark",
 ): Promise<CodeHighlight> {
   if (grammar === undefined || GRAMMARS[grammar] === undefined) {
     return { status: "plain", reason: "no-grammar" };
@@ -188,13 +314,8 @@ export async function highlightCode(
   try {
     const core = await loadHighlighter();
     await ensureGrammar(core, grammar);
-    const theme = THEMES[scheme];
-    const foreground = core.getTheme(theme).fg.toLowerCase();
-    const lines = core.codeToTokensBase(code, { lang: grammar, theme });
-    return {
-      status: "highlighted",
-      lines: lines.map((line) => line.map((token) => toCodeToken(token, foreground))),
-    };
+    const lines = core.codeToTokensBase(code, { lang: grammar, theme: "octant" });
+    return { status: "highlighted", lines: lines.map((line) => line.map(toCodeToken)) };
   } catch {
     grammarLoads.delete(grammar);
     return { status: "plain", reason: "failed" };

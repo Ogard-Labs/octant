@@ -31,7 +31,9 @@ export function attributeProjectPush(
     (forge) =>
       forge === undefined
         ? changes
-        : changes.map((change) => (change.kind === "push" ? { ...change, forge } : change)),
+        : changes.map((change) =>
+            change.kind === "push" && change.forge === undefined ? { ...change, forge } : change,
+          ),
     () => changes,
   );
 }

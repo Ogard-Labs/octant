@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { markedText, type TextMark } from "./markedText";
 import { GroupHeading } from "./GroupHeading";
+import { FileMark } from "./FileMark";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
@@ -62,15 +63,19 @@ export interface ListSectionProps {
       }
     | undefined;
   readonly footer?: string | undefined;
-  /** Rows straight on the page, for a list that is the page: threads, to-dos, artifacts. */
+  /** A list that is the page: threads, to-dos, artifacts. Its rows never have a box. */
   readonly flat?: boolean | undefined;
   readonly children: ReactNode;
   readonly testID?: string;
 }
 
-/** An inset grouped section: a quiet header over one rounded group of rows. */
+/**
+ * A section: a quiet header over its rows, which stand straight on the page as
+ * they do on the desktop. Over a person's own picture the rows have a ground,
+ * so that no word lies on a photo.
+ */
 export function ListSection(props: ListSectionProps) {
-  const { backgroundActive: overPicture, colors, increasedContrast, surfaceStyle } = useTheme();
+  const { backgroundActive: overPicture, colors, surfaceStyle } = useTheme();
   const glass = surfaceStyle === "glass";
   const styles = useMemo(
     () =>
@@ -98,22 +103,18 @@ export function ListSection(props: ListSectionProps) {
           borderRadius: radii.md,
           overflow: "hidden",
           // On glass a grouped list lets the ground through like any panel.
-          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
-          // The fill alone sets the group off; more contrast asks for a line round it.
-          ...(increasedContrast
-            ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineStrong }
-            : {}),
+          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceSolid,
         },
         footer: {
           // Over a picture step up one tone so section notes remain crisp and effortless to read.
           color: overPicture ? colors.textSecondary : colors.textTertiary,
           fontSize: typography.meta.fontSize,
           lineHeight: 16,
-          paddingHorizontal: space.md + space.md,
+          paddingHorizontal: overPicture ? space.md + space.md : space.md,
           marginTop: 6,
         },
       }),
-    [colors, glass, increasedContrast, overPicture],
+    [colors, glass, overPicture],
   );
   return (
     <View style={styles.section} testID={props.testID}>
@@ -139,7 +140,7 @@ export function ListSection(props: ListSectionProps) {
           )}
         </View>
       )}
-      <View style={props.flat ? null : styles.group}>{props.children}</View>
+      <View style={overPicture && !props.flat ? styles.group : null}>{props.children}</View>
       {props.footer === undefined ? null : <Text style={styles.footer}>{props.footer}</Text>}
     </View>
   );
@@ -153,6 +154,8 @@ export interface ListRowProps {
   /** How far the detail may wrap at ordinary text sizes; one line unless told. */
   readonly detailLines?: number | undefined;
   readonly icon?: DrawnIconName;
+  /** The path of the file the row lists, whose type's mark stands for an icon. */
+  readonly file?: string | undefined;
   /** Reserve room for a thumbnail without moving the label when it loads. */
   readonly iconWidth?: number | undefined;
   /** The ink of an icon that says a state; every other one is in the secondary ink. */
@@ -243,11 +246,15 @@ export function ListRow(props: ListRowProps) {
 
   const body = (
     <>
-      {props.icon === undefined ? null : (
+      {props.icon === undefined && props.file === undefined ? null : (
         <View
           style={[styles.bareIcon, props.iconWidth !== undefined && { width: props.iconWidth }]}
         >
-          <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
+          {props.icon === undefined ? (
+            <FileMark path={props.file ?? ""} size={20} />
+          ) : (
+            <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
+          )}
         </View>
       )}
       <View style={[styles.main, props.last === true ? null : styles.separator]}>

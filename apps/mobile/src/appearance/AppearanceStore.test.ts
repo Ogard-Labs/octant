@@ -78,20 +78,57 @@ describe("AppearanceStore", () => {
     expect(local.colorSchemePreference).toBe("dark");
   });
 
-  it("starts a fresh install on the plain page with the effect off", () => {
-    expect(DEFAULT_APPEARANCE.picture).toBe("plain");
+  it("starts a fresh install on the landscape the desktop starts with, with the effect off", () => {
+    expect(DEFAULT_APPEARANCE.picture).toBe("landscape-ridges");
     expect(DEFAULT_APPEARANCE.effect).toEqual({ kind: "none", cell: 4, levels: 4 });
+  });
+
+  it("takes a plain page saved before there were landscapes for no choice, and one saved since for a choice", async () => {
+    const storage = memoryStorage();
+    const key = "appearance.preferences.v1";
+    const before = { picture: "plain", colorSchemePreference: "dark" };
+    await storage.setItem(key, JSON.stringify(before));
+    const store = createAppearanceStore(storage);
+    expect((await store.load()).picture).toBe("landscape-ridges");
+
+    await store.setPicture("plain");
+    const later = createAppearanceStore(storage);
+    expect((await later.load()).picture).toBe("plain");
+    await later.setThreadDensity("compact");
+    expect((await createAppearanceStore(storage).load()).picture).toBe("plain");
+
+    // A background picked back then was a choice, and stays.
+    await storage.setItem(key, JSON.stringify({ ...before, picture: "pattern-topo" }));
+    expect((await store.load()).picture).toBe("pattern-topo");
+  });
+
+  it("leaves a theme the person made on the plain page it was made with", async () => {
+    const storage = memoryStorage();
+    const mine = customTheme("mine", { picture: "plain" });
+    await storage.setItem(
+      "appearance.preferences.v1",
+      JSON.stringify({
+        picture: "plain",
+        customThemes: [mine],
+        activeCustomThemeId: "mine",
+        ownLook: { picture: "plain" },
+      }),
+    );
+    const store = createAppearanceStore(storage);
+    expect((await store.load()).picture).toBe("plain");
+    // The look they left for it was the one every phone had.
+    expect((await store.deleteCustomTheme("mine")).picture).toBe("landscape-ridges");
   });
 
   it("replays saved backgrounds from before pictures as the ground they showed", () => {
     const parse = (backgroundMode: string, extra: object = {}) =>
       parseAppearancePreferences(JSON.stringify({ backgroundMode, ...extra }));
-    expect(parse("code-gradient").picture).toBe("plain");
+    expect(parse("code-gradient").picture).toBe(DEFAULT_APPEARANCE.picture);
     expect(parse("atmosphere").picture).toBe("atmosphere");
     const custom = parse("custom", { customImageUri: "file:///a.jpg" });
     expect(custom.picture).toBe("custom");
     expect(custom.customImageUri).toBe("file:///a.jpg");
-    expect(parse("custom").picture).toBe("plain");
+    expect(parse("custom").picture).toBe(DEFAULT_APPEARANCE.picture);
   });
 
   it("clamps saved effect dials and ignores unknown effect kinds", () => {
@@ -118,7 +155,7 @@ describe("AppearanceStore", () => {
     expect(await store.load()).toEqual(next);
   });
 
-  it("defaults to Soft glow, system theme, and glass surfaces", () => {
+  it("defaults to the system's light or dark, and glass surfaces", () => {
     expect(parseAppearancePreferences(null)).toEqual(DEFAULT_APPEARANCE);
     expect(parseAppearancePreferences("{")).toEqual(DEFAULT_APPEARANCE);
     expect(DEFAULT_APPEARANCE.colorSchemePreference).toBe("system");
@@ -128,7 +165,7 @@ describe("AppearanceStore", () => {
   it("reads saved prefs that never chose a theme, surface, or accent as system, glass, and colour", () => {
     expect(parseAppearancePreferences(JSON.stringify({ backgroundMode: "code-gradient" }))).toEqual(
       {
-        picture: "plain",
+        picture: DEFAULT_APPEARANCE.picture,
         effect: DEFAULT_APPEARANCE.effect,
         colorSchemePreference: "system",
         surfaceStyle: "glass",
@@ -197,14 +234,14 @@ describe("AppearanceStore", () => {
 
     const cleared = await store.clearCustomImage();
     expect(cleared.surfaceStyle).toBe("flat");
-    expect(cleared.picture).toBe("plain");
+    expect(cleared.picture).toBe(DEFAULT_APPEARANCE.picture);
   });
 
   it("persists theme preference independently of wallpaper", async () => {
     const store = createAppearanceStore(memoryStorage());
     const dark = await store.setColorSchemePreference("dark");
     expect(dark.colorSchemePreference).toBe("dark");
-    expect(dark.picture).toBe("plain");
+    expect(dark.picture).toBe(DEFAULT_APPEARANCE.picture);
 
     const withImage = await store.saveCustomImage("data:image/png;base64,abc");
     expect(withImage.colorSchemePreference).toBe("dark");
@@ -212,7 +249,7 @@ describe("AppearanceStore", () => {
 
     const cleared = await store.clearCustomImage();
     expect(cleared.colorSchemePreference).toBe("dark");
-    expect(cleared.picture).toBe("plain");
+    expect(cleared.picture).toBe(DEFAULT_APPEARANCE.picture);
     expect(await store.load()).toEqual(cleared);
   });
 
@@ -276,7 +313,7 @@ describe("AppearanceStore", () => {
 
     const cleared = await store.clearCustomImage();
     expect(cleared).toEqual({
-      picture: "plain",
+      picture: DEFAULT_APPEARANCE.picture,
       effect: DEFAULT_APPEARANCE.effect,
       colorSchemePreference: "system",
       surfaceStyle: "glass",
@@ -411,7 +448,7 @@ describe("a theme that brings its own look", () => {
 
     await store.setThemePresetId("horizon");
     await store.clearCustomImage();
-    expect((await store.setThemePresetId("system")).picture).toBe("plain");
+    expect((await store.setThemePresetId("system")).picture).toBe(DEFAULT_APPEARANCE.picture);
   });
 
   it("leaves the person's effect alone when they only resize the theme's", async () => {
@@ -451,7 +488,9 @@ describe("a theme that brings its own look", () => {
       "appearance.preferences.v1",
       JSON.stringify({ themePresetId: "horizon", picture: "pattern-horizon" }),
     );
-    expect((await createAppearanceStore(storage).setThemePresetId("system")).picture).toBe("plain");
+    expect((await createAppearanceStore(storage).setThemePresetId("system")).picture).toBe(
+      DEFAULT_APPEARANCE.picture,
+    );
   });
 });
 
@@ -479,7 +518,7 @@ describe("the themes a person made", () => {
 });
 
 describe("wallpaper survival", () => {
-  it("falls back to the plain page when the stored photo file is gone", async () => {
+  it("falls back to the landscape when the stored photo file is gone", async () => {
     const storage = memoryStorage();
     const present = createAppearanceStore(storage, { fileExists: async () => true });
     await present.saveCustomImage("file:///docs/background.jpg");
@@ -487,7 +526,7 @@ describe("wallpaper survival", () => {
 
     const missing = createAppearanceStore(storage, { fileExists: async () => false });
     expect(await missing.load()).toEqual({
-      picture: "plain",
+      picture: DEFAULT_APPEARANCE.picture,
       effect: DEFAULT_APPEARANCE.effect,
       colorSchemePreference: "system",
       surfaceStyle: "glass",
@@ -543,7 +582,7 @@ describe("wallpaper copies on disk", () => {
 
     await store.clearCustomImage();
     expect(removed).toEqual(["file:///docs/background-1.jpg"]);
-    expect((await store.setPicture("custom")).picture).toBe("plain");
+    expect((await store.setPicture("custom")).picture).toBe(DEFAULT_APPEARANCE.picture);
   });
 
   it("keeps the copy that is still the wallpaper", async () => {

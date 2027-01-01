@@ -1,5 +1,4 @@
-import type { ResolvedAppBackground } from "@octant/domain";
-import { parseHexColor, relativeLuminance } from "@octant/theme/color";
+import { parseHexColor, relativeLuminance } from "./color";
 
 /** What is read: the window's page, and the quietest ink a page uses. */
 export interface ReadingPage {
@@ -78,8 +77,15 @@ export function photoStrength(
  */
 const DRAWN_VEIL = { dark: 90, light: 80 } as const;
 
+/** What a ground is, as far as its veil goes. */
+export interface VeiledGround {
+  readonly kind: string;
+  /** The landscape it is printed from, where it is one. */
+  readonly landscape?: object | undefined;
+}
+
 /** How much of the page lies over a ground with no frost, or none yet, in per cent. */
-export function readingVeil(ground: ResolvedAppBackground, mode: ReadingPage["mode"]): number {
+export function readingVeil(ground: VeiledGround, mode: ReadingPage["mode"]): number {
   const drawn =
     ground.kind === "flowing" || (ground.kind === "pixels" && ground.landscape === undefined);
   return drawn ? DRAWN_VEIL[mode] : USUAL_VEIL;

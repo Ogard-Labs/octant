@@ -1312,9 +1312,9 @@ Each other approval also gets a **Deny** command, and an **Approve** command
 when its row says the whole ask: one line of at most 64 characters that names a
 tool Octant knows and its call. That row wraps and is never cut. A longer ask,
 one with line breaks, a question of Octant's own, a connector's tool, a call
-under an agent's own title, a file in Work, which is named without its folder,
-and one the host hid part of (a path, an address, a secret, files it did not
-list) get no Approve, because an answer covers what the
+under an agent's own title, a file or folder in Work, which is named without
+where it is, and one the host cut or hid part of (a path, an address, a secret,
+files it did not list) get no Approve, because an answer covers what the
 person was shown. Typing
 "approve" then finds the thread's row, which opens the thread at its card. Deny
 stays for each of them, since it grants nothing and the turn goes on. Both answer

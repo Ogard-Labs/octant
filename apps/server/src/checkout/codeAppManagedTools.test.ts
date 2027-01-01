@@ -5370,6 +5370,8 @@ describe("the pull request as an agent tool", () => {
       };
       /** Where the remote's name leads once the card is answered. */
       readonly movedRemote?: string;
+      /** The Project lets agents replace their own branch. */
+      readonly ownBranchReplace?: boolean;
     } = {},
   ) {
     const updateExtended = vi.fn(async () => ({
@@ -5480,6 +5482,9 @@ describe("the pull request as an agent tool", () => {
       ...(git.strict === undefined ? {} : { strict: () => git.strict === true }),
       ...(standingMerge === undefined ? {} : { standingMerge }),
       ...(projectAllowsComments === undefined ? {} : { projectAllowsComments }),
+      ...(git.ownBranchReplace === undefined
+        ? {}
+        : { projectAllowsOwnBranchReplace: () => git.ownBranchReplace === true }),
       ...(threadReadOutsideContent === undefined ? {} : { threadReadOutsideContent }),
       ...(linkedIssues === undefined ? {} : { linkedIssues }),
     });
@@ -5587,6 +5592,85 @@ describe("the pull request as an agent tool", () => {
     },
   );
 
+  it.each([
+    { executionPolicy: "full-access", strict: false },
+    { executionPolicy: "full-access", strict: true },
+    { executionPolicy: "auto-accept-edits", strict: false },
+    { executionPolicy: "approval-gated", strict: false },
+  ] as const)(
+    "force-push asks nothing at $executionPolicy, Strict $strict, where the Project lets agents replace their own branch",
+    async ({ executionPolicy, strict }) => {
+      const { request, executeOperation, result } = await forcePush({
+        thread: { executionPolicy } as Partial<ThreadWithCheckout>,
+        git: { ownBranchReplace: true, strict, namedHead: { defaultBranch: false } },
+      });
+      expect(request).not.toHaveBeenCalled();
+      expect(sent(executeOperation)).toEqual(["observe-git", "push-git"]);
+      expect(executeOperation.mock.calls[1]?.[1]).toMatchObject({
+        localRef: "refs/heads/feature/tools",
+        remoteRef: "refs/heads/feature/tools",
+        force: { mode: "with-lease", expectedRemoteOid: remoteOid },
+        authorization: { kind: "standing", allowedBy: "project" },
+      });
+      expect(result).toMatchObject({
+        result: { status: "force-pushed", replaced: remoteOid, allowedBy: "project" },
+        isError: false,
+      });
+    },
+  );
+
+  it.each([
+    {
+      name: "under Strict below Full access",
+      thread: { executionPolicy: "approval-gated" } as Partial<ThreadWithCheckout>,
+      git: { strict: true, namedHead: { defaultBranch: false } },
+    },
+    {
+      name: "when nobody can name the default branch",
+      git: { namedHead: { defaultBranch: true, defaultBranchUnknown: true as const } },
+    },
+    { name: "when Git cannot say where the branch is checked out" },
+    {
+      name: "when the thread's branch is its base too",
+      thread: inOwnCheckout,
+      git: {
+        namedHead: { defaultBranch: false },
+        head: { kind: "branch", name: "feature/found" } as const,
+      },
+    },
+    { name: "with the choice off", git: { ownBranchReplace: false } },
+  ])("force-push still asks $name", async (row) => {
+    const { request, result } = await forcePush({
+      ...(row.thread === undefined ? {} : { thread: row.thread }),
+      git: { ownBranchReplace: true, ...row.git },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ result: { status: "force-pushed" }, isError: false });
+    expect(JSON.stringify(result)).not.toContain("allowedBy");
+  });
+
+  it.each([
+    { name: "the default branch", git: { namedHead: { defaultBranch: true } } },
+    {
+      name: "a commit the remote does not hold",
+      toolInput: { expectedHeadSha: "e".repeat(40) },
+      git: { namedHead: { defaultBranch: false } },
+    },
+    {
+      name: "any branch in Plan",
+      thread: { executionPolicy: "plan" } as Partial<ThreadWithCheckout>,
+      git: { namedHead: { defaultBranch: false } },
+    },
+  ])("force-push never replaces $name on the Project's choice", async (row) => {
+    const { request, executeOperation, result } = await forcePush({
+      ...row,
+      git: { ownBranchReplace: true, ...row.git },
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(sent(executeOperation)).not.toContain("push-git");
+    expect(result).toMatchObject({ isError: true });
+  });
+
   it("force-push sends nothing when the person declines", async () => {
     const { executeOperation, result } = await forcePush({ answer: "denied" });
     expect(sent(executeOperation)).toEqual(["observe-git"]);
@@ -5684,7 +5768,7 @@ describe("the pull request as an agent tool", () => {
   it("force-push says what to do when the branch moved while the person decided", async () => {
     const { result } = await forcePush({ git: { push: "rejected", pushReason: "stale-state" } });
     expect(result).toMatchObject({
-      result: { error: "push-failed", message: expect.stringContaining("ask again") },
+      result: { error: "push-failed", message: expect.stringContaining("force-push again") },
       isError: true,
     });
   });

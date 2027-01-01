@@ -113,7 +113,7 @@ export function ThreadSelectionHeader(props: {
   readonly selection: ThreadSelection;
   readonly inset: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, sheet, sidebarSheet } = useTheme();
   const insets = useSafeAreaInsets();
   const { selection } = props;
   const android = Platform.OS === "android";
@@ -123,11 +123,7 @@ export function ThreadSelectionHeader(props: {
       style={[
         styles.header,
         {
-          backgroundColor: android
-            ? colors.selection
-            : props.inset
-              ? colors.sidebar
-              : colors.canvas,
+          backgroundColor: android ? colors.selection : (props.inset ? sidebarSheet : sheet)[0],
           paddingTop: props.inset ? 0 : insets.top,
         },
         props.inset ? styles.inSidebar : null,
@@ -182,7 +178,7 @@ export function ThreadSelectionFooter(props: {
   readonly selection: ThreadSelection;
   readonly inset: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, sheet, sidebarSheet } = useTheme();
   const insets = useSafeAreaInsets();
   if (Platform.OS === "android" || props.selection.actions.length === 0) return null;
   return (
@@ -191,7 +187,7 @@ export function ThreadSelectionFooter(props: {
         styles.footer,
         {
           borderTopColor: colors.hairline,
-          backgroundColor: props.inset ? colors.sidebar : colors.canvas,
+          backgroundColor: (props.inset ? sidebarSheet : sheet).at(-1),
           paddingBottom: Platform.OS === "ios" || props.inset ? insets.bottom : 0,
         },
       ]}

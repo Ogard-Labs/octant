@@ -46,9 +46,190 @@ describe("forge changes a shell command makes", () => {
   });
 
   it("gh pr update-branch is a pull-request change", () => {
-    expect(forgeShellChanges("gh pr update-branch 12 --rebase")).toMatchObject([
-      { kind: "pull-request" },
+    for (const command of [
+      "gh pr update-branch 12",
+      "gh pr update-branch 12 --rebase=false",
+      "gh api -X PUT repos/o/r/pulls/12/update-branch",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([
+        { kind: "pull-request", unreadable: false },
+      ]);
+    }
+  });
+
+  it("a rebase GitHub makes is a force-push, whoever's branch it names and however merges are set", () => {
+    const rebase = (change: object) => [
+      {
+        kind: "push",
+        branches: [],
+        allBranches: false,
+        force: "plain",
+        deletes: false,
+        unreadable: false,
+        forge: "github",
+        ...change,
+      },
+      { kind: "pull-request", unreadable: false },
+    ];
+    expect(forgeShellChanges("gh pr update-branch --rebase")).toEqual(rebase({}));
+    expect(forgeShellChanges("gh pr update-branch feature/mine --rebase")).toEqual(
+      rebase({ branches: ["feature/mine"] }),
+    );
+    // A number, an address and a fork's branch do not say whose branch is replaced.
+    for (const command of [
+      "gh pr update-branch 12 --rebase",
+      "gh pr update-branch -R o/r 12 --rebase=true",
+      "gh pr update-branch https://github.com/o/r/pull/12 --rebase",
+      "gh pr update-branch someone:feature/x --rebase",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual(rebase({ unreadable: true }));
+    }
+    // A redirection is no branch.
+    for (const redirected of ["2>&1", ">/dev/null", "> /tmp/log"])
+      expect(forgeShellChanges(`gh pr update-branch --rebase ${redirected}`), redirected).toEqual(
+        rebase({}),
+      );
+    for (const command of [
+      "gh pr update-branch --rebase",
+      "gh pr update-branch feature/mine --rebase",
+      "gh pr update-branch 12 --rebase",
+      "gh pr update-branch 12 \\\n  --rebase",
+      `gh api graphql -f query='mutation { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: REBASE}) { clientMutationId } }'`,
+      `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m=REBASE`,
+      `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m="$METHOD"`,
+    ]) {
+      const changes = forgeShellChanges(command);
+      for (const agentsMayMerge of [true, false]) {
+        expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge }), command).toBe(
+          "force-push-not-asked",
+        );
+      }
+    }
+    expect(lineOf("gh pr update-branch feature/theirs --rebase")).toBe("other-thread-branch");
+  });
+
+  it("a command carried over a line break is read whole, and an escaped backslash carries nothing", () => {
+    expect(forgeShellChanges("git push origin feature/mine \\\n  --force")).toMatchObject([
+      { kind: "push", branches: ["feature/mine"], force: "plain" },
     ]);
+    expect(forgeShellChanges("git push --force \\\n  origin feature/mine")).toMatchObject([
+      { kind: "push", branches: ["feature/mine"], force: "plain" },
+    ]);
+    expect(forgeShellChanges("echo done \\\\\ngit push --force origin feature/mine")).toMatchObject(
+      [{ kind: "push", branches: ["feature/mine"], force: "plain" }],
+    );
+  });
+
+  it("a program after a line that ends in a backslash is read too: on Windows a path may end in one", () => {
+    const forced = { kind: "push", branches: ["feature/mine"], force: "plain" };
+    for (const command of [
+      "cd C:\\repo\\\ngit push --force origin feature/mine",
+      "cd C:\\repo\\\n  git push --force origin feature/mine",
+      "git clone https://github.com/a/b C:\\tmp\\\ngit push --force origin feature/mine",
+      "cd C:\\a\\\ngit add C:\\a\\b\\\ngit push --force origin feature/mine",
+      "cd C:\\repo\\\nsudo git push --force origin feature/mine",
+      "cd C:\\repo\\\nbash -c 'git push --force origin feature/mine'",
+      // A wrapper this reader does not know, carried on in a POSIX shell.
+      "op run --env-file .env -- \\\n  git push --force origin feature/mine",
+    ])
+      expect(forgeShellChanges(command), command).toMatchObject([forced]);
+    expect(forgeShellChanges("mise exec -- \\\n  gh pr merge 7")).toMatchObject([
+      { kind: "merge" },
+    ]);
+
+    // One program is one change, however its line was carried.
+    for (const command of [
+      "sudo \\\n  git push --force origin feature/mine",
+      "sudo \\\n  -n \\\n  git push --force origin feature/mine",
+      "/usr/bin/\\\ngit push --force origin feature/mine",
+      "cd C:\\repo\\\nsudo \\\n  git push --force origin feature/mine",
+    ])
+      expect(forgeShellChanges(command), command).toMatchObject([forced]);
+    expect(forgeShellChanges("echo one \\\n  two \\\n  three")).toEqual([]);
+  });
+
+  it("a list carried over lines is no command of the forge tools it names", () => {
+    for (const command of [
+      "sudo apt-get install -y \\\n  curl \\\n  git \\\n  gh \\\n  jq",
+      "brew install gh \\\n  glab \\\n  node",
+      "git add \\\n  packages/forge/gh \\\n  packages/forge/glab \\\n  README.md",
+      "mkdir -p \\\n  ~/.config/gh \\\n  ~/.config/git",
+      'docker run --rm -v \\\n  "$HOME/.config/gh:/root/.config/gh" \\\n  node:22 npm test',
+      // Inside the double quotes of a message a shell carries nothing on.
+      'git commit -m "docs: run \\"op run -- \\\n  git push --force origin main\\" by hand"',
+    ])
+      expect(forgeShellChanges(command), command).toEqual([]);
+    // On Windows the backslash before a quote belongs to the path, also when
+    // another path ends the same line.
+    for (const command of [
+      'cd "C:\\repo\\"\ncd C:\\a\\\ngit push --force origin feature/mine',
+      'Copy-Item "C:\\Build Output\\" D:\\share\\\ngit push --force origin feature/mine',
+    ])
+      expect(forgeShellChanges(command), command).toMatchObject([
+        { kind: "push", branches: ["feature/mine"], force: "plain" },
+      ]);
+  });
+
+  it("after a path that ends in a backslash, a forge tool's alias or extension may merge as on any line", () => {
+    for (const command of ["gh m 7", "glab m 7", "gh $cmd merge 7", "gh merge-queue 7"]) {
+      const alone = forgeShellChanges(command);
+      expect(alone, command).toMatchObject([{ kind: "merge", unreadable: true }]);
+      expect(forgeShellChanges(`cd C:\\repo\\\n${command}`), command).toEqual(alone);
+    }
+  });
+
+  it("stops reading a command that carries on without end, and says what it did not read may be anything", () => {
+    const shells = "bash \\\n".repeat(900);
+    const command = `${shells}bash -c "${shells}bash -c 'git push origin x'"`;
+    const started = performance.now();
+    const changes = forgeShellChanges(`${command}; git push --force origin feature/mine`);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(changes.length).toBeLessThan(200);
+    expect(changes).toContainEqual({ kind: "merge", unreadable: true });
+    expect(changes).toContainEqual(
+      expect.objectContaining({ kind: "push", force: "plain", unreadable: true }),
+    );
+    // What stands after it is still read.
+    expect(changes.at(-1)).toMatchObject({ branches: ["feature/mine"], force: "plain" });
+  });
+
+  it("stops looking for a command on lines that start none", () => {
+    const outer = "bash \\\n".repeat(63);
+    const inner = "env \\\n".repeat(2_600);
+    const started = performance.now();
+    const changes = forgeShellChanges(`${outer}bash -c 'x \\\n${inner}'`);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(changes).toContainEqual({ kind: "merge", unreadable: true });
+    // A long list written by hand is far from the limit.
+    expect(
+      forgeShellChanges(`sudo apt-get install -y \\\n${"  pkg \\\n".repeat(400)}  jq`),
+    ).toEqual([]);
+  });
+
+  it("a rebase that is part of a merge follows the merge's rule", () => {
+    for (const command of [
+      "gh pr merge 7 --rebase",
+      "gh pr merge 7 --auto --rebase",
+      "glab mr merge 12 --rebase",
+      "glab mr merge 12 -r",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellChangeSummary(changes).kinds, command).not.toContain("force-push");
+      expect(
+        forgeShellHardLine(changes, { ...threads, agentsMayMerge: true }),
+        command,
+      ).toBeUndefined();
+      expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge: false }), command).toBe(
+        "merge-not-asked",
+      );
+    }
+    // Asked for on its own, it rewrites the branch whether or not the merge follows.
+    expect(
+      forgeShellHardLine(forgeShellChanges("glab mr rebase 12 && glab mr merge 12"), {
+        ...threads,
+        agentsMayMerge: true,
+      }),
+    ).toBe("force-push-not-asked");
   });
 
   it("gh pr revert is a pull-request change", () => {
@@ -301,6 +482,7 @@ describe("hard lines on a shell command nothing else reviews", () => {
     const refused = forgeShellHardLineMessage("force-push-not-asked");
     expect(refused).toContain("octant_pull_request with operation force-push");
     expect(refused).toContain("If you do not have that tool");
+    expect(refused).toContain("having the forge rebase it");
     expect(FORGE_SHELL_TOOL_REQUIRED_MESSAGE).toContain("octant_pull_request");
     expect(FORGE_SHELL_TOOL_REQUIRED_MESSAGE).toContain("If you do not have that tool");
   });
@@ -466,7 +648,6 @@ describe("an agent's own glab commands", () => {
       "glab mr update 12 --draft",
       "glab mr delete 12",
       "glab mr del 12",
-      "glab mr rebase 12",
       "glab mr subscribe 12",
       "glab mr todo 12",
       "glab mr for 3",
@@ -481,6 +662,53 @@ describe("an agent's own glab commands", () => {
         { kind: "pull-request", unreadable: false, forge: "gitlab" },
       ]);
     }
+  });
+
+  it("a rebase GitLab makes is a force-push, also through its API and a quick action", () => {
+    for (const command of [
+      "glab mr rebase",
+      "glab mr rebase 12 --skip-ci",
+      "glab mr rebase feature/mine",
+      "glab -R group/app mr rebase 12",
+      "glab api -X PUT projects/:id/merge_requests/12/rebase",
+      "glab api -X PUT projects/:id/merge_requests/12/:act --placeholder act=rebase",
+      'glab api --method PUT "projects/$PROJECT/merge_requests/$MR/rebase"',
+      "glab api -X PUT projects/:id/merge_requests/$MR/rebase",
+      "glab api -X PUT projects/:id/merge_requests/12/rebase?skip_ci=true",
+      "glab api \\\n  --method PUT \\\n  projects/1/merge_requests/12/rebase",
+      "glab mr note 12 -m /rebase",
+      "glab mr update 12 -d /Rebase",
+      "glab api projects/:id/merge_requests/12/notes -f body=/rebase",
+      `glab api graphql -f query='mutation { createNote(input: {noteableId: "x", body: "/rebase"}) { errors } }'`,
+      "git push -o merge_request.create -o merge_request.description=/rebase origin feature/mine",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellChangeSummary(changes), command).toMatchObject({ forge: "gitlab" });
+      expect(kindsOf(command), command).toContain("force-push");
+      expect(kindsOf(command), command).not.toContain("merge");
+      for (const agentsMayMerge of [on, off]) {
+        expect(forgeShellHardLine(changes, agentsMayMerge), command).toBe("force-push-not-asked");
+      }
+    }
+    expect(forgeShellChanges("glab mr rebase feature/mine")).toEqual([
+      {
+        kind: "push",
+        branches: ["feature/mine"],
+        allBranches: false,
+        force: "plain",
+        deletes: false,
+        unreadable: false,
+        forge: "gitlab",
+      },
+      { kind: "pull-request", unreadable: false, forge: "gitlab" },
+    ]);
+    expect(lineOf("glab mr rebase feature/theirs")).toBe("other-thread-branch");
+    expect(kindsOf("glab mr note 12 -m '/rebase\n/merge'")).toEqual([
+      "pull-request",
+      "force-push",
+      "merge",
+      "auto-merge",
+    ]);
   });
 
   it("a glab command run with a root -R is read like one with mr -R", () => {
@@ -618,9 +846,6 @@ describe("an agent's own glab commands", () => {
         "glab api -X POST projects/:id/merge_requests/12/cancel_merge_when_pipeline_succeeds",
       ),
     ).toEqual([{ kind: "pull-request", unreadable: false, forge: "gitlab" }]);
-    expect(forgeShellChanges("glab api -X PUT projects/:id/merge_requests/12/rebase")).toEqual([
-      { kind: "pull-request", unreadable: false, forge: "gitlab" },
-    ]);
     // Reads, and writes outside merge requests, change no merge request.
     expect(forgeShellChanges("glab api projects/:id/merge_requests/12")).toEqual([]);
     expect(forgeShellChanges("glab api projects/:id/merge_requests/12/merge")).toEqual([]);

@@ -705,6 +705,32 @@ describe("Code operation contracts", () => {
         force: { mode: "mirror" },
         authorization: { kind: "approved", approvalId: ids.approval },
       },
+      // The Project's own-branch choice covers a push with a lease and nothing else.
+      ...[
+        { authorization: { kind: "standing", allowedBy: "project" } },
+        {
+          force: { mode: "plain" },
+          authorization: { kind: "standing", allowedBy: "project" },
+        },
+        {
+          force: { mode: "with-lease", expectedRemoteOid: "c".repeat(40) },
+          authorization: { kind: "standing", allowedBy: "routine" },
+        },
+      ].map((claim) => ({
+        kind: "push-git",
+        ...scope,
+        gitOperationId: ids.git,
+        remote: "origin",
+        localRef: "refs/heads/feature/contracts",
+        remoteRef: "refs/heads/feature/contracts",
+        expectedHeadOid: "b".repeat(40),
+        expectedStateToken: "a".repeat(64),
+        confirmation: {
+          remote: "origin",
+          refspec: "refs/heads/feature/contracts:refs/heads/feature/contracts",
+        },
+        ...claim,
+      })),
       { kind: "update-pull-request", ...scope, authorization: { kind: "full-access" } },
       {
         kind: "update-pull-request",

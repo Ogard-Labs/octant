@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from "react-native";
 import type { ThemeScheme } from "./tokens";
-import { isGroundPattern, type GroundPicture } from "./groundPrint";
+import { isGroundLandscape, isGroundPattern, type GroundPicture } from "./groundPrint";
 import { themeAtmosphereSources } from "./themeAtmospheres";
 
 const PICTURES = {
@@ -23,12 +23,13 @@ const PICTURES = {
   },
 } as const;
 
-/** The bundled print for a picture in a scheme; patterns, custom, and plain have none. */
+/** The bundled print for a picture in a scheme; what is drawn from code, custom and plain have none. */
 export function pictureSource(
   picture: GroundPicture,
   scheme: ThemeScheme,
 ): ImageSourcePropType | undefined {
   if (picture === "atmosphere") return themeAtmosphereSources[scheme];
-  if (picture === "custom" || picture === "plain" || isGroundPattern(picture)) return undefined;
+  if (picture === "custom" || picture === "plain") return undefined;
+  if (isGroundPattern(picture) || isGroundLandscape(picture)) return undefined;
   return PICTURES[picture][scheme];
 }

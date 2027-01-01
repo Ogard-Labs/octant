@@ -2,6 +2,7 @@ import { use, useCallback, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {
+  isGroundLandscape,
   space,
   typography,
   useTheme,
@@ -16,6 +17,7 @@ import { Text } from "../ui/Text";
 import { useAppearance } from "./AppearanceContext";
 import { BackgroundTiles } from "./BackgroundTiles";
 import { draftFromLook } from "./customThemeDraft";
+import { DotControls } from "./DotControls";
 import { EffectControls } from "./EffectControls";
 import { SURFACE_OPTIONS } from "./lookOptions";
 import { ThemeSourceSection } from "./PairedTheme";
@@ -71,7 +73,7 @@ export function AppearanceBackgroundPanel(props: {
 }) {
   const appearance = useAppearance();
   const { preferences } = appearance;
-  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
+  const { accentStyle, colors, increasedContrast, reduceTransparency, scheme } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const ownEditor = useRef<ThemeEditor | undefined>(undefined);
@@ -249,6 +251,7 @@ export function AppearanceBackgroundPanel(props: {
         <View style={styles.tiles}>
           <BackgroundTiles
             colors={colors}
+            mono={accentStyle === "mono"}
             onSelect={(id) => {
               if (id === "custom" && customImageUri === undefined) void pickImage();
               else run(() => appearance.setPicture(id));
@@ -294,7 +297,15 @@ export function AppearanceBackgroundPanel(props: {
         </Text>
       ) : null}
 
-      {picture !== "plain" ? (
+      {isGroundLandscape(picture) ? (
+        <ListSection title={MOBILE_COPY.backgroundDotsTitle}>
+          <DotControls
+            effect={effect}
+            onChange={(next) => run(() => appearance.setEffect(next))}
+            testIDPrefix="mobile-appearance"
+          />
+        </ListSection>
+      ) : picture !== "plain" ? (
         <ListSection
           footer={MOBILE_COPY.backgroundEffectHelp}
           title={MOBILE_COPY.backgroundEffectTitle}

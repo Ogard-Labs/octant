@@ -201,6 +201,19 @@ it("explains why a model is unavailable until the picker can open", async () => 
   expect(host.textContent).not.toContain("Wait for this turn to finish.");
 });
 
+it("says each note on a fill of its own, since a picture may lie behind the box", async () => {
+  const note = "This connection only reads. Reply on the computer.";
+  await draw({ footerHint: note, testID: "box" });
+  const box = all("box")[0];
+  let under = [...host.querySelectorAll("*")].findLast((part) => part.textContent === note);
+  const fills = new Set<string>();
+  for (; under && under !== box; under = under.parentElement ?? undefined)
+    fills.add(getComputedStyle(under).backgroundColor);
+  expect(
+    [...fills].filter((fill) => !["", "rgba(0, 0, 0, 0)", "transparent"].includes(fill)),
+  ).toHaveLength(1);
+});
+
 it("keeps the last command reachable above the keyboard and inserts it without sending", async () => {
   const onChangeText = vi.fn();
   const onSubmit = vi.fn();

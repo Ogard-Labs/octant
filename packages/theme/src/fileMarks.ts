@@ -10,8 +10,8 @@ export type FileMarkHue =
   | "pink";
 
 /**
- * What each file is known by: its drawing in `public/file-marks.svg`, its hue
- * and its names. A mark without a hue takes the ink of its row. `*.ts` is an
+ * What each file is known by: its drawing in the renderer's
+ * `public/file-marks.svg`, its hue and its names. A mark without a hue takes the ink of its row. `*.ts` is an
  * ending, `tsconfig*` a beginning, and anything else a whole name. A whole name
  * wins over a beginning, and a beginning over an ending.
  */
@@ -118,6 +118,13 @@ for (const mark of Object.keys(FILE_MARKS) as FileMark[]) {
     else if (name !== "") wholeNames.set(name, mark);
   }
 }
+
+/**
+ * A mark is a solid shape and needs less contrast than the palette's words do,
+ * so on a light page its hue is lifted out of the browns that yellow and orange
+ * are there. `styles/colour.css` in the renderer says the same.
+ */
+export const LIGHT_PAGE_LIFT = { l: 0.09, c: 1.25 } as const;
 
 /** The mark of the file at a path, from its own name; a folder never asks. */
 export function fileMarkOf(path: string): FileMark {

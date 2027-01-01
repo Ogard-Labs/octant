@@ -296,7 +296,7 @@ describe("a person's clear of a thread's outside-content mark", () => {
       decideExtensionToolGrant({
         inProject: true,
         hostOwnedTurn: false,
-        pairedDeviceTurn: false,
+        restrictedDeviceTurn: false,
         planTurn: false,
         fullAccessTurn: false,
         threadTainted: taint.externalContentIngested,

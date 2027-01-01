@@ -490,7 +490,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
         },
         stage: {
           borderRadius: radii.md,
