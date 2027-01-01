@@ -71,7 +71,8 @@ export interface HomeSectionsProps {
   readonly onRefresh: () => void;
   /**
    * Told whenever Home's fetches have all come back, on opening and after a
-   * Refresh: the time, or nothing when a list still shows an answer from before.
+   * Refresh: when the oldest answer came, or nothing when a list still shows
+   * an answer from before.
    */
   readonly onAnswered?: (at: number | undefined) => void;
   /** Told whether Home shows anything a later read could not bring up to date. */
@@ -752,11 +753,13 @@ function useSectionArrange(
 }
 
 /**
- * Says when Home's fetches have all answered, so the page can say when it was
- * last brought up to date. Reads that live in the window's memory (what waits,
- * what works) are current already. A fetch that fails after it once answered
- * leaves its old rows drawn: then the page is no newer than it was, and this
- * returns true. One that fails the first time says so where its section stands.
+ * Says when Home's fetches have all answered, and when the oldest of those
+ * answers came, so the page can say how old it is: coming back to the window
+ * reads the pull requests again and nothing else. Reads that live in the
+ * window's memory (what waits, what works) are current already. A fetch that
+ * fails after it once answered leaves its old rows drawn: then the page is no
+ * newer than it was, and this returns true. One that fails the first time says
+ * so where its section stands.
  */
 function useAnswered(
   shared: HomeSharedReads,
@@ -765,7 +768,7 @@ function useAnswered(
 ): boolean {
   const told = useRef(onAnswered);
   told.current = onAnswered;
-  const answered = useRef(new Set<string>());
+  const answers = useRef(new Map<string, { readonly fetch: unknown; readonly at: number }>());
   const [stale, setStale] = useState(false);
   const shown = new Set(reads);
   const fetches = Object.entries({
@@ -788,17 +791,21 @@ function useAnswered(
     const keepsOld = async ([name, fetch]: (typeof fetches)[number]) => {
       try {
         await fetch?.();
-        answered.current.add(name);
+        // One that had answered before is as old as that answer.
+        if (answers.current.get(name)?.fetch !== fetch) {
+          answers.current.set(name, { fetch, at: Date.now() });
+        }
         return false;
       } catch {
-        return answered.current.has(name);
+        return answers.current.has(name);
       }
     };
     void Promise.all(latest.current.map(keepsOld)).then((kept) => {
       if (!active) return;
       const old = kept.includes(true);
       setStale(old);
-      told.current?.(old ? undefined : Date.now());
+      const times = latest.current.flatMap(([name]) => answers.current.get(name)?.at ?? []);
+      told.current?.(old ? undefined : Math.min(Date.now(), ...times));
     });
     return () => {
       active = false;

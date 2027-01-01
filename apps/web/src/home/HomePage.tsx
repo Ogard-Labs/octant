@@ -87,8 +87,10 @@ export function HomePage(props: HomePageProps) {
   const [generation, setGeneration] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
   // What the page still shows after a refresh that failed is from before it,
-  // whatever else that refresh did bring in.
+  // whatever else that refresh did bring in. A fetch that fails brings in no
+  // new time, so what it leaves is as old as the page already says.
   const [updatedBefore, setUpdatedBefore] = useState<number | undefined>(undefined);
+  const [fetchFailed, setFetchFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [stale, setStale] = useState(false);
   const refresh = () => {
@@ -242,7 +244,7 @@ export function HomePage(props: HomePageProps) {
             detail={homeDetail(now, props.counts, requests)}
             refresh={{
               label: "Refresh Home",
-              updatedAt: stale ? updatedBefore : updatedAt,
+              updatedAt: stale && !fetchFailed ? updatedBefore : updatedAt,
               busy: refreshing,
               failed: stale,
               onRefresh: refresh,
@@ -261,6 +263,7 @@ export function HomePage(props: HomePageProps) {
         generation={generation}
         onAnswered={(at) => {
           setRefreshing(false);
+          setFetchFailed(at === undefined);
           if (at !== undefined) setUpdatedAt(at);
         }}
         onStale={setStale}

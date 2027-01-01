@@ -1,3 +1,4 @@
+import type { AutomationClient } from "@octant/client-runtime";
 import {
   MAX_HOME_CARDS,
   type HomeCardCustomization,
@@ -246,6 +247,65 @@ describe("the Home page", () => {
       expect(sectionOf("pull-requests")).toHaveTextContent("Pull request 2");
     } finally {
       clock.mockRestore();
+    }
+  });
+
+  it("is as old as the oldest it shows when coming back reads only pull requests again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    const show = async (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state);
+      await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    };
+    try {
+      const list = vi.fn(async () => ({ items: [] }));
+      const load = vi.fn(homeSources().pullRequests.load);
+      renderHome({
+        customization: {
+          ...UNARRANGED,
+          sections: [
+            { id: "pull-requests", column: "main" },
+            { id: "routines-due-today", column: "main" },
+          ],
+        },
+        sources: homeSources({
+          pullRequests: {
+            ...homeSources().pullRequests,
+            load,
+            refresh: () => load({ version: 1 }),
+          },
+          automations: {
+            client: { list } as unknown as AutomationClient,
+            onOpen: vi.fn(),
+            onOpenAll: vi.fn(),
+          },
+        }),
+      });
+      const refresh = () => screen.getByRole("button", { name: "Refresh Home" });
+      await waitFor(() =>
+        expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now"),
+      );
+
+      await show("hidden");
+      await act(() => vi.advanceTimersByTimeAsync(3 * 60 * 60_000));
+      load.mockClear();
+      await show("visible");
+      await act(() => vi.advanceTimersByTimeAsync(61_000));
+      expect(load).toHaveBeenCalled();
+      expect(list).toHaveBeenCalledOnce();
+      expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated 3h ago");
+
+      // A look that fails leaves the rows, and the page says from when they are.
+      load.mockRejectedValue(new Error("offline"));
+      await show("hidden");
+      await show("visible");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
+        "Couldn't refresh · Updated 3h ago",
+      );
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
     }
   });
 
