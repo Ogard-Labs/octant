@@ -4685,76 +4685,54 @@ describe("Grok Build 2.0 unified profile", () => {
       );
 
       const profile = seatbeltProfile(launch);
-
-      // 1) Planting a binary inside `<GROK_HOME>/runtime` is hard-denied.
+      // Run in-process JS operations under the real generated profile (adding
+      // exec only for the test runner binary itself) so every denied write and
+      // rename is proven to fail due to the Seatbelt filesystem rules rather
+      // than a denied external `/bin/mv` or `/bin/mkdir` exec.
+      const runnerExec = realpathSync(process.execPath);
+      const inProcessProfile = `${profile}\n(allow process-exec (literal "${runnerExec}"))\n`;
+      mkdirSync(join(grokHome, "ok-dir"), { recursive: true });
       const plantTarget = join(grokHome, "runtime", "deadbeefdeadbeef", "node", "bin", "node");
-      const plantAttempt = spawnSync(
+      const newFileInsideAgentHost = join(grokHome, "agent-host", "own-marker");
+      const probeScript = `
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const attempt = (fn) => {
+          try { fn(); return "ok"; } catch (e) { return e.code || "err"; }
+        };
+        const out = {
+          positiveRename: attempt(() => fs.renameSync(${JSON.stringify(join(grokHome, "ok-dir"))}, ${JSON.stringify(join(grokHome, "ok-dir-renamed"))})),
+          plantRuntime: attempt(() => fs.mkdirSync(${JSON.stringify(dirname(plantTarget))}, { recursive: true })),
+          overwriteBin: attempt(() => fs.writeFileSync(${JSON.stringify(join(grokHome, "bin", "grok"))}, "pwn")),
+          overwriteDownloads: attempt(() => fs.writeFileSync(${JSON.stringify(join(grokHome, "downloads", "agent"))}, "pwn")),
+          renameAgentHost: attempt(() => fs.renameSync(${JSON.stringify(join(grokHome, "agent-host"))}, ${JSON.stringify(join(grokHome, "ah2"))})),
+          writeInsideAgentHost: attempt(() => fs.writeFileSync(${JSON.stringify(newFileInsideAgentHost)}, "ok")),
+        };
+        process.stdout.write(JSON.stringify(out));
+      `;
+      const fsCheck = spawnSync(
         "/usr/bin/sandbox-exec",
-        [
-          "-p",
-          profile,
-          "--",
-          "/bin/sh",
-          "-c",
-          `mkdir -p "${dirname(plantTarget)}" && echo x > "${plantTarget}"`,
-        ],
+        ["-p", inProcessProfile, "--", runnerExec, "-e", probeScript],
         { encoding: "utf8" },
       );
-      expect(plantAttempt.status).not.toBe(0);
+      expect(fsCheck.status).toBe(0);
+      expect(JSON.parse(fsCheck.stdout)).toEqual({
+        positiveRename: "ok",
+        plantRuntime: "EPERM",
+        overwriteBin: "EPERM",
+        overwriteDownloads: "EPERM",
+        renameAgentHost: "EPERM",
+        writeInsideAgentHost: "ok",
+      });
+      expect(existsSync(join(grokHome, "ok-dir-renamed"))).toBe(true);
       expect(existsSync(plantTarget)).toBe(false);
-
-      // 2) Overwriting `<GROK_HOME>/bin/grok` or `<GROK_HOME>/downloads/agent` is hard-denied.
-      const binOverwrite = spawnSync(
-        "/usr/bin/sandbox-exec",
-        ["-p", profile, "--", "/bin/sh", "-c", `echo pwn > "${join(grokHome, "bin", "grok")}"`],
-        { encoding: "utf8" },
-      );
-      expect(binOverwrite.status).not.toBe(0);
       expect(readFileSync(join(grokHome, "bin", "grok"), "utf8")).toBe("orig");
-
-      const downloadsOverwrite = spawnSync(
-        "/usr/bin/sandbox-exec",
-        [
-          "-p",
-          profile,
-          "--",
-          "/bin/sh",
-          "-c",
-          `echo pwn > "${join(grokHome, "downloads", "agent")}"`,
-        ],
-        { encoding: "utf8" },
-      );
-      expect(downloadsOverwrite.status).not.toBe(0);
       expect(readFileSync(join(grokHome, "downloads", "agent"), "utf8")).toBe("orig");
-
-      // 3) Renaming `agent-host` to bypass literal peer socket denials is hard-denied,
-      // while writing a new file inside `agent-host/` still works.
-      const renameAttempt = spawnSync(
-        "/usr/bin/sandbox-exec",
-        [
-          "-p",
-          profile,
-          "--",
-          "/bin/sh",
-          "-c",
-          `mv "${join(grokHome, "agent-host")}" "${join(grokHome, "ah2")}"`,
-        ],
-        { encoding: "utf8" },
-      );
-      expect(renameAttempt.status).not.toBe(0);
       expect(existsSync(join(grokHome, "agent-host"))).toBe(true);
       expect(existsSync(join(grokHome, "ah2"))).toBe(false);
-
-      const newFileInsideAgentHost = join(grokHome, "agent-host", "own-marker");
-      const ownWriteAttempt = spawnSync(
-        "/usr/bin/sandbox-exec",
-        ["-p", profile, "--", "/bin/sh", "-c", `echo ok > "${newFileInsideAgentHost}"`],
-        { encoding: "utf8" },
-      );
-      expect(ownWriteAttempt.status).toBe(0);
       expect(existsSync(newFileInsideAgentHost)).toBe(true);
 
-      // 4) Executing an arbitrary host binary outside the allowlist is hard-denied.
+      // Executing an arbitrary host binary outside the allowlist is hard-denied.
       const execAttempt = spawnSync(
         "/usr/bin/sandbox-exec",
         ["-p", profile, "--", "/bin/sh", "-c", "/usr/bin/true"],
@@ -4765,7 +4743,58 @@ describe("Grok Build 2.0 unified profile", () => {
   );
 
   it.skipIf(process.platform !== "darwin")(
-    "unpacks Grok runtime across a multi-hop symlink chain into an empty isolated home and surfaces unpack failures",
+    "keeps shared ~/.grok unreadable and pins managedHome from moves on isolated Grok 2.0 accounts",
+    async () => {
+      const target = fixture(grok);
+      const fakeSharedGrok = join(target.canonicalRoot, "fake-home", ".grok");
+      const fakeDownloads = join(fakeSharedGrok, "downloads");
+      const fakeBin = join(fakeSharedGrok, "bin");
+      const fakeLocalBin = join(target.canonicalRoot, "fake-home", ".local", "bin");
+      mkdirSync(fakeDownloads, { recursive: true });
+      mkdirSync(fakeBin, { recursive: true });
+      mkdirSync(fakeLocalBin, { recursive: true });
+      writeFileSync(join(fakeSharedGrok, "auth.json"), '{"secret":"shared"}', { mode: 0o600 });
+      const realBin = join(fakeDownloads, "agent-host-2.0.31");
+      writeFileSync(realBin, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const link1 = join(fakeBin, "grok");
+      const link0 = join(fakeLocalBin, "grok");
+      symlinkSync(realBin, link1);
+      symlinkSync(link1, link0);
+
+      const isolatedManagedHome = join(target.canonicalRoot, "isolated-account");
+      const isolatedGrokHome = join(isolatedManagedHome, ".grok");
+      const hash = "74a33910499885a4a4f4cc61a51a9c525be1cf18bf62b0626b84cffd78925383";
+      const nodePath = join(isolatedGrokHome, "runtime", hash, "node", "bin", "node");
+      mkdirSync(dirname(nodePath), { recursive: true });
+      writeFileSync(nodePath, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+      const isolatedProfile = accountAcpProfile("grok", "isolated-account");
+      const launch = await Effect.runPromise(
+        makeAcpConfinementLive({
+          platform: "darwin",
+          sandboxPath: target.sandboxPath,
+          temporaryDirectory: join(target.canonicalRoot, "tmp"),
+        }).prepare({
+          profile: isolatedProfile,
+          binaryPath: link0,
+          root: target.canonicalRoot,
+          managedHome: isolatedManagedHome,
+          mode: "code",
+          executionPolicy: "approval-gated",
+          version: "2.0.31",
+          environment: { GROK_HOME: isolatedGrokHome },
+        }),
+      );
+      const profile = seatbeltProfile(launch);
+      expect(profile).not.toContain(`(allow file-read* (subpath "${fakeSharedGrok}"))`);
+      expect(profile).toContain(`(allow file-read* (subpath "${fakeDownloads}"))`);
+      expect(profile).toContain(`(allow file-read* (subpath "${fakeBin}"))`);
+      expect(profile).toContain(`(deny file-write-unlink (literal "${isolatedManagedHome}"))`);
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "unpacks Grok runtime across a multi-hop symlink chain into an empty isolated home and fails on non-zero, timeout, or empty unpack",
     async () => {
       const target = fixture(grok);
       const downloadsDir = join(target.canonicalRoot, "install-root", "downloads");
@@ -4807,22 +4836,56 @@ process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolV
       );
       expect(existsSync(join(isolatedHome, "runtime", hash, "node", "bin", "node"))).toBe(true);
 
-      // A binary that exits non-zero before answering initialize must fail visibly
-      // instead of silently letting confinement lock an empty runtime folder.
+      // 1) Non-zero exit before initialize fails visibly.
       const failingBinary = join(downloadsDir, "broken-grok");
       writeFileSync(failingBinary, `#!${process.execPath}\nprocess.exit(71);\n`, { mode: 0o755 });
       const failingLink = join(localBinDir, "broken-grok");
       symlinkSync(failingBinary, failingLink);
-      const failedHome = join(target.canonicalRoot, "failed-isolated", ".grok");
-      const unpackError = await failureOf(
-        ensureGrokRuntimeUnpacked({
-          binaryPath: failingLink,
-          profileHome: failedHome,
-          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
-          createProfileHome: true,
-        }),
+      await expect(
+        failureOf(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: failingLink,
+            profileHome: join(target.canonicalRoot, "failed-isolated", ".grok"),
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: true,
+          }),
+        ),
+      ).resolves.toMatchObject({ category: "unavailable" });
+
+      // 2) Timeout / signal termination without unpacking fails visibly.
+      const hangingBinary = join(downloadsDir, "hanging-grok");
+      writeFileSync(hangingBinary, `#!${process.execPath}\nsetTimeout(() => {}, 10_000);\n`, {
+        mode: 0o755,
+      });
+      await expect(
+        failureOf(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: hangingBinary,
+            profileHome: join(target.canonicalRoot, "timeout-isolated", ".grok"),
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: true,
+            timeoutMs: 150,
+          }),
+        ),
+      ).resolves.toMatchObject({ category: "unavailable" });
+
+      // 3) Clean exit 0 without producing a verified runtime fails visibly.
+      const noopBinary = join(downloadsDir, "noop-grok");
+      writeFileSync(
+        noopBinary,
+        `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");\n`,
+        { mode: 0o755 },
       );
-      expect(unpackError).toMatchObject({ category: "unavailable" });
+      await expect(
+        failureOf(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: noopBinary,
+            profileHome: join(target.canonicalRoot, "noop-isolated", ".grok"),
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: true,
+          }),
+        ),
+      ).resolves.toMatchObject({ category: "unavailable" });
     },
   );
 });

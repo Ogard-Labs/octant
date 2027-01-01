@@ -181,6 +181,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { MoveToProjectChoice } from "./MoveToProjectDialog";
 import {
   activeFolderlessTurns,
+  selectedModelOptionValue,
   standingAttemptOutcome,
   withModelOptionValue,
 } from "@octant/domain/folderless-thread-policy";
@@ -1528,9 +1529,13 @@ function OrdinaryFolderlessWorkspace(
       ) {
         return { value: undefined, base: previous };
       }
-      const driverKind = (props.providerGroups ?? []).find(
-        (group) => String(group.instance.id) === String(base.providerInstanceId),
-      )?.instance.driverKind;
+      const driverKind =
+        (props.providerGroups ?? []).find(
+          (group) => String(group.instance.id) === String(base.providerInstanceId),
+        )?.instance.driverKind ??
+        props.providerSnapshot?.instances.find(
+          (instance) => String(instance.id) === String(base.providerInstanceId),
+        )?.driverKind;
       const result = await props.controller.execute({
         kind: THREAD_COMMAND.text.changeProvider,
         threadId: thread.id,
@@ -3251,22 +3256,25 @@ function providerPresentation(
     selected?.observation.models ?? []
   ).map((model) => ({ id: model.id, label: model.displayName }));
   const modelOptionValues = view.thread.modelOptionValues ?? {};
+  const selectedDriverKind = selected?.instance.driverKind ?? configuredSelected?.driverKind;
   const declaredModelOptions: ReadonlyArray<FolderlessComposerModelOption> = (
     selectedModel?.options ?? []
-  ).flatMap((option) =>
-    option.kind === "selection"
-      ? [
-          {
-            id: option.id,
-            displayName: option.displayName,
-            values: option.values,
-            ...(modelOptionValues[option.id] === undefined
-              ? {}
-              : { value: modelOptionValues[option.id] }),
-          },
-        ]
-      : [],
-  );
+  ).flatMap((option) => {
+    if (option.kind !== "selection") return [];
+    const selectedValue = selectedModelOptionValue(
+      modelOptionValues,
+      option.id,
+      selectedDriverKind,
+    );
+    return [
+      {
+        id: option.id,
+        displayName: option.displayName,
+        values: option.values,
+        ...(selectedValue === undefined ? {} : { value: selectedValue }),
+      },
+    ];
+  });
   return {
     available,
     declaredModelOptions,

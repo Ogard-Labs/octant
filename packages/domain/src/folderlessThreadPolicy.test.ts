@@ -32,6 +32,7 @@ import {
   beginToolsOffThreadTurn,
   canonicalizeModelOptionValues,
   changeFolderlessProvider,
+  selectedModelOptionValue,
   changeFolderlessResearch,
   folderlessTurnsRemovedByRewind,
   folderlessTurnMessageWithSteered,
@@ -1022,5 +1023,18 @@ describe("unsupportedModelOptionValues", () => {
     expect(
       canonicalizeModelOptionValues({ thinking: "high", reasoning_effort: "low" }, options, "grok"),
     ).toEqual({ reasoning_effort: "low" });
+
+    // Reading the selected value falls back to legacy `thinking` only for Grok.
+    expect(selectedModelOptionValue({ thinking: "high" }, "reasoning_effort", "grok")).toBe("high");
+    expect(
+      selectedModelOptionValue(
+        { thinking: "high", reasoning_effort: "low" },
+        "reasoning_effort",
+        "grok",
+      ),
+    ).toBe("low");
+    expect(
+      selectedModelOptionValue({ thinking: "high" }, "reasoning_effort", "claude"),
+    ).toBeUndefined();
   });
 });

@@ -190,6 +190,23 @@ function declaresModelOptionValue(
 }
 
 /**
+ * Reads the effective value for `optionId`, falling back to Grok's legacy
+ * reasoning alias (`thinking` <-> `reasoning_effort`) only for Grok so upgraded
+ * threads display their saved effort instead of "Default".
+ */
+export function selectedModelOptionValue(
+  values: ProviderModelOptionValues | undefined,
+  optionId: string,
+  driverKind?: ProviderDriverKind,
+): string | undefined {
+  const direct = values?.[optionId];
+  if (direct !== undefined) return direct;
+  if (driverKind !== "grok") return undefined;
+  const aliasId = GROK_REASONING_OPTION_ALIASES[optionId];
+  return aliasId === undefined ? undefined : values?.[aliasId];
+}
+
+/**
  * Updates or clears one model option value, removing any obsolete Grok legacy
  * reasoning alias (`thinking` <-> `reasoning_effort`) so changing or clearing
  * effort on an upgraded thread leaves a single canonical key.

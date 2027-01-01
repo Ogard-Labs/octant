@@ -222,21 +222,10 @@ function discoverExistingGrokSockets(profileHome: string): ReadonlyArray<string>
 }
 
 /**
- * See {@link AcpProviderProfile} `process.spawnsBundledNodeDaemon`. Measured
- * live on macOS with Grok Build 2.0.31: `grok agent --no-leader stdio` and
- * `grok usage --json` launch their bundled `<GROK_HOME>/runtime/<sha256>/node/bin/node`
- * service through `/bin/sh` (which macOS dispatches to `/bin/bash` or `/bin/dash`)
- * and communicate over a per-process Unix socket under `<GROK_HOME>/agent-host/`.
- *
- * Security boundaries preserved:
- * - `<GROK_HOME>/runtime` is denied `file-write*` after the `<GROK_HOME>` write
- *   grant so a confined launch cannot plant, replace, or poison the runtime.
- * - Execution in read-only/probe launches (`allowDaemonExec`) grants exact
- *   canonical literal paths only (never a wildcard regex over mutable dirs).
- * - Pre-existing peer `daemon-*.sock*` and `leader*.sock*` sockets are denied
- *   read, write, and network access.
- * - Under proxied network egress, Unix sockets open strictly under
- *   `<GROK_HOME>/agent-host` (preceding the peer socket denials).
+ * Collects the directory of every symlink hop from `executable` to its real
+ * target so Seatbelt can traverse multi-hop installs (such as
+ * `~/.local/bin/grok` -> `~/.grok/bin/grok` -> `~/.grok/downloads/...`)
+ * without granting read access to unrelated sibling files in `~/.grok`.
  */
 function symlinkChainDirectories(executable: string): ReadonlyArray<string> {
   const dirs = new Set<string>();
@@ -271,9 +260,34 @@ function symlinkChainDirectories(executable: string): ReadonlyArray<string> {
   return [...dirs];
 }
 
+/**
+ * See {@link AcpProviderProfile} `process.spawnsBundledNodeDaemon`. Measured
+ * live on macOS with Grok Build 2.0.31: `grok agent --no-leader stdio` and
+ * `grok usage --json` launch their bundled `<GROK_HOME>/runtime/<sha256>/node/bin/node`
+ * service through `/bin/sh` (which macOS dispatches to `/bin/bash` or `/bin/dash`)
+ * and communicate over a per-process Unix socket under `<GROK_HOME>/agent-host/`.
+ *
+ * Security boundaries preserved:
+ * - `<GROK_HOME>/runtime`, `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads` are
+ *   denied `file-write*` after the `<GROK_HOME>` write grant so a confined
+ *   launch cannot plant binaries or poison `~/.grok`.
+ * - `<GROK_HOME>`, `<GROK_HOME>/agent-host`, and any isolated `managedHome`
+ *   are denied `file-write-unlink` so directory renames cannot bypass the
+ *   literal socket or subtree denials.
+ * - Execution in read-only/probe launches (`allowDaemonExec`) grants exact
+ *   canonical literal paths only (never a wildcard regex over mutable dirs).
+ * - Pre-existing peer `daemon-*.sock*` and `leader*.sock*` sockets are denied
+ *   read, write, and network access.
+ * - Under proxied network egress, Unix sockets open strictly under
+ *   `<GROK_HOME>/agent-host` (preceding the peer socket denials).
+ */
 function bundledNodeDaemonSeatbeltRules(
   profileHome: string,
-  options: { readonly allowDaemonExec: boolean; readonly proxiedNetwork: boolean },
+  options: {
+    readonly allowDaemonExec: boolean;
+    readonly proxiedNetwork: boolean;
+    readonly isolatedManagedHome?: string;
+  },
 ): ReadonlyArray<string> {
   const canonicalHome = canonicalizePathWithAncestors(profileHome);
   const rawHome = resolve(profileHome);
@@ -294,14 +308,22 @@ function bundledNodeDaemonSeatbeltRules(
       rules.push(seatbeltDenyRule("file-write*", dir));
     }
   }
-  // Prevent renaming `<GROK_HOME>` or `<GROK_HOME>/agent-host` to walk around
-  // the literal socket denials below while still allowing new files inside.
-  for (const dir of new Set([
+  // Prevent renaming `<GROK_HOME>`, `<GROK_HOME>/agent-host`, or an isolated
+  // account's managed home to walk around the socket or subtree locks below
+  // while still allowing new files inside.
+  const pinnedDirs = [
     join(canonicalHome, "agent-host"),
     join(rawHome, "agent-host"),
     canonicalHome,
     rawHome,
-  ])) {
+    ...(options.isolatedManagedHome === undefined
+      ? []
+      : [
+          canonicalizePathWithAncestors(options.isolatedManagedHome),
+          resolve(options.isolatedManagedHome),
+        ]),
+  ];
+  for (const dir of new Set(pinnedDirs)) {
     rules.push(`(deny file-write-unlink (literal "${escapeSeatbeltPath(dir)}"))`);
   }
   if (options.proxiedNetwork) {
@@ -348,6 +370,7 @@ export function ensureGrokRuntimeUnpacked(input: {
   readonly sandboxPath?: string;
   readonly inheritedEnvironment: NodeJS.ProcessEnv;
   readonly createProfileHome: boolean;
+  readonly timeoutMs?: number;
 }): Effect.Effect<void, ProviderFailure> {
   return Effect.tryPromise({
     try: async () => {
@@ -422,7 +445,7 @@ export function ensureGrokRuntimeUnpacked(input: {
               resolveUnpack({ answeredInitialize, spawnError, exitCode }),
             );
           };
-          const timer = setTimeout(finish, GROK_RUNTIME_UNPACK_TIMEOUT_MS);
+          const timer = setTimeout(finish, input.timeoutMs ?? GROK_RUNTIME_UNPACK_TIMEOUT_MS);
           timer.unref?.();
           child.stdout?.on("data", (chunk: Buffer) => {
             buffer += chunk.toString("utf8");
@@ -453,15 +476,15 @@ export function ensureGrokRuntimeUnpacked(input: {
             finish();
           }
         });
-        if (
-          !outcome.answeredInitialize &&
-          (outcome.spawnError || (outcome.exitCode !== null && outcome.exitCode !== 0))
-        ) {
-          throw new Error("Grok Build runtime unpack exited with an error before initialize.");
+        const unpackedNodes = discoverVerifiedGrokRuntimeNodes(canonicalHome);
+        if (unpackedNodes.length === 0) {
+          throw new Error(
+            outcome.answeredInitialize
+              ? "Grok Build runtime unpack finished without producing a verified Node runtime."
+              : "Grok Build runtime unpack failed before completing initialize.",
+          );
         }
-        if (discoverVerifiedGrokRuntimeNodes(canonicalHome).length > 0) {
-          unpackedGrokRuntimes.add(cacheKey);
-        }
+        unpackedGrokRuntimes.add(cacheKey);
       } finally {
         rmSync(scratch, { recursive: true, force: true });
       }
@@ -1307,6 +1330,14 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
         const binaryDirectory = dirname(realpathSync(input.binaryPath));
         const binaryRuntimeDirectory = dirname(binaryDirectory);
         const binaryChainDirectories = symlinkChainDirectories(input.binaryPath);
+        // For an isolated Grok Build account (`hostAuthentication === undefined`),
+        // `binaryRuntimeDirectory` points at the shared `~/.grok` directory (which
+        // holds the host account's `auth.json`). `binaryDirectory` and
+        // `binaryChainDirectories` already cover `~/.local/bin`, `~/.grok/bin`,
+        // and `~/.grok/downloads`, so skip `binaryRuntimeDirectory` there.
+        const includeBinaryRuntimeDirectory = !(
+          profile.kind === "grok" && profile.process.hostAuthentication === undefined
+        );
         // A script's interpreter installed elsewhere reads its own tree: a
         // uv tool's Python sits outside the tool's virtualenv.
         const interpreterTrees = interpreterInstallTrees(
@@ -1383,6 +1414,9 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
             ? bundledNodeDaemonSeatbeltRules(bundledDaemonHome, {
                 allowDaemonExec: spawnsBundledNodeDaemon,
                 proxiedNetwork: typeof networkEgress === "object",
+                ...(profile.process.hostAuthentication === undefined
+                  ? { isolatedManagedHome: managedHome }
+                  : {}),
               })
             : []),
           ...(platform === "darwin" ? credentialFiles.map(seatbeltAllowLiteralReadRule) : []),
@@ -1466,7 +1500,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                   ? awsProfileReadPaths(input.environment)
                   : []),
                 binaryDirectory,
-                binaryRuntimeDirectory,
+                ...(includeBinaryRuntimeDirectory ? [binaryRuntimeDirectory] : []),
                 ...binaryChainDirectories,
                 ...interpreterTrees,
                 configuredBinaryDirectory,
@@ -1484,7 +1518,7 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                 input.sandboxPolicy === undefined
                   ? awsProfileReadPaths(input.environment)
                   : []),
-                binaryRuntimeDirectory,
+                ...(includeBinaryRuntimeDirectory ? [binaryRuntimeDirectory] : []),
                 ...binaryChainDirectories,
                 ...interpreterTrees,
                 configuredBinaryDirectory,
