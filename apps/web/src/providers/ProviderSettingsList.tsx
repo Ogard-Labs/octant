@@ -65,8 +65,10 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
+  SettingGroup,
   SettingRow,
   SettingsAddRow,
+  SettingsCompactRow,
   SettingsEmptyRow,
   SettingsFold,
   SettingsLinkedSetting,
@@ -266,6 +268,14 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
     const remaining = props.instances.filter((instance) => !explicitSet.has(instance.id));
     return [...orderedInstances, ...remaining];
   }, [props.instances, props.defaults.providerOrder]);
+  // The pool follows the list above it, then the providers listed elsewhere.
+  const poolInstances = useMemo(
+    () => [
+      ...ordered,
+      ...(props.agentEligibleInstances ?? []).filter((instance) => !ordered.includes(instance)),
+    ],
+    [ordered, props.agentEligibleInstances],
+  );
   const readinessSummary = useMemo(() => {
     let ready = 0;
     let needsSetup = 0;
@@ -687,7 +697,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         <AgentEligibleModelsControls
           agentEligibleModels={props.defaults.agentEligibleModels}
           busy={busy}
-          instances={props.agentEligibleInstances ?? props.instances}
+          instances={poolInstances}
           observedByInstance={props.observedByInstance}
           onAgentEligibleModelsChange={props.onAgentEligibleModelsChange}
         />
@@ -701,6 +711,18 @@ function agentEligibleModelKey(ref: {
   readonly modelId: ProviderModelId;
 }): string {
   return `${ref.providerInstanceId}:${ref.modelId}`;
+}
+
+/** One provider's part of the pool: the models it offers, then those it no longer does. */
+interface AgentEligibleGroup {
+  readonly id: ProviderInstanceId;
+  readonly name: string;
+  readonly mark?: ReactNode;
+  readonly models: ReadonlyArray<{
+    readonly id: ProviderModelId;
+    readonly name: string;
+    readonly offered: boolean;
+  }>;
 }
 
 /**
@@ -723,33 +745,50 @@ function AgentEligibleModelsControls(props: {
     () => new Set(selected.map(agentEligibleModelKey)),
     [props.agentEligibleModels],
   );
-  const available = useMemo(() => {
-    const rows: Array<{
-      readonly providerInstanceId: ProviderInstanceId;
-      readonly providerName: string;
-      readonly modelId: ProviderModelId;
-      readonly modelName: string;
-    }> = [];
-    for (const instance of props.instances) {
-      if (!instance.enabled || isMediaProfileDriverKind(instance.driverKind)) continue;
-      const observed = props.observedByInstance.get(instance.id);
-      if (observed === undefined) continue;
-      for (const model of observed.models) {
-        if (!modelCanTakeDelegatedWork(instance.driverKind, observed, model.id)) continue;
-        rows.push({
-          providerInstanceId: instance.id,
-          providerName: instance.displayName,
-          modelId: model.id,
-          modelName: model.displayName,
-        });
+  const groups = useMemo(() => {
+    const listed: Array<AgentEligibleGroup> = props.instances.map((instance) => {
+      const observed =
+        instance.enabled && !isMediaProfileDriverKind(instance.driverKind)
+          ? props.observedByInstance.get(instance.id)
+          : undefined;
+      const offered =
+        observed === undefined
+          ? []
+          : observed.models.filter((model) =>
+              modelCanTakeDelegatedWork(instance.driverKind, observed, model.id),
+            );
+      return {
+        id: instance.id,
+        name: instance.displayName,
+        mark: (
+          <ProviderGlyph displayName={instance.displayName} driverKind={instance.driverKind} />
+        ),
+        models: offered.map((model) => ({
+          id: model.id,
+          name: readableModelId(model.displayName),
+          offered: true,
+        })),
+      };
+    });
+    // A stored model its provider no longer lists stays on show and can be
+    // turned off, so a stale default never silently lingers.
+    for (const ref of selected) {
+      const at = listed.findIndex((group) => group.id === ref.providerInstanceId);
+      const group = listed[at];
+      if (group?.models.some((model) => model.id === ref.modelId) === true) continue;
+      const gone = {
+        id: ref.modelId,
+        name: readableModelId(String(ref.modelId)),
+        offered: false,
+      };
+      if (group === undefined) {
+        listed.push({ id: ref.providerInstanceId, name: "Removed provider", models: [gone] });
+      } else {
+        listed[at] = { ...group, models: [...group.models, gone] };
       }
     }
-    return rows;
-  }, [props.instances, props.observedByInstance]);
-  const availableKeys = useMemo(() => new Set(available.map(agentEligibleModelKey)), [available]);
-  // Stored refs whose model is no longer observed remain visible and
-  // removable so a stale default never silently lingers.
-  const stale = selected.filter((ref) => !availableKeys.has(agentEligibleModelKey(ref)));
+    return listed.filter((group) => group.models.length > 0);
+  }, [props.agentEligibleModels, props.instances, props.observedByInstance]);
 
   function toggle(ref: AgentEligibleModelRef, enabled: boolean) {
     const next = enabled
@@ -771,67 +810,39 @@ function AgentEligibleModelsControls(props: {
         settingId="agent-eligible-models"
         title="Agent-eligible models"
       >
-        {/* One sentence, then the models as rows with switches named in
-            words, as Models on a provider's page: a paragraph of routing
-            terms over native checkboxes reading "Atlas — atlas-large" was a
-            form of its own. The id stays in the name's tooltip. */}
         <p className="settings-section-note" id="agent-eligible-models-list">
           The models the composer offers when one message goes to several.
         </p>
-        {available.length === 0 && stale.length === 0 ? (
+        {groups.length === 0 ? (
           <SettingsEmptyRow>
             No model is ready yet. A provider lists its models once it is connected.
           </SettingsEmptyRow>
         ) : null}
-        {available.map((row) => {
-          const ref: AgentEligibleModelRef = {
-            providerInstanceId: row.providerInstanceId,
-            modelId: row.modelId,
-          };
-          const key = agentEligibleModelKey(ref);
-          const name = readableModelId(row.modelName);
-          return (
-            <SettingRow
-              accessibleLabel={name}
-              description={row.providerName}
-              key={key}
-              label={<span title={String(row.modelId)}>{name}</span>}
-              scope="host"
-              settingId={`agent-eligible-${key}`}
-            >
-              <OctantSwitch
-                checked={selectedKeys.has(key)}
-                disabled={props.busy}
-                label={`${name} from ${row.providerName}`}
-                onCheckedChange={(checked) => toggle(ref, checked)}
-              />
-            </SettingRow>
-          );
-        })}
-        {stale.map((ref) => {
-          const providerName =
-            props.instances.find((instance) => instance.id === ref.providerInstanceId)
-              ?.displayName ?? String(ref.providerInstanceId);
-          const key = agentEligibleModelKey(ref);
-          const name = readableModelId(String(ref.modelId));
-          return (
-            <SettingRow
-              accessibleLabel={name}
-              description={`${providerName} · No longer offered`}
-              key={key}
-              label={<span title={String(ref.modelId)}>{name}</span>}
-              scope="host"
-              settingId={`agent-eligible-${key}`}
-            >
-              <OctantSwitch
-                checked
-                disabled={props.busy}
-                label={`${name} from ${providerName}, no longer offered`}
-                onCheckedChange={() => toggle(ref, false)}
-              />
-            </SettingRow>
-          );
-        })}
+        {groups.map((group) => (
+          <SettingGroup key={group.id} label={group.name} mark={group.mark}>
+            {group.models.map((model) => {
+              const ref = { providerInstanceId: group.id, modelId: model.id };
+              const key = agentEligibleModelKey(ref);
+              const name = `${model.name} from ${group.name}`;
+              return (
+                <SettingsCompactRow
+                  key={key}
+                  label={model.name}
+                  meta={model.offered ? undefined : "No longer offered"}
+                  settingId={`agent-eligible-${key}`}
+                  tooltip={String(model.id)}
+                >
+                  <OctantSwitch
+                    checked={selectedKeys.has(key)}
+                    disabled={props.busy}
+                    label={model.offered ? name : `${name}, no longer offered`}
+                    onCheckedChange={(checked) => toggle(ref, checked)}
+                  />
+                </SettingsCompactRow>
+              );
+            })}
+          </SettingGroup>
+        ))}
       </SettingsFold>
     </section>
   );
