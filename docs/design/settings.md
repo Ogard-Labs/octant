@@ -219,7 +219,9 @@ where the list has to scroll to show its parts. The list stays one Tab stop, and
 the arrow keys go through the parts as through the pages.
 
 Where the list and the page take turns, the index and a search list the pages
-alone, and an open page has its parts as tabs beside its title.
+alone, and an open page has its parts as tabs beside its title. A part that has
+the keyboard keeps it when the window's width or the sidebar turns its tab into a
+row or back. A row with no tab leaves it to the page's title.
 
 Words elsewhere that point to "Settings › Limits" name the part, and the search
 says the whole way there ("Agents & limits › Limits"). Below, "page" means what

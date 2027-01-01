@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -525,6 +526,14 @@ function isDrawn(column: HTMLElement | null): boolean {
   return column !== null && getComputedStyle(column).display !== "none";
 }
 
+/** Whether a control is still there to be used: on the page, and in nothing that is hidden. */
+function isShown(control: HTMLElement): boolean {
+  for (let at: HTMLElement | null = control; at !== null; at = at.parentElement) {
+    if (!isDrawn(at)) return false;
+  }
+  return control.isConnected;
+}
+
 /** The name a setting has in search, on whichever page holds it. */
 function settingLabel(
   sections: ReadonlyArray<SettingsSectionEntry>,
@@ -612,7 +621,18 @@ export function SettingsView(props: SettingsViewProps) {
   const [barPlace, setBarPlace] = useState<HTMLElement | null>(null);
   const navigationScroll = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const keyboardInList = useRef<HTMLElement | null>(null);
+  // What has the keyboard of the things a change of columns moves or takes away:
+  // the list, and the bar with the parts as tabs and the way back.
+  const keyboard = useRef<HTMLElement | null>(null);
+  const followKeyboard = {
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      // One that loses it by going out of sight is not done with it.
+      if (isShown(event.target)) keyboard.current = null;
+    },
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      keyboard.current = event.target;
+    },
+  };
   // Beside the page the list has the open page's parts under its row. Where the
   // two take turns they are tabs in the page's bar.
   const [listBeside, setListBeside] = useState(true);
@@ -850,16 +870,22 @@ export function SettingsView(props: SettingsViewProps) {
     (row ?? listTitle.current)?.focus();
   };
 
-  // Hiding or showing the sidebar moves the list to another part of the window.
-  // The control that had the keyboard there has it afterwards.
+  // Hiding or showing the sidebar moves the list to another part of the window,
+  // and there, as in a window made wider or narrower, the open page's parts turn
+  // from tabs to rows or back. The one that had the keyboard has it afterwards.
   useLayoutEffect(() => {
-    const left = keyboardInList.current;
-    if (left === null || left.isConnected) return;
-    const rows = navigationScroll.current?.querySelectorAll<HTMLElement>(".setnav-item") ?? [];
-    const same = [...rows].find((row) => row.textContent === left.textContent);
-    const landing = isDrawn(listColumn.current) ? (same ?? searchInput.current) : pageTitle.current;
+    const left = keyboard.current;
+    // What the columns were just read as is drawn first.
+    if (left === null || isListBeside() !== listBeside || isShown(left)) return;
+    const named = [listColumn.current, pageColumn.current].flatMap((column) => [
+      ...(column?.querySelectorAll<HTMLElement>(
+        '.setnav-item, .settings-view__parts [role="tab"]',
+      ) ?? []),
+    ]);
+    const same = named.find((each) => each.textContent === left.textContent && isShown(each));
+    const landing = same ?? (isDrawn(listColumn.current) ? searchInput : pageTitle).current;
     landing?.focus({ preventScroll: true });
-  }, [listPlace]);
+  }, [listPlace, listBeside]);
 
   const focusSearch = useCallback(() => {
     if (!isDrawn(listColumn.current)) flushSync(() => setIndexShown(true));
@@ -1006,7 +1032,7 @@ export function SettingsView(props: SettingsViewProps) {
   const namedByParts = !hasQuery && !listBeside && settingsPartsNamePage(openPage);
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
-  }, [route.activeSection, activePart, ownParts, listPlace]);
+  }, [route.activeSection, activePart, ownParts, listPlace, listBeside]);
   // Escape goes one step at a time: what is open closes itself, then the
   // search clears, then Settings leaves. It is read here and not from the
   // window, so a key pressed in the rail beside it leaves Settings alone.
@@ -1040,13 +1066,8 @@ export function SettingsView(props: SettingsViewProps) {
     <div
       className="settings-view__list"
       data-place={listPlace === null ? undefined : "sidebar"}
-      onBlur={() => {
-        keyboardInList.current = null;
-      }}
-      onFocus={(event) => {
-        keyboardInList.current = event.target;
-      }}
       ref={listColumn}
+      {...followKeyboard}
     >
       {listPlace === null ? (
         <div className="settings-view__list-head">
@@ -1108,7 +1129,11 @@ export function SettingsView(props: SettingsViewProps) {
         <div className="settings-view__page" ref={pageColumn}>
           <div className="settings-view__page-bar">
             {/* A sub-page brings its own heading and Back control. */}
-            <header className="settings-view__header" hidden={subPage !== undefined}>
+            <header
+              className="settings-view__header"
+              hidden={subPage !== undefined}
+              {...followKeyboard}
+            >
               {/* Drawn only where the page has replaced the list. */}
               <OctantIconButton
                 className="settings-view__back"

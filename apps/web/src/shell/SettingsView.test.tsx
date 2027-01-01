@@ -23,7 +23,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { createElement, useState, type ReactNode } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
@@ -1632,6 +1632,83 @@ describe("SettingsView", () => {
       restore = drawSettingsInOneColumn();
       expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Back to Settings" })).toBeVisible();
+    });
+
+    it("keeps the keyboard on a part as the sidebar turns its tab into a row and back", async () => {
+      const user = userEvent.setup();
+      // The window's own control takes the keyboard from a sidebar that goes with it.
+      const takeKeyboard = (control: HTMLButtonElement | null) => control?.focus();
+      const window = (sidebar: boolean) => (
+        <BesideSidebar sidebar={sidebar}>
+          {sidebar ? null : (
+            <button ref={takeKeyboard} type="button">
+              Show sidebar
+            </button>
+          )}
+          <SettingsView {...defaultProps()} visit={1} />
+        </BesideSidebar>
+      );
+      const { rerender } = render(window(false));
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      await user.click(screen.getByRole("tab", { name: "Text" }));
+      rerender(window(true));
+      expect(settingsList().getByRole("button", { name: "Text" })).toHaveFocus();
+      rerender(window(false));
+      expect(screen.getByRole("tab", { name: "Text" })).toHaveFocus();
+    });
+
+    it("keeps the keyboard in Settings as its area gets room for two columns and loses it", async () => {
+      const user = userEvent.setup();
+      const onBack = vi.fn();
+      const watched = new Map<Element, () => void>();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly changed: () => void) {}
+          observe(element: Element) {
+            watched.set(element, this.changed);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const resized = () =>
+        act(() => watched.get(screen.getByRole("region", { name: "Settings" }))?.());
+      const twoColumns = () => {
+        restore();
+        resized();
+      };
+      const oneColumn = () => {
+        restore = drawSettingsInOneColumn();
+        resized();
+      };
+      renderSettings({ onBack, visit: 1 });
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      await user.click(screen.getByRole("tab", { name: "Text" }));
+      twoColumns();
+      expect(settingsList().getByRole("button", { name: "Text" })).toHaveFocus();
+
+      // A row the keyboard only passes opens nothing, as a row or as a tab.
+      await user.keyboard("{ArrowUp}");
+      oneColumn();
+      expect(screen.getByRole("tab", { name: "Appearance" })).toHaveFocus();
+      expect(screen.getByRole("tab", { name: "Text" })).toHaveAttribute("aria-selected", "true");
+
+      // What has no place on the page leaves it to the page's name.
+      twoColumns();
+      await user.keyboard("{Home}");
+      expect(settingsList().getByRole("button", { name: "General" })).toHaveFocus();
+      oneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      twoColumns();
+      await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+      oneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(onBack).toHaveBeenCalledOnce();
     });
   });
 
