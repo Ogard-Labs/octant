@@ -575,6 +575,17 @@ describe("MachineChangeFeed", () => {
     },
   );
 
+  it("tells the to-dos' own topic when a note or prompt changes", async () => {
+    const feed = new MachineChangeFeed();
+    const controller = new AbortController();
+    const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+    feed.publishCommitted({ events: [{ aggregateType: "saved-note" }] });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { kind: "changed", sequence: 1, topics: ["todos"] },
+    });
+    controller.abort();
+  });
+
   it("maps each durable auxiliary aggregate to its own metadata topic", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();

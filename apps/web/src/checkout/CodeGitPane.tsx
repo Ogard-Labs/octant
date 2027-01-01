@@ -22,6 +22,7 @@ import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
 import { useDiffDisplay } from "./diffDisplayMask";
 import { CodeGitFileDiff, useGitDiff } from "./CodeGitFileDiff";
 import { FileChangeCounts, FileChangeMark, type FileChangeKind } from "./FileChangeMark";
+import { FileGlyph } from "./FileGlyph";
 import type { CodeRepositoryOption } from "./threadRepositories";
 
 const LazyCodeSubmodulesSection = lazy(() =>
@@ -543,7 +544,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       }
                     />
                   )}
-                  <FileChangeMark change={change} word={word} />
+                  <FileGlyph path={name} />
                   {readDiff === undefined ? (
                     <span className="code-git-pane__path" title={`${path} (${word})`}>
                       <span className="sr-only">{word}: </span>
@@ -585,6 +586,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       </OctantIconButton>
                     </OctantTooltip>
                   )}
+                  <FileChangeMark change={change} word={word} />
                 </li>
               );
             })}

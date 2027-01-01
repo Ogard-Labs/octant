@@ -4697,17 +4697,17 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
 }
 /* The prompt is an editable element, not a text field: it keeps typed line
    breaks and spaces as a field would, scrolls past its max height, and draws
-   its own placeholder while empty. */
-octant-composer-input.composer-input {
+   its own placeholder while empty. A note's text is the same field, as a page. */
+octant-composer-input:is(.composer-input, .note-page__text) {
   position: relative;
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   cursor: text;
 }
-octant-composer-input.composer-input[data-empty="true"]::before {
+octant-composer-input:is(.composer-input, .note-page__text)[data-empty="true"]::before {
   position: absolute;
-  inset-inline: var(--oct-space-1);
+  inset-inline: var(--composer-inset, var(--oct-space-1));
   overflow: hidden;
   color: var(--composer-hint);
   content: attr(placeholder);

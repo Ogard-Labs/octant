@@ -4,6 +4,7 @@ import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import { FileChangeCounts, FileChangeMark } from "./FileChangeMark";
+import { FileGlyph } from "./FileGlyph";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
@@ -46,7 +47,8 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { MenuEntries } from "../shell/DockBarRow";
-import { ReviewDiffShownContext, ReviewToolbarSlotContext } from "./reviewToolbarSlot";
+import { ReviewToolbarSlotContext, ReviewViewShownContext } from "./reviewToolbarSlot";
+import { DIFF_MENU_LABEL, diffViewMenu } from "./diffViewMenu";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { MonacoDiffAdapter } from "./MonacoDiffAdapter";
 import type { MonacoDiffRuntime } from "./MonacoEditorAdapter";
@@ -288,7 +290,7 @@ function AvailableDiff(
     savedReview?.kind === "review" ? savedReview.path : undefined,
   );
   const toolbarSlot = useContext(ReviewToolbarSlotContext);
-  const diffShown = useContext(ReviewDiffShownContext);
+  const diffShown = useContext(ReviewViewShownContext);
   const [hunksOpen, setHunksOpen] = useState(false);
   const [jump, setJump] = useState<{ readonly path: string }>();
   const [providerReadsAvailable, setProviderReadsAvailable] = useState(false);
@@ -635,76 +637,57 @@ function AvailableDiff(
           createGitOperationId: props.createGitOperationId,
         }
       : undefined;
-  // Layout and whitespace are set once and stay, so they live in one menu
-  // rather than as two buttons that sit on the bar all day. The menu's button
-  // wears a dot while either is off its default, and Reset puts both back.
   const defaultLayout: CodeDiffLayout = props.defaultLayout ?? "unified";
-  const whitespaceLabel =
-    props.diff.state === "turn" ? "Ignore edge whitespace" : "Ignore whitespace";
-  const viewActive = [
-    layout === defaultLayout
-      ? undefined
-      : `Layout: ${layout === "unified" ? "Unified" : "Side by side"}`,
-    props.ignoreWhitespace?.value === true ? `${whitespaceLabel} on` : undefined,
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join(", ");
-  const viewChoices = [
-    {
-      id: "layout-unified",
-      label: "Unified",
-      choice: "radio" as const,
-      checked: layout === "unified",
-    },
-    {
-      id: "layout-side-by-side",
-      label: "Side by side",
-      choice: "radio" as const,
-      checked: layout === "side-by-side",
-    },
-    ...(props.ignoreWhitespace === undefined
-      ? []
-      : [
-          {
-            id: "whitespace",
-            label: whitespaceLabel,
-            choice: "check" as const,
-            checked: props.ignoreWhitespace.value,
-          },
-        ]),
-    ...(viewActive === "" ? [] : [{ id: "reset", label: "Reset" }]),
-  ];
-  // Choosing hunks is occasional, so it is a worded row of the one menu, not a
-  // third bare icon on the bar beside the menu and Refresh.
-  const moreItems =
-    hunkInputs === undefined
-      ? viewChoices
-      : [
-          ...viewChoices,
-          {
-            id: "hunks",
-            label: "Select Git hunks",
-            choice: "check" as const,
-            checked: hunksOpen,
-          },
-        ];
-  const chooseLayout = (next: CodeDiffLayout) => {
-    choseLayout.current = true;
-    setLayout(next);
-    writeCodeDiffLayout(threadId, next);
-  };
-  const chooseView = (id: string) => {
-    if (id === "layout-unified") chooseLayout("unified");
-    else if (id === "layout-side-by-side") chooseLayout("side-by-side");
-    else if (id === "whitespace") props.ignoreWhitespace?.onChange(!props.ignoreWhitespace.value);
-    else if (id === "reset") {
+  const view = diffViewMenu({
+    layout: {
+      value: layout,
+      defaultValue: defaultLayout,
+      onChange: (next) => {
+        choseLayout.current = true;
+        setLayout(next);
+        writeCodeDiffLayout(threadId, next);
+      },
       // Back to following Settings: the stored choice is forgotten, not
       // replaced by today's default.
-      choseLayout.current = false;
-      clearCodeDiffLayout(threadId);
-      setLayout(defaultLayout);
-      if (props.ignoreWhitespace?.value === true) props.ignoreWhitespace.onChange(false);
-    } else if (id === "hunks") setHunksOpen((open) => !open);
+      onReset: () => {
+        choseLayout.current = false;
+        clearCodeDiffLayout(threadId);
+        setLayout(defaultLayout);
+      },
+    },
+    ...(props.ignoreWhitespace === undefined
+      ? {}
+      : {
+          whitespace: {
+            ...props.ignoreWhitespace,
+            ...(props.diff.state === "turn" ? { label: "Ignore edge whitespace" } : {}),
+          },
+        }),
+  });
+  // Choosing hunks is occasional, so it is a worded row of the one menu, not a
+  // third bare icon on the bar beside the menu and Refresh.
+  const moreMenu = {
+    ...view,
+    kind: "menu" as const,
+    id: "diff-more",
+    label: DIFF_MENU_LABEL,
+    icon: Ellipsis,
+    items:
+      hunkInputs === undefined
+        ? view.items
+        : [
+            ...view.items,
+            {
+              id: "hunks",
+              label: "Select Git hunks",
+              choice: "check" as const,
+              checked: hunksOpen,
+            },
+          ],
+    onSelect: (id: string) => {
+      if (id === "hunks") setHunksOpen((open) => !open);
+      else view.onSelect(id);
+    },
   };
   // In a pane the diff's controls are the bar's actions, after the view switch:
   // one toolbar. A row of their own under the bar held four icons at its right
@@ -713,15 +696,7 @@ function AvailableDiff(
     toolbarSlot !== undefined || !diffShown
       ? []
       : [
-          {
-            kind: "menu" as const,
-            id: "diff-more",
-            label: "More review actions",
-            icon: Ellipsis,
-            items: moreItems,
-            ...(viewActive === "" ? {} : { active: viewActive }),
-            onSelect: chooseView,
-          },
+          moreMenu,
           ...(props.onRefresh === undefined
             ? []
             : [
@@ -744,25 +719,18 @@ function AvailableDiff(
       )}
       <OctantMenuRoot>
         <OctantMenuTrigger
-          aria-label="More review actions"
-          {...(viewActive === "" ? {} : { "aria-description": viewActive, "data-active": "true" })}
+          aria-label={moreMenu.label}
+          {...(moreMenu.active === undefined
+            ? {}
+            : { "aria-description": moreMenu.active, "data-active": "true" })}
           className="octant-menu__trigger window-no-drag"
         >
           <Ellipsis aria-hidden="true" size={16} />
         </OctantMenuTrigger>
         <OctantMenuPortal>
           <OctantMenuPositioner>
-            <OctantMenuPopup aria-label="More review actions">
-              <MenuEntries
-                item={{
-                  kind: "menu",
-                  id: "diff-more",
-                  label: "More review actions",
-                  icon: Ellipsis,
-                  items: moreItems,
-                  onSelect: chooseView,
-                }}
-              />
+            <OctantMenuPopup aria-label={moreMenu.label}>
+              <MenuEntries item={moreMenu} />
             </OctantMenuPopup>
           </OctantMenuPositioner>
         </OctantMenuPortal>
@@ -1041,6 +1009,7 @@ function AvailableDiff(
           <div className="code-diff-pane__detail">
             <div className="code-diff-pane__detail-header">
               <h2 title={selectedPathLabel} aria-label={selectedPathLabel}>
+                <FileGlyph path={selectedPathLabel} />
                 <DiffPath path={selectedPathLabel} />
               </h2>
               {fileAttribution(selected)}
@@ -1243,12 +1212,13 @@ function ChangedFiles(props: {
                   type="button"
                   variant="bare"
                 >
-                  <FileChangeMark change={file.change} />
+                  <FileGlyph path={path} />
                   <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
                   <DiffPath path={path} />
                   {file.binary ? null : (
                     <FileChangeCounts additions={file.additions} deletions={file.deletions} />
                   )}
+                  <FileChangeMark change={file.change} />
                 </OctantButton>
               </OctantTooltip>
             </li>

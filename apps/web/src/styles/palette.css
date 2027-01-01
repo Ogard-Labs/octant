@@ -73,6 +73,12 @@
   white-space: nowrap;
 }
 
+/* A prompt is often named by its whole first line. It may be long without
+   taking the room every other row's words stand in. */
+.folderless-composer__command-row[data-saved-text] > .folderless-composer__command-title {
+  max-width: 280px;
+}
+
 /* Commands stand under their group's label, the navigation group role, said
    once per group (maintainer request, 2026-11-29). */
 .folderless-composer__command-group + .folderless-composer__command-group {

@@ -11,7 +11,7 @@ import { X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { ComposerAttachmentIcon } from "./ComposerAttachmentIcon";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import type { PreviewImage } from "./ImagePreviewLightbox";
 import type { AttachmentFileDialogProps } from "./AttachmentFileDialog";
@@ -216,7 +216,7 @@ export function AttachmentStrip(props: {
                 >
                   {thumb === undefined ? (
                     <span aria-hidden="true" className="attachment-chip__glyph">
-                      <ComposerAttachmentIcon name={attachment.name} />
+                      <FileGlyph path={attachment.name} />
                     </span>
                   ) : kind === "video" ? (
                     <video

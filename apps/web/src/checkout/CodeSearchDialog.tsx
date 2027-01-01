@@ -13,7 +13,8 @@ import type {
   ThreadId,
 } from "@octant/contracts";
 import { decodeCodeProjectFilePath } from "@octant/contracts";
-import { FileText, Search } from "../ui/icons";
+import { Search } from "../ui/icons";
+import { FileGlyph } from "./FileGlyph";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchKeybinding, resolveKeybindings, type OctantKeybindings } from "@octant/domain";
 import { isApplePlatform } from "../platform";
@@ -353,7 +354,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                   selected={index === active}
                 >
                   <span className="command-palette__result-title">
-                    <FileText aria-hidden="true" size={16} />
+                    <FileGlyph path={match.path} />
                     {match.folder === undefined ? "" : `${folderName(match.folder)}/`}
                     {match.scope === "content"
                       ? `${String(match.path)}:${match.line}`

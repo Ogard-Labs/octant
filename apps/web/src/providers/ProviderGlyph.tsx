@@ -1,4 +1,5 @@
 import type { ProviderDriverKind } from "@octant/contracts";
+import { providerGlyphColorForKind } from "@octant/theme";
 import type { CSSProperties, ReactNode } from "react";
 import { PROVIDER_LOGOS } from "./providerLogoPaths";
 
@@ -50,13 +51,18 @@ export function ProviderGlyph(props: ProviderGlyphProps) {
       </span>
     );
   }
+  const color = providerGlyphColorForKind(props.driverKind);
   return (
     <svg
       aria-hidden="true"
       className={className}
+      data-coloured={color === undefined ? undefined : ""}
       data-driver-kind={props.driverKind}
       focusable="false"
       height={size}
+      style={
+        color === undefined ? undefined : ({ "--provider-glyph-color": color } as CSSProperties)
+      }
       viewBox={spec.viewBox ?? "0 0 16 16"}
       width={size}
     >

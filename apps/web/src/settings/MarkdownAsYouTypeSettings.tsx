@@ -6,7 +6,7 @@ import { isApplePlatform } from "../platform";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
-/** One switch for list continuation, the formatted prompt and the formatting chords. */
+/** One switch for list continuation, the formatted text and the formatting chords. */
 export function MarkdownAsYouTypeSettings(props: { readonly focused: boolean }) {
   const on = useMarkdownAsYouType();
   const chords = isApplePlatform()
@@ -14,8 +14,8 @@ export function MarkdownAsYouTypeSettings(props: { readonly focused: boolean }) 
     : "Ctrl+B, Ctrl+I, Ctrl+Shift+S and Ctrl+E";
   return (
     <SettingRow
-      description="Continues lists and formats as you type, and sends plain Markdown."
-      more={`Bold, italic, strike-through and code are ${chords}.`}
+      description="Continues lists and formats what you write in messages, notes and prompts."
+      more={`The text itself stays plain Markdown. Bold, italic, strike-through and code are ${chords}.`}
       focused={props.focused}
       label="Markdown as you type"
       scope="app"

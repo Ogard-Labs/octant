@@ -166,6 +166,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/todos" },
   { method: "GET", path: "/api/todos/changes" },
   { method: "POST", path: "/api/todos/commands" },
+  { method: "GET", path: "/api/todos/notes" },
+  { method: "POST", path: "/api/todos/notes/commands" },
   ...[
     "/api/chat/bootstrap",
     "/api/chat/navigation",

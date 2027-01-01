@@ -62,7 +62,7 @@ import {
   codeProjectAgentsMayUpdateIssues,
 } from "@octant/domain/project-policy";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
-import type { TodosPageProps } from "../todos/TodosView";
+import type { TodosPageProps } from "../todos/TodosPage";
 import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";

@@ -10,7 +10,7 @@ import { FinishedReceiptDetails } from "../finishedReceipts/FinishedReceiptCard"
 import { ChevronDown, ChevronRight, CircleCheck, ReviewDiff } from "../ui/icons";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { fileTreeKindOf } from "./fileTreeKinds";
+import { FileGlyph } from "./FileGlyph";
 
 /** Rows shown before the rest fold behind one line; a long list must not bury the reply. */
 const VISIBLE_AT_REST = 5;
@@ -142,7 +142,6 @@ export function CheckoutTurnChangedFilesCard(props: {
   const renderRow = (file: CheckoutTurnChangedFile) => {
     const slash = file.path.lastIndexOf("/");
     const basename = slash === -1 ? file.path : file.path.slice(slash + 1);
-    const { kind, glyph: KindIcon } = fileTreeKindOf(basename);
     const rowKey = file.repository === undefined ? file.path : `${file.repository}:${file.path}`;
     const pathText = (
       <>
@@ -154,12 +153,7 @@ export function CheckoutTurnChangedFilesCard(props: {
     );
     return (
       <li className="checkout-turn-files__row" key={rowKey} title={file.path}>
-        <KindIcon
-          aria-hidden="true"
-          className="checkout-turn-files__icon"
-          data-file-kind={kind}
-          size={16}
-        />
+        <FileGlyph className="checkout-turn-files__icon" path={basename} />
         {props.onReviewFile === undefined ? (
           <span className="checkout-turn-files__path">{pathText}</span>
         ) : (

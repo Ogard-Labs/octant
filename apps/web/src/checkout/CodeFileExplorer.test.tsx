@@ -195,63 +195,21 @@ describe("CodeFileExplorer", () => {
     expect(folder.querySelectorAll("svg")).toHaveLength(1);
     expect(folder.querySelector("svg")).toHaveAttribute("width", "16");
     const row = screen.getByRole("treeitem", { name: /app\.ts/ });
-    expect(row.querySelector("svg[data-file-kind]")).toHaveAttribute("width", "16");
-    // Folder and glyph each stand in one 16px lead, so names at one level
-    // start at one edge.
+    expect(row.querySelector("svg")).toHaveAttribute("data-file-mark", "typescript");
+    // A folder's arrow and a file's mark each stand in one 16px lead, so names
+    // at one level start at one edge.
     for (const entry of [folder, row, screen.getByRole("treeitem", { name: /README/ })]) {
       expect(entry.firstElementChild).toHaveClass("code-file-explorer__lead");
       expect(entry.querySelectorAll(".code-file-explorer__lead")).toHaveLength(1);
     }
     expect(filesStyles).toMatch(/\.code-file-explorer__lead \{[^}]*flex:\s*0 0 16px/);
-    // With no arrow beside it, the drawing itself says whether it is open.
-    const open = folder.querySelector("svg")?.innerHTML;
+    // The arrow turns as the folder opens.
+    expect(folder).toHaveAttribute("aria-expanded", "true");
+    expect(filesStyles).toMatch(
+      /\.code-file-explorer__entry\[aria-expanded="true"\] \.code-file-explorer__arrow \{\s*transform: rotate\(90deg\);/,
+    );
     await userEvent.setup().click(folder);
     expect(folder).toHaveAttribute("aria-expanded", "false");
-    expect(folder.querySelector("svg")?.innerHTML).not.toBe(open);
-  });
-
-  it("draws each file kind with its own glyph, named by file or extension", () => {
-    const names: ReadonlyArray<readonly [string, string]> = [
-      ["app.ts", "typescript"],
-      ["View.tsx", "typescript"],
-      ["main.js", "javascript"],
-      ["build.mjs", "javascript"],
-      ["config.json", "data"],
-      ["ci.yml", "data"],
-      ["theme.scss", "style"],
-      ["README.md", "document"],
-      ["logo.png", "image"],
-      ["install.sh", "shell"],
-      ["package.json", "package"],
-      ["bun.lock", "package"],
-      ["Cargo.toml", "package"],
-      [".gitignore", "git"],
-      ["tool.py", "code"],
-      ["Makefile", "file"],
-    ];
-    render(
-      <CodeFileExplorer
-        entries={names.map(([name]) => file(name))}
-        onOpenFile={vi.fn()}
-        selectedPath={"app.ts" as never}
-      />,
-    );
-    const drawings = new Map<string, string>();
-    for (const [name, kind] of names) {
-      const svg = screen
-        .getByRole("treeitem", { name: new RegExp(`${name.replace(".", "\\.")}$`) })
-        .querySelector("svg[data-file-kind]");
-      expect(svg, name).toHaveAttribute("data-file-kind", kind);
-      drawings.set(kind, svg?.innerHTML ?? "");
-    }
-    // One drawing per kind: no two kinds share a glyph.
-    expect(new Set(drawings.values()).size).toBe(drawings.size);
-  });
-
-  it("tells file kinds apart by shape and never by a colour", () => {
-    for (const sheet of ["files-viewer", "checkout-workspace", "dock"]) {
-      expect(styles(sheet), sheet).not.toMatch(/data-file-kind/);
-    }
   });
 
   it("draws dotfolders and ignored folders in the quiet ink", () => {

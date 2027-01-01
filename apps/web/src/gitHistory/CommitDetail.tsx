@@ -1,10 +1,10 @@
-import { ChevronLeft } from "../ui/icons";
+import { ArrowLeft, Ellipsis, X } from "../ui/icons";
 import { DiffStat } from "../ui/DiffStat";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { lazy, memo, Suspense, useEffect, useMemo, useState, useRef } from "react";
+import { lazy, memo, Suspense, useContext, useEffect, useMemo, useState, useRef } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
-import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
+import type { CodeCheckoutId, CodeDiffLayout } from "@octant/contracts/checkout-threads";
 import type { GitHistoryDetail } from "@octant/contracts/git-history";
 import {
   diffModelLineNumbers,
@@ -14,8 +14,12 @@ import {
 import { inferDiffLanguage } from "../checkout/inferDiffLanguage";
 import { useDiffDisplay, useDiffSides } from "../checkout/diffDisplayMask";
 import { DiffPath, UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
-import { OctantButton } from "../ui/base/OctantButton";
+import { DIFF_MENU_LABEL, diffViewMenu } from "../checkout/diffViewMenu";
+import { ReviewViewShownContext } from "../checkout/reviewToolbarSlot";
+import { useDockBarControls } from "../shell/dockBarControls";
+import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -35,6 +39,10 @@ export function CommitDetail(props: {
   readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly oid: string;
+  /** Its subject as the list has it, which names it while the rest is read. */
+  readonly subject: string;
+  /** The list stands beside it, so it is closed there rather than left. */
+  readonly beside: boolean;
   readonly onBack: () => void;
 }) {
   const [parent, setParent] = useState(0);
@@ -45,7 +53,7 @@ export function CommitDetail(props: {
   const [detail, setDetail] = useState<GitHistoryDetail>();
   const [message, setMessage] = useState<string>();
   const [retry, setRetry] = useState(0);
-  const [layout, setLayout] = useState("unified");
+  const [layout, setLayout] = useState<CodeDiffLayout>("unified");
   const [fileId, setFileId] = useState("");
   const [ignoreWhitespace, setIgnoreWhitespace] = useCodeDiffIgnoreWhitespace();
   useEffect(() => {
@@ -94,18 +102,54 @@ export function CommitDetail(props: {
     files.findIndex((file) => file.id === fileId),
   );
   const selected = files[selectedIndex];
-  const sides = useDiffSides(layout === "split" ? selected : undefined);
+  const sides = useDiffSides(layout === "side-by-side" ? selected : undefined);
   const lineNumbers = useMemo(
     () => (selected === undefined ? undefined : diffModelLineNumbers(selected)),
     [selected],
   );
+  const shown = useContext(ReviewViewShownContext);
+  const hosted =
+    useDockBarControls(
+      shown
+        ? [
+            {
+              ...diffViewMenu({
+                layout: {
+                  value: layout,
+                  defaultValue: "unified",
+                  onChange: setLayout,
+                  onReset: () => setLayout("unified"),
+                },
+                whitespace: { value: ignoreWhitespace, onChange: setIgnoreWhitespace },
+              }),
+              kind: "menu",
+              id: "commit-more",
+              label: DIFF_MENU_LABEL,
+              icon: Ellipsis,
+            },
+          ]
+        : [],
+    ) !== undefined;
   return (
     <section className="git-history__reader" aria-label="Commit details">
-      <div className="git-history__toolbar">
-        <OctantButton variant="ghost" size="sm" ref={back} onClick={props.onBack}>
-          <ChevronLeft aria-hidden="true" size={16} />
-          Back to history
-        </OctantButton>
+      {/* One button in both places, so a pane that is made wider or narrower
+          keeps the keyboard on it. */}
+      <div
+        className="git-history__toolbar git-history__commit-bar"
+        data-beside={props.beside ? "true" : undefined}
+      >
+        <OctantIconButton
+          label={props.beside ? "Close commit" : "Back to history"}
+          onClick={props.onBack}
+          ref={back}
+        >
+          {props.beside ? (
+            <X aria-hidden="true" size={16} />
+          ) : (
+            <ArrowLeft aria-hidden="true" size={16} />
+          )}
+        </OctantIconButton>
+        <h2 className="oct-subject-title">{props.subject}</h2>
       </div>
       <div className="git-history__detail">
         {message === undefined ? null : (
@@ -119,7 +163,6 @@ export function CommitDetail(props: {
         )}
         {detail === undefined ? null : (
           <header className="git-history__commit-header">
-            <h2 className="oct-subject-title">{detail.commit.subject}</h2>
             <p>
               {detail.commit.author} ·{" "}
               <time dateTime={detail.commit.authoredAt}>
@@ -152,8 +195,9 @@ export function CommitDetail(props: {
             ) : null}
           </header>
         )}
-        {/* How much changed and how it is drawn, right over it. It stands while
-          the comparison is read again, so the control in use keeps its focus. */}
+        {/* How much changed, right over it, and how it is drawn where no bar holds
+          that. It stands while the comparison is read again, so the control in
+          use keeps its focus. */}
         <div className="git-history__compare">
           {detail === undefined ? null : (
             <p>
@@ -162,18 +206,22 @@ export function CommitDetail(props: {
               <DiffStat additions={detail.insertions} deletions={detail.deletions} />
             </p>
           )}
-          <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
-          <OctantToggleGroup
-            aria-label="Diff layout"
-            value={[layout]}
-            onValueChange={(values) => {
-              const value = values[0];
-              if (value) setLayout(value);
-            }}
-          >
-            <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
-            <OctantToggleGroupItem value="split">Side by side</OctantToggleGroupItem>
-          </OctantToggleGroup>
+          {hosted ? null : (
+            <>
+              <WhitespaceToggle value={ignoreWhitespace} onChange={setIgnoreWhitespace} />
+              <OctantToggleGroup
+                aria-label="Diff layout"
+                value={[layout]}
+                onValueChange={(values) => {
+                  const value = values[0];
+                  if (value === "unified" || value === "side-by-side") setLayout(value);
+                }}
+              >
+                <OctantToggleGroupItem value="unified">Unified</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="side-by-side">Side by side</OctantToggleGroupItem>
+              </OctantToggleGroup>
+            </>
+          )}
         </div>
         {detail === undefined ? (
           message === undefined ? (
@@ -284,6 +332,7 @@ const CommitFileDiff = memo(function CommitFileDiff(props: {
       summaryClassName="git-history__file-head"
       summary={
         <>
+          <FileGlyph path={display.text(props.file.path)} />
           <span className="git-history__file-name" title={display.text(props.file.path)}>
             <DiffPath path={display.text(props.file.path)} />
           </span>{" "}

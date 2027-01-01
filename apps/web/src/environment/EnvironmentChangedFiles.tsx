@@ -1,7 +1,9 @@
 import type { EnvironmentChangedFile } from "@octant/contracts";
 import type { ReactNode } from "react";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { DiffStat } from "../ui/DiffStat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { Folder } from "../ui/icons";
 
 /** As many files as stand beside the thread without pushing usage out of view. */
 const SHOWN_FILES = 8;
@@ -46,6 +48,11 @@ export function EnvironmentChangedFiles(props: {
             title={file.path}
             {...(onOpenFile === undefined ? {} : { onClick: () => onOpenFile(file.path) })}
           >
+            {name.endsWith("/") ? (
+              <Folder aria-hidden="true" size={16} />
+            ) : (
+              <FileGlyph path={name} />
+            )}
             <span className="environment-file__name">{name}</span>
             {!twice || folder === undefined ? null : (
               <span className="environment-file__folder">{folder}</span>

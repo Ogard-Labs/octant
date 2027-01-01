@@ -52,9 +52,9 @@ about behaviour, permission or data is marked in the text below.
   (2026-12-08).
 - Several workers started in one turn are one line in the transcript, and those
   that work or wait are a pill above the message box (2026-12-28).
-- The file tool is called Files, and each kind of file has its own mark
-  (2026-12-10). The marks share one quiet ink, and folders have folder marks
-  (2026-12-30).
+- The file tool is called Files. Each type of file has its own mark in its own
+  hue, and a folder has an arrow that turns as it opens (2026-12-10,
+  2026-12-31).
 - The live Browser card keeps one place, and several pages share one card
   (2026-12-27).
 - In a paired browser one tool at a time opens beside the thread, or under it

@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { GitHistoryReader } from "@octant/plugin-host/ports/git-history";
 import type { ThreadId } from "@octant/contracts/thread-id";
@@ -8,6 +8,9 @@ import type { GitHistoryPage, GitHistoryQuery } from "@octant/contracts/git-hist
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { RefreshCw, Search, X } from "../ui/icons";
 import { OctantInput } from "../ui/base/OctantInput";
+import { ReviewViewShownContext } from "../checkout/reviewToolbarSlot";
+import { useNarrowerThan } from "../lib/useElementWidth";
+import { useDockBarControls } from "../shell/dockBarControls";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { CommitCells } from "./CommitCells";
 import { CommitDetail } from "./CommitDetail";
@@ -24,6 +27,8 @@ const ROW = 32;
 const GRAPH_INSET = 16;
 const LANE = 12;
 const GRAPH_MAX = 160;
+/** From this width of the pane the list keeps its place beside an open commit. */
+const BESIDE_FROM = 840;
 const EMPTY_COMMITS: GitHistoryPage["commits"] = [];
 
 export interface GitHistoryPanelProps {
@@ -64,6 +69,27 @@ function BoundHistory(props: GitHistoryPanelProps) {
   const restoreFocus = useRef(false);
   const request = useRef<AbortController | undefined>(undefined);
   const scroller = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLElement>(null);
+  const beside = !useNarrowerThan(pane, BESIDE_FROM);
+  const listed = selected === undefined || beside;
+  const shown = useContext(ReviewViewShownContext);
+  const readAgain = () => setRefresh((value) => value + 1);
+  const hosted =
+    useDockBarControls(
+      shown && listed
+        ? [
+            {
+              kind: "button",
+              id: "history-refresh",
+              label: "Refresh history",
+              icon: RefreshCw,
+              onSelect: readAgain,
+              // The bar's last, after an open commit's menu, as over the working tree.
+              order: 1,
+            },
+          ]
+        : [],
+    ) !== undefined;
   const query = useMemo(
     (): Extract<GitHistoryQuery, { kind: "history" }> => ({
       kind: "history",
@@ -190,9 +216,10 @@ function BoundHistory(props: GitHistoryPanelProps) {
       aria-label="Git history"
       className="git-history git-history--commits"
       data-reading={selected === undefined ? undefined : "true"}
+      ref={pane}
     >
-      <div className="git-history__list">
-        {/* One toolbar row: search takes the width, then the branch and Refresh. */}
+      <div className="git-history__list" hidden={!listed}>
+        {/* One toolbar row: search takes the width, then the branch. */}
         <form
           className="git-history__toolbar git-history__search"
           noValidate
@@ -237,13 +264,11 @@ function BoundHistory(props: GitHistoryPanelProps) {
               options={options}
             />
           </div>
-          <OctantIconButton
-            disabled={busy}
-            label="Refresh history"
-            onClick={() => setRefresh((value) => value + 1)}
-          >
-            <RefreshCw aria-hidden="true" size={16} />
-          </OctantIconButton>
+          {hosted ? null : (
+            <OctantIconButton disabled={busy} label="Refresh history" onClick={readAgain}>
+              <RefreshCw aria-hidden="true" size={16} />
+            </OctantIconButton>
+          )}
         </form>
         <div className="git-history__status" role="status">
           {busy
@@ -262,7 +287,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
         {message === undefined ? null : (
           <OctantAlert
             className="git-history__notice"
-            onRetry={() => (page?.nextCursor ? void loadMore() : setRefresh((value) => value + 1))}
+            onRetry={() => (page?.nextCursor ? void loadMore() : readAgain())}
             retryDisabled={busy}
             tone="danger"
           >
@@ -409,6 +434,8 @@ function BoundHistory(props: GitHistoryPanelProps) {
           threadId={props.threadId}
           checkoutId={props.checkoutId}
           oid={selected}
+          subject={commits.find((commit) => commit.oid === selected)?.subject ?? ""}
+          beside={beside}
           onBack={() => {
             restoreFocus.current = true;
             setSelected(undefined);

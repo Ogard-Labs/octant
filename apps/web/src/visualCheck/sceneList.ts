@@ -133,6 +133,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "new-thread-commands", open: ".composer-input" },
   // The same menu with Octant's artifact commands, narrowed to two of them.
   { id: "new-thread-artifact-commands", open: ".composer-input" },
+  // The same menu with the person's saved prompts last.
+  { id: "new-thread-prompts", open: ".composer-input" },
+  { id: "new-thread-draft-menu" },
   { id: "new-thread-model-picker", open: ".composer-model-picker__trigger" },
   // A thread's composer holding a Markdown prompt, drawn as it will read once
   // the fenced block's colours have landed.

@@ -814,8 +814,8 @@ describe("CodeFilesViewer", () => {
     const mark = (tab: string) =>
       screen
         .getByRole("tab", { name: tab })
-        .querySelector("[data-file-kind]")
-        ?.getAttribute("data-file-kind");
+        .querySelector("[data-file-mark]")
+        ?.getAttribute("data-file-mark");
     expect(mark("a.ts")).toBe("typescript");
     expect(mark("logo.png")).toBe("image");
   });
@@ -858,13 +858,13 @@ describe("CodeFilesViewer", () => {
     const kind = (name: string | RegExp) =>
       screen
         .getByRole("treeitem", { name })
-        .querySelector("[data-file-kind]")
-        ?.getAttribute("data-file-kind");
+        .querySelector("[data-file-mark]")
+        ?.getAttribute("data-file-mark");
     await screen.findByRole("treeitem", { name: /^a\.ts/ });
     expect(kind(/^a\.ts/)).toBe("typescript");
-    expect(kind("notes.md")).toBe("document");
+    expect(kind("notes.md")).toBe("markdown");
     expect(kind("logo.png")).toBe("image");
-    expect(kind("data.bin")).toBe("file");
+    expect(kind("data.bin")).toBe("binary");
     await waitFor(() =>
       expect(screen.getByRole("treeitem", { name: "a.ts (modified)" })).toBeVisible(),
     );

@@ -547,3 +547,312 @@
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
 }
+
+/* Notes and Prompts: the list, and beside it the open one written straight on
+   the page. Each scrolls on its own, from the page's bar to its foot. */
+.notes-page.surface--headed > .surface__body {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+
+  > .surface__inner {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    padding: 0;
+  }
+}
+
+/* The switch ends the tools' line with or without a search before it. */
+.surface-tools > .todos-page-views {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.notes-page__reading {
+  margin-inline: var(--oct-surface-gutter);
+}
+
+/* One width for both words, so the switch before it stays put between them. */
+.notes-page__new {
+  min-width: 100px;
+}
+
+.notes-split {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.notes-split:has(> .note-page):not([data-alone="true"]) {
+  grid-template-columns: 300px minmax(0, 1fr);
+
+  > .note-page {
+    border-inline-start: 1px solid var(--oct-part-line);
+  }
+}
+
+.notes-split__list {
+  overflow: auto;
+  min-width: 0;
+  padding: var(--oct-space-3) calc(var(--oct-surface-gutter) - var(--oct-surface-row-out))
+    var(--oct-space-8);
+
+  > .todos-page__note {
+    padding-inline: var(--oct-surface-row-out);
+  }
+}
+
+.note-list {
+  display: grid;
+  min-width: 0;
+}
+
+.note-list__row {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: var(--oct-row-two-h);
+  align-content: center;
+  justify-content: stretch;
+  gap: 2px;
+  padding: var(--oct-space-2) var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--oct-wash-hover);
+  }
+
+  &:active {
+    background: var(--oct-wash-pressed);
+  }
+
+  &[aria-selected="true"] {
+    background: var(--oct-wash-selected);
+  }
+}
+
+.note-list__title,
+.note-list__words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-list__title {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-snug);
+}
+
+.note-list__line {
+  display: flex;
+  min-width: 0;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
+}
+
+.note-list__age {
+  flex: none;
+  color: var(--oct-fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The open one is a reading column in the middle of its pane; the scroll bar
+   of its text stands at the pane's own end. */
+.note-page {
+  --note-inset: max(var(--oct-surface-gutter), calc((100% - var(--oct-thread-prose)) / 2));
+
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  container: note-page / inline-size;
+}
+
+.note-page__head {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-4) var(--note-inset) 0;
+}
+
+/* A little room inside, for the keyboard's edge to stand clear of the words. */
+.note-page__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+  padding: 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xl);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: var(--oct-line-snug);
+  text-overflow: ellipsis;
+}
+
+.note-page__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.note-page__copy {
+  min-width: 68px;
+}
+
+@container note-page (width < 480px) {
+  .note-page__head {
+    flex-wrap: wrap;
+    gap: var(--oct-space-2);
+  }
+
+  .note-page__title {
+    flex-basis: 100%;
+    margin-inline-end: calc(var(--oct-space-2) * -1);
+  }
+}
+
+/* Where it belongs, and at the end when it last changed. */
+.note-page__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-4);
+  padding: var(--oct-space-1) var(--note-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.note-page__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+}
+
+.note-page__again {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.note-page__notice {
+  margin: var(--oct-space-1) var(--note-inset);
+}
+
+.note-page__writing {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.note-page__text {
+  --composer-hint: var(--oct-field-hint, var(--octant-text-muted));
+  --composer-inset: var(--note-inset);
+
+  width: 100%;
+  padding: var(--oct-space-2) var(--note-inset) var(--oct-space-8);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  color: var(--oct-fg);
+  font-family: inherit;
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-line-reading);
+}
+
+/* A place in the quiet line is words until the pointer or the keyboard is on it. */
+.note-places__set {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--oct-space-6);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-3);
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.note-places__set:is(:hover, [data-popup-open]) {
+  color: var(--oct-fg);
+}
+
+.note-places__project,
+.note-places__add {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.note-places__project > span:last-child,
+.note-places__tag {
+  overflow: hidden;
+  max-width: 16rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-tags {
+  display: grid;
+  width: 15rem;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+}
+
+.note-tags__list {
+  overflow: auto;
+  max-height: 15rem;
+}
+
+.note-tags__option {
+  display: flex;
+  min-height: var(--oct-space-8);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+
+  &:is(:hover, [data-active="true"]) {
+    background: var(--oct-wash-hover);
+  }
+
+  &[aria-disabled="true"] {
+    opacity: var(--oct-disabled-opacity);
+  }
+}
+
+.note-tags__check {
+  display: inline-flex;
+  width: 16px;
+  flex: none;
+}
+
+.note-tags__name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

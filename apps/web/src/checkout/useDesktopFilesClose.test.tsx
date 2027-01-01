@@ -132,6 +132,18 @@ describe.each(["bundled", "preview"])("changing the %s frontend", (profile) => {
     }
   });
 
+  it("protects notes not saved yet where closing takes the storage they are in", async () => {
+    const { NOTE_DRAFTS_STORAGE } = await import("../todos/noteDraftStorage");
+    const key = `${NOTE_DRAFTS_STORAGE}list:note`;
+    const check = checkFrontend();
+    try {
+      localStorage.setItem(key, "{}");
+      await check(profile === "preview" ? "allow-with-drafts" : "allow");
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
   it("ignores unrelated storage, malformed reviews and empty draft lists", async () => {
     const { pullRequestLineDraftsKey } = await import("./pullRequestLineDrafts");
     const empty = pullRequestLineDraftsKey("owner/repo", 7);

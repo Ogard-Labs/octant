@@ -50,6 +50,7 @@ import { PullRequestMoreMenu, usePullRequestActions } from "./PullRequestActions
 import { relativeTimeLabel } from "../lib/relativeTime";
 import type { StatusTone } from "@octant/theme/status-presentation";
 import { useDiffDisplay } from "./diffDisplayMask";
+import { FileGlyph } from "./FileGlyph";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { PageSection } from "../surface/PageSection";
@@ -1256,6 +1257,7 @@ function ChangedFiles(props: { readonly files: CodeProjectPullRequestDetailObser
     <ul className="pr-detail__rows">
       {props.files.map((file) => (
         <li key={file.path}>
+          <FileGlyph path={display.text(file.path)} />
           <span className="pr-detail__name">{display.text(file.path)}</span>
           <LineDelta additions={file.additions} deletions={file.deletions} />
         </li>

@@ -3713,6 +3713,14 @@ CREATE INDEX validation_evidence_authority_idx
     // the version makes that build refuse the store instead of losing the thread.
     sql: "SELECT 1;",
   },
+  {
+    version: 161,
+    name: "accept_saved_notes",
+    // Changes no table. The person's notes and prompts are events an older build
+    // does not know; advancing the version makes that build refuse the store
+    // instead of failing to read its journal.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -175,6 +175,8 @@ describe("UnifiedDiffList", () => {
       const heading = screen.getByRole("heading", { name: path });
       expect(heading).toHaveAttribute("title", path);
       expect(within(heading).getByText(path.slice(path.lastIndexOf("/") + 1))).toBeVisible();
+      // The same mark the file has in every list.
+      expect(heading.querySelector("[data-file-mark]")).toHaveAttribute("data-file-mark", "react");
     }
   });
 

@@ -51,6 +51,7 @@ import {
   type StackMergeResult,
 } from "./ProjectPullRequestStack";
 import { useDiffDisplay } from "./diffDisplayMask";
+import { FileGlyph } from "./FileGlyph";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
 import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
@@ -635,6 +636,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <ul className="code-pr-review__files">
             {detail.files.map((file) => (
               <li key={file.path}>
+                <FileGlyph path={display.text(file.path)} />
                 <span className="code-pr-review__path">{display.text(file.path)}</span>
                 <span className="code-pr-review__tally">
                   <span className="code-pr-review__added">+{file.additions}</span>

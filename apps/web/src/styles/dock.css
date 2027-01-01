@@ -622,24 +622,6 @@
   align-self: flex-start;
 }
 
-/* Review's three views are one segmented control. At a tile's narrowest its
-   segments share the width instead of running past the tile's edge. */
-.right-utility-dock__tool .git-history {
-  container: git-history / inline-size;
-}
-
-@container git-history (max-width: 359px) {
-  .right-utility-dock__tool .git-history__toolbar [data-slot="toggle-group"] {
-    max-width: 100%;
-  }
-
-  .right-utility-dock__tool .git-history__toolbar [data-slot="toggle-group-item"] {
-    min-width: 0;
-    flex: 1 1 auto;
-    padding-inline: var(--oct-space-2);
-  }
-}
-
 /* Before the first message the conversation says what it is, so the row that
    names it, and its thread menu with nothing to act on, wait for one. */
 .right-utility-dock__tool .side-chat:has(.conversation-transcript__empty) .side-chat__header,

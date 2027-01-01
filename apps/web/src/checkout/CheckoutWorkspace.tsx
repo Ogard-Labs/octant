@@ -301,7 +301,7 @@ import {
   forkMergeBackDisclosure,
   forkMergeBackOutcomeMessage,
 } from "./providerSwitchHandoff";
-import { TurnActions } from "../transcript/TurnActions";
+import { FINISHED_OUTCOMES, TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
@@ -3635,6 +3635,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   void copyText(message.text);
                                 }
                               }}
+                              words={
+                                message.role === "user"
+                                  ? hostDelivered || sentBy !== undefined
+                                    ? undefined
+                                    : { kind: "prompt", text: message.text }
+                                  : FINISHED_OUTCOMES.has(turnHeaderOutcome(message.status))
+                                    ? { kind: "note", text: replyText, steps: activity?.rows }
+                                    : undefined
+                              }
                             >
                               {delivered ? (
                                 <ChildResultCards

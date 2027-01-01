@@ -1,21 +1,20 @@
 /**
- * Brand-adjacent fallback colors for provider glyphs.
+ * The colours of providers' logos.
  *
  * These are owned by the theme package so components do not hardcode
  * per-provider colors. Callers can still override a kind with
  * `--octant-glyph-<kind>`.
  *
  * A provider whose own mark is black or white (an ink mark with no colour of
- * its own) is left out on purpose: it draws in the text ink, which is its
- * colour. OpenAI's is one: Codex and its image model had a green here, and the
- * mark drew green in the model picker beside its white original (maintainer
- * request, 2026-12-09). The desktop window draws every logo in the ink of the
- * words beside it and takes none of these (maintainer decision, 2026-12-30).
+ * its own) is left out on purpose: it draws in the ink of the words beside it,
+ * which is its colour. OpenAI's is one: Codex and its image model had a green
+ * here, and the mark drew green in the model picker beside its white original
+ * (maintainer request, 2026-12-09).
  */
 
 export const PROVIDER_GLYPH_COLOR_FALLBACKS: Readonly<Record<string, string>> = {
-  claude: "#d9885a",
-  "anthropic-compatible": "#d9885a",
+  claude: "#d97757",
+  "anthropic-compatible": "#d97757",
   copilot: "#8957e5",
   gemini: "#5b8def",
   antigravity: "#4285f4",
@@ -32,12 +31,10 @@ export const PROVIDER_GLYPH_COLOR_FALLBACKS: Readonly<Record<string, string>> = 
   "gemini-native-image": "#5b8def",
 };
 
-export function providerGlyphColorForKind(
-  driverKind: string,
-  fallback = "var(--octant-text-secondary)",
-): string {
+/** The colour a provider's logo is drawn in; undefined for one that is ink by design. */
+export function providerGlyphColorForKind(driverKind: string): string | undefined {
   const color = PROVIDER_GLYPH_COLOR_FALLBACKS[driverKind];
-  return `var(--octant-glyph-${driverKind}, ${color ?? fallback})`;
+  return color === undefined ? undefined : `var(--octant-glyph-${driverKind}, ${color})`;
 }
 
 /**

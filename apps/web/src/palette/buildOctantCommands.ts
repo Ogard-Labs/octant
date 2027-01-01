@@ -65,6 +65,8 @@ export interface OctantCommandSources {
   readonly onOpenDockTool?: (tool: CommandDockTool) => void;
   /** Opens quick add for a new to-do over the current page. */
   readonly onNewTodo?: () => void;
+  readonly onNewNote?: () => void;
+  readonly onNewPrompt?: () => void;
   /**
    * The thread in front, as its sidebar row holds it, with that row's own rest
    * and pin actions. Absent on drafts, on pages that cover the workspace, and
@@ -575,6 +577,24 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       group: "Actions",
       keywords: ["todo", "to-do", "add", "remember", "list"],
       action: { kind: "run", run: sources.onNewTodo },
+    });
+  }
+  if (sources.onNewNote !== undefined) {
+    commands.push({
+      id: "workspace:new-note",
+      title: "New note",
+      group: "Actions",
+      keywords: ["write", "add", "remember"],
+      action: { kind: "run", run: sources.onNewNote },
+    });
+  }
+  if (sources.onNewPrompt !== undefined) {
+    commands.push({
+      id: "workspace:new-prompt",
+      title: "New prompt",
+      group: "Actions",
+      keywords: ["write", "save", "reuse"],
+      action: { kind: "run", run: sources.onNewPrompt },
     });
   }
   if (sources.onOpenNavigator !== undefined) {

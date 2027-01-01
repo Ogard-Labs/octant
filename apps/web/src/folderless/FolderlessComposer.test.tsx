@@ -116,19 +116,19 @@ describe("FolderlessComposer", () => {
     expect(move.run).not.toHaveBeenCalled();
   });
 
-  it("shows distinct glyphs beside staged filenames and keeps them removable", async () => {
+  it("shows each staged file's own mark beside its name and keeps it removable", async () => {
     const user = userEvent.setup();
     const files = [
-      { displayName: "notes.md", icon: "file-text" },
-      { displayName: "Script.TS", icon: "code" },
-      { displayName: "theme.scss", icon: "code" },
-      { displayName: "config.cjs", icon: "code" },
-      { displayName: "manual.rst", icon: "file-text" },
-      { displayName: "favicon.ico", icon: "image" },
-      { displayName: "budget.xlsx", icon: "file-spreadsheet" },
-      { displayName: "bundle.zip", icon: "archive" },
-      { displayName: "diagram.png", icon: "image" },
-      { displayName: "unknown", icon: "file" },
+      { displayName: "notes.md", mark: "markdown" },
+      { displayName: "Script.TS", mark: "typescript" },
+      { displayName: "theme.scss", mark: "sass" },
+      { displayName: "config.cjs", mark: "javascript" },
+      { displayName: "manual.rst", mark: "text" },
+      { displayName: "favicon.ico", mark: "image" },
+      { displayName: "budget.xlsx", mark: "sheet" },
+      { displayName: "bundle.zip", mark: "archive" },
+      { displayName: "diagram.png", mark: "image" },
+      { displayName: "unknown", mark: "file" },
     ].map((file) => ({ ...file, id: decodeFolderlessAttachmentId(crypto.randomUUID()) }));
     const onRemoveAttachment = vi.fn();
     renderComposer({ pendingAttachments: files, onRemoveAttachment });
@@ -137,16 +137,10 @@ describe("FolderlessComposer", () => {
     const chips = within(list).getAllByRole("listitem");
     files.forEach((file, index) => {
       expect(chips[index]).toHaveTextContent(file.displayName);
+      const mark = chips[index]?.querySelector(`svg[data-file-mark="${file.mark}"]`);
+      expect(mark).toHaveAttribute("aria-hidden", "true");
     });
     const removeNotes = screen.getByRole("button", { name: "Remove notes.md" });
-    await waitFor(() => {
-      files.forEach((file, index) => {
-        expect(chips[index]?.querySelector(`svg.octant-icon-${file.icon}`)).toHaveAttribute(
-          "aria-hidden",
-          "true",
-        );
-      });
-    });
     await user.click(removeNotes);
     expect(onRemoveAttachment).toHaveBeenCalledWith(files[0]?.id);
   });

@@ -19,6 +19,7 @@ import { RailAccount } from "../shell/SidebarProfile";
 import { SidebarRail } from "../shell/SidebarRail";
 import { ThreadNotesProvider, type ThreadNotesServices } from "../threadNotes/ThreadNotes";
 import { ThreadStatsProvider } from "../threadStats/threadStatsScope";
+import { SavedNotesContext } from "../todos/savedNotes";
 import { TurnActionMenu } from "../transcript/TurnActionMenu";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import "../ui/base/octant-form-dialog.css";
@@ -33,6 +34,7 @@ import {
   SIDEBAR_THREADS,
   STOREFRONT,
 } from "./fixtures";
+import { SAVED_NOTES } from "./savedNotesFixture";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -74,27 +76,30 @@ function AccountMenuScene() {
 
 function MessageMenuScene() {
   return (
-    <section aria-label="Thread conversation" className="checkout-workspace">
-      <div className="checkout-workspace__conversation transcript-scroll">
-        <div className="checkout-workspace__transcript thread-column">
-          <TurnActionMenu
-            actions={[
-              { label: "Fork from here", value: "fork" },
-              { label: "Rewind to here…", value: "rewind" },
-              { label: "Mark as checkpoint…", value: "checkpoint-mark" },
-              { label: "Review changes since this message", value: "review-since" },
-              { label: "Restore files to this point…", value: "restore-files" },
-              { label: "Copy message", value: "copy-references", startsGroup: true },
-            ]}
-            onAction={noop}
-          >
-            <article aria-label="Assistant message" className="turn-agent">
-              The composer keeps focus after you send now.
-            </article>
-          </TurnActionMenu>
+    <SavedNotesContext value={SAVED_NOTES}>
+      <section aria-label="Thread conversation" className="checkout-workspace">
+        <div className="checkout-workspace__conversation transcript-scroll">
+          <div className="checkout-workspace__transcript thread-column">
+            <TurnActionMenu
+              actions={[
+                { label: "Fork from here", value: "fork" },
+                { label: "Rewind to here…", value: "rewind" },
+                { label: "Mark as checkpoint…", value: "checkpoint-mark" },
+                { label: "Review changes since this message", value: "review-since" },
+                { label: "Restore files to this point…", value: "restore-files" },
+                { label: "Copy message", value: "copy-references", startsGroup: true },
+              ]}
+              onAction={noop}
+              words={{ kind: "prompt", text: "Keep the focus in the composer after I send." }}
+            >
+              <article aria-label="Assistant message" className="turn-agent">
+                The composer keeps focus after you send now.
+              </article>
+            </TurnActionMenu>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </SavedNotesContext>
   );
 }
 

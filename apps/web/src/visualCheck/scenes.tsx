@@ -32,6 +32,8 @@ import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { ZEN_RENDERERS } from "./zenScenes";
 import { HOST_SETTINGS_RENDERERS } from "./hostSettingsScenes";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { SAVED_NOTES } from "./savedNotesFixture";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -1150,6 +1152,23 @@ async function caretAfterComposerText(text: string): Promise<void> {
   window.getSelection()?.addRange(caret);
 }
 
+/** Opens the plus menu's Draft rows, once the drafts have loaded and put them there. */
+async function openDraftMenu(): Promise<void> {
+  const plus = '[aria-label="Add attachment or thread action"]';
+  const draftRow = '[role="menuitem"][aria-haspopup="menu"]';
+  await drawn(plus)();
+  if (document.querySelector('[role="menu"]') === null) {
+    document.querySelector<HTMLElement>(plus)?.click();
+  }
+  await drawn(draftRow)();
+  const row = document.querySelector<HTMLElement>(draftRow);
+  if (row?.hasAttribute("data-popup-open") === false) {
+    row?.focus();
+    row?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  }
+  await drawn(`${draftRow}[data-popup-open]`)();
+}
+
 /** The Project's other pull requests, for the one a person links by hand; GitHub answers no read. */
 const SCENE_PULL_REQUEST_LINKING: PullRequestLinking = {
   projectId: CODE_PROJECT.id,
@@ -1242,6 +1261,28 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       </OctantCommandProvider>
     ),
     settled: () => caretAfterComposerText("/de"),
+  },
+  {
+    // The person's saved prompts under the commands a bare "/" lists.
+    id: "new-thread-prompts",
+    render: () => (
+      <SavedNotesContext value={SAVED_NOTES}>
+        <ComposerArtifactHostContext value={SCENE_ARTIFACT_HOST}>
+          <NewThreadScene prompt="/" />
+        </ComposerArtifactHostContext>
+      </SavedNotesContext>
+    ),
+    settled: () => caretAfterComposerText("/"),
+  },
+  {
+    // What the plus menu does with the words written now, Save as prompt among it.
+    id: "new-thread-draft-menu",
+    render: () => (
+      <SavedNotesContext value={SAVED_NOTES}>
+        <NewThreadScene prompt="Review this branch as a careful reader." />
+      </SavedNotesContext>
+    ),
+    settled: openDraftMenu,
   },
   {
     // The side panel is the dock's Environment tool. The panel renders in place

@@ -103,14 +103,15 @@ octant-composer-input [data-composer-anchor] {
   height: 1lh;
   vertical-align: top;
 }
+/* The app's own checkbox (ui/shadcn/checkbox.tsx), drawn in the text. */
 octant-composer-input [data-composer-box] {
   position: absolute;
-  top: calc((1lh - 12px) / 2);
-  left: calc(var(--composer-indent, 0) * 0.5em + 1px);
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--oct-border-strong, var(--oct-border));
-  border-radius: 3px;
+  top: calc((1lh - var(--oct-icon-sm)) / 2);
+  left: calc(var(--composer-indent, 0) * 0.5em);
+  width: var(--oct-icon-sm);
+  height: var(--oct-icon-sm);
+  border: 1px solid var(--octant-divider-strong);
+  border-radius: max(2px, calc(var(--oct-radius-sm) - 4px));
 }
 octant-composer-input [data-composer-checked="true"] > [data-composer-box] {
   background: var(--oct-accent);
@@ -118,11 +119,14 @@ octant-composer-input [data-composer-checked="true"] > [data-composer-box] {
 }
 octant-composer-input [data-composer-checked="true"] > [data-composer-box]::after {
   position: absolute;
-  inset: 1px 3px 3px;
+  inset: 0;
+  width: 4px;
+  height: 8px;
+  margin: auto;
   border: solid var(--oct-accent-on);
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 2px 2px 0;
   content: "";
-  transform: rotate(45deg);
+  transform: translateY(-1px) rotate(45deg);
 }
 octant-composer-input [data-composer-checked="true"] {
   color: var(--oct-muted);

@@ -6,27 +6,7 @@
    leaves the hue at the secondary ink. */
 .miniature,
 .artifact-kind {
-  --miniature-hue: var(--oct-fg-2);
-}
-
-:root[data-octant-style="colour"] [data-hue="blue"] {
-  --miniature-hue: var(--octant-palette-blue, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="green"] {
-  --miniature-hue: var(--octant-palette-green, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="pink"] {
-  --miniature-hue: var(--octant-palette-pink, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="purple"] {
-  --miniature-hue: var(--octant-palette-purple, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="teal"] {
-  --miniature-hue: var(--octant-palette-teal, currentColor);
+  --miniature-hue: var(--hue, var(--oct-fg-2));
 }
 
 .miniature {

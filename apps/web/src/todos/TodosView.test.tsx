@@ -313,7 +313,9 @@ describe("what an empty list suggests", () => {
       "Add Review pull request #9: Faster parser",
       "Add Continue: Quarterly brief",
     ]);
-    expect(screen.getByText("No to-dos yet")).toBeVisible();
+    expect(
+      screen.getByText("No to-dos yet. Add one, and Start hands it to an agent."),
+    ).toBeVisible();
   });
 
   it("calls a thread Failed where its sidebar row does, also once it fails while the page is up", async () => {

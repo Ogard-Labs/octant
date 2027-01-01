@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decodeProviderInstance,
   decodeProviderModel,
@@ -63,6 +63,10 @@ const groups: ReadonlyArray<PickerGroup> = [
     ],
   },
 ];
+// Both load when they are first shown, which takes more than a second on a busy computer.
+beforeAll(() =>
+  Promise.all([import("./ContinueElsewhereDialog"), import("../providers/ModelPicker")]),
+);
 afterEach(() => {
   composerThreadDrafts.clear("work", id);
   localStorage.clear();

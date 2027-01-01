@@ -174,6 +174,11 @@ export interface ComposerInputProps extends ForwardedAttributes {
    * key that takes it, which a click takes too.
    */
   readonly suggestion?: ComposerSuggestionOffer | undefined;
+  /**
+   * The caller keeps every word as it is typed (a note) and reports what it could
+   * not keep, so closing the window does not ask about this as an unsent message.
+   */
+  readonly savesItself?: boolean | undefined;
 }
 
 const TAG_NAME = "octant-composer-input";
@@ -673,9 +678,10 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       recall,
       onPasteAsFile,
       suggestion,
+      savesItself,
       ...attributes
     } = props;
-    useLiveComposerDraft(readOnly !== true && value.length > 0);
+    useLiveComposerDraft(savesItself !== true && readOnly !== true && value.length > 0);
     const ownScope = `composer:${useId()}`;
     const scopeRef = useRef(typedScope ?? ownScope);
     scopeRef.current = typedScope ?? ownScope;

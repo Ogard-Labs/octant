@@ -98,6 +98,7 @@ export const RECORD_REMOVAL_EVENT_NAMES: ReadonlySet<string> = new Set([
   "browser.flow-deleted@1",
   "checkout.removed@1",
   "todo.deleted@1",
+  "saved-note.deleted@1",
 ]);
 
 /** A Chat deletion Octant made is dropped for a thread Nightly already holds. */

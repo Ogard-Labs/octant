@@ -138,7 +138,8 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { FileText, Layers, X } from "../ui/icons";
+import { FileGlyph } from "../checkout/FileGlyph";
+import { Layers, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -356,7 +357,7 @@ import { PendingRequests } from "../transcript/PendingRequests";
 import { ThreadFoot } from "../transcript/ThreadFoot";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
-import { TurnActions } from "../transcript/TurnActions";
+import { FINISHED_OUTCOMES, TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
@@ -4295,6 +4296,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               }}
                               actions={turnActionsFor("user", row.turn).actions}
                               onAction={(value) => onTurnAction(value, "user", row.turn)}
+                              words={
+                                sentBy === undefined
+                                  ? { kind: "prompt", text: row.entry.text }
+                                  : undefined
+                              }
                             >
                               {sentBy === undefined ? (
                                 <>
@@ -4379,6 +4385,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 });
                               else onTurnAction(value, "assistant", row.turn);
                             }}
+                            words={
+                              FINISHED_OUTCOMES.has(turnHeaderOutcome(row.turn))
+                                ? { kind: "note", text: row.entry.text, steps: row.head?.toolSteps }
+                                : undefined
+                            }
                           >
                             {row.head === undefined ? null : (
                               <>
@@ -4574,7 +4585,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           <ul className="folder-workspace__file-list">
                             {row.wrote.paths.map((path) => (
                               <li className="folder-workspace__file" key={path}>
-                                <FileText aria-hidden="true" size={16} />
+                                <FileGlyph path={path} />
                                 <span>{path}</span>
                               </li>
                             ))}
