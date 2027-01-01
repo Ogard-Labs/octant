@@ -2,6 +2,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import type { ArtifactRoutingView, ArtifactRoutingCommand } from "@octant/contracts/artifact-rules";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
+import { formatDateTime } from "../theme/timestampFormat";
 import { ArtifactRoutingSettings } from "./ArtifactRoutingSettings";
 
 const view: ArtifactRoutingView = {
@@ -18,6 +21,35 @@ const view: ArtifactRoutingView = {
 const button = (name: string) => screen.findByRole("button", { name });
 
 describe("artifact routing settings", () => {
+  it("updates recent save times when the clock preference changes", async () => {
+    const at = new Date(2026, 10, 19, 15, 7, 27).toISOString();
+    const client = vi.fn(async (): Promise<ArtifactRoutingView> => ({
+      ...view,
+      receipts: [
+        { id: "saved", destination: "one", source: "doc", sequence: 1, status: "saved-local", at },
+      ],
+    }));
+    const settings = (
+      <ArtifactRoutingSettings
+        client={client}
+        serverUrl="http://localhost"
+        windowCapability="test"
+      />
+    );
+    const withClock = (timestampFormat: "12h" | "24h") => (
+      <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, timestampFormat }}>
+        {settings}
+      </ThemeSettingsProvider>
+    );
+    const { rerender } = render(withClock("24h"));
+    await userEvent.click(await screen.findByText("Recent saves"));
+    const row = screen.getByText(/Saved locally/);
+    const options = { dateStyle: "medium", timeStyle: "short" } as const;
+    expect(row).toHaveTextContent(formatDateTime(at, options, "24h"));
+    rerender(withClock("12h"));
+    expect(row).toHaveTextContent(formatDateTime(at, options, "12h"));
+  });
+
   it("starts off and binds grouping, extra copies and the unfiled choice to a review", async () => {
     const user = userEvent.setup();
     const client = vi.fn(async (command?: ArtifactRoutingCommand) => {

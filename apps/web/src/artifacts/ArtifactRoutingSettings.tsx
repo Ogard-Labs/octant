@@ -15,6 +15,8 @@ import {
   artifactRouteKey,
   matchArtifactRoute,
 } from "@octant/domain/artifact-route-policy";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -62,6 +64,7 @@ export function ArtifactRoutingSettings(props: {
   readonly client?: ReturnType<typeof createArtifactRoutingClient>;
 }) {
   const { serverUrl, windowCapability } = props;
+  const timestampFormat = useTimestampFormat();
   const client = useMemo(
     () =>
       props.client ??
@@ -293,7 +296,7 @@ export function ArtifactRoutingSettings(props: {
             <p key={r.id}>
               {view.artifacts.find((a) => a.id === r.source)?.name ?? "Artifact"} · v{r.sequence} ·{" "}
               <MaskedIdentity kind="account" value={destination(r.destination)} /> ·{" "}
-              {statusText[r.status]} · {new Date(r.at).toLocaleString()}
+              {statusText[r.status]} · {absoluteTimeFormatter.format(r.at, timestampFormat)}
             </p>
           ))}
         </details>

@@ -5,6 +5,8 @@ import type {
   StorageResult,
 } from "@octant/contracts/storage";
 import { useEffect, useState } from "react";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -108,8 +110,6 @@ function Review({
   );
 }
 
-const date = (value: number) => new Date(value).toLocaleString();
-
 function VersionHistory(props: {
   readonly link: StorageLink;
   readonly onClose: () => void;
@@ -117,6 +117,8 @@ function VersionHistory(props: {
   readonly onChange: (message: string) => void;
 }) {
   const { link, onClose } = props;
+  const timestampFormat = useTimestampFormat();
+  const date = (value: number) => absoluteTimeFormatter.format(value, timestampFormat);
   const { run, busy, message, setMessage, host } = useStorageRequest();
   const [entries, setEntries] = useState<ReadonlyArray<StorageHistoryEntry>>();
   const [comparison, setComparison] = useState<Extract<StorageResult, { outcome: "compare" }>>();
