@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import { WorkspaceTab } from "@octant/contracts/shell";
 import { parseHexColor, relativeLuminance, type RgbChannels } from "@octant/theme/color";
 import { USUAL_VEIL } from "@octant/theme/reading-veil";
+import { sidePanels } from "@octant/theme/side-panels";
 import { afterAll, describe, expect, it } from "vitest";
 import { throughGlass } from "./glassFilter.test-support";
 import { clearPaintedWindow, coat, paintWindow, type Coat } from "./paintedWindow.test-support";
@@ -751,14 +752,71 @@ describe("the ground behind the whole window", () => {
     expect(forced).toContain("--octant-ground-frost: none;");
   });
 
-  it("stands the picture behind the stage alone in a window of glass, and leaves the list the desktop's", () => {
-    const glass = rules.find(
-      ({ selector, body }) =>
-        selector.includes(":is(.shell--material-translucent, .shell--sidebar-translucent)") &&
-        body.includes("clip-path: inset"),
+  const GLASS =
+    'html[data-octant-side-glass="true"]:not( [data-octant-reduced-transparency="true"]';
+  const onGlass = rules.find(({ selector }) => selector.startsWith(GLASS));
+  const PANELS = [
+    ".sidebar-rail",
+    ".sidebar",
+    ".right-utility-dock",
+    ".bottom-utility-panel",
+    ".navigator-side-panel",
+    ':where(.floating-environment[data-pinned="true"][data-placement="column"])',
+  ];
+
+  it("lifts every ink of the side panels on their glass, under each name the design system has for it", () => {
+    const { inks } = sidePanels(["#082438", "#134562"], { mode: "dark", painted: {} });
+    for (const role of Object.keys(inks))
+      expect(onGlass?.body, role).toContain(`var(--octant-side-${role});`);
+    // A name is worked out where it is declared, so one that the root gives a
+    // role has to be said again here, or it keeps the ink of the page.
+    const said = new Set(
+      [...(onGlass?.body ?? "").matchAll(/(--[\w-]+):/g)].map(([, name = ""]) => name),
     );
-    expect(glass?.body).toContain("clip-path: inset(0 0 0 var(--octant-stage-left, 0px));");
-    expect(glass?.body).toContain("background: var(--octant-stage-page);");
+    const bridge = flatten(read("styles/octant-bridge.css")).split(":root {")[1]?.split("}")[0];
+    const named = [...(bridge ?? "").matchAll(/(--[\w-]+): var\((--[\w-]+)\);/g)];
+    expect(named.length).toBeGreaterThan(20);
+    expect(
+      named.flatMap(([, name = "", role = ""]) =>
+        said.has(role) && !said.has(name) ? [name] : [],
+      ),
+    ).toEqual([]);
+  });
+
+  it("lays the glass's tints and its lifted inks on the same panels, a pinned Environment too", () => {
+    const tinted = everyRule().find(
+      ({ file, selector }) =>
+        file === "styles/octant-bridge.css" && selector.includes('data-octant-side-glass="true"'),
+    );
+    const listed = (selector = "") =>
+      /:is\( ?(\.sidebar-rail, .*) ?\)$/.exec(selector)?.[1]?.trim().split(", ");
+    expect(listed(onGlass?.selector)).toEqual(PANELS);
+    expect(listed(tinted?.selector)).toEqual(PANELS);
+    // Both go with the picture's transparency: neither is drawn where less is asked for.
+    for (const selector of [onGlass?.selector, tinted?.selector])
+      expect(selector).toContain('[data-octant-increased-contrast="true"]');
+  });
+
+  it("stands a pinned Environment on the panels' sheet up to the window's top edge, as its rows cannot be read on a picture", () => {
+    const column = rules.find(({ selector }) =>
+      selector.endsWith(
+        '.workspace-pane__environment:has(> [data-pinned="true"][data-placement="column"])::before',
+      ),
+    );
+    expect(column?.body).toContain("background: var(--octant-side-sheet);");
+    expect(column?.body).toContain("inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;");
+  });
+
+  it("hides what scrolls under a part that stays with a piece of the panel's own sheet, and with its solid colour where there is none", () => {
+    const covers = everyRule().flatMap(({ file, body }) =>
+      [...body.matchAll(/var\(--octant-pane-(?:cover|tone)([,)])/g)].map(([, after]) => ({
+        file,
+        fallback: after === ",",
+      })),
+    );
+    expect(covers.length).toBeGreaterThan(8);
+    expect(covers.filter(({ fallback }) => !fallback)).toEqual([]);
+    expect(onGlass?.body).toContain("--octant-pane-cover: var(--octant-side-sheet);");
   });
 
   it("keeps the glass window's own veil for a picture behind the message box, so it never takes a sheet's place", () => {

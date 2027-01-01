@@ -9,7 +9,7 @@
 
 .terminal-output .xterm .composition-view {
   color: var(--oct-fg);
-  background: var(--octant-panel-opaque, var(--octant-workspace));
+  background: var(--octant-pane-cover, var(--octant-panel-opaque, var(--octant-workspace)));
 }
 
 /* Says in one line why a clicked path opened nothing. */

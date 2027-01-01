@@ -84,11 +84,14 @@ export interface VeiledGround {
   readonly landscape?: object | undefined;
 }
 
+/** Whether a ground is drawn from the theme's own ink, and so is never read through a frost. */
+export function drawnInInk(ground: VeiledGround): boolean {
+  return ground.kind === "flowing" || (ground.kind === "pixels" && ground.landscape === undefined);
+}
+
 /** How much of the page lies over a ground with no frost, or none yet, in per cent. */
 export function readingVeil(ground: VeiledGround, mode: ReadingPage["mode"]): number {
-  const drawn =
-    ground.kind === "flowing" || (ground.kind === "pixels" && ground.landscape === undefined);
-  return drawn ? DRAWN_VEIL[mode] : USUAL_VEIL;
+  return drawnInInk(ground) ? DRAWN_VEIL[mode] : USUAL_VEIL;
 }
 
 const LINEAR = Float32Array.from({ length: 256 }, (_, v) =>
@@ -120,6 +123,24 @@ function lightOf(pixels: Uint8ClampedArray): Float32Array {
 export function greyAcross(pixels: Uint8ClampedArray): number {
   const light = lightOf(pixels);
   return light.reduce((sum, value) => sum + greyOf(value), 0) / Math.max(1, light.length);
+}
+
+/** A picture's darkest and its lightest spot, in their own colours. */
+export type PictureExtremes = readonly [darkest: string, lightest: string];
+
+/** The darkest and the lightest of these RGBA pixels. */
+export function extremesOf(pixels: Uint8ClampedArray): PictureExtremes {
+  const light = lightOf(pixels);
+  let [darkest, lightest] = [0, 0];
+  for (const [index, value] of light.entries()) {
+    if (value < (light[darkest] ?? 1)) darkest = index;
+    if (value > (light[lightest] ?? 0)) lightest = index;
+  }
+  const colorAt = (index: number): string =>
+    `#${[0, 1, 2]
+      .map((channel) => (pixels[index * 4 + channel] ?? 0).toString(16).padStart(2, "0"))
+      .join("")}`;
+  return [colorAt(darkest), colorAt(lightest)];
 }
 
 /** The tones of RGBA pixels: each the grey as light as what it stands for. */

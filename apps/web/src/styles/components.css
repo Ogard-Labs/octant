@@ -2657,7 +2657,7 @@ html[data-octant-increased-contrast="true"] .octant-number-stepper {
   justify-content: space-between;
   gap: var(--oct-space-2);
   padding: 0 var(--oct-space-3);
-  background: var(--octant-sidebar-fill);
+  background: var(--octant-pane-cover, var(--octant-sidebar-fill));
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 

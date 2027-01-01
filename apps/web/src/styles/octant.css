@@ -1689,7 +1689,10 @@ html[data-octant-increased-contrast="true"] .octant-switch[data-slot="switch"][d
   z-index: var(--oct-z-base);
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
+  /* Its fill is a tint on glass, so what hides the rows under it is the pane. */
+  background:
+    linear-gradient(var(--oct-surface-warm) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
   color: var(--oct-muted);
   font-weight: var(--oct-weight-medium);
   letter-spacing: var(--oct-tracking-wordmark);
@@ -1728,7 +1731,9 @@ html[data-octant-increased-contrast="true"] .octant-switch[data-slot="switch"][d
   z-index: var(--oct-z-base);
   width: 1%;
   padding-inline: var(--oct-space-3);
-  background: var(--oct-surface);
+  background:
+    linear-gradient(var(--octant-card) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
   border-right: 1px solid var(--oct-border);
   color: var(--oct-meta);
   text-align: right;
@@ -1737,7 +1742,9 @@ html[data-octant-increased-contrast="true"] .octant-switch[data-slot="switch"][d
 }
 .datatable thead .rownum {
   z-index: 2;
-  background: var(--oct-surface-warm);
+  background:
+    linear-gradient(var(--oct-surface-warm) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
 }
 /* sortable header: the arrow is the affordance, the aria-sort is the truth */
 .datatable th.sortable {

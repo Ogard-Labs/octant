@@ -49,6 +49,7 @@ import {
   type SidebarBackground,
 } from "@octant/contracts/theme";
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
+import { drawnInInk } from "@octant/theme/reading-veil";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
 import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
@@ -317,6 +318,7 @@ import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import { pageGround } from "../theme/pageGround";
 import { useAskedContrast, useIncreasedContrast } from "../theme/ThemeSettingsProvider";
+import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import "../styles/extensions-settings.css";
 import "../styles/extension-library.css";
 import "../settings/system-settings.css";
@@ -3402,6 +3404,23 @@ function settingAvailability(
 }
 
 /**
+ * What lies behind the whole window, the panels beside the stage included: a
+ * picture they are glass over, or one drawn in the theme's own ink, which they
+ * stay nearly solid over (theme/AppBackdrop.tsx).
+ */
+function useGroundBehindWindow(
+  props: Pick<SettingsViewProps, "themeController">,
+): "picture" | "drawn" | undefined {
+  const theme = useAskedContrast(props.themeController?.draft ?? props.themeController?.settings);
+  return useMemo(() => {
+    if (theme === undefined) return undefined;
+    const ground = resolveAppBackground(theme);
+    if (ground.kind === "none" || !ground.coversSidebar) return undefined;
+    return drawnInInk(ground) ? "drawn" : "picture";
+  }, [theme]);
+}
+
+/**
  * Settings › Appearance: the colours, the window's glass and what is drawn
  * behind the work. How text is set is on Text.
  */
@@ -3410,10 +3429,21 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
   const theme = props.themeController;
   const increasedContrast = useIncreasedContrast();
   const themeDraft = theme?.draft ?? theme?.settings;
+  const ground = useGroundBehindWindow(props);
+  const systemReducesTransparency = useMediaQueryMatches("(prefers-reduced-transparency: reduce)");
+  // The page draws the glass over a picture itself, so the window's host never
+  // stands in its way there.
+  const groundNote = systemReducesTransparency
+    ? glassOffNote("reduced-transparency", true)
+    : themeDraft?.reducedTransparency === true
+      ? "Glass is off because Reduced transparency is on."
+      : ground === "drawn"
+        ? "The side panels stay nearly solid over this background, so they can be read."
+        : undefined;
   const glass = {
     settings: props.settings,
     sidebarBackground: theme?.draft?.sidebarBackground ?? props.settings.sidebarBackground,
-    unavailable: props.glassUnavailable === true,
+    unavailable: ground === undefined ? props.glassUnavailable === true : groundNote !== undefined,
   };
   const mode =
     themeDraft === undefined
@@ -3428,8 +3458,11 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
       {...glass}
       focusedSetting={focusedSetting}
       mode={mode}
-      offNote={props.glassOffNote ?? glassOffNote(null, false)}
+      offNote={
+        (ground === undefined ? props.glassOffNote : groundNote) ?? glassOffNote(null, false)
+      }
       onSettingsChange={(patch) => void props.onSettingsChange(patch)}
+      over={ground === undefined ? "desktop" : "scenery"}
       theme={theme}
     />
   ) : undefined;
@@ -3610,12 +3643,7 @@ function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSec
  * the choices people make about it once.
  */
 function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
-  const theme = useAskedContrast(props.themeController?.draft ?? props.themeController?.settings);
-  const resolvedBackground = theme === undefined ? undefined : resolveAppBackground(theme);
-  const sidebarDecorationSuspended =
-    resolvedBackground !== undefined &&
-    resolvedBackground.kind !== "none" &&
-    resolvedBackground.coversSidebar;
+  const sidebarDecorationSuspended = useGroundBehindWindow(props) !== undefined;
   const isAvailable = settingAvailability("sidebar", capabilities);
   const hostEffectivePlugins = useFirstPartyPluginsEffective();
   const effectivePlugins = props.effectivePlugins ?? hostEffectivePlugins;

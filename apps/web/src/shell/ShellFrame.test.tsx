@@ -704,6 +704,29 @@ describe("ShellFrame", () => {
     expect(shell).not.toHaveClass("shell--material-translucent");
   });
 
+  it("is no window of glass while a picture lies behind the whole of it, in the desktop's place", () => {
+    const { container } = render(
+      <ShellFrame
+        backdrop={<div data-testid="shell-ground" />}
+        chrome={<header>Chrome</header>}
+        contextSidebarWidth={360}
+        material="translucent"
+        onCommitSidebarWidth={vi.fn()}
+        onPreviewSidebarWidth={vi.fn()}
+        sidebar={<aside>Sidebar</aside>}
+        sidebarResizable={false}
+        sidebarWidth={232}
+        wideContextOpen={false}
+        workspace={<main>Workspace</main>}
+      />,
+    );
+
+    const shell = container.firstElementChild;
+    expect(shell).toHaveClass("shell--app-backdrop", "shell--material-opaque");
+    expect(shell).not.toHaveClass("shell--material-translucent");
+    expect(shell).not.toHaveClass("shell--sidebar-translucent");
+  });
+
   it("returns to the same first-run draft after Settings closes", () => {
     function FirstRunDraft({ concealed }: { readonly concealed: boolean }) {
       const [step, setStep] = useState(1);

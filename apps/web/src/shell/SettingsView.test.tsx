@@ -2711,6 +2711,55 @@ describe("SettingsView", () => {
     expect(screen.getByRole("slider", { name: "Glass" })).toBeDisabled();
   });
 
+  it.each([
+    [
+      "scenery, which the page itself draws the glass over",
+      { kind: "pixels", scene: "undersea" },
+      undefined,
+      "How much of the scenery shows through the side panels.",
+    ],
+    [
+      "a background drawn in the theme's ink",
+      { kind: "flowing" },
+      undefined,
+      "The side panels stay nearly solid over this background, so they can be read.",
+    ],
+    [
+      "scenery with transparency reduced",
+      { kind: "pixels", scene: "undersea" },
+      { reducedTransparency: true },
+      "Glass is off because Reduced transparency is on.",
+    ],
+    [
+      "no background",
+      { kind: "none" },
+      undefined,
+      "Glass is off because a browser window cannot be see-through.",
+    ],
+  ] as const)("answers on Glass for %s in a browser window", (_, ground, asked, said) => {
+    renderSettings({
+      glassUnavailable: true,
+      themeController: {
+        draft: {
+          ...DEFAULT_THEME_SETTINGS,
+          ...asked,
+          appBackground: {
+            ...DEFAULT_THEME_SETTINGS.appBackground,
+            ...ground,
+            scope: "everywhere",
+            coversSidebar: true,
+          },
+        },
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
+    navigateTo("Appearance");
+    expect(screen.getByRole("group", { name: "Glass setting" })).toHaveTextContent(said);
+    const slider = screen.getByRole("slider", { name: "Glass" });
+    if (said.startsWith("How much")) expect(slider).toBeEnabled();
+    else expect(slider).toBeDisabled();
+  });
+
   it("shows the effective fallback note for reduced transparency and unsupported backdrop", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 

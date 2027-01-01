@@ -300,7 +300,9 @@
   top: 0;
   z-index: var(--oct-z-base);
   border-bottom-color: var(--oct-border);
-  background: var(--oct-surface-warm);
+  background:
+    linear-gradient(var(--oct-surface-warm) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
 }
 
 .preview-table--delimited tbody tr:hover::after {
@@ -386,7 +388,8 @@
 /* Cells read in the interface face with tabular figures, as a spreadsheet's
    do; the mono face made every column wider than what it holds. */
 .preview-workbook .preview-table {
-  --grid-base: var(--octant-workspace-base, var(--oct-bg));
+  /* What hides the cells that scroll under one that stays. Its tint lies on it. */
+  --grid-base: var(--octant-pane-cover, var(--octant-workspace-base, var(--oct-bg)));
   font-family: inherit;
   font-size: var(--oct-text-detail);
 }
@@ -429,12 +432,14 @@
   tbody
   tr:nth-child(even)
   td:where([data-frozen-row], [data-frozen-column]) {
-  background: color-mix(in oklab, var(--oct-fg) 3%, var(--grid-base));
+  background:
+    linear-gradient(color-mix(in oklab, var(--oct-fg) 3%, transparent) 0 0), var(--grid-base);
 }
 
 .preview-workbook .preview-table th:is(.rownum, [scope="col"]) {
   z-index: 3;
-  background: color-mix(in oklab, var(--oct-fg) 6%, var(--grid-base));
+  background:
+    linear-gradient(color-mix(in oklab, var(--oct-fg) 6%, transparent) 0 0), var(--grid-base);
 }
 
 .preview-workbook .preview-table th:is([data-frozen-row], [data-frozen-column]) {
@@ -454,11 +459,13 @@
 }
 
 .preview-workbook .preview-table tbody tr:hover td {
-  background: color-mix(in oklab, var(--oct-fg) 6%, var(--grid-base));
+  background:
+    linear-gradient(color-mix(in oklab, var(--oct-fg) 6%, transparent) 0 0), var(--grid-base);
 }
 
 .preview-workbook .preview-table tbody tr td[aria-selected="true"] {
-  background: color-mix(in oklab, var(--oct-accent) 12%, var(--grid-base));
+  background:
+    linear-gradient(color-mix(in oklab, var(--oct-accent) 12%, transparent) 0 0), var(--grid-base);
 }
 
 .preview-workbook .preview-table tbody tr td[aria-selected="true"][tabindex="0"] {

@@ -1,9 +1,12 @@
 import type { ResolvedAppBackground } from "@octant/domain";
+import type { SidebarVibrancyMode } from "@octant/contracts/theme";
 import { frostVeil, photoStrength, readingVeil } from "@octant/theme/reading-veil";
+import { sidePanels, type SidePanels } from "@octant/theme/side-panels";
 import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -12,8 +15,9 @@ import type { DecodedPhoto } from "./appBackdropPhoto";
 import type { Frosted } from "./frost";
 import type { FilledLandscape } from "./landscapePrint";
 import { useStageIsOpen } from "./openStage";
+import { showSideGlass } from "./sideGlass";
 import { SomethingWaitsContext } from "./somethingWaits";
-import { useReadingPage } from "./ThemeSettingsProvider";
+import { sidePanelCoat, usePaintedTheme, useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
 
 export type BackgroundImageFetcher = (backgroundId: string) => Promise<Blob>;
@@ -35,9 +39,15 @@ export interface AppBackdropProps {
   readonly placement: AppBackdropPlacement;
   /** The scheme a sample stands for, where that is not the window's own. */
   readonly scheme?: "light" | "dark";
+  /** Under the whole shell: whether the panels beside the stage let it through, and how much. */
+  readonly glass?: SidebarVibrancyMode;
+  readonly tint?: number | undefined;
 }
 
-export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdropProps) {
+const SOLID_PANELS: SidePanels = { coat: 100, ground: "", inks: {} };
+
+export function AppBackdrop(props: AppBackdropProps) {
+  const { resolved, fetcher, placement, scheme, glass = "subtle", tint } = props;
   const photoCanvas = useRef<HTMLCanvasElement>(null);
   const pixelsCanvas = useRef<HTMLCanvasElement>(null);
   const flowingRoot = useRef<HTMLDivElement>(null);
@@ -175,10 +185,11 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
     };
   }, [drawnStrength, frostsPhoto, photo, readingPage.mode, readingPage.page]);
   const seen = hasFrost ? frost : undefined;
+  const strength = resolved.landscape?.strength ?? 1;
   const veil =
     seen === undefined
       ? readingVeil(resolved, readingPage.mode)
-      : frostVeil(seen.tones, readingPage, resolved.landscape?.strength ?? 1);
+      : frostVeil(seen.tones, readingPage, strength);
   const frostUrl = seen?.url;
   useLayoutEffect(() => {
     if (!veiled) return;
@@ -190,6 +201,20 @@ export function AppBackdrop({ resolved, fetcher, placement, scheme }: AppBackdro
       style.removeProperty("--octant-frost");
     };
   }, [frostUrl, veiled, veil]);
+
+  // The panels beside the stage are glass over it, as thin as the person has it.
+  const theme = usePaintedTheme();
+  const extremes = seen?.extremes;
+  const panels = useMemo(() => {
+    const asked = sidePanelCoat(theme.mode, glass, tint);
+    if (extremes !== undefined) return sidePanels(extremes, theme, asked, strength);
+    // What is not read through a frost keeps the coat the stylesheet gives it.
+    return asked === 100 ? SOLID_PANELS : undefined;
+  }, [extremes, glass, strength, theme, tint]);
+  useLayoutEffect(() => {
+    if (!veiled || panels === undefined) return;
+    return showSideGlass(panels, theme.mode);
+  }, [panels, theme.mode, veiled]);
 
   const landscape = resolved.landscape;
   const filled = useRef<FilledLandscape>(undefined);

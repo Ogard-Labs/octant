@@ -14,6 +14,9 @@ import { SliderField } from "./SliderField";
 /** What of the window the desktop shows through. */
 export type GlassArea = "off" | "sidebar" | "window";
 
+/** What the glass is over: the desktop, or a picture behind the whole window. */
+export type GlassOver = "desktop" | "scenery";
+
 interface GlassChoice {
   readonly settings: Pick<ShellSettings, "sidebarMaterial" | "workspaceMaterial">;
   readonly sidebarBackground: SidebarBackground;
@@ -36,12 +39,16 @@ export function glassAreaOf(choice: GlassChoice): GlassArea {
 /**
  * Glass on Settings › Appearance: how much of the desktop shows through, from
  * nothing to the thinnest coat the text on it can stand, and whether through the
- * sidebar or the whole window. The saved amount is the coat's own thickness, so
- * the slider counts it down; its first step is no glass at all.
+ * sidebar or the whole window. With scenery behind the whole window there is no
+ * desktop to see, and the same slider says how much of the scenery the panels
+ * beside the stage let through; that glass is drawn by the page, in a browser
+ * too, and has no area to choose. The saved amount is the coat's own thickness,
+ * so the slider counts it down; its first step is no glass at all.
  */
 export function GlassSettings(
   props: GlassChoice & {
     readonly mode: "light" | "dark";
+    readonly over?: GlassOver;
     /** Why the window is drawn solid now, when it is. */
     readonly offNote: string;
     readonly theme: ThemeController | undefined;
@@ -50,7 +57,15 @@ export function GlassSettings(
     readonly focusedSetting?: string | undefined;
   },
 ) {
-  const { mode, offNote, settings, sidebarBackground, theme, unavailable } = props;
+  const {
+    mode,
+    offNote,
+    over = "desktop",
+    settings,
+    sidebarBackground,
+    theme,
+    unavailable,
+  } = props;
   const area = glassAreaOf(props);
   const floor = GLASS_TINT_FLOOR[mode];
   // Until a person moves the slider it stands where the mode's own coat does.
@@ -82,12 +97,16 @@ export function GlassSettings(
       ...(on ? { glassTint: GLASS_TINT_CEILING - next + 1 } : {}),
     });
   };
-  const words = `How much of your wallpaper shows through the ${area === "window" || (area === "off" && whole) ? "window" : "sidebar"}.`;
+  const words =
+    over === "scenery"
+      ? "How much of the scenery shows through the side panels."
+      : `How much of your wallpaper shows through the ${area === "window" || (area === "off" && whole) ? "window" : "sidebar"}.`;
   // The stylesheet knows when a chosen glass is not drawn, and swaps the two. As
-  // a line of its own the reason fell out of the row, under its control.
+  // a line of its own the reason fell out of the row, under its control. Over
+  // the scenery the page draws it, and knows.
   const description: ReactNode = unavailable ? (
     offNote
-  ) : area === "off" ? (
+  ) : area === "off" || over === "scenery" ? (
     words
   ) : (
     <>
@@ -118,7 +137,7 @@ export function GlassSettings(
           value={amount}
         />
       </SettingRow>
-      {area === "off" ? null : (
+      {area === "off" || over === "scenery" ? null : (
         <SettingRow
           focused={props.focusedSetting === "sidebar-material"}
           label="Glass area"

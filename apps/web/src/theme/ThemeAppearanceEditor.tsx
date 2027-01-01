@@ -34,7 +34,7 @@ import { SliderField } from "../settings/SliderField";
 import { Check } from "../ui/icons";
 import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
 import { FontFamilyPicker } from "./FontFamilyPicker";
-import { glassCoat, glassGround, useAskedContrast } from "./ThemeSettingsProvider";
+import { glassCoat, glassGround, sidePanelCoat, useAskedContrast } from "./ThemeSettingsProvider";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import "../settings/settings-json-block.css";
 import {
@@ -1085,10 +1085,17 @@ function ThemeTiles(props: {
         "--swatch-sidebar": tokens.painted.sidebar,
         "--swatch-page": tokens.surfaces.base,
         "--swatch-coat": `${String(coat)}%`,
+        "--swatch-side": `${String(
+          sidePanelCoat(
+            mode,
+            glass === "off" ? "off" : draft.sidebarBackground.vibrancyMode,
+            draft.glassTint,
+          ),
+        )}%`,
       } as CSSProperties;
     };
     return { dark: paint("dark"), light: paint("light") };
-  }, [draft]);
+  }, [draft, glass]);
   // One still frame of it: a picture of the window, not the window.
   const asked = useAskedContrast(draft);
   const scenery = useMemo(() => resolveAppBackground(asked, true), [asked]);

@@ -904,9 +904,13 @@ function wellColour(element: HTMLElement): string | undefined {
   return styledColour(element, "--octant-terminal-well");
 }
 
-/** The tone of the pane a clear well lets through: a tool's is the sidebar's. */
+/**
+ * The tone of the pane a clear well lets through: a tool's is the sidebar's, or
+ * the spot of a picture behind it where text is hardest to read.
+ */
 function paneTone(element: HTMLElement): string | undefined {
-  const tone = styledColour(element, "--octant-panel-opaque");
+  const tone =
+    styledColour(element, "--octant-pane-tone") ?? styledColour(element, "--octant-panel-opaque");
   return tone === undefined ? undefined : asHex(tone);
 }
 

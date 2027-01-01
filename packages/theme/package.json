@@ -21,6 +21,7 @@
     "./file-marks": "./src/fileMarks.ts",
     "./frost": "./src/frost.ts",
     "./reading-veil": "./src/readingVeil.ts",
+    "./side-panels": "./src/sidePanels.ts",
     "./typography": "./src/typography.ts",
     "./editor-colors": "./src/editorColors.ts",
     "./terminal-colors": "./src/terminalColors.ts",

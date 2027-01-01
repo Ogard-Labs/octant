@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { SEARCH_HIT } from "@octant/theme/editor-colors";
+import { REQUEST_INKS } from "@octant/theme/side-panels";
 import { describe, expect, it } from "vitest";
 import {
   CONTEXT_CATEGORY_ORDER,
@@ -1315,6 +1316,14 @@ describe("the visual language", () => {
         expect(css, file).toMatch(
           new RegExp(`${selector} \\{[^}]*background(?:-color)?:[^;]*var\\(--oct-hit\\)`),
         );
+      }
+    });
+
+    it("draws a pull request and a link in the colours that the side panels' glass lifts", () => {
+      const system = readFileSync(join(webRoot, "styles", "octant.css"), "utf8");
+      for (const [role, light] of Object.entries(REQUEST_INKS.light)) {
+        const dark = REQUEST_INKS.dark[role as keyof typeof REQUEST_INKS.dark];
+        expect(system, role).toContain(`--oct-${role}: light-dark(${light}, ${dark});`);
       }
     });
 

@@ -89,7 +89,7 @@ export type WorkspaceSurfaces = ReturnType<typeof workspaceSurfaces>;
 const PAGE_ROLES = ["app-background", "chrome", "workspace"] as const;
 
 /** Inks that speak in words, with the hue they must keep while they deepen. */
-const HUED_TEXT_ROLES = [
+export const HUED_TEXT_ROLES = [
   "accent-text",
   "success-text",
   "danger-text",
@@ -162,19 +162,38 @@ export function paintedRoles(
 /**
  * The two quiet inks over the window's glass. A bright desktop behind a dark
  * window, or a dark one behind a light window, moves the ground toward the ink,
- * so both inks move toward the reading ink by one share: as far as the muted
- * ink needs to read on the page and on the sidebar at this density, over the
- * worst desktop. One share keeps the two a step apart however thin the glass
- * is, and a dense window keeps them close to the theme's own.
+ * so both inks move toward the reading ink as far as the muted one needs to read
+ * on the page and on the sidebar at this density, over the worst desktop. A
+ * dense window keeps them close to the theme's own.
  */
 export function inksOverGlass(
   tokens: Readonly<Record<string, string>>,
   mode: "light" | "dark",
   density: number,
-): { readonly secondary: string; readonly muted: string } {
-  const own = (role: string): string => tokens[role] ?? getDefaultToken(role, mode);
+): QuietInks {
   const desktop = mode === "light" ? "#000000" : "#ffffff";
-  const grounds = ["workspace", "sidebar"].map((role) => mixHex(desktop, own(role), density / 100));
+  const grounds = ["workspace", "sidebar"].map((role) =>
+    mixHex(desktop, tokens[role] ?? getDefaultToken(role, mode), density / 100),
+  );
+  return quietInksOn(tokens, mode, grounds);
+}
+
+export interface QuietInks {
+  readonly secondary: string;
+  readonly muted: string;
+}
+
+/**
+ * The two quiet inks moved toward the reading ink by one share, as far as the
+ * muted one needs to read on every one of these grounds. One share keeps the two
+ * a step apart however thin the glass under them is.
+ */
+export function quietInksOn(
+  tokens: Readonly<Record<string, string>>,
+  mode: "light" | "dark",
+  grounds: ReadonlyArray<string>,
+): QuietInks {
+  const own = (role: string): string => tokens[role] ?? getDefaultToken(role, mode);
   const ink = own("text-primary");
   const muted = own("text-muted");
   const share = inkShare((amount) => mixHex(muted, ink, amount), grounds) ?? 1;
