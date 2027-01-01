@@ -47,8 +47,12 @@ export interface ExtensionToolGrantFacts {
    * usage-limit resume, or a child run's result delivered to its parent.
    */
   readonly hostOwnedTurn: boolean;
-  /** A paired device sent this turn, from its own scope rather than a local window's. */
-  readonly pairedDeviceTurn: boolean;
+  /**
+   * A paired device held to less than the host's person sent this turn: one
+   * below Full access, or one whose approval is not proved. A device the person
+   * paired at Full access is that person, so its turn does not set this.
+   */
+  readonly restrictedDeviceTurn: boolean;
   readonly planTurn: boolean;
   /**
    * The turn's thread runs at Full access, where no approval is asked. Plan
@@ -132,7 +136,7 @@ export function decideExtensionToolGrant(
   if (facts.planTurn) return { kind: "ask", reason: "plan-turn", answerCovers: "call" };
   if (
     facts.connectorAccess === "ask" ||
-    (facts.connectorAccess === "allow" && (facts.hostOwnedTurn || facts.pairedDeviceTurn))
+    (facts.connectorAccess === "allow" && (facts.hostOwnedTurn || facts.restrictedDeviceTurn))
   ) {
     return { kind: "ask", reason: "connector-ask", answerCovers: "call" };
   }
@@ -155,9 +159,9 @@ export function decideExtensionToolGrant(
   // person asking for this tool. It may use an answer a person already gave,
   // but its own prompt approves one call, whoever answers. Host ownership is
   // never why a call asks, so it adds no reason of its own.
-  // A paired device's turn is approved once the same way: an answer that is
-  // kept is a local window's, and the person who sent the turn is not at one.
-  const answerKept = !facts.hostOwnedTurn && !facts.pairedDeviceTurn;
+  // A restricted device's turn is approved once the same way: an answer that is
+  // kept is the person's, and such a device is not that person.
+  const answerKept = !facts.hostOwnedTurn && !facts.restrictedDeviceTurn;
   // Taint rule. Outside content on the thread may be steering the model, and
   // a network tool can carry what the thread has read out in its arguments.
   // The person is asked once for the server on that thread, after the mark;

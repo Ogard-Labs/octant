@@ -59,7 +59,7 @@ export function GroupHeading(props: {
                 marginBottom: props.shelf ? 0 : space.xs,
                 paddingHorizontal: space.sm,
                 borderRadius: radii.sm,
-                backgroundColor: withAlpha(colors.textStrong, HEADING_WASH),
+                backgroundColor: withAlpha(colors.washInk, HEADING_WASH),
               }),
         },
         label: {

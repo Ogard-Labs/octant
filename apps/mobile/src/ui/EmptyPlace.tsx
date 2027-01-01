@@ -1,9 +1,14 @@
-import { useMemo } from "react";
+import { use, useMemo } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { space, typography, useTheme } from "../../design-system";
+import { PageFootContext } from "../navigation/pageFoot";
 
-/** What a place says when its list has nothing in it: one line in the middle, and the way on. */
+/**
+ * What a place says when its list has nothing in it: one line in the middle,
+ * and the way on. Over a landscape it stands in the sky, and the picture has
+ * the rest of the page.
+ */
 export function EmptyPlace(props: {
   readonly text: string;
   /** Ways on from here, such as clearing what narrows the list. */
@@ -16,11 +21,12 @@ export function EmptyPlace(props: {
     | undefined;
 }) {
   const { colors } = useTheme();
+  const inSky = use(PageFootContext)?.list === true;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         place: {
-          flex: 1,
+          ...(inSky ? {} : { flex: 1 }),
           minHeight: 240,
           alignItems: "center",
           justifyContent: "center",
@@ -45,7 +51,7 @@ export function EmptyPlace(props: {
           textAlign: "center",
         },
       }),
-    [colors],
+    [colors, inSky],
   );
   return (
     <View style={styles.place}>

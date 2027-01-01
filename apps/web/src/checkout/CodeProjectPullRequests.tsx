@@ -180,10 +180,12 @@ interface ProjectSetting {
   readonly setEnabled: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
 }
 
-/** The two agent permissions that sit beside Agents may merge in a Project's menu. */
+/** The agent permissions that sit beside Agents may merge in a Project's menu. */
 interface AgentForgeChoices {
   readonly comments: ProjectSetting;
   readonly defaultBranchPush: ProjectSetting;
+  /** Agents force-push their own branch without asking each time; off by default. */
+  readonly ownBranchReplace: ProjectSetting;
   /** Octant moves the issues linked to the Project's threads; off by default. */
   readonly keepLinkedIssuesCurrent?: ProjectSetting;
   /** Agents below Full access create and update issues without asking. */
@@ -250,9 +252,9 @@ export interface CodeProjectPullRequestsProps {
   readonly agentMerge?: ProjectSetting;
   /**
    * Present with `agentMerge`, under the same rule: whether agents below Full
-   * access may comment without asking for each post, and whether an ordinary
-   * push may reach the default branch. The server owns both and refuses a
-   * paired device.
+   * access may comment without asking for each post, whether an ordinary push
+   * may reach the default branch, and whether agents may replace their own
+   * branch. The server owns them all and refuses a paired device.
    */
   readonly agentForgeChoices?: AgentForgeChoices;
   /**
@@ -1770,6 +1772,21 @@ function ProjectSettingsItems(props: {
           }
         >
           Agents may push to the default branch
+        </OctantMenuCheckboxItem>
+      )}
+      {props.agentForgeChoices === undefined || !github ? null : (
+        <OctantMenuCheckboxItem
+          aria-label={`Let agents replace their own branch in ${project.projectName}`}
+          checked={props.agentForgeChoices.ownBranchReplace.enabledFor(project.projectId)}
+          // An authority closes on one activation, as Agents may merge does.
+          closeOnClick
+          disabled={props.busy}
+          label="Agents may replace their own branch"
+          onCheckedChange={(enabled) =>
+            void props.agentForgeChoices?.ownBranchReplace.setEnabled(project.projectId, enabled)
+          }
+        >
+          Agents may replace their own branch
         </OctantMenuCheckboxItem>
       )}
       {props.agentForgeChoices === undefined ? null : (

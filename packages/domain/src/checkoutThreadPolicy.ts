@@ -1,4 +1,8 @@
-import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/checkout-threads";
+import type {
+  CheckoutRuntimeRemoteStep,
+  CodeCheckoutId,
+  CodeRepositoryId,
+} from "@octant/contracts/checkout-threads";
 import type {
   PermissionPersistence,
   ProviderDriverKind,
@@ -332,6 +336,20 @@ export function turnBlocksInPlaceRestore(
     turn.checkoutRoot === requester.checkoutRoot &&
     (turn.state === "running" || turn.state === "waiting") &&
     mayWriteToRepository(turn.posture)
+  );
+}
+
+/**
+ * Whether nothing could ever say how this step ended, once its answer is lost.
+ * A lost comment is looked for by its pull request and the count taken before
+ * it was sent, and nobody is asked about one. Without both, holding the thread
+ * for it would hold the thread for good.
+ */
+export function lostStepCannotBeSettled(step: CheckoutRuntimeRemoteStep | undefined): boolean {
+  return (
+    step?.kind === "pull-request" &&
+    step.action === "comment" &&
+    (step.pullRequest === undefined || step.priorMatches === undefined)
   );
 }
 

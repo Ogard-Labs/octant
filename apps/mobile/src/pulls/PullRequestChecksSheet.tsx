@@ -100,7 +100,7 @@ export function FailedChecksButton(props: {
  * confirmation for every check carrying a `detailsUrl`.
  */
 export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const sorted = useMemo(
     () =>
       [...props.checks].sort(

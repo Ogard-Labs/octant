@@ -46,7 +46,7 @@ const CLEAR_REFUSAL_MESSAGE: Readonly<
  * reviewed (`POST /api/thread-external-content`).
  */
 export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>();
 

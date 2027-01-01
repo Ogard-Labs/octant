@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useTheme } from "../../design-system";
 import { highlightCode, type CodeTokenLines } from "./codeHighlight";
 
 /**
@@ -32,8 +31,7 @@ export function useCodeHighlight(
   code: string,
   grammar: string | undefined,
 ): CodeTokenLines | undefined {
-  const { scheme } = useTheme();
-  const key = `${scheme}\n${grammar ?? ""}\n${code}`;
+  const key = `${grammar ?? ""}\n${code}`;
   const [lines, setLines] = useState<CodeTokenLines | undefined>(() => kept.get(key));
   const drawn = useRef<{ readonly key: string; readonly lines: CodeTokenLines }>(undefined);
   const seen = useRef<string>(undefined);
@@ -44,7 +42,7 @@ export function useCodeHighlight(
       setLines(next);
     };
     const colour = () => {
-      void highlightCode(code, grammar, scheme).then((result) => {
+      void highlightCode(code, grammar).then((result) => {
         if (current) show(result.status === "highlighted" ? result.lines : undefined);
       });
     };
@@ -59,7 +57,7 @@ export function useCodeHighlight(
       current = false;
       clearTimeout(timer);
     };
-  }, [code, grammar, key, scheme]);
+  }, [code, grammar, key]);
   // Kept on the way out rather than as it is coloured, so a block that grows is
   // kept once and not once for each length it had.
   useEffect(

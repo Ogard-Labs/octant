@@ -39,7 +39,6 @@ import type { ThreadSubagents } from "../agents/useThreadSubagents";
 import { MOBILE_COPY } from "../copy";
 import { GOAL_COPY } from "../goal/goalCopy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
-import { isPreviewImage } from "../surfaces/filePreviewCache";
 import {
   handleFilePreviewRead,
   openCachedNativePreview,
@@ -1124,6 +1123,7 @@ function ReviewPane(props: {
               return (
                 <ListRow
                   detail={tShared(row.detail)}
+                  file={file.path}
                   key={file.path}
                   label={file.path}
                   last={index === files.length - 1}
@@ -1498,13 +1498,9 @@ function FilesPane(props: {
             return (
               <ListRow
                 detail={busy ? MOBILE_COPY.filePreviewLoading : undefined}
-                icon={
-                  entry.kind === "directory"
-                    ? "folder-outline"
-                    : isPreviewImage(entry.path)
-                      ? "image-outline"
-                      : "document-text-outline"
-                }
+                {...(entry.kind === "directory"
+                  ? { icon: "folder-outline" as const }
+                  : { file: entry.path })}
                 key={entry.path}
                 label={label}
                 last={index === listing.value.files.length - 1}

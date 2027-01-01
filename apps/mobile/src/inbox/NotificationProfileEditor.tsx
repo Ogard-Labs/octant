@@ -9,6 +9,7 @@ import {
 import { RemotePushViewProfile, type RemotePushViewProfiles } from "@octant/contracts";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { fieldPaint } from "../ui/fieldPaint";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
@@ -295,8 +296,7 @@ export function NotificationProfileEditor(props: {
                           }}
                           style={{
                             color: colors.textPrimary,
-                            backgroundColor: colors.control,
-                            borderRadius: radii.sm,
+                            ...fieldPaint(colors),
                             padding: space.sm,
                             fontSize: typography.body.fontSize,
                             fontVariant: ["tabular-nums"],

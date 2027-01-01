@@ -82,7 +82,7 @@ export function IssueField(
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           ...(tall === true ? { textAlignVertical: "top" } : {}),

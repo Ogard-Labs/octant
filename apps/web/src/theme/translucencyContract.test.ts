@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { WorkspaceTab } from "@octant/contracts/shell";
 import { parseHexColor, relativeLuminance, type RgbChannels } from "@octant/theme/color";
+import { USUAL_VEIL } from "@octant/theme/reading-veil";
 import { afterAll, describe, expect, it } from "vitest";
 import { throughGlass } from "./glassFilter.test-support";
 import { clearPaintedWindow, coat, paintWindow, type Coat } from "./paintedWindow.test-support";
-import { USUAL_VEIL } from "./readingVeil";
 
 const styles = join(process.cwd(), "src");
 const read = (name: string): string => readFileSync(join(styles, name), "utf8");

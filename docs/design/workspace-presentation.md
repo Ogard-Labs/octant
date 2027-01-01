@@ -2290,6 +2290,7 @@ Merged, because the snapshot holds no label or closed pull request. The list gro
 your review**, **Your pull requests** and **Other open** when pinned items or the
 signed-in GitHub login distinguish them. Grouping by repository gives each group a menu holding
 Auto-refresh, Agents may merge, Agents may push to the default branch,
+Agents may replace their own branch,
 Agents may comment on pull requests and Refresh on GitHub. A GitLab Project's
 menu holds Agents may merge, Agents may comment on merge requests and
 Refresh. A Project on neither supported forge is

@@ -101,7 +101,7 @@ export function androidTabBarAppearance(
 
 /** The count on Inbox in the workbench's own badge colour, in each of the bar's layouts. */
 function iosTabBarAppearance(colors: ThemeColors): TabsScreenAppearanceIOS {
-  const badge = { tabBarItemBadgeBackgroundColor: colors.primary };
+  const badge = { tabBarItemBadgeBackgroundColor: colors.primaryUnderWhite };
   const item = { normal: badge, selected: badge };
   return { stacked: item, inline: item, compactInline: item };
 }

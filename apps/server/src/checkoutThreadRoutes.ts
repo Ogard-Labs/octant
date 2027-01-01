@@ -1689,6 +1689,23 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               origin,
             );
           }
+          // The Project's own-branch choice is for the agents this host runs;
+          // no other device or outside agent relies on it.
+          if (
+            operation.kind === "push-git" &&
+            operation.authorization.kind === "standing" &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Only you, from a window or a device paired at Full access, can replace a branch.",
+              },
+              403,
+              origin,
+            );
+          }
           if (
             callerKind === "remote-device" &&
             (operation.kind === "answer-provider-approval" ||

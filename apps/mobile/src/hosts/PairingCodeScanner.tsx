@@ -30,7 +30,7 @@ function openSystemSettings() {
  * paste field read it. Any other QR code is ignored.
  */
 export function PairingCodeScanner(props: PairingCodeScannerProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [permission, requestPermission] = useCameraPermissions();
   const [otherCodeSeen, setOtherCodeSeen] = useState(false);
   const [gate] = useState(createPairingScanGate);

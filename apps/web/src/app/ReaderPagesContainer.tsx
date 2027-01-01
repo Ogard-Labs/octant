@@ -61,6 +61,7 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import {
   codeProjectAgentsMayComment,
+  codeProjectAgentsMayReplaceOwnBranch,
   codeProjectAgentsMayMerge,
   codeProjectAgentsMayUpdateIssues,
 } from "@octant/domain/project-policy";
@@ -149,6 +150,7 @@ export interface ReaderPagesContainerProps {
     | "setCodeAgentMerge"
     | "setCodeAgentPullRequestComments"
     | "setCodeAgentDefaultBranchPush"
+    | "setCodeAgentOwnBranchReplace"
     | "setCodeIssueUpdates"
     | "setCodePullRequestsOpen"
     | "setDraftError"
@@ -1260,6 +1262,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               ),
             setEnabled: (projectId, enabled) =>
               actions.setCodeAgentDefaultBranchPush(projectId, enabled ? "enabled" : "disabled"),
+          },
+          ownBranchReplace: {
+            enabledFor: (projectId) =>
+              projects.some(
+                (project) =>
+                  String(project.id) === String(projectId) &&
+                  codeProjectAgentsMayReplaceOwnBranch(project),
+              ),
+            setEnabled: (projectId, enabled) =>
+              actions.setCodeAgentOwnBranchReplace(projectId, enabled ? "enabled" : "disabled"),
           },
           keepLinkedIssuesCurrent: {
             enabledFor: (projectId) =>

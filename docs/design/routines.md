@@ -1246,11 +1246,17 @@ host that could miss the handoff evidence.
   level; otherwise it is armed with no card as the turn's own principal,
   through the same principal check a confirmed card takes. A tool call
   carries only its scope, so that principal is the local window the scope
-  names; a turn from any other scope, such as a paired device's, keeps the
-  card. So does a window's turn a paired device has fed: once the device
-  answers its question, questionnaire, approval or Plan block, or steers it,
-  that turn keeps the card, because the device's words may be in the wait.
-  The mark lives in memory on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
+  names or, at Full access, the device the person paired at Full access that
+  sent the turn (maintainer decision, 2027-01-01). At Full access such a device
+  may also have answered or steered the turn, since it is the person. The wait
+  names the device that armed it, and revoking or lowering that device stops its
+  run. Which other devices steered the turn is not kept, so lowering one of them
+  later does not. The card stays for a turn any other device sent, and once any
+  other device has answered its question, questionnaire, approval or Plan block,
+  because that device's words may be in the wait. Another thread's agent that
+  answers a question is no device and does not bring the card back. Below Full access it also stays for
+  every turn a paired device sent, answered or steered. The mark lives in memory
+  on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
   (`same-thread` or `new-thread`) stores the level of the turn that set it
   up, as any routine an agent creates does, and arming an existing routine
   (`run-routine`) keeps the card at every level unless that routine is in the

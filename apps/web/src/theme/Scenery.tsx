@@ -1,5 +1,7 @@
 import type { WorkspaceLayoutNode, WorkspaceTab } from "@octant/contracts/shell";
 import type { ResolvedAppBackground } from "@octant/domain";
+import type { LandscapePrint } from "@octant/theme/landscape";
+import { endsAtItsSides } from "@octant/theme/landscape-frame";
 import {
   createContext,
   useContext,
@@ -9,7 +11,6 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import type { LandscapePrint } from "./landscape";
 import { SomethingWaitsContext } from "./somethingWaits";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
@@ -33,13 +34,6 @@ const WIDTH_STEP = 240;
 const HEIGHT_STEP = 60;
 /** What a picture is composed around moves in these. */
 const PLACE_STEP = 40;
-
-/** The ones composed for where the frame ends: things stand at their sides, or a ribbon runs from one to the other. */
-const WITH_SIDES: ReadonlySet<string> = new Set<LandscapePrint["kind"]>([
-  "lighthouse",
-  "undersea",
-  "signal",
-]);
 
 const stepped = (value: number, step: number): number => Math.ceil(value / step) * step;
 
@@ -136,7 +130,7 @@ function Landscape(props: {
     return () => observer.disconnect();
   }, [light, whole]);
   const height = pose === "low" ? LOW : Math.max(whole ? 0 : RISEN, room.height);
-  const aside = WITH_SIDES.has(landscape.kind) ? Math.max(PLACE_STEP, room.aside) : 0;
+  const aside = endsAtItsSides(landscape.kind) ? Math.max(PLACE_STEP, room.aside) : 0;
   const words = whole ? room.words : "";
   const moves = whole && props.scenery.moves;
   useEffect(() => {
@@ -145,7 +139,7 @@ function Landscape(props: {
     let stop: (() => void) | undefined;
     let cancelled = false;
     void import("./landscapePrint")
-      .then(({ filling, keepLandscape }) => {
+      .then(({ fillingWindow, keepLandscape }) => {
         if (cancelled) return;
         const compose = (dot: number): LandscapePrint => {
           // As many dots on each side of the light, so half the picture is whole pixels.
@@ -160,7 +154,7 @@ function Landscape(props: {
             cell: dot,
             levels: effect.levels,
             ...(whole
-              ? { ...filling(height), waits, ...(quiet === undefined ? {} : { quiet }) }
+              ? { ...fillingWindow(height), waits, ...(quiet === undefined ? {} : { quiet }) }
               : { pose, height, composed: pose === "low" ? LOW : RISEN }),
             ...(aside === 0 ? {} : { aside }),
           };

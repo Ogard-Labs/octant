@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { fieldPaint } from "../ui/fieldPaint";
 import { Text, TextInput } from "../ui/Text";
 import {
   importMobileCanvasHtml,
@@ -45,7 +46,7 @@ const TOO_LARGE = MOBILE_COPY.canvasImportTooLarge(CANVAS_HTML_IMPORT_MAX_BYTES 
  * the file and reports back what was removed.
  */
 export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [source, setSource] = useState<Source>("file");
   const [file, setFile] = useState<{ readonly html: string; readonly fileName?: string }>();
   const [pasted, setPasted] = useState("");
@@ -230,11 +231,8 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
                   styles.input,
                   styles.paste,
                   mobileTypography.mono,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.control,
-                  },
+                  fieldPaint(colors),
+                  { color: colors.textPrimary },
                 ]}
                 testID="mobile-canvas-import-paste"
                 value={pasted}
@@ -246,14 +244,7 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
               onChangeText={setTitle}
               placeholder={MOBILE_COPY.canvasImportTitleLabel}
               placeholderTextColor={colors.textSecondary}
-              style={[
-                styles.input,
-                {
-                  color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                  backgroundColor: colors.control,
-                },
-              ]}
+              style={[styles.input, fieldPaint(colors), { color: colors.textPrimary }]}
               testID="mobile-canvas-import-title"
               value={title}
             />
@@ -289,8 +280,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: mobileSpacing.sm,
     paddingVertical: mobileSpacing.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
   },
   paste: { minHeight: 140, textAlignVertical: "top" },
 });

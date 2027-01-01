@@ -4,6 +4,7 @@ import { Alert, ScrollView, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { mobileId } from "../runtime/mobileId";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { fieldPaint } from "../ui/fieldPaint";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
@@ -91,9 +92,8 @@ export function ThreadCollectionEditor(props: {
         style={{
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
-          backgroundColor: colors.control,
-          borderRadius: radii.md,
-          padding: space.md,
+          ...fieldPaint(colors),
+          padding: 12,
         }}
       />
       <ListNote

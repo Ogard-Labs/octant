@@ -1,19 +1,22 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useMemo, useState } from "react";
 import type { NewThreadWorkspace } from "@octant/contracts";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
+import { StartScenery } from "../navigation/pageScenery";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
-import { ChoicePill } from "../ui/ChoicePill";
+import { ChoicePill, PILL_HEIGHT } from "../ui/ChoicePill";
 import { ComposerSurface } from "../ui/ComposerSurface";
 import { FloatingComposer } from "../ui/FloatingComposer";
+import { FootCard } from "../ui/FootCard";
+import { FileMark } from "../ui/FileMark";
 import { Icon } from "../ui/Icon";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ListRow, ListSection } from "../ui/NativeChrome";
@@ -118,7 +121,7 @@ export function NewThreadScreen(props: {
           alignItems: "center",
           gap: space.sm,
         },
-        sourceLink: { flexShrink: 1, minHeight: 48, justifyContent: "center" },
+        sourceLink: { flexShrink: 1, minHeight: PILL_HEIGHT, justifyContent: "center" },
         files: { gap: space.sm },
         file: {
           maxWidth: 230,
@@ -132,8 +135,30 @@ export function NewThreadScreen(props: {
           borderColor: colors.edge,
           backgroundColor: colors.control,
         },
-        notice: { gap: 4 },
-        source: { flexDirection: "row", alignItems: "center", gap: 6 },
+        drafts: { gap: 4 },
+        // What the person reads here stands on the message box's own material,
+        // never straight on the picture.
+        notes: { padding: space.md, borderRadius: radii.md, gap: space.sm },
+        source: {
+          alignSelf: "flex-start",
+          maxWidth: "100%",
+          minHeight: PILL_HEIGHT,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: 12,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
+        },
+        sourceOpen: {
+          flexShrink: 1,
+          minHeight: PILL_HEIGHT,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+        },
         placementReason: {
           color: colors.textSecondary,
           fontSize: typography.caption.fontSize,
@@ -144,14 +169,7 @@ export function NewThreadScreen(props: {
           fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
-        confirmCard: {
-          padding: space.md,
-          borderRadius: radii.md,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.edge,
-          backgroundColor: colors.surface,
-          gap: space.sm,
-        },
+        confirm: { gap: space.sm },
         confirmActions: {
           flexDirection: "row",
           flexWrap: "wrap",
@@ -203,7 +221,8 @@ export function NewThreadScreen(props: {
     [colors],
   );
 
-  const keyboard = useKeyboardHeight() > 0;
+  const keyboardHeight = useKeyboardHeight();
+  const keyboard = keyboardHeight > 0;
   const largeText = useTextScale() >= LARGE_TEXT;
   const coordinator = page.coordinator?.enabled === true;
   // Give the destination controls the space of the opening question while
@@ -229,6 +248,11 @@ export function NewThreadScreen(props: {
   const [addingProject, setAddingProject] = useState(false);
   const projectComputers = useProjectComputers();
   const canAddProject = projectComputers.length > 0 && !page.creating;
+  const told =
+    page.placementDisabledReason !== undefined ||
+    page.pendingPromptLink !== undefined ||
+    page.draftNotice !== undefined ||
+    page.error !== undefined;
   const fileStatus = (id: string) => {
     switch (page.attachments.progress.get(id)) {
       case "uploaded":
@@ -242,6 +266,26 @@ export function NewThreadScreen(props: {
     }
   };
   const hostChosen = page.hosts.length > 1 && page.selectedHostId !== undefined;
+  // Worked out from sizes: a browser tells of no view that only moves.
+  const [room, setRoom] = useState<LayoutRectangle>();
+  const [foot, setFoot] = useState<LayoutRectangle>();
+  const [words, setWords] = useState<LayoutRectangle>();
+  const start = useMemo(() => {
+    if (room === undefined || foot === undefined || words === undefined) return undefined;
+    const lift = Math.max(0, keyboardHeight - insets.bottom);
+    const height = room.height - lift;
+    return {
+      width: room.width,
+      height,
+      covered: insets.bottom,
+      lift,
+      words: {
+        middle: (height - foot.height) / 2,
+        width: words.width,
+        height: words.height,
+      },
+    };
+  }, [foot, insets.bottom, keyboardHeight, room, words]);
   return (
     <ScreenBody style={styles.page} testID="mobile-new-thread-screen">
       {props.stageBar === undefined ? (
@@ -253,404 +297,426 @@ export function NewThreadScreen(props: {
           subtitle={keyboard ? destination : undefined}
         />
       )}
-      <KeyboardPage leaves={insets.bottom} style={styles.fill}>
-        <ScrollView
-          contentContainerStyle={styles.hero}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          style={styles.fill}
-        >
-          <View style={styles.question} testID="mobile-home-composer-context">
-            {showHeading ? (
-              <Text
-                accessibilityRole="header"
-                maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
-                style={styles.headline}
-              >
-                {coordinator ? t("New coordinator") : t("What would you like to do?")}
-              </Text>
-            ) : null}
-            {coordinator ? (
-              <Text style={styles.contextText}>
-                {t("One thread plans the work and hands it to workers.")}
-              </Text>
-            ) : null}
-            {page.projects.length === 0 && !canAddProject ? (
-              <Text style={styles.contextText} testID="mobile-home-composer-project-label">
-                {folderless ? t("Without a folder") : projectLabel}
-              </Text>
-            ) : (
-              <ChoicePill
-                action={
-                  canAddProject
-                    ? {
-                        label: ADD_PROJECT_COPY.addProject,
-                        icon: "add",
-                        onPress: () => setAddingProject(true),
-                      }
-                    : undefined
-                }
-                look="title"
-                onSelect={page.onSelectProject}
-                options={
-                  page.canStartWithoutFolder
-                    ? [
-                        { id: WITHOUT_FOLDER_OPTION_ID, label: t("Without a folder") },
-                        ...page.projects,
-                      ]
-                    : page.projects
-                }
-                selectedLabel={folderless ? projectLabel : undefined}
-                selected={page.selectedProjectId ?? (folderless ? WITHOUT_FOLDER_OPTION_ID : "")}
-                testID="mobile-home-composer-project-label"
-                title={page.selectedProjectId === undefined ? projectLabel : MOBILE_COPY.projects}
-              />
-            )}
-            {folderless &&
-            page.canStartWithoutFolder &&
-            (page.projects.length > 0 || canAddProject) ? (
-              <Text style={styles.contextText}>{t("Without a folder")}</Text>
-            ) : null}
-            {page.selectedProjectId === NO_PROJECT_OPTION_ID ? (
-              <Text style={styles.contextText}>
-                {t("A private folder is created when you send.")}
-              </Text>
-            ) : null}
-            <View style={styles.host}>
-              {hostChosen || page.placementLabel !== undefined ? (
-                <Text style={styles.contextText}>{MOBILE_COPY.newThreadOn}</Text>
-              ) : null}
-              {hostChosen && page.selectedHostId !== undefined ? (
-                <ChoicePill
-                  look="quiet"
-                  onSelect={page.onSelectHost}
-                  options={page.hosts}
-                  selected={page.selectedHostId}
-                  testID="mobile-home-composer-host-label"
-                  title={MOBILE_COPY.workspaces}
-                />
-              ) : (
+      <KeyboardPage
+        leaves={insets.bottom}
+        onLayout={(event) => setRoom(event.nativeEvent.layout)}
+        style={styles.fill}
+      >
+        {/* Inside what the keyboard leaves, so the picture rides up with the page. */}
+        <View style={styles.fill}>
+          <StartScenery page={start} />
+          <ScrollView
+            contentContainerStyle={styles.hero}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            style={styles.fill}
+          >
+            <View
+              onLayout={(event) => setWords(event.nativeEvent.layout)}
+              style={styles.question}
+              testID="mobile-home-composer-context"
+            >
+              {showHeading ? (
                 <Text
-                  accessibilityLabel={page.placementLabel ?? MOBILE_COPY.newThreadNoComputer}
-                  numberOfLines={1}
-                  style={styles.contextText}
-                  testID="mobile-home-composer-host-label"
+                  accessibilityRole="header"
+                  maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
+                  style={styles.headline}
                 >
-                  {page.placementLabel ?? MOBILE_COPY.newThreadNoComputer}
+                  {coordinator ? t("New coordinator") : t("What would you like to do?")}
                 </Text>
+              ) : null}
+              {coordinator ? (
+                <Text style={styles.contextText}>
+                  {t("One thread plans the work and hands it to workers.")}
+                </Text>
+              ) : null}
+              {page.projects.length === 0 && !canAddProject ? (
+                <Text style={styles.contextText} testID="mobile-home-composer-project-label">
+                  {folderless ? t("Without a folder") : projectLabel}
+                </Text>
+              ) : (
+                <ChoicePill
+                  action={
+                    canAddProject
+                      ? {
+                          label: ADD_PROJECT_COPY.addProject,
+                          icon: "add",
+                          onPress: () => setAddingProject(true),
+                        }
+                      : undefined
+                  }
+                  look="title"
+                  onSelect={page.onSelectProject}
+                  options={
+                    page.canStartWithoutFolder
+                      ? [
+                          { id: WITHOUT_FOLDER_OPTION_ID, label: t("Without a folder") },
+                          ...page.projects,
+                        ]
+                      : page.projects
+                  }
+                  selectedLabel={folderless ? projectLabel : undefined}
+                  selected={page.selectedProjectId ?? (folderless ? WITHOUT_FOLDER_OPTION_ID : "")}
+                  testID="mobile-home-composer-project-label"
+                  title={page.selectedProjectId === undefined ? projectLabel : MOBILE_COPY.projects}
+                />
               )}
+              {folderless &&
+              page.canStartWithoutFolder &&
+              (page.projects.length > 0 || canAddProject) ? (
+                <Text style={styles.contextText}>{t("Without a folder")}</Text>
+              ) : null}
+              {page.selectedProjectId === NO_PROJECT_OPTION_ID ? (
+                <Text style={styles.contextText}>
+                  {t("A private folder is created when you send.")}
+                </Text>
+              ) : null}
+              <View style={styles.host}>
+                {hostChosen || page.placementLabel !== undefined ? (
+                  <Text style={styles.contextText}>{MOBILE_COPY.newThreadOn}</Text>
+                ) : null}
+                {hostChosen && page.selectedHostId !== undefined ? (
+                  <ChoicePill
+                    look="quiet"
+                    onSelect={page.onSelectHost}
+                    options={page.hosts}
+                    selected={page.selectedHostId}
+                    testID="mobile-home-composer-host-label"
+                    title={MOBILE_COPY.workspaces}
+                  />
+                ) : (
+                  <Text
+                    accessibilityLabel={page.placementLabel ?? MOBILE_COPY.newThreadNoComputer}
+                    numberOfLines={1}
+                    style={styles.contextText}
+                    testID="mobile-home-composer-host-label"
+                  >
+                    {page.placementLabel ?? MOBILE_COPY.newThreadNoComputer}
+                  </Text>
+                )}
+              </View>
             </View>
-          </View>
-        </ScrollView>
+          </ScrollView>
 
-        {/* What must be read to send stands with the composer, above the keys:
+          {/* What must be read to send stands with the composer, above the keys:
             in the middle of the page it went out of sight wherever the
             keyboard left the question no room. */}
-        <View style={styles.foot}>
-          {page.promptLinkNotice === undefined ? null : (
-            <View pointerEvents="none" style={styles.passing}>
-              <ComposerSurface contentStyle={styles.passingContent} radius={22}>
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={styles.contextText}
-                  testID="mobile-new-thread-prompt-link-notice"
-                >
-                  {tShared(page.promptLinkNotice)}
-                </Text>
-              </ComposerSurface>
-            </View>
-          )}
-          <View style={styles.above}>
-            {page.checkout === undefined ? null : (
-              <View style={styles.checkoutRow} testID="mobile-new-thread-checkout">
-                {page.checkout.allowsWorkspaceChoice ? (
-                  <ChoicePill
-                    onSelect={page.checkout.onSelectWorkspace}
-                    options={WORKSPACES}
-                    selected={page.checkout.workspace}
-                    testID="mobile-new-thread-workspace"
-                    title={MOBILE_COPY.newCodeWhere}
+          <View onLayout={(event) => setFoot(event.nativeEvent.layout)} style={styles.foot}>
+            {page.promptLinkNotice === undefined ? null : (
+              <View pointerEvents="none" style={styles.passing}>
+                <ComposerSurface contentStyle={styles.passingContent} radius={22}>
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={styles.contextText}
+                    testID="mobile-new-thread-prompt-link-notice"
+                  >
+                    {tShared(page.promptLinkNotice)}
+                  </Text>
+                </ComposerSurface>
+              </View>
+            )}
+            <View style={styles.above}>
+              {page.checkout === undefined ? null : (
+                <View style={styles.checkoutRow} testID="mobile-new-thread-checkout">
+                  {page.checkout.allowsWorkspaceChoice ? (
+                    <ChoicePill
+                      onSelect={page.checkout.onSelectWorkspace}
+                      options={WORKSPACES}
+                      selected={page.checkout.workspace}
+                      testID="mobile-new-thread-workspace"
+                      title={MOBILE_COPY.newCodeWhere}
+                    />
+                  ) : null}
+                  <ToolButton
+                    label={t`Options · ${optionCount}`}
+                    accessibilityLabel={[t("Options"), before, page.coordinator ? role : undefined]
+                      .filter(Boolean)
+                      .join(", ")}
+                    onPress={() => showOptions(true)}
+                    testID="mobile-new-thread-options"
                   />
-                ) : null}
-                <ToolButton
-                  label={t`Options · ${optionCount}`}
-                  accessibilityLabel={[t("Options"), before, page.coordinator ? role : undefined]
-                    .filter(Boolean)
-                    .join(", ")}
-                  onPress={() => showOptions(true)}
-                  testID="mobile-new-thread-options"
-                />
-              </View>
-            )}
-            {page.checkout === undefined && page.coordinator !== undefined ? (
-              <View style={styles.source}>
-                <ChoicePill
-                  neutral="thread"
-                  onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
-                  options={THREAD_ROLES}
-                  selected={page.coordinator.enabled ? "coordinator" : "thread"}
-                  testID="mobile-new-thread-coordinator"
-                  title={t("Role")}
-                />
-              </View>
-            ) : null}
-            {page.attachments.held.length === 0 &&
-            page.attachments.missing.names.length === 0 ? null : (
-              <ScrollView
-                horizontal
-                keyboardShouldPersistTaps="handled"
-                style={{ flexGrow: 0 }}
-                contentContainerStyle={styles.files}
-                testID="mobile-new-thread-attachments"
-              >
-                <MissingDraftFiles {...page.attachments.missing} />
-                {page.attachments.held.map((file) => (
-                  <View key={file.id} style={styles.file}>
-                    <Icon color={colors.textTertiary} name="document-attach-outline" size={15} />
-                    <Text numberOfLines={1} style={styles.contextText}>
-                      {file.displayName}
-                    </Text>
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      style={{
-                        ...typography.meta,
-                        color:
-                          page.attachments.progress.get(file.id) === "failed"
-                            ? colors.danger
-                            : colors.textSecondary,
-                      }}
-                    >
-                      {fileStatus(file.id)}
-                    </Text>
-                    <Pressable
-                      disabled={page.creating}
-                      accessibilityLabel={MOBILE_COPY.attachRemove(file.displayName)}
-                      accessibilityRole="button"
-                      hitSlop={12}
-                      onPress={() => page.attachments.onRemove(file.id)}
-                      testID={`mobile-new-thread-attachment-remove-${file.id}`}
-                    >
-                      <Icon color={colors.textTertiary} name="close-circle" size={16} />
-                    </Pressable>
-                  </View>
-                ))}
-              </ScrollView>
-            )}
-            {page.linkedBranch === undefined ? null : (
-              <View style={styles.source} testID="mobile-new-thread-linked-branch">
-                <Icon color={colors.textSecondary} name="git-branch-outline" size={15} />
-                <Text numberOfLines={1} style={styles.contextText}>
-                  {t`Base branch · ${page.linkedBranch}`}
-                </Text>
-                {page.onClearLinkedBranch === undefined ? null : (
-                  <Pressable
-                    accessibilityLabel={t`Remove base branch ${page.linkedBranch}`}
-                    accessibilityRole="button"
-                    disabled={page.creating}
-                    hitSlop={10}
-                    onPress={page.onClearLinkedBranch}
-                    testID="mobile-new-thread-linked-branch-clear"
-                  >
-                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
-                  </Pressable>
-                )}
-              </View>
-            )}
-            {page.terminalSession === undefined ? null : (
-              <View style={styles.source} testID="mobile-new-thread-terminal-session">
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={8}
-                  onPress={page.terminalSession.onOpenPicker}
-                  style={styles.source}
-                  testID="mobile-new-thread-terminal-session-open"
-                >
-                  <Icon color={colors.textSecondary} name="terminal-outline" size={15} />
-                  <Text numberOfLines={1} style={styles.contextText}>
-                    {page.terminalSession.selectedTitle === undefined
-                      ? t("From terminal session…")
-                      : t`From session · ${page.terminalSession.selectedTitle}`}
-                  </Text>
-                </Pressable>
-                {page.terminalSession.selectedTitle === undefined ? null : (
-                  <Pressable
-                    accessibilityLabel={t("Remove terminal session")}
-                    accessibilityRole="button"
-                    hitSlop={10}
-                    onPress={page.terminalSession.onClear}
-                    testID="mobile-new-thread-terminal-session-clear"
-                  >
-                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
-                  </Pressable>
-                )}
-              </View>
-            )}
-            {page.sourceLabel === undefined ? null : (
-              <View style={styles.source} testID="mobile-home-composer-source">
-                <Icon color={colors.textTertiary} name="checkmark-circle-outline" size={16} />
-                {issue && props.onOpenIssue ? (
-                  <Pressable
-                    accessibilityRole="link"
-                    accessibilityLabel={t`Open ${page.sourceLabel}`}
-                    style={styles.sourceLink}
-                    onPress={() => props.onOpenIssue?.(issue)}
-                    testID="mobile-new-thread-source-issue"
-                  >
-                    <Text numberOfLines={1} style={[styles.contextText, { color: colors.accent }]}>
-                      {page.sourceLabel}
-                    </Text>
-                  </Pressable>
-                ) : (
-                  <Text numberOfLines={1} style={styles.contextText}>
-                    {page.sourceLabel}
-                  </Text>
-                )}
-                <Pressable
-                  accessibilityLabel={t`Remove ${page.sourceLabel}`}
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  onPress={page.onRemoveSource}
-                  testID="mobile-home-composer-source-remove"
-                >
-                  <Icon color={colors.textTertiary} name="close-circle" size={16} />
-                </Pressable>
-              </View>
-            )}
-            {page.placementDisabledReason === undefined ? null : (
-              <View style={styles.notice}>
-                <Text selectable style={styles.placementReason}>
-                  {tShared(page.placementDisabledReason)}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  hitSlop={10}
-                  onPress={page.onRefreshHost}
-                  testID="mobile-home-composer-refresh-host"
-                >
-                  <Text style={styles.refresh}>{MOBILE_COPY.newThreadTryAgain}</Text>
-                </Pressable>
-              </View>
-            )}
-            {page.pendingPromptLink === undefined ? null : (
-              <View style={styles.confirmCard} testID="mobile-new-thread-prompt-link-confirm">
-                <Text style={styles.contextText}>
-                  {t(
-                    "A draft is already open. Open the linked prompt in its place? Your current draft stays in Drafts.",
-                  )}
-                </Text>
-                <View style={styles.confirmActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={page.creating}
-                    onPress={page.pendingPromptLink.onReplace}
-                    style={({ pressed }) => [
-                      styles.confirmPrimary,
-                      page.creating
-                        ? { opacity: 0.5 }
-                        : pressed
-                          ? styles.confirmPressed
-                          : undefined,
-                    ]}
-                    testID="mobile-new-thread-prompt-link-replace"
-                  >
-                    <Text style={styles.confirmPrimaryLabel}>{t("Replace draft")}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={page.creating}
-                    onPress={page.pendingPromptLink.onKeep}
-                    style={({ pressed }) => [
-                      styles.confirmSecondary,
-                      page.creating
-                        ? { opacity: 0.5 }
-                        : pressed
-                          ? styles.confirmPressed
-                          : undefined,
-                    ]}
-                    testID="mobile-new-thread-prompt-link-keep"
-                  >
-                    <Text style={styles.confirmSecondaryLabel}>{t("Keep current draft")}</Text>
-                  </Pressable>
                 </View>
-              </View>
-            )}
-            {page.savedDrafts.length === 0 ? null : (
-              <View style={styles.notice} testID="mobile-new-thread-saved-drafts">
-                {page.savedDrafts.map((draft) => (
-                  <View
-                    key={draft.id}
-                    style={styles.savedDraftRow}
-                    testID={`mobile-new-thread-saved-draft-${draft.id}`}
-                  >
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={page.creating}
-                      onPress={draft.onRestore}
-                      style={styles.fill}
-                      testID={`mobile-new-thread-saved-draft-restore-${draft.id}`}
-                    >
+              )}
+              {page.checkout === undefined && page.coordinator !== undefined ? (
+                <View style={styles.checkoutRow}>
+                  <ChoicePill
+                    neutral="thread"
+                    onSelect={(id) => page.coordinator?.onToggle(id === "coordinator")}
+                    options={THREAD_ROLES}
+                    selected={page.coordinator.enabled ? "coordinator" : "thread"}
+                    testID="mobile-new-thread-coordinator"
+                    title={t("Role")}
+                  />
+                </View>
+              ) : null}
+              {page.attachments.held.length === 0 &&
+              page.attachments.missing.names.length === 0 ? null : (
+                <ScrollView
+                  horizontal
+                  keyboardShouldPersistTaps="handled"
+                  style={{ flexGrow: 0 }}
+                  contentContainerStyle={styles.files}
+                  testID="mobile-new-thread-attachments"
+                >
+                  <MissingDraftFiles {...page.attachments.missing} />
+                  {page.attachments.held.map((file) => (
+                    <View key={file.id} style={styles.file}>
+                      <FileMark path={file.displayName} size={15} />
                       <Text numberOfLines={1} style={styles.contextText}>
-                        {t`Draft: ${
-                          draft.prompt.trim().length > 0
-                            ? draft.prompt.trim()
-                            : draft.attachmentCount === 1
-                              ? t`${draft.attachmentCount} attachment`
-                              : t`${draft.attachmentCount} attachments`
-                        }`}
+                        {file.displayName}
                       </Text>
-                    </Pressable>
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={{
+                          ...typography.meta,
+                          color:
+                            page.attachments.progress.get(file.id) === "failed"
+                              ? colors.danger
+                              : colors.textSecondary,
+                        }}
+                      >
+                        {fileStatus(file.id)}
+                      </Text>
+                      <Pressable
+                        disabled={page.creating}
+                        accessibilityLabel={MOBILE_COPY.attachRemove(file.displayName)}
+                        accessibilityRole="button"
+                        hitSlop={12}
+                        onPress={() => page.attachments.onRemove(file.id)}
+                        testID={`mobile-new-thread-attachment-remove-${file.id}`}
+                      >
+                        <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </ScrollView>
+              )}
+              {page.linkedBranch === undefined ? null : (
+                <View style={styles.source} testID="mobile-new-thread-linked-branch">
+                  <Icon color={colors.textSecondary} name="git-branch-outline" size={15} />
+                  <Text numberOfLines={1} style={styles.contextText}>
+                    {t`Base branch · ${page.linkedBranch}`}
+                  </Text>
+                  {page.onClearLinkedBranch === undefined ? null : (
                     <Pressable
-                      accessibilityLabel={t("Discard saved draft")}
+                      accessibilityLabel={t`Remove base branch ${page.linkedBranch}`}
                       accessibilityRole="button"
                       disabled={page.creating}
                       hitSlop={10}
-                      onPress={draft.onDiscard}
-                      testID={`mobile-new-thread-saved-draft-discard-${draft.id}`}
+                      onPress={page.onClearLinkedBranch}
+                      testID="mobile-new-thread-linked-branch-clear"
                     >
                       <Icon color={colors.textTertiary} name="close-circle" size={16} />
                     </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-            {page.draftNotice === undefined ? null : (
-              <Text style={styles.contextText} testID="mobile-new-thread-draft-notice">
-                {tShared(page.draftNotice)}
-              </Text>
-            )}
-            {page.error === undefined ? null : (
-              <Text selectable style={styles.error}>
-                {tShared(page.error)}
-              </Text>
-            )}
+                  )}
+                </View>
+              )}
+              {page.terminalSession === undefined ? null : (
+                <View style={styles.source} testID="mobile-new-thread-terminal-session">
+                  <Pressable
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={page.terminalSession.onOpenPicker}
+                    style={styles.sourceOpen}
+                    testID="mobile-new-thread-terminal-session-open"
+                  >
+                    <Icon color={colors.textSecondary} name="terminal-outline" size={15} />
+                    <Text numberOfLines={1} style={styles.contextText}>
+                      {page.terminalSession.selectedTitle === undefined
+                        ? t("From terminal session…")
+                        : t`From session · ${page.terminalSession.selectedTitle}`}
+                    </Text>
+                  </Pressable>
+                  {page.terminalSession.selectedTitle === undefined ? null : (
+                    <Pressable
+                      accessibilityLabel={t("Remove terminal session")}
+                      accessibilityRole="button"
+                      hitSlop={10}
+                      onPress={page.terminalSession.onClear}
+                      testID="mobile-new-thread-terminal-session-clear"
+                    >
+                      <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                    </Pressable>
+                  )}
+                </View>
+              )}
+              {page.sourceLabel === undefined ? null : (
+                <View style={styles.source} testID="mobile-home-composer-source">
+                  <Icon color={colors.textTertiary} name="checkmark-circle-outline" size={16} />
+                  {issue && props.onOpenIssue ? (
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel={t`Open ${page.sourceLabel}`}
+                      hitSlop={8}
+                      style={styles.sourceLink}
+                      onPress={() => props.onOpenIssue?.(issue)}
+                      testID="mobile-new-thread-source-issue"
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.contextText, { color: colors.accent }]}
+                      >
+                        {page.sourceLabel}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Text numberOfLines={1} style={styles.contextText}>
+                      {page.sourceLabel}
+                    </Text>
+                  )}
+                  <Pressable
+                    accessibilityLabel={t`Remove ${page.sourceLabel}`}
+                    accessibilityRole="button"
+                    hitSlop={10}
+                    onPress={page.onRemoveSource}
+                    testID="mobile-home-composer-source-remove"
+                  >
+                    <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                  </Pressable>
+                </View>
+              )}
+              {page.savedDrafts.length === 0 ? null : (
+                <View style={styles.drafts} testID="mobile-new-thread-saved-drafts">
+                  {page.savedDrafts.map((draft) => (
+                    <View
+                      key={draft.id}
+                      style={styles.savedDraftRow}
+                      testID={`mobile-new-thread-saved-draft-${draft.id}`}
+                    >
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={page.creating}
+                        onPress={draft.onRestore}
+                        style={styles.fill}
+                        testID={`mobile-new-thread-saved-draft-restore-${draft.id}`}
+                      >
+                        <Text numberOfLines={1} style={styles.contextText}>
+                          {t`Draft: ${
+                            draft.prompt.trim().length > 0
+                              ? draft.prompt.trim()
+                              : draft.attachmentCount === 1
+                                ? t`${draft.attachmentCount} attachment`
+                                : t`${draft.attachmentCount} attachments`
+                          }`}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityLabel={t("Discard saved draft")}
+                        accessibilityRole="button"
+                        disabled={page.creating}
+                        hitSlop={10}
+                        onPress={draft.onDiscard}
+                        testID={`mobile-new-thread-saved-draft-discard-${draft.id}`}
+                      >
+                        <Icon color={colors.textTertiary} name="close-circle" size={16} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {told ? (
+                <FootCard style={styles.notes}>
+                  {page.placementDisabledReason === undefined ? null : (
+                    <View style={styles.drafts}>
+                      <Text selectable style={styles.placementReason}>
+                        {tShared(page.placementDisabledReason)}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        hitSlop={10}
+                        onPress={page.onRefreshHost}
+                        testID="mobile-home-composer-refresh-host"
+                      >
+                        <Text style={styles.refresh}>{MOBILE_COPY.newThreadTryAgain}</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                  {page.pendingPromptLink === undefined ? null : (
+                    <View style={styles.confirm} testID="mobile-new-thread-prompt-link-confirm">
+                      <Text style={styles.contextText}>
+                        {t(
+                          "A draft is already open. Open the linked prompt in its place? Your current draft stays in Drafts.",
+                        )}
+                      </Text>
+                      <View style={styles.confirmActions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={page.creating}
+                          onPress={page.pendingPromptLink.onReplace}
+                          style={({ pressed }) => [
+                            styles.confirmPrimary,
+                            page.creating
+                              ? { opacity: 0.5 }
+                              : pressed
+                                ? styles.confirmPressed
+                                : undefined,
+                          ]}
+                          testID="mobile-new-thread-prompt-link-replace"
+                        >
+                          <Text style={styles.confirmPrimaryLabel}>{t("Replace draft")}</Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={page.creating}
+                          onPress={page.pendingPromptLink.onKeep}
+                          style={({ pressed }) => [
+                            styles.confirmSecondary,
+                            page.creating
+                              ? { opacity: 0.5 }
+                              : pressed
+                                ? styles.confirmPressed
+                                : undefined,
+                          ]}
+                          testID="mobile-new-thread-prompt-link-keep"
+                        >
+                          <Text style={styles.confirmSecondaryLabel}>
+                            {t("Keep current draft")}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  )}
+                  {page.draftNotice === undefined ? null : (
+                    <Text style={styles.contextText} testID="mobile-new-thread-draft-notice">
+                      {tShared(page.draftNotice)}
+                    </Text>
+                  )}
+                  {page.error === undefined ? null : (
+                    <Text selectable style={styles.error}>
+                      {tShared(page.error)}
+                    </Text>
+                  )}
+                </FootCard>
+              ) : null}
+            </View>
+            <FloatingComposer
+              autoFocus={autoFocus}
+              busy={page.creating}
+              busyLabel={page.waits ? WAITING_FILES_COPY.keeping : MOBILE_COPY.newThreadCreating}
+              sendLabel={page.waits ? WAITING_FILES_COPY.newThreadSend : undefined}
+              sendHeld={page.attachments.missing.names.length > 0}
+              editable={page.editable}
+              inserts={page.inserts}
+              openInsertRef={page.openInsertRef}
+              agentMentionScope={page.agentMentionScope}
+              providerDirectory={page.providerDirectory}
+              modelDriverKind={page.modelDriverKind}
+              modelLabel={page.modelLabel}
+              onChangeText={page.onChangePrompt}
+              {...(page.attachments.onPressAttach === undefined
+                ? {}
+                : { onPressAttach: page.attachments.onPressAttach })}
+              onPressModel={page.onPressModel}
+              onSubmit={page.onSubmit}
+              placeholder={MOBILE_COPY.composerHome}
+              slashCommands={page.slashCommands}
+              slashProviderLabel={page.slashProviderLabel}
+              testID="mobile-new-thread-composer"
+              typedScope={page.typedScope}
+              value={page.prompt}
+              voice={page.voice}
+            />
           </View>
-          <FloatingComposer
-            autoFocus={autoFocus}
-            busy={page.creating}
-            busyLabel={page.waits ? WAITING_FILES_COPY.keeping : MOBILE_COPY.newThreadCreating}
-            sendLabel={page.waits ? WAITING_FILES_COPY.newThreadSend : undefined}
-            sendHeld={page.attachments.missing.names.length > 0}
-            editable={page.editable}
-            inserts={page.inserts}
-            openInsertRef={page.openInsertRef}
-            agentMentionScope={page.agentMentionScope}
-            providerDirectory={page.providerDirectory}
-            modelDriverKind={page.modelDriverKind}
-            modelLabel={page.modelLabel}
-            onChangeText={page.onChangePrompt}
-            {...(page.attachments.onPressAttach === undefined
-              ? {}
-              : { onPressAttach: page.attachments.onPressAttach })}
-            onPressModel={page.onPressModel}
-            onSubmit={page.onSubmit}
-            placeholder={MOBILE_COPY.composerHome}
-            slashCommands={page.slashCommands}
-            slashProviderLabel={page.slashProviderLabel}
-            testID="mobile-new-thread-composer"
-            typedScope={page.typedScope}
-            value={page.prompt}
-            voice={page.voice}
-          />
         </View>
       </KeyboardPage>
       {page.checkout && optionsOpen ? (

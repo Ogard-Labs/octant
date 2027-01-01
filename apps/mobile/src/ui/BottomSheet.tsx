@@ -19,6 +19,8 @@ import { Text } from "./Text";
 import { BottomSheet as SystemSheet } from "@expo/ui/community/bottom-sheet";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { space, typography, useTheme } from "../../design-system";
+import { OwnGround } from "../../design-system/theme";
+import { PageFootContext } from "../navigation/pageFoot";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import { sheetsClosing } from "./sheetsClosing";
@@ -69,9 +71,20 @@ const HEIGHTS: Record<SheetSize, { snapPoints?: string[]; enableDynamicSizing: b
 
 /**
  * The platform's own sheet: on iOS the system sheet with its grabber, heights
- * and swipe; on Android the Material bottom sheet.
+ * and swipe; on Android the Material bottom sheet. The landscape is the page's,
+ * so a sheet over it has the colours of its own ground.
  */
 export function BottomSheet(props: BottomSheetProps) {
+  return (
+    <OwnGround>
+      <PageFootContext value={undefined}>
+        <Sheet {...props} />
+      </PageFootContext>
+    </OwnGround>
+  );
+}
+
+function Sheet(props: BottomSheetProps) {
   const { colors, scheme, surfaceStyle } = useTheme();
   const [sheet] = useState(() => Symbol("sheet"));
   const onCloseRef = useRef(props.onClose);

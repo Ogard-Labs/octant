@@ -192,7 +192,7 @@ function PendingOneUseCredentialCard(
           {linked ? t("Enter token manually") : t("Use 1Password reference")}
         </Text>
       </Pressable>
-      <View style={[styles.inputRow, { backgroundColor: colors.instrumentWell }]}>
+      <View style={[styles.inputRow, { backgroundColor: colors.field }]}>
         <TextInput
           accessibilityLabel={linked ? t("1Password field reference") : card.label}
           autoCapitalize="none"

@@ -30,7 +30,7 @@ import { ActionMenu } from "../ui/ActionMenu";
 import { askFirst } from "../ui/askFirst";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { statusInk } from "../ui/statusPresentation";
+import { stateWordInk } from "../ui/statusPresentation";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { Fact, OutcomeNote } from "./AutomationFields";
@@ -253,7 +253,7 @@ export function AutomationDetail(props: {
                 style={[
                   styles.stateText,
                   {
-                    color: statusInk(AUTOMATION_RUN_PRESENTATION[active.lifecycle].tone, colors),
+                    color: stateWordInk(AUTOMATION_RUN_PRESENTATION[active.lifecycle].tone, colors),
                   },
                 ]}
               >
@@ -572,7 +572,7 @@ function RunRow(props: {
     >
       <View style={styles.runHead}>
         <StateMark state={state} />
-        <Text style={[typography.detail, { color: statusInk(state.tone, colors) }]}>
+        <Text style={[typography.detail, { color: stateWordInk(state.tone, colors) }]}>
           {tShared(state.label)}
         </Text>
         <Text style={[typography.meta, styles.when, { color: colors.textTertiary }]}>

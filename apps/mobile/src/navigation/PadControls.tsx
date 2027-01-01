@@ -13,6 +13,7 @@ import type { MobileIconName } from "../ui/symbols";
 import { columnFoot, controlsColumn, headRoom } from "./columns";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { orderedPlaces, type Destination, type MobilePlaceId } from "./places";
+import { SceneryBeside } from "./scene";
 import { StageTopTone } from "./stageTop";
 
 /**
@@ -77,11 +78,12 @@ export function PadControls(props: PadControlsProps) {
   const paddingTop = inStrip ? statusItems : headRoom(props.topInset, roundSize);
   const paddingBottom = columnFoot(props.insets.bottom);
   const transparentGround = props.backgroundVisible === true;
+  // Over anything but a picture they stand on the workbench's own ground.
   const columnBackground = transparentGround
     ? reduceTransparency
       ? colors.stageVeilDense
       : colors.stageVeil
-    : colors.canvas;
+    : "transparent";
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -238,6 +240,7 @@ export function PadControls(props: PadControlsProps) {
 
   return (
     <View style={styles.column} testID="mobile-pad-controls">
+      <SceneryBeside />
       <StageTopTone />
       {inStrip ? <StatusArea onHeight={setStatusItems} /> : null}
       <ScrollView

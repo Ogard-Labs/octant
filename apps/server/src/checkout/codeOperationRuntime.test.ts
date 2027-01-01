@@ -13604,13 +13604,13 @@ describe("CodeOperationRuntime", () => {
   it("leaves a pull request GitHub never confirmed waiting rather than ready", async () => {
     const fixture = runtimeFixture({
       pullRequestTarget: true,
-      gitObservation: readyGitObservation([
+      gitRemotes: [
         {
           name: "origin",
           fetchUrl: "https://github.com/octant/octant.git",
           pushUrl: "https://github.com/octant/octant.git",
         },
-      ]),
+      ],
       pullRequestPort: {
         ensure: async () => ({ status: "unavailable" }),
         observeReview: async () => ({ status: "unavailable" }),
@@ -13629,7 +13629,11 @@ describe("CodeOperationRuntime", () => {
       authorization: { kind: "approved", approvalId: operationId(101) },
     });
 
-    expect(created).toMatchObject({ kind: "pull-request-state", state: "unavailable" });
+    expect(created).toEqual({
+      kind: "pull-request-state",
+      operationId: delivery,
+      state: "unavailable",
+    });
     expect(fixture.runtimeWorks()).toEqual([
       { id: String(delivery), kind: "delivery", state: "running" },
       { id: String(delivery), kind: "delivery", state: "ambiguous" },
@@ -13979,6 +13983,7 @@ describe("CodeOperationRuntime", () => {
         readonly projectForgeChoices?: {
           readonly comments: boolean;
           readonly defaultBranchPush: boolean;
+          readonly ownBranchReplace: boolean;
         };
         readonly nativeApproval?: boolean;
         /** Whether the thread has read outside content; absent, the host cannot tell. */
@@ -13988,6 +13993,8 @@ describe("CodeOperationRuntime", () => {
         readonly resolvePullRequestTarget?: Parameters<
           typeof createCodeOperationRuntime
         >[0]["resolvePullRequestTarget"];
+        /** What the port answers a change to the title, body or draft state. */
+        readonly textUpdate?: "updated" | "pr-observation-unavailable" | "pr-update-unavailable";
       },
     ) {
       const done = { status: "done" as const };
@@ -14042,7 +14049,12 @@ describe("CodeOperationRuntime", () => {
             }),
         pullRequestPort: {
           ensure: async () => ({ status: "unavailable" }),
-          update: async () => ({ status: "none" }),
+          update: async () =>
+            overrides.textUpdate === undefined
+              ? { status: "none" }
+              : overrides.textUpdate === "updated"
+                ? { status: "updated", pullRequest: identity }
+                : { status: "unavailable", code: overrides.textUpdate },
           observeReview: async () => ({ status: "unavailable" }),
           locate,
           actions,
@@ -14227,7 +14239,7 @@ describe("CodeOperationRuntime", () => {
         // gate that let the claim through; the post itself still checks the level.
         for (const comments of [false, true]) {
           const { fixture, actions } = actionFixture({
-            projectForgeChoices: { comments, defaultBranchPush: false },
+            projectForgeChoices: { comments, defaultBranchPush: false, ownBranchReplace: false },
           });
           fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy }));
           expect(
@@ -14253,7 +14265,7 @@ describe("CodeOperationRuntime", () => {
       const gated = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
       const allowed = actionFixture({
         approved: false,
-        projectForgeChoices: { comments: true, defaultBranchPush: false },
+        projectForgeChoices: { comments: true, defaultBranchPush: false, ownBranchReplace: false },
         readOutsideContent: false,
       });
       allowed.fixture.setThread(gated);
@@ -14269,7 +14281,11 @@ describe("CodeOperationRuntime", () => {
         actionFixture({
           approved: false,
           standing: ["project"],
-          projectForgeChoices: { comments: false, defaultBranchPush: true },
+          projectForgeChoices: {
+            comments: false,
+            defaultBranchPush: true,
+            ownBranchReplace: false,
+          },
           readOutsideContent: false,
         }),
       ]) {
@@ -14283,7 +14299,7 @@ describe("CodeOperationRuntime", () => {
 
       // Plan stays read-only whatever the Project chose.
       const plan = actionFixture({
-        projectForgeChoices: { comments: true, defaultBranchPush: false },
+        projectForgeChoices: { comments: true, defaultBranchPush: false, ownBranchReplace: false },
       });
       plan.fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" }));
       for (const authorization of [base.authorization, { kind: "full-access" } as const]) {
@@ -14302,7 +14318,7 @@ describe("CodeOperationRuntime", () => {
         body: "Looks right.",
         authorization: { kind: "standing", allowedBy: "project" } as const,
       };
-      const choices = { comments: true, defaultBranchPush: false };
+      const choices = { comments: true, defaultBranchPush: false, ownBranchReplace: false };
       const gated = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
 
       // Marked, or a host that cannot tell: the stored choice does not stand
@@ -14435,6 +14451,120 @@ describe("CodeOperationRuntime", () => {
         .runtimeWorks()
         .filter((work) => work.id === String(operationId(id)))
         .at(-1)?.state;
+
+    const unread = async () => ({ status: "unavailable" as const });
+    const lost = async () => ({ status: "unavailable" as const, reason: "unavailable" as const });
+    it.each([
+      ["a merge refused while its checks run", "merge", { requiredChecks: "pending" }, "failed"],
+      ["a merge of a pull request that could not be read", "merge", { summary: unread }, "failed"],
+      ["a merge whose answer was lost", "merge", { merge: lost }, "ambiguous"],
+      ["a comment with no open pull request", "comment", { located: "none" }, "failed"],
+      [
+        "a comment whose pull request was not found out",
+        "comment",
+        { located: "unread" },
+        "failed",
+      ],
+      ["a comment whose answer was lost", "comment", { comment: lost }, "ambiguous"],
+      [
+        "a new title never sent, since the pull request could not be read",
+        "title",
+        { textUpdate: "pr-observation-unavailable" },
+        "failed",
+      ],
+      [
+        "a new title whose answer was lost",
+        "title",
+        { textUpdate: "pr-update-unavailable" },
+        "ambiguous",
+      ],
+      // Nothing says later whether it landed, so it must not hold the thread for good.
+      [
+        "a lost comment nothing can settle",
+        "comment",
+        { comment: lost, ownComments: unread },
+        "interrupted",
+      ],
+    ] as const)(
+      "holds the thread only for a step that may have landed: %s",
+      async (_case, kind, given, ends) => {
+        const { located, requiredChecks, ...actionsGiven } = {
+          located: "found",
+          requiredChecks: "passing",
+          ...given,
+        } as const;
+        const { fixture, locate } = actionFixture({
+          standing: ["project"],
+          requiredChecks: async () => requiredChecks,
+          ...(actionsGiven as object),
+        });
+        try {
+          if (located !== "found")
+            locate.mockResolvedValue({
+              status: located === "none" ? "none" : "unavailable",
+            } as never);
+          await fixture.runtime.execute(windowId, {
+            ...(kind === "merge"
+              ? { kind: "merge-pull-request" as const, method: "squash" as const, headSha: head }
+              : kind === "title"
+                ? { kind: "update-pull-request" as const, title: "New title" }
+                : { kind: "comment-pull-request" as const, body: "Looks right." }),
+            ...scope(170),
+            authorization: approved(171),
+          });
+          expect(latestState(fixture, 170)).toBe(ends);
+          expect(fixture.boardActivity().awaitingInput).toBe(ends === "ambiguous");
+        } finally {
+          fixture.close();
+        }
+      },
+    );
+
+    it("says a comment GitHub never confirmed may be there, so it is not sent twice", async () => {
+      for (const given of [{}, { ownComments: unread }]) {
+        const { fixture } = actionFixture({ comment: lost, ...given });
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "comment-pull-request",
+            ...scope(172),
+            body: "Looks right.",
+            authorization: approved(173),
+          }),
+        ).toMatchObject({
+          kind: "operation-failed",
+          failure: { message: expect.stringContaining("may already be posted") },
+        });
+        fixture.close();
+      }
+    });
+
+    it.each([
+      [
+        "a label the repository lacks",
+        { editLabels: async () => ({ status: "refused", reason: "label-not-found" }) },
+        "failed",
+      ],
+      ["a lost answer about the labels", { editLabels: lost }, "ambiguous"],
+    ] as const)(
+      "says the new title is on GitHub when only the labels stop: %s",
+      async (_case, given, ends) => {
+        const { fixture } = actionFixture({ textUpdate: "updated", ...(given as object) });
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "update-pull-request",
+            ...scope(174),
+            title: "New title",
+            addLabels: ["bug"],
+            authorization: approved(175),
+          }),
+        ).toMatchObject({
+          kind: "operation-failed",
+          failure: { message: expect.stringContaining("is on GitHub") },
+        });
+        expect(latestState(fixture, 174)).toBe(ends);
+        fixture.close();
+      },
+    );
 
     it.each([
       ["already reached the pull request", true, 1, "completed"],
@@ -15025,7 +15155,11 @@ describe("CodeOperationRuntime", () => {
 
       it("lets an ordinary push reach the default branch when the Project allows it, never a force", async () => {
         const fixture = runtimeFixture({
-          projectForgeChoices: { comments: false, defaultBranchPush: true },
+          projectForgeChoices: {
+            comments: false,
+            defaultBranchPush: true,
+            ownBranchReplace: false,
+          },
         });
         const allowed = await fixture.runtime.execute(windowId, {
           ...to("development"),
@@ -18919,8 +19053,12 @@ function runtimeFixture(options: {
   >[0]["resolvePullRequestTarget"];
   /** The standing merge permissions the stored choices give the thread. */
   standingMergeAllowance?: ReadonlyArray<"project" | "routine">;
-  /** The Project's stored choices for comments and default-branch pushes. */
-  projectForgeChoices?: { readonly comments: boolean; readonly defaultBranchPush: boolean };
+  /** The Project's stored choices for comments and pushes. */
+  projectForgeChoices?: {
+    readonly comments: boolean;
+    readonly defaultBranchPush: boolean;
+    readonly ownBranchReplace: boolean;
+  };
   repositoryTestDiscovery?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["repositoryTestDiscovery"];
@@ -19569,7 +19707,11 @@ function runtimeFixture(options: {
       ? {}
       : {
           projectForgeChoices: () =>
-            options.projectForgeChoices ?? { comments: false, defaultBranchPush: false },
+            options.projectForgeChoices ?? {
+              comments: false,
+              defaultBranchPush: false,
+              ownBranchReplace: false,
+            },
         }),
     resolvePullRequestTarget:
       options.resolvePullRequestTarget ??
@@ -22461,10 +22603,17 @@ describe("the threads tool on checkout turns", () => {
     /** The commit the remote holds for the branch; left out, it has no such branch. */
     readonly remoteOid?: string;
     readonly executionPolicy?: "full-access";
+    /** The Project lets agents replace their own branch. */
+    readonly ownBranchReplace?: boolean;
+    /** Git says the push made the branch on the remote. */
+    readonly createdBranch?: true;
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
-    const gitPush = vi.fn(async () => ({ status: "applied" as const }));
+    const gitPush = vi.fn(async () => ({
+      status: "applied" as const,
+      ...(input.createdBranch === undefined ? {} : { createdBranch: input.createdBranch }),
+    }));
     const remotes = [
       {
         name: "origin",
@@ -22502,10 +22651,21 @@ describe("the threads tool on checkout turns", () => {
         // GitHub names the base as the repository's default branch.
         actions: { defaultBranch: async () => "development" } as never,
       },
+      ...(input.ownBranchReplace === undefined
+        ? {}
+        : {
+            projectForgeChoices: {
+              comments: false,
+              defaultBranchPush: false,
+              ownBranchReplace: input.ownBranchReplace,
+            },
+          }),
       // `stack-two` is checked out in a second worktree of the repository.
       // `trunk`, the repository's default branch, is checked out in a third.
       gitBranchWorktree: async (_root, branch) =>
-        branch === "stack-two" || branch === "trunk"
+        branch === "stack-two" ||
+        branch === "trunk" ||
+        (branch === "feature/runtime" && input.ownBranchReplace !== undefined)
           ? {
               status: "checked-out",
               oid: "c".repeat(40),
@@ -22602,6 +22762,31 @@ describe("the threads tool on checkout turns", () => {
         ),
       );
       expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it.each([
+    ["made the branch on the remote", { createdBranch: true }],
+    ["found one of that name there", {}],
+  ] as const)("keeps on a push's record whether it %s", async (_case, made) => {
+    const turn = await createTurn({ strict: () => false, operation: 1_402, ...made });
+    try {
+      const pushed = () =>
+        readCheckoutRuntimeWorks(turn.fixture.connection, threadId)
+          .map((entry) => entry.work)
+          .filter((work) => work.remoteStep?.kind === "push");
+      // The agent's push ends as the person's does: nothing waits for it after.
+      await vi.waitFor(() => expect(pushed()).toMatchObject([{ state: "completed" }]));
+      expect(pushed()[0]?.remoteStep).toEqual({
+        kind: "push",
+        remote: "origin",
+        remoteRef: "refs/heads/feature/runtime",
+        commitOid: expect.any(String),
+        ...made,
+      });
     } finally {
       await turn.fixture.runtime.close();
       turn.fixture.close();
@@ -22796,6 +22981,37 @@ describe("the threads tool on checkout turns", () => {
       }
     },
   );
+
+  it("force-push shows no card where the Project lets agents replace their own branch", async () => {
+    const replaced = "e".repeat(40);
+    const turn = await createTurn({
+      strict: () => false,
+      operation: 1_490,
+      remoteOid: replaced,
+      ownBranchReplace: true,
+      toolInput: { operation: "force-push", expectedHeadSha: replaced },
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: false,
+            resultJson: expect.stringContaining('"allowedBy":"project"'),
+          }),
+        ),
+      );
+      expect(await turn.cards()).toBe(0);
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.objectContaining({ force: { mode: "with-lease", expectedRemoteOid: replaced } }),
+        undefined,
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
 
   it("a host that cannot tell whether the thread is Strict asks before create", async () => {
     const turn = await createTurn({ operation: 1_430 });

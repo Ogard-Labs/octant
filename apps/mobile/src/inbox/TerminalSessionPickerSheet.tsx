@@ -32,7 +32,7 @@ const PROVIDER_NAMES: Readonly<Record<TerminalSessionSummary["provider"], string
  * text handoff from that session.
  */
 export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [loading, setLoading] = useState(false);
   const [sessions, setSessions] = useState<ReadonlyArray<TerminalSessionSummary>>([]);
   const [error, setError] = useState<string>();

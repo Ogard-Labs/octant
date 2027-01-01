@@ -735,7 +735,7 @@ export interface CodeOperationRuntimeOptions {
   /** A thread's agent opened its pull request through the pull-request tool. */
   readonly onPullRequestCreated?: (threadId: ThreadId) => void;
   readonly onPullRequestOpened?: CodeOperationServiceOptions["onPullRequestOpened"];
-  /** The Project's stored choices for comments and default-branch pushes; absent reads neither. */
+  /** The Project's stored choices for comments and pushes; absent reads none. */
   readonly projectForgeChoices?: (thread: ThreadWithCheckout) => ProjectForgeChoices;
   /**
    * Where a thread was moved into its own worktree from, when it was. A turn
@@ -2483,7 +2483,9 @@ export function createCodeOperationRuntime(
       ? {}
       : { resolveProfileSkills: options.resolveProfileSkills }),
   });
-  turns.bindService(service);
+  turns.bindService(service, (windowId, command, executeOptions) =>
+    checkoutCommands.executeForAgent(service, windowId, command, executeOptions),
+  );
   /**
    * The session the thread's next turn would resume, with nothing a turn would
    * refuse: the same provider, checkout, and model (or one the provider can
@@ -5070,6 +5072,13 @@ function handoffRefusalMessage(refusal: HandoffRefusal): string {
   }
 }
 
+/** Runs a command one of Octant's own tools sends for an agent. */
+type ExecuteForAgent = (
+  windowId: WindowId,
+  command: CodeOperationCommand,
+  options?: CodeOperationExecuteOptions,
+) => Promise<CodeOperationResult>;
+
 class RuntimeTurnController implements CodeOperationTurnPort {
   readonly #options: CodeOperationRuntimeOptions;
   readonly #events: CodeOperationEventStore;
@@ -5081,6 +5090,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   readonly #runtimeWork: CheckoutRuntimeWorkRecorder;
   readonly #observeRuntimeWorkOutcome: (outcome: CheckoutRuntimeWorkRecordOutcome) => void;
   #service: CodeOperationService | undefined;
+  #executeForAgent: ExecuteForAgent | undefined;
   readonly #runner: CheckoutTurnRunner;
   readonly #ownership: CheckoutTurnOwnership<ActiveTurn>;
   // Full access may open without approval, but recovery still needs the
@@ -5133,8 +5143,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#observeRuntimeWorkOutcome = input.observeRuntimeWorkOutcome;
   }
 
-  bindService(service: CodeOperationService): void {
+  bindService(service: CodeOperationService, executeForAgent: ExecuteForAgent): void {
     this.#service = service;
+    this.#executeForAgent = executeForAgent;
   }
 
   holdsTurn(threadId: string): boolean {
@@ -9286,6 +9297,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#options.supportsAcpClientCapabilities?.(active.thread) === true;
     const sets: Array<AppManagedToolSet | undefined> = [];
     const service = this.#service;
+    const executeForAgent = this.#executeForAgent;
     const folders = [active.providerRoot, ...active.extraFolders];
     const verification = turnVerification(async (purpose, signal) => {
       const working = await folderVerification(this.#git, folders, signal);
@@ -9305,7 +9317,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         incomplete: working.incomplete === true || changedFiles.truncated,
       };
     });
-    if (supportsAppManagedTools && service !== undefined) {
+    if (supportsAppManagedTools && service !== undefined && executeForAgent !== undefined) {
       const delegatedBrowserTools =
         active.routineRun === undefined
           ? undefined
@@ -9402,6 +9414,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             return (
               current !== undefined &&
               this.#options.projectForgeChoices?.(current).comments === true
+            );
+          },
+          projectAllowsOwnBranchReplace: () => {
+            const current = this.#effectiveThread(active.windowId, active.thread.id);
+            return (
+              current !== undefined &&
+              this.#options.projectForgeChoices?.(current).ownBranchReplace === true
             );
           },
           ...(this.#options.linkedIssues === undefined
@@ -9639,7 +9658,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             ? {}
             : { recordExternalContentIngestion: this.#options.recordExternalContentIngestion }),
           executeOperation: (windowId, command, scope) =>
-            service.execute(windowId, command, scope === undefined ? {} : scope),
+            executeForAgent(windowId, command, scope === undefined ? {} : scope),
           terminal: {
             read: (windowId, input) => service.readTerminal(windowId, input),
             interrupt: (windowId, input) => service.interruptTerminal(windowId, input),

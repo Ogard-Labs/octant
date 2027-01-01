@@ -774,7 +774,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         // On its own page each set of switches stands on a surface of its own.
         group: onComputerPage
           ? {
-              backgroundColor: colors.surfaceElevatedSolid,
+              backgroundColor: colors.surfaceSolid,
               borderColor: colors.edge,
               borderRadius: radii.md,
               borderWidth: StyleSheet.hairlineWidth,
