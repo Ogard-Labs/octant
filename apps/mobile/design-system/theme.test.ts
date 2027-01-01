@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_THEME_SETTINGS, decodeThemeSettings } from "@octant/contracts/theme";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "@octant/theme/color";
+import { contrastRatio, hexToOklch } from "@octant/theme/color";
+import { resolveEditorColorProjection } from "@octant/theme/editor-colors";
 import { THEME_PRESETS } from "@octant/theme";
 import { getDefaultToken } from "@octant/theme/tokens";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
@@ -33,6 +34,23 @@ function mobileSurfaces(colors: ThemeColors): ReadonlyArray<string> {
     colors.control,
     colors.selection,
   ];
+}
+
+/**
+ * Whether the phone draws in the desktop's own ink. A touch screen has fills the
+ * window does not, and an ink too faint for one of them is taken further from the
+ * page in the same hue: a shade, and never another colour.
+ */
+function sameInk(phone: string, desktop: string, page: string): boolean {
+  if (phone === desktop) return true;
+  const [own, theirs] = [hexToOklch(phone), hexToOklch(desktop)];
+  const turn = Math.abs(own.h - theirs.h) % 360;
+  return (
+    contrastRatio(phone, page) >= contrastRatio(desktop, page) &&
+    Math.abs(own.l - theirs.l) < 0.05 &&
+    Math.abs(own.c - theirs.c) < 0.02 &&
+    (Math.min(own.c, theirs.c) < 0.02 || Math.min(turn, 360 - turn) < 2)
+  );
 }
 
 describe("mobile theme resolution", () => {
@@ -156,39 +174,83 @@ describe("mobile theme resolution", () => {
       ] as const)
         expect(colors[role], `${scheme} ${role}`).toBe(desktop(group, name, scheme));
     }
-    // The same holds for every palette both of them have.
+    // The same holds for every palette both of them have, in either style.
+    const otherColours: Array<string> = [];
     for (const { id, supportedModes } of THEME_PRESETS) {
       for (const scheme of supportedModes) {
-        const settings = decodeThemeSettings({
-          ...DEFAULT_THEME_SETTINGS,
-          mode: scheme,
-          lightPresetId: id,
-          darkPresetId: id,
-        });
-        const { painted, surfaces } = resolveEffectiveTokens(settings, scheme === "dark");
-        const colors = colorsForScheme(scheme, "colour", settings);
-        expect(
-          {
-            page: colors.canvas,
-            card: colors.surfaceSolid,
-            messageBox: colors.composer,
-            asks: colors.decision,
-            floats: colors.surfaceElevatedSolid,
-            sidebar: colors.sidebar,
-            strong: colors.textStrong,
-          },
-          `${id} ${scheme}`,
-        ).toEqual({
-          page: surfaces.base,
-          card: surfaces.card,
-          messageBox: surfaces.composer,
-          asks: surfaces.composer,
-          floats: surfaces.popup,
-          sidebar: painted.sidebar,
-          strong: painted["text-strong"],
-        });
+        for (const style of ["default", "mono"] as const) {
+          const settings = decodeThemeSettings({
+            ...DEFAULT_THEME_SETTINGS,
+            mode: scheme,
+            style,
+            lightPresetId: id,
+            darkPresetId: id,
+          });
+          const resolved = resolveEffectiveTokens(settings, scheme === "dark");
+          const { painted, surfaces } = resolved;
+          const mono = style === "mono";
+          const colors = colorsForScheme(scheme, mono ? "mono" : "colour", settings);
+          const name = `${id} ${scheme} ${style}`;
+          expect(
+            {
+              page: colors.canvas,
+              card: colors.surfaceSolid,
+              messageBox: colors.composer,
+              asks: colors.decision,
+              floats: colors.surfaceElevatedSolid,
+              sidebar: colors.sidebar,
+              strong: colors.textStrong,
+              fill: colors.primary,
+              onFill: colors.primaryForeground,
+              line: colors.hairline,
+              strongLine: colors.hairlineStrong,
+            },
+            name,
+          ).toEqual({
+            page: surfaces.base,
+            card: surfaces.card,
+            messageBox: surfaces.composer,
+            asks: surfaces.composer,
+            floats: surfaces.popup,
+            sidebar: painted.sidebar,
+            strong: painted["text-strong"],
+            fill: painted.accent,
+            onFill: painted["primary-foreground"],
+            line: painted.border,
+            strongLine: painted["border-strong"],
+          });
+          const code = resolveEditorColorProjection(resolved);
+          for (const [role, ink] of Object.entries({
+            textPrimary: painted["text-primary"],
+            textSecondary: painted["text-secondary"],
+            textTertiary: painted["text-muted"],
+            danger: painted["danger-text"],
+            success: painted["success-text"],
+            warning: painted["warning-text"],
+            // Mono has what is under way in the quiet ink, and what a link says in the strong one.
+            progress: painted[mono ? "text-secondary" : "progress-text"],
+            link: painted[mono ? "text-strong" : "accent-text"],
+            paletteGreen: painted["palette-green"],
+            paletteOrange: painted["palette-orange"],
+            palettePurple: painted["palette-purple"],
+            paletteTeal: painted["palette-teal"],
+            paletteRed: painted["palette-red"],
+            paletteYellow: painted["palette-yellow"],
+            palettePink: painted["palette-pink"],
+            codeKeyword: code.codeKeyword,
+            codeString: code.codeString,
+            codeName: code.codeName,
+            codeValue: code.codeValue,
+            codeComment: code.codeComment,
+          } satisfies Partial<Record<keyof ThemeColors, string | undefined>>)) {
+            const own = colors[role as keyof ThemeColors];
+            if (ink === undefined || !sameInk(own, ink, surfaces.base))
+              otherColours.push(`${name} ${role}: ${own}, and ${ink} on the desktop`);
+          }
+        }
       }
     }
+    expect(otherColours).toEqual([]);
   });
 
   it("supports every local dual-mode theme preset in both schemes while clearing WCAG AA", () => {

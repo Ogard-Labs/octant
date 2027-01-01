@@ -1387,10 +1387,6 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           borderColor: colors.edge,
         },
         buttonPrimary: { backgroundColor: colors.send, borderColor: colors.send },
-        buttonDanger: {
-          backgroundColor: withAlpha(colors.danger, 0.12),
-          borderColor: colors.danger,
-        },
         buttonDisabled: { opacity: 0.45 },
         buttonText: {
           color: colors.textPrimary,
@@ -1471,7 +1467,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           gap: space.sm,
         },
         draftSummaryText: {
-          color: colors.accent,
+          color: colors.textStrong,
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
         },
@@ -1710,7 +1706,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         removeDraftLineComment(editingLineTarget.id);
                       }
                     }}
-                    style={[styles.button, styles.buttonDanger]}
+                    style={styles.button}
                     testID="mobile-pr-line-comment-remove"
                   >
                     <Text style={[styles.buttonText, styles.buttonDangerText]}>
@@ -1738,6 +1734,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               canReview && !editing && !actionBusy ? openDraftLineEditor : undefined
             }
             onPressLine={canReview && !actionBusy ? openLineComposer : undefined}
+            request
             testID="mobile-pr-unified-diff"
             truncated={observed?.diffTruncated === true}
           />
@@ -1937,7 +1934,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       accessibilityRole="button"
                       disabled={actionBusy}
                       onPress={() => removeDraftLineComment(draft.id)}
-                      style={[styles.button, styles.buttonDanger]}
+                      style={styles.button}
                       testID={`mobile-pr-draft-comment-remove-${draftIndex}`}
                     >
                       <Text style={[styles.buttonText, styles.buttonDangerText]}>
@@ -1993,7 +1990,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 onPress={() => setReviewPreview({ kind, headSha: reviewedHead, actor })}
                 style={[
                   styles.button,
-                  changes ? styles.buttonDanger : styles.buttonPrimary,
+                  changes ? null : styles.buttonPrimary,
                   disabled ? styles.buttonDisabled : null,
                 ]}
                 testID={`mobile-pr-action-${kind}`}

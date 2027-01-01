@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import type { ThemeSettings } from "@octant/contracts/theme";
+import type { TerminalColorProjection } from "@octant/theme/terminal-colors";
 import { pageGrounds, type PageGrounds } from "./pageGrounds";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
 import type {
@@ -24,6 +25,7 @@ import {
   colorsForScheme,
   hasActiveGroundPicture,
   openRowColors,
+  terminalColorsForScheme,
   type LitGrounds,
   type ThemeColors,
   type ThemeScheme,
@@ -44,6 +46,8 @@ export interface ThemeContextValue extends PageGrounds {
   readonly accentStyle: AccentStylePreference;
   readonly themePresetId: MobileThemePresetId;
   readonly customTheme?: MobileCustomTheme | undefined;
+  /** A theme that stands in for the phone's own: a computer's, or a Canvas's look. */
+  readonly followed?: ThemeSettings | undefined;
   readonly reduceTransparency: boolean;
   readonly increasedContrast: boolean;
   /** Whether a background picture is active after accessibility checks (Increase Contrast). */
@@ -209,6 +213,7 @@ export function PairedPalette(props: {
       });
     return {
       ...local,
+      followed: settings,
       accentStyle,
       surfaceStyle,
       increasedContrast,
@@ -261,6 +266,7 @@ export function CanvasLookPalette(props: {
     });
     return {
       ...local,
+      followed: look.settings,
       scheme: look.scheme,
       accentStyle: "colour",
       ...pageGrounds({
@@ -323,6 +329,21 @@ export function useRowColors(open: boolean): ThemeColors {
   const theme = useTheme();
   const { colors } = theme;
   return useMemo(() => (open ? openRow(theme) : colors), [colors, open, theme]);
+}
+
+/** What a terminal draws in, on the well it stands in. */
+export function useTerminalColors(): TerminalColorProjection {
+  const theme = useTheme();
+  const { accentStyle, customTheme, followed, increasedContrast, scheme, themePresetId } = theme;
+  const well = theme.colors.instrumentWell;
+  return useMemo(() => {
+    const own = terminalColorsForScheme(scheme, accentStyle, followed, {
+      customTheme,
+      increasedContrast,
+      presetId: themePresetId,
+    });
+    return { ...own, palette: { ...own.palette, background: well, cursorAccent: well } };
+  }, [accentStyle, customTheme, followed, increasedContrast, scheme, themePresetId, well]);
 }
 
 /** Optional theme access for leaves that may render outside ThemeProvider in tests. */

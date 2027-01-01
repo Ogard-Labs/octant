@@ -10,6 +10,7 @@ import {
   type ResolvedTheme,
 } from "@octant/theme/fallback";
 import { contrastRatio, hexToOklch, oklchToHex } from "@octant/theme/color";
+import { resolveEditorColorProjection } from "@octant/theme/editor-colors";
 import {
   mixHex,
   paintedRoles,
@@ -18,6 +19,10 @@ import {
   workspaceSurfaces,
 } from "@octant/theme/contrast";
 import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
+import {
+  resolveTerminalColorProjection,
+  type TerminalColorProjection,
+} from "@octant/theme/terminal-colors";
 import { GROUND_LIFT, GROUND_VEIL } from "./groundLegibility";
 import { withAlpha } from "./tone";
 import {
@@ -652,7 +657,7 @@ export function isMobileThemePresetId(value: unknown): value is MobileThemePrese
 }
 
 /** A theme as the desktop's window paints it: its surfaces, and every role on them. */
-type PaintedTheme = Pick<ResolvedTheme, "surfaces" | "painted">;
+type PaintedTheme = Pick<ResolvedTheme, "surfaces" | "tokens" | "painted">;
 
 /** The desktop's own sums for a theme that only the phone has. */
 function paintTheme(
@@ -661,7 +666,7 @@ function paintTheme(
   increasedContrast: boolean,
 ): PaintedTheme {
   const surfaces = workspaceSurfaces(tokens, scheme, { increasedContrast });
-  return { surfaces, painted: paintedRoles(tokens, surfaces, scheme) };
+  return { surfaces, tokens, painted: paintedRoles(tokens, surfaces, scheme) };
 }
 
 function resolveCustomThemeTokens(
@@ -797,8 +802,15 @@ export type ThemeColors = {
   forgeClosed: string;
   forgeMerged: string;
   forgeMuted: string;
+  /** In line to be merged: the host's amber. */
   forgeQueued: string;
   forgeProgress: string;
+  /** Code's hues, one set wherever it is read: the language's words, its text, what is named, plain values. */
+  codeKeyword: string;
+  codeString: string;
+  codeName: string;
+  codeValue: string;
+  codeComment: string;
   attention: string;
   backdrop: string;
   /** Legacy aliases */
@@ -987,7 +999,8 @@ function resolveMobileColors(
   );
 
   const monoTokens = MONO_STYLE_TOKENS[scheme];
-  const primary = mono ? (monoTokens.accent ?? strong) : token("accent");
+  // A theme that has a fill of its own keeps it in Mono, where only the inks turn neutral.
+  const primary = token("accent");
   const link = mono ? strong : readableAccent(token("accent-text"), scheme, grounds);
   const accent = mono ? strong : link;
   const accentForeground = pickContrastInk(accent, light ? "#0d0d0f" : "#0b0b0c", "#ffffff");
@@ -1009,15 +1022,44 @@ function resolveMobileColors(
   const paletteOrange = readableAccent(token("palette-orange"), scheme, grounds);
   const palettePurple = readableAccent(token("palette-purple"), scheme, grounds);
   const paletteTeal = readableAccent(token("palette-teal"), scheme, grounds);
-  const paletteRed = readableAccent(token("palette-red"), scheme, grounds);
-  const paletteYellow = readableAccent(token("palette-yellow"), scheme, grounds);
-  const palettePink = readableAccent(token("palette-pink"), scheme, grounds);
+  // These three are only ever marks, which need less contrast than words do, so a
+  // dark page has the desktop's own. On a light one a file's mark is lifted from
+  // here (`fileHue`) and has nothing to spare.
+  const markInk = (role: string) => {
+    const hue = token(role);
+    return !light && grounds.every((ground) => contrastRatio(hue, ground) >= 3)
+      ? hue
+      : readableAccent(hue, scheme, grounds);
+  };
+  const paletteRed = markInk("palette-red");
+  const paletteYellow = markInk("palette-yellow");
+  const palettePink = markInk("palette-pink");
 
   // Start with the desktop's repository colours. Allow for the 14% state
   // tint as well as the surfaces on which the same ink appears unfilled.
   const forgeGrounds = [...grounds, mixHex(shinesThrough ? stageLit : canvas, strong, 0.14)];
   const forgeInk = (onLight: string, onDark: string) =>
     readableAccent(light ? onLight : onDark, scheme, forgeGrounds);
+
+  const instrumentWell = light ? mixHex(card, wash, WASH.well) : mixHex(canvas, "#000000", 0.34);
+  // A reply and a diff draw code on a card, and an artifact in a well.
+  const code = resolveEditorColorProjection(
+    {
+      mode: scheme,
+      tokens: painted,
+      painted: {
+        ...painted,
+        workspace: card,
+        sidebar: instrumentWell,
+        control,
+        "addition-text": success,
+        "deletion-text": danger,
+        "text-primary": primaryText,
+        "text-muted": muted,
+      },
+    },
+    { increasedContrast },
+  );
 
   const glassFillThin = withAlpha(card, light ? 0.64 : 0.56);
   const glassFillRegular = withAlpha(card, light ? 0.8 : 0.72);
@@ -1046,7 +1088,7 @@ function resolveMobileColors(
     hairlineSoft: border,
     hairlineStrong: borderStrong,
     edge: increasedContrast ? borderStrong : "transparent",
-    instrumentWell: light ? mixHex(card, wash, WASH.well) : mixHex(canvas, "#000000", 0.34),
+    instrumentWell,
     // See-through, as the desktop's `--oct-fill-3`, so it stands off a page, a card and a sheet.
     field: withAlpha(wash, WASH.field),
     washInk: wash,
@@ -1087,9 +1129,7 @@ function resolveMobileColors(
     control,
     controlHover,
     controlPressed,
-    primaryForeground: mono
-      ? (monoTokens["primary-foreground"] ?? sendLabel)
-      : token("primary-foreground"),
+    primaryForeground: token("primary-foreground"),
     shadow: "#000000",
     paletteBlue,
     paletteOrange,
@@ -1116,9 +1156,14 @@ function resolveMobileColors(
     forgeClosed: forgeInk("#cf222e", "#f85149"),
     forgeMerged: forgeInk("#8250df", "#a371f7"),
     forgeMuted: forgeInk("#59636e", "#9198a1"),
-    // A merge that waits its turn and a check that runs are work under way.
-    forgeQueued: progress,
+    forgeQueued: forgeInk("#9a6700", "#d29922"),
+    // A check that runs is work under way.
     forgeProgress: progress,
+    codeKeyword: code.codeKeyword,
+    codeString: code.codeString,
+    codeName: code.codeName,
+    codeValue: code.codeValue,
+    codeComment: code.codeComment,
     attention: paletteBlue,
     backdrop: light ? "rgba(0, 0, 0, 0.30)" : "rgba(0, 0, 0, 0.58)",
     border,
@@ -1211,57 +1256,47 @@ export const darkColors: ThemeColors = resolveMobileColors("dark", "colour");
 /** @deprecated Prefer useTheme().colors — static light fallback for tests. */
 export const colors = lightColors;
 
-export function colorsForScheme(
+/** The theme that is chosen, and how it is shown. It is the phone's own where none is named. */
+function chosenTheme(
   scheme: ThemeScheme,
-  accentStyle: AccentStylePreference = "colour",
-  settings?: ThemeSettings,
-  options?: ThemeColorOptions,
-): ThemeColors {
+  accentStyle: AccentStylePreference,
+  settings: ThemeSettings | undefined,
+  options: ThemeColorOptions | undefined,
+): {
+  readonly theme: PaintedTheme | undefined;
+  readonly accentStyle: AccentStylePreference;
+  readonly increasedContrast: boolean;
+} {
   const increasedContrast =
     options?.increasedContrast === true || settings?.increasedContrast === true;
-  const surfaceStyle: SurfaceStylePreference = increasedContrast
-    ? "flat"
-    : (options?.surfaceStyle ?? "glass");
-  const shown = {
-    increasedContrast,
-    surfaceStyle,
-    overPicture: options?.overPicture === true && !increasedContrast,
-    lit: increasedContrast ? undefined : options?.lit,
-  };
   if (settings) {
     // Follow the computer's palette for the phone's current appearance. Mode,
     // wallpaper, type size and transparency remain native to this device.
     const effectiveSettings = increasedContrast
       ? { ...settings, mode: scheme, increasedContrast: true }
       : { ...settings, mode: scheme };
-    const resolved = resolveEffectiveTokens(effectiveSettings, scheme === "dark");
-    const effectiveAccent: AccentStylePreference =
-      settings.style === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(scheme, effectiveAccent, resolved, shown);
+    return {
+      theme: resolveEffectiveTokens(effectiveSettings, scheme === "dark"),
+      accentStyle: settings.style === "mono" || increasedContrast ? "mono" : "colour",
+      increasedContrast,
+    };
   }
 
   if (options?.customTheme !== undefined) {
     const { tokens, mono } = resolveCustomThemeTokens(scheme, options.customTheme);
-    const effectiveAccent: AccentStylePreference =
-      mono || accentStyle === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(
-      scheme,
-      effectiveAccent,
-      paintTheme(tokens, scheme, increasedContrast),
-      shown,
-    );
+    return {
+      theme: paintTheme(tokens, scheme, increasedContrast),
+      accentStyle: mono || accentStyle === "mono" || increasedContrast ? "mono" : "colour",
+      increasedContrast,
+    };
   }
 
   const presetId = options?.presetId;
   if (presetId !== undefined && presetId !== "system") {
     const extended = EXTENDED_PRESET_MAP.get(presetId);
     if (extended !== undefined) {
-      return resolveMobileColors(
-        scheme,
-        accentStyle,
-        paintTheme(extended.tokens[scheme] ?? {}, scheme, increasedContrast),
-        shown,
-      );
+      const theme = paintTheme(extended.tokens[scheme] ?? {}, scheme, increasedContrast);
+      return { theme, accentStyle, increasedContrast };
     }
     const localSettings = decodeThemeSettings({
       ...DEFAULT_THEME_SETTINGS,
@@ -1271,15 +1306,53 @@ export function colorsForScheme(
       lightPresetId: presetId,
       darkPresetId: presetId,
     });
-    const resolved = resolveEffectiveTokens(localSettings, scheme === "dark");
-    return resolveMobileColors(scheme, accentStyle, resolved, shown);
+    const theme = resolveEffectiveTokens(localSettings, scheme === "dark");
+    return { theme, accentStyle, increasedContrast };
   }
+  return { theme: undefined, accentStyle, increasedContrast };
+}
 
+export function colorsForScheme(
+  scheme: ThemeScheme,
+  accentStyle: AccentStylePreference = "colour",
+  settings?: ThemeSettings,
+  options?: ThemeColorOptions,
+): ThemeColors {
+  const chosen = chosenTheme(scheme, accentStyle, settings, options);
+  const { increasedContrast } = chosen;
+  const surfaceStyle: SurfaceStylePreference = increasedContrast
+    ? "flat"
+    : (options?.surfaceStyle ?? "glass");
+  const shown = {
+    increasedContrast,
+    surfaceStyle,
+    overPicture: options?.overPicture === true && !increasedContrast,
+    lit: increasedContrast ? undefined : options?.lit,
+  };
   const plain = !increasedContrast && !shown.overPicture && shown.lit === undefined;
-  if (accentStyle === "colour" && plain && surfaceStyle === "glass") {
+  if (chosen.theme === undefined && accentStyle === "colour" && plain && surfaceStyle === "glass") {
     return scheme === "dark" ? darkColors : lightColors;
   }
-  return resolveMobileColors(scheme, accentStyle, undefined, shown);
+  return resolveMobileColors(scheme, chosen.accentStyle, chosen.theme, shown);
+}
+
+/** What a terminal draws in, from the same theme. Its hues are a program's own, so Mono keeps them. */
+export function terminalColorsForScheme(
+  scheme: ThemeScheme,
+  accentStyle: AccentStylePreference,
+  settings?: ThemeSettings,
+  options?: ThemeColorOptions,
+): TerminalColorProjection {
+  const { increasedContrast, theme = safeFallbackTheme(scheme === "dark") } = chosenTheme(
+    scheme,
+    accentStyle,
+    settings,
+    options,
+  );
+  return resolveTerminalColorProjection(
+    { mode: scheme, tokens: theme.tokens, painted: theme.painted },
+    { increasedContrast },
+  );
 }
 
 export const space = {

@@ -137,8 +137,9 @@ the colour they stand on, at every setting of Glass
 
 **The phone** (`apps/mobile/design-system/tokens.ts`) reads the painted roles and surfaces, so
 it draws the same page, sidebar, cards, composer, inks and states in every theme, and its
-`theme.test.ts` holds it to `tokens.json` and to every preset. It works out only what a touch
-screen has and the window does not:
+`theme.test.ts` holds it to `tokens.json` and to every preset. Its code and its terminal take
+their hues from the projections the desktop's editor and terminal use. It works out only what a
+touch screen has and the window does not:
 
 - A control and a chosen item have no line round them, so their fill is moved until it stands
   off both the page and a card.
