@@ -78,7 +78,6 @@ import { HideAccountIdentitiesSettings } from "../settings/HideAccountIdentities
 import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
 import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   isSettingsSectionAvailable,
@@ -90,6 +89,7 @@ import { SettingsOutline } from "./SettingsOutline";
 import {
   SettingsNavigation,
   SettingsPageParts,
+  settingsOpenName,
   settingsPartsNamePage,
   type SettingsNavigationItem,
 } from "./SettingsNavigation";
@@ -189,7 +189,7 @@ import {
   settingId,
 } from "../settings/registry";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
-import { settingsPageOf, settingsPath } from "../settings/settingsPages";
+import { settingsPath } from "../settings/settingsPages";
 import { currentSettingsLink } from "../settings/movedSettings";
 import {
   AgentAutomationSettings,
@@ -279,7 +279,13 @@ import {
   PackageDownloadSettings,
 } from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
-import { InSettingsPageBar, SettingsPageBarPlace } from "../settings/SettingsPageBar";
+import { SettingsPageBarPlace } from "../settings/SettingsPageBar";
+import {
+  SettingsOwnParts,
+  useSettingsOwnParts,
+  type SettingsOwnPart,
+  type SettingsOwnPartsFrame,
+} from "../settings/SettingsPageTabs";
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
@@ -598,6 +604,7 @@ export function SettingsView(props: SettingsViewProps) {
   if (pendingDeepLink !== undefined && indexShown) setIndexShown(false);
   // Beside the sidebar the list stands in it, where the threads were.
   const listPlace = useSettingsListPlace();
+  const frame = useRef<HTMLElement>(null);
   const listColumn = useRef<HTMLDivElement>(null);
   const pageColumn = useRef<HTMLDivElement>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
@@ -606,6 +613,22 @@ export function SettingsView(props: SettingsViewProps) {
   const navigationScroll = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const keyboardInList = useRef<HTMLElement | null>(null);
+  // Beside the page the list has the open page's parts under its row. Where the
+  // two take turns they are tabs in the page's bar.
+  const [listBeside, setListBeside] = useState(true);
+  const isListBeside = () =>
+    [listColumn, navigationScroll, pageColumn].every((column) => isDrawn(column.current));
+  const readColumns = useEffectEvent(() => {
+    // Kept behind another place, Settings is as it was when it was last seen.
+    if (frame.current?.closest("[hidden]") == null) setListBeside(isListBeside());
+  });
+  useLayoutEffect(() => {
+    readColumns();
+    if (frame.current === null || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => readColumns());
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, [listPlace]);
   // A model endpoint's detail sub-page, which brings its own heading.
   const [harnessEndpoint, setHarnessEndpoint] = useState<string>();
   // A Provider catalog entry's setup sub-page, which brings its own heading.
@@ -633,6 +656,36 @@ export function SettingsView(props: SettingsViewProps) {
     setHarnessEndpoint(undefined);
     setCatalogEntry(undefined);
   }, []);
+  // What Computers & devices and Usage are read in: the parts each last said it
+  // has, and the one that is open. Another page opens on its first, and so does
+  // this one the next time.
+  const [ownParts, setOwnParts] = useState<
+    ReadonlyMap<SettingsSectionId, ReadonlyArray<SettingsOwnPart>>
+  >(new Map());
+  const [openOwnPart, setOpenOwnPart] = useState<{
+    readonly section: SettingsSectionId;
+    readonly id: string | undefined;
+  }>();
+  const partsPage = route.activeSection;
+  if (openOwnPart !== undefined && openOwnPart.section !== partsPage) setOpenOwnPart(undefined);
+  const activePart = openOwnPart?.section === partsPage ? openOwnPart.id : undefined;
+  const onOwnParts = useCallback(
+    (parts: ReadonlyArray<SettingsOwnPart>) =>
+      setOwnParts((current) => new Map(current).set(partsPage, parts)),
+    [partsPage],
+  );
+  const onOpenOwnPart = useCallback(
+    (id: string) => setOpenOwnPart({ section: partsPage, id }),
+    [partsPage],
+  );
+  const ownPartsFrame = useMemo<SettingsOwnPartsFrame>(
+    () => ({ open: activePart, onOpen: onOpenOwnPart, onParts: onOwnParts }),
+    [activePart, onOpenOwnPart, onOwnParts],
+  );
+  const openPart = (sectionId: SettingsSectionId, part?: string) => {
+    route.openSection(sectionId);
+    setOpenOwnPart({ section: sectionId, id: part });
+  };
   // Each names its page, since a page kept for its unsaved text still stands
   // behind the one in front.
   const [outline, setOutline] = useState<
@@ -760,9 +813,7 @@ export function SettingsView(props: SettingsViewProps) {
 
   const arrive = useEffectEvent(() => {
     // A page seen beside the list is the page a narrower Settings goes on showing.
-    if ([listColumn, navigationScroll, pageColumn].every((column) => isDrawn(column.current))) {
-      setIndexShown(false);
-    }
+    if (isListBeside()) setIndexShown(false);
     // A link to one setting puts focus on its row, and so does one to a page
     // that is a part of another now.
     const link = pendingDeepLink ?? props.initialDeepLink;
@@ -884,10 +935,16 @@ export function SettingsView(props: SettingsViewProps) {
   const hasQuery = props.search.trim() !== "";
   const navSections = filterSectionsForNavigator(availableSections, capabilities, props.search);
   const searchResults = searchSettings(availableSections, capabilities, props.search);
-  const navItems: SettingsNavigationItem[] = navSections.map((section) => ({
+  const namedWithParts = (section: SettingsSectionEntry): SettingsNavigationItem => ({
     id: section.id,
     label: section.label,
-  }));
+    own: ownParts.get(section.id),
+  });
+  const openPage = {
+    activePart,
+    activeSection: route.activeSection,
+    sections: availableSections.map(namedWithParts),
+  };
 
   const handleSearchSelect = (link: SettingsDeepLink) => {
     showPage(() => {
@@ -945,11 +1002,11 @@ export function SettingsView(props: SettingsViewProps) {
       : undefined;
   const currentSectionLabel = hasQuery
     ? "Search settings"
-    : (settingsPageOf(route.activeSection)?.label ?? "Settings");
-  const namedByParts = !hasQuery && settingsPartsNamePage(availableSections, route.activeSection);
+    : (settingsOpenName({ ...openPage, pagesOnly: !listBeside }) ?? "Settings");
+  const namedByParts = !hasQuery && !listBeside && settingsPartsNamePage(openPage);
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
-  }, [route.activeSection, listPlace]);
+  }, [route.activeSection, activePart, ownParts, listPlace]);
   // Escape goes one step at a time: what is open closes itself, then the
   // search clears, then Settings leaves. It is read here and not from the
   // window, so a key pressed in the rail beside it leaves Settings alone.
@@ -1013,14 +1070,18 @@ export function SettingsView(props: SettingsViewProps) {
       />
       <div className="settings-view__navigation-scroll" ref={navigationScroll} tabIndex={-1}>
         <SettingsNavigation
+          activePart={activePart}
           activeSection={route.activeSection}
-          onSelect={(sectionId) =>
+          // A new visit has the open page's parts in view and no others.
+          key={props.visit}
+          onSelect={(sectionId, part) =>
             showPage(() => {
               if (hasQuery) props.onSearchChange("");
-              route.openSection(sectionId);
+              openPart(sectionId, part);
             })
           }
-          sections={navItems}
+          pagesOnly={hasQuery || !listBeside}
+          sections={navSections.map(namedWithParts)}
         />
       </div>
       {listPlace === null || identity === null ? null : (
@@ -1036,6 +1097,7 @@ export function SettingsView(props: SettingsViewProps) {
       data-list={listPlace === null ? undefined : "sidebar"}
       data-view={hasQuery ? "search" : indexShown ? "index" : "page"}
       onKeyDown={onKeyDown}
+      ref={frame}
       // A press on a page's text or its empty ground keeps the keyboard in
       // Settings, so Escape still leaves it. The two columns that scroll take
       // it themselves, so the arrow keys and Page Down go on scrolling them.
@@ -1078,12 +1140,8 @@ export function SettingsView(props: SettingsViewProps) {
               activePageScope?.line !== undefined ? null : (
                 <ScopeIndicator scope={activeSectionScope} />
               )}
-              {hasQuery ? null : (
-                <SettingsPageParts
-                  activeSection={route.activeSection}
-                  onSelect={route.openSection}
-                  sections={availableSections}
-                />
+              {hasQuery || listBeside ? null : (
+                <SettingsPageParts {...openPage} onSelect={openPart} />
               )}
             </header>
             <div className="settings-view__bar-place" ref={setBarPlace} />
@@ -1156,46 +1214,51 @@ export function SettingsView(props: SettingsViewProps) {
                       }}
                     />
                   ) : (
-                    <SettingsOutlineRegistration.Provider value={registerSection}>
-                      <SettingsPageScope.Provider
-                        value={
-                          selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"
-                        }
-                      >
-                        <SettingsLinkedSetting.Provider value={route.focusedSetting}>
-                          <SettingsLinkedWhole.Provider value={linkedWhole}>
-                            <SecretStoresClientContext.Provider
-                              value={
-                                props.hostBridge?.worktreeFrontendReady === undefined
-                                  ? props.secretStoresClient
-                                  : undefined
-                              }
-                            >
-                              <ActiveSectionContent
-                                activeSection={route.activeSection}
-                                capabilities={capabilities}
-                                focusedSetting={route.focusedSetting}
-                                localProviderComputerLabel={localProviderComputerLabel}
-                                onApplyDeepLink={route.applyDeepLink}
-                                onHarnessEndpointChange={setHarnessEndpoint}
-                                onCatalogEntryChange={setCatalogEntry}
-                                onUsageRowsShownChange={setUsageRowsShown}
-                                onPhoneRowShownChange={setPhoneRowShown}
-                                onAutomationRowShownChange={setAutomationRowShown}
-                                onSelectProviderHost={selectProviderHost}
-                                harnessEndpointOpen={subPage !== undefined}
-                                catalogEntryOpen={catalogEntry !== undefined}
-                                integrationEntryPoints={integrationEntryPoints}
-                                props={{ ...savingProps, sandboxInitialScope: route.sandboxScope }}
-                                remoteProviderComputers={remoteProviderComputers}
-                                selectedProviderHostId={effectiveProviderHostId}
-                                selectedRemoteProviderHost={selectedRemoteProviderHost}
-                              />
-                            </SecretStoresClientContext.Provider>
-                          </SettingsLinkedWhole.Provider>
-                        </SettingsLinkedSetting.Provider>
-                      </SettingsPageScope.Provider>
-                    </SettingsOutlineRegistration.Provider>
+                    <SettingsOwnParts.Provider value={ownPartsFrame}>
+                      <SettingsOutlineRegistration.Provider value={registerSection}>
+                        <SettingsPageScope.Provider
+                          value={
+                            selectedRemoteProviderHost === undefined ? activeSectionScope : "remote"
+                          }
+                        >
+                          <SettingsLinkedSetting.Provider value={route.focusedSetting}>
+                            <SettingsLinkedWhole.Provider value={linkedWhole}>
+                              <SecretStoresClientContext.Provider
+                                value={
+                                  props.hostBridge?.worktreeFrontendReady === undefined
+                                    ? props.secretStoresClient
+                                    : undefined
+                                }
+                              >
+                                <ActiveSectionContent
+                                  activeSection={route.activeSection}
+                                  capabilities={capabilities}
+                                  focusedSetting={route.focusedSetting}
+                                  localProviderComputerLabel={localProviderComputerLabel}
+                                  onApplyDeepLink={route.applyDeepLink}
+                                  onHarnessEndpointChange={setHarnessEndpoint}
+                                  onCatalogEntryChange={setCatalogEntry}
+                                  onUsageRowsShownChange={setUsageRowsShown}
+                                  onPhoneRowShownChange={setPhoneRowShown}
+                                  onAutomationRowShownChange={setAutomationRowShown}
+                                  onSelectProviderHost={selectProviderHost}
+                                  harnessEndpointOpen={subPage !== undefined}
+                                  catalogEntryOpen={catalogEntry !== undefined}
+                                  integrationEntryPoints={integrationEntryPoints}
+                                  props={{
+                                    ...savingProps,
+                                    sandboxInitialScope: route.sandboxScope,
+                                  }}
+                                  remoteProviderComputers={remoteProviderComputers}
+                                  selectedProviderHostId={effectiveProviderHostId}
+                                  selectedRemoteProviderHost={selectedRemoteProviderHost}
+                                />
+                              </SecretStoresClientContext.Provider>
+                            </SettingsLinkedWhole.Provider>
+                          </SettingsLinkedSetting.Provider>
+                        </SettingsPageScope.Provider>
+                      </SettingsOutlineRegistration.Provider>
+                    </SettingsOwnParts.Provider>
                   )}
                 </SettingsPages>
               </SettingsPageBarPlace.Provider>
@@ -3749,7 +3812,7 @@ interface DiagnosticsReportsSectionProps extends SectionProps {
  * which does carry cost, a daily series, and a per-model share. The cost view
  * was reachable only from a per-thread link, so the page a person opens from
  * the account menu was the one that structurally cannot answer "what am I
- * spending". It leads now, and the ledger stays one toggle away.
+ * spending". It leads now, and the ledger stays one row away.
  */
 function UsageSettingsSection(props: {
   readonly client: UsageClient;
@@ -3758,7 +3821,7 @@ function UsageSettingsSection(props: {
   readonly providers?: ReadonlyArray<ProviderInstance>;
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
   readonly onOpenProviders: () => void;
-  /** Whether the tab in front is the one with the preferences. */
+  /** Whether the part in front is the one with the preferences. */
   readonly onRowsShownChange: (shown: boolean) => void;
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly settings: ShellSettings;
@@ -3766,39 +3829,29 @@ function UsageSettingsSection(props: {
 }) {
   // The preferences decide what happens when spending meets a limit, so they
   // sit under Spending (under Requests where this host has no Spending), and a
-  // search that lands on one opens that tab.
+  // search that lands on one opens that part.
   const preferencesSource = props.historyClient === undefined ? "octant" : "provider";
-  const [source, setSource] = useState<"provider" | "octant" | "diagnostics">(preferencesSource);
+  const { open: source, onOpen: setSource } = useSettingsOwnParts([
+    ...(props.historyClient === undefined ? [] : [{ id: "provider", label: "Spending" }]),
+    { id: "octant", label: "Requests" },
+    // It reads the same host as Requests, so it is always offered.
+    { id: "diagnostics", label: "Turn health" },
+  ]);
   const focusedPreference =
     props.focusedSetting !== undefined && USAGE_PREFERENCE_IDS.has(String(props.focusedSetting));
   useEffect(() => {
     if (focusedPreference) setSource(preferencesSource);
-  }, [focusedPreference, preferencesSource]);
+  }, [focusedPreference, preferencesSource, setSource]);
   const { onRowsShownChange } = props;
   const rowsShown = source === preferencesSource;
-  // Before the tab is painted, so the page's scope line never stands over a
-  // tab without the rows it names.
+  // Before the part is painted, so the page's scope line never stands over one
+  // without the rows it names.
   useLayoutEffect(() => {
     onRowsShownChange(rowsShown);
     return () => onRowsShownChange(true);
   }, [onRowsShownChange, rowsShown]);
-  // Diagnostics reads the same host as Octant records, so it is always offered.
   return (
     <div className="settings-usage-stack" id="settings-usage">
-      <InSettingsPageBar>
-        <OctantTabs
-          onValueChange={(value) => setSource(value as "provider" | "octant" | "diagnostics")}
-          value={source}
-        >
-          <OctantTabsList aria-label="Usage source" className="settings-view__parts">
-            {props.historyClient === undefined ? null : (
-              <OctantTabsTab value="provider">Spending</OctantTabsTab>
-            )}
-            <OctantTabsTab value="octant">Requests</OctantTabsTab>
-            <OctantTabsTab value="diagnostics">Turn health</OctantTabsTab>
-          </OctantTabsList>
-        </OctantTabs>
-      </InSettingsPageBar>
       {source === "diagnostics" ? (
         <TurnDiagnosticsWorkspace
           client={props.client}

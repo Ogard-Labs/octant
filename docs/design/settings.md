@@ -10,6 +10,8 @@ behaviour, permission and data stand in the text below.
 - Settings is as see-through as every other page (2026-12-27).
 - The list of its pages stands where the threads do, and the threads are back
   when it closes (2026-12-30).
+- A page's parts stand in that list, under the page (maintainer request,
+  2027-01-01).
 - A page holds the settings of one question. No page is endless, and none is
   made for one or two settings (2026-11-26).
 - No page is named after the built-in harness, since such settings reach every
@@ -121,7 +123,7 @@ A page of four sections or more that runs past its window has **On this page**,
 a list of its sections, where Settings is wide enough to hold it beside the
 column. It marks the section in view as the page scrolls, and a link opens any
 folded section before scrolling to it. Nothing it does moves the page. In a
-narrower Settings the search and the page's tabs do its work.
+narrower Settings the search and the page's parts do its work.
 
 Every page is drawn one way. It has one title size and no line under the title
 that explains the page; only a page of another computer's settings says there
@@ -172,8 +174,7 @@ its value at the row's end.
 
 New interfaces start at 14px. Keep saved sizes, weights, density and font
 choices, including a saved 13px size. Editor, terminal and transcript sizes stay
-independent, and the fonts are set on the Text tab alone, so one choice has one
-place. Sidebar's Thread rows editor is the sidebar dialog's editor on the page,
+independent, and the fonts are set on Text alone, so one choice has one place. Sidebar's Thread rows editor is the sidebar dialog's editor on the page,
 drawn as the page's own rows with no box round it. The preview shows Sample or
 Your threads, and the editor has Compact, Default and Detailed layouts, +
 Spacer, Row height, Copy from the other list and Reset. The preview shares the
@@ -193,10 +194,10 @@ pages, in order:
 | Computers | Computers & devices · This computer · Usage                 | Which computers it talks to, what it stores and what it costs |
 
 A page read in one part has that part's name. A page of several has a name of its
-own and shows its parts as tabs under its title, each with the name, the link and
-the search results it had as a page of the list:
+own, and once it is opened its parts stand under it in the list, a step in. Each
+has the name, the link and the search results of a page:
 
-| Page                | Its tabs, in order                                                        |
+| Page                | Its parts, in order                                                       |
 | ------------------- | ------------------------------------------------------------------------- |
 | General             | General · Experimental                                                    |
 | Appearance          | Appearance · Text · Sidebar                                               |
@@ -209,11 +210,23 @@ the search results it had as a page of the list:
 | Permissions         | Permissions · Password manager                                            |
 | This computer       | This computer · Data & storage · Diagnostics                              |
 
-Words elsewhere that point to "Settings › Limits" name the tab, and the search
+The page's own row opens its first part, and a first part with the page's own name
+is that row, so no name stands twice. The open part has the mark and is the title
+over the page beside it, and its page keeps the open page's ink. A page keeps its
+parts in view until Settings closes, so opening another takes no row from the
+keyboard and moves the one pressed only where the list has to scroll to show its
+parts. The list stays one Tab stop, and the arrow keys go through the parts as
+through the pages.
+
+Where the list and the page take turns, the index and a search list the pages
+alone, and an open page has its parts as tabs beside its title.
+
+Words elsewhere that point to "Settings › Limits" name the part, and the search
 says the whole way there ("Agents & limits › Limits"). Below, "page" means what
-one tab shows. **Computers & devices** has tabs of its own (Devices,
-Connections, Sync & activity), since its parts share one list
-([below](#computers--devices)).
+one part shows. **Computers & devices** (Devices, Connections, Sync & activity)
+and **Usage** (Spending, Requests, Turn health) keep their parts themselves, since
+those share one list or one period ([Computers & devices](#computers--devices)).
+The list shows them in the same way.
 
 Keybindings and Usage are one tool each and stay pages, and so is Instructions,
 two texts every agent reads first.
@@ -808,7 +821,7 @@ A row most windows do not draw is left out of it, and so is a row the page does
 not have now: one this window cannot draw, such as phone notifications where the
 computer sends none, one that is still being read or could not be read, one that
 comes with a switch that is off, such as the two under Thread groups, or one on
-another tab, as Usage's preferences are while Requests is in front. A page of
+another part, as Usage's preferences are while Requests is in front. A page of
 one place says nothing in view and keeps the scope for a screen reader.
 
 Importing a theme file whose photo is not on this
@@ -913,12 +926,12 @@ error instead of retaining another integration's account controls.
 One page says which computers and devices this one knows, how others reach it,
 and what goes on between them.
 
-The page is read in three tabs of its own, each a question. **Devices** is the
+The page is read in three parts of its own, each a question. **Devices** is the
 list and what adds to it; **Connections** is how others reach this computer;
-**Sync & activity** is what goes on between them. Every tab keeps what was typed
-or read on it, a link to a setting opens the tab that holds it, and what waits
-for an answer (a paused remote access, a device to accept) stands under the tabs
-whichever is open.
+**Sync & activity** is what goes on between them. Every part keeps what was typed
+or read on it, a link to a setting opens the part that holds it, and what waits
+for an answer (a paused remote access, a device to accept) stands first whichever
+is open.
 
 **Your computers and devices** is one list with a row for each: devices paired
 with this computer, computers this app is paired with, those on the person's
@@ -960,7 +973,7 @@ A paired browser sees the computers it is connected to and the servers, with a
 line on each part that only a window on the computer itself can set up. A
 window Octant manages says once that the Octant app sets these up.
 
-**Connections**, the section of that name on the Connections tab, lists each computer's direct
+**Connections**, the section of that name in the Connections part, lists each computer's direct
 pairing separately from any background access between computers. Review
 each direction, Project scope, expiry and thread moves before saving. A
 saved link can be revoked here without reconnecting to the other computer.
@@ -1275,7 +1288,7 @@ the computer itself, and a paired browser shows one line saying so.
 
 ## Experimental
 
-**Experimental** is a tab of General. Each feature is a separate choice on this
+**Experimental** is a part of General. Each feature is a separate choice on this
 host or one of its provider accounts. Existing choices carry over. Older
 settings decode both `browserPageToolsEnabled` and
 `cloudMachineProvisioningEnabled` as false. The store version advances so older
@@ -1318,15 +1331,15 @@ keywords, or page, in any order; filler words ("my", "the") are ignored, and
 everyday words map to the rows' own (dark mode → colour scheme presets, password
 → credentials, delete → purge, telemetry → what leaves this machine, connector →
 MCP). Results rank a row named by the query above one that only lists it as a
-keyword, mark each matched word, and name the page a row is on (a tab is named
+keyword, mark each matched word, and name the page a row is on (a part is named
 with its page, "in Agents & limits › Limits"). A row that neither its name nor
 its page ties to what was typed says how it was found: by a word that begins as
 typed ("in Appearance · matches “darkness”"), or by one that means about the
 same ("related to “dark”"), so Contrast under a search for dark is not a riddle.
 A page whose own name holds the query ("browser", "diagnos") is the first
 result, and its rows lead their tier; the list shows exactly the pages the
-results name, in its own order, and one with a single matching tab opens on that
-tab. A query nothing matches keeps the field and says **No settings match.**,
+results name, in its own order, and one with a single matching part opens on that
+part. A query nothing matches keeps the field and says **No settings match.**,
 with **Clear search**. When a page's name answers the query, a result that
 matches only in its hidden keywords is dropped, since a person cannot see why it
 came up ("browser" no longer offers Desktop notifications); elsewhere keywords
@@ -1614,14 +1627,14 @@ identifier live behind Details.
 
 ## Skills & connectors, and Usage cards
 
-**Skills & connectors** has five tabs: **Connectors** (the curated catalog,
+**Skills & connectors** has five parts: **Connectors** (the curated catalog,
 Cloud documents and package downloads), **MCP servers** ([every server with its
 switch](connectors.md#mcp-servers-page)), **Skills**, **Integrations**, and
 **Claude and Codex** (what a person adds to those programs themselves). Claude
-and Codex is a tab of its own because opening it asks each program for its list,
+and Codex is a part of its own because opening it asks each program for its list,
 and Claude Code starts its servers to answer. Removing or signing in to
 something listed there asks in a dialog over the list, with the command and both
-answers. A link to a setting that stood on MCP & Connectors opens the tab that
+answers. A link to a setting that stood on MCP & Connectors opens the part that
 holds it now. **Skills** lists discovered `SKILL.md` skills and the **Skill
 folders**, with no Marketplace view. A connector row says what the service is,
 from the bundled list's own description. An installed item or a found server
@@ -1978,7 +1991,7 @@ grant](terminal-browser-grant.md#the-window)).
 
 ## Password manager
 
-Settings › Password manager is a tab of Permissions and is host-scoped. Until a
+Settings › Password manager is a part of Permissions and is host-scoped. Until a
 store is linked the page is **Use the password manager you already have**, one
 sentence (Octant asks it for a key each time and never stores, logs or shows
 one), and one button, **Link 1Password**. On a host with no keychain Octant can
@@ -2110,8 +2123,8 @@ The Usage destination opens local provider history by default when that host
 supports it. Its sources are named for what a person reads: **Spending** is the
 providers' own history on this computer, with cost. **Requests** shows the
 requests and tokens Octant counted itself. **Turn health** shows how turns went.
-In Settings the three are tabs in the page's bar, with the tab's own tools at
-its end, and each opens on its figures in columns parted by room, on an
+In Settings the three are the page's parts, each with its own tools at the end of
+the page's bar, and each opens on its figures in columns parted by room, on an
 880px column. The last column holds what is
 left of the plan where a provider has reported it: the account closest to
 running out, a meter for each window, from the reading the app already has.
@@ -2258,7 +2271,7 @@ can be opened. Unknown prices and missing quota measurements are unavailable,
 never zero. API estimates, provider-recorded costs, pricing revisions, and
 measured-record coverage remain distinguishable.
 
-Each tab's bar has a mark that says what it counts, since the three figures for
+Each source's bar has a mark that says what it counts, since the three figures for
 the same work differ, and inside Requests the thread table and Top consumers
 each say how they add up. Other explanations open on hover or a press: that
 costs are in USD and are not a subscription invoice, and what provider limits

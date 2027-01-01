@@ -10,8 +10,8 @@ import { ArrowLeft } from "../ui/icons";
 export const SettingsPageBarPlace = createContext<HTMLElement | null | undefined>(undefined);
 
 /**
- * Draws what a page itself puts in the bar over it: its own tabs, or the name
- * and the way back of a page inside it.
+ * Draws what a page itself puts in the bar over it: its tools, or the name and
+ * the way back of a page inside it.
  */
 export function InSettingsPageBar(props: { readonly children: ReactNode }): ReactNode {
   const place = use(SettingsPageBarPlace);

@@ -91,6 +91,7 @@ import {
   observedProvider,
   oldFolderlessThreadId,
   openAiProvider,
+  findSettingsRow,
   leaveSettings,
   openSettingsFromSidebar,
   openSidebarProject,
@@ -5414,7 +5415,7 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
-    await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
+    await user.click(await findSettingsRow("Sidebar"));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
         name: "Projects",
@@ -5448,7 +5449,7 @@ describe("App", () => {
     // setting rather than renderer state that dies with the surface.
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
-    await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
+    await user.click(await findSettingsRow("Sidebar"));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
         name: "Projects",

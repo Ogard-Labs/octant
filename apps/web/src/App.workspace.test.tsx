@@ -97,6 +97,7 @@ import {
   observedProvider,
   oldFolderlessThreadId,
   openAiProvider,
+  findSettingsRow,
   leaveSettings,
   liveBrowserSnapshot,
   openSettingsFromSidebar,
@@ -2113,10 +2114,7 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
 
     act(() => select({ destination: "providers" }));
-    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(await findSettingsRow("Providers & Models")).toHaveAttribute("aria-current", "page");
     act(() => select({ destination: "inbox" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
@@ -3597,7 +3595,7 @@ describe("App", () => {
     await openSettingsFromSidebar(user);
     await screen.findByRole("searchbox", { name: "Search settings" });
 
-    // Search "providers" and deep-link to the Providers & Models tab.
+    // Search "providers" and deep-link to Providers & Models.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "providers");
     const providersListbox = await screen.findByRole("listbox", {
       name: "Settings search results",
@@ -3605,10 +3603,7 @@ describe("App", () => {
     providersListbox.focus();
     fireEvent.keyDown(providersListbox, { key: "Home" });
     fireEvent.keyDown(providersListbox, { key: "Enter" });
-    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(await findSettingsRow("Providers & Models")).toHaveAttribute("aria-current", "page");
     expect(screen.getByLabelText("How long approvals last")).toHaveTextContent(
       "Up to the whole session",
     );
@@ -3619,10 +3614,7 @@ describe("App", () => {
     openCodeListbox.focus();
     fireEvent.keyDown(openCodeListbox, { key: "Home" });
     fireEvent.keyDown(openCodeListbox, { key: "Enter" });
-    expect(await screen.findByRole("tab", { name: "Providers & Models" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(await findSettingsRow("Providers & Models")).toHaveAttribute("aria-current", "page");
   }, 15_000);
 
   it("renders recovery-required separately from a disconnected shell", async () => {
@@ -6419,9 +6411,10 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Open Navigator settings" }));
 
     // Zen covers the stage Settings stands in, so the two are never up at once.
-    expect(
-      await screen.findByRole("tab", { name: "Navigator & background tasks" }),
-    ).toHaveAttribute("aria-selected", "true");
+    expect(await findSettingsRow("Navigator & background tasks")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.queryByRole("region", { name: "Zen workspace" })).toBeNull();
     expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
 

@@ -3095,7 +3095,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("todo-list-host"),
-          label: "Keep the to-do list on",
+          label: "Keep to-dos and notes on",
           scope: "host",
           keywords: "notebook todo list prompts host hub paired computer this computer where",
         },

@@ -69,7 +69,7 @@ describe("SettingsNavigation", () => {
     expect(appearance).not.toHaveAttribute("aria-current");
 
     fireEvent.click(appearance);
-    expect(onSelect).toHaveBeenCalledWith("appearance");
+    expect(onSelect).toHaveBeenCalledWith("appearance", undefined);
   });
 
   it("keeps every settings row aligned to the navigation edge", () => {
@@ -99,7 +99,7 @@ describe("SettingsNavigation", () => {
 
   // docs/design/settings.md, Groups and pages: the table there is the page
   // list, and the rail is drawn from it and from nothing else.
-  it("lists the groups, pages and tabs the Settings specification lists, in its order", () => {
+  it("lists the groups, pages and parts the Settings specification lists, in its order", () => {
     const specification = readFileSync(
       resolve(process.cwd(), "../../docs/design/settings.md"),
       "utf8",
@@ -119,8 +119,14 @@ describe("SettingsNavigation", () => {
           list: list.split("·").map((each) => each.trim()),
         }));
     const sections = octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label }));
-    const onSelect = vi.fn();
-    render(<SettingsNavigation sections={sections} activeSection="general" onSelect={onSelect} />);
+    render(
+      <SettingsNavigation
+        sections={sections}
+        activeSection="general"
+        onSelect={vi.fn()}
+        pagesOnly
+      />,
+    );
     const drawn = within(screen.getByRole("navigation", { name: "Settings sections" }))
       .getAllByRole("list")
       .map((group) => ({
@@ -133,16 +139,110 @@ describe("SettingsNavigation", () => {
     expect(specified.flatMap(({ list }) => list)).toHaveLength(15);
     expect(drawn).toEqual(specified);
 
-    const tabs = SETTINGS_PAGE_GROUPS.flatMap(({ pages }) => pages)
+    const read = SETTINGS_PAGE_GROUPS.flatMap(({ pages }) => pages)
       .filter(({ parts }) => parts.length > 1)
       .map(({ label, parts }) => ({
         name: label,
         list: parts.map((part) => sections.find(({ id }) => id === part)?.label),
       }));
-    expect(tabs).toEqual(table("Page +\\| Its tabs, in order"));
+    expect(read).toEqual(table("Page +\\| Its parts, in order"));
     // Every section of the registry is read on exactly one page.
     const parts = SETTINGS_PAGE_GROUPS.flatMap(({ pages }) => pages.flatMap((page) => page.parts));
     expect([...parts].sort()).toEqual(sections.map(({ id }) => id).sort());
+  });
+
+  it("has the open page's parts under its row, where its own row opens the first of them", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const sections: SettingsNavigationItem[] = [
+      { id: "general", label: "General" },
+      { id: "experimental", label: "Experimental" },
+      { id: "providers", label: "Providers & Models" },
+      { id: "voice", label: "Voice, images & video" },
+      {
+        id: "usage",
+        label: "Usage",
+        own: [
+          { id: "provider", label: "Spending" },
+          { id: "octant", label: "Requests" },
+        ],
+      },
+    ];
+    const at = (
+      activeSection: SettingsNavigationItem["id"],
+      more: { readonly activePart?: string; readonly pagesOnly?: boolean } = {},
+    ) => (
+      <SettingsNavigation
+        activeSection={activeSection}
+        onSelect={onSelect}
+        sections={sections}
+        {...more}
+      />
+    );
+    const under = (page: string) =>
+      within(screen.getByRole("list", { name: page }))
+        .getAllByRole("button")
+        .map((row) => row.textContent);
+    const open = () => screen.getByRole("button", { current: "page" }).textContent;
+
+    // A page whose first part has its name is that part, and the others stand under it.
+    const { rerender } = render(at("general"));
+    expect(under("General")).toEqual(["Experimental"]);
+    expect(open()).toBe("General");
+    expect(screen.queryByRole("list", { name: "Models" })).toBeNull();
+
+    rerender(at("voice"));
+    expect(under("Models")).toEqual(["Providers & Models", "Voice, images & video"]);
+    expect(open()).toBe("Voice, images & video");
+    await user.click(screen.getByRole("button", { name: "Models" }));
+    expect(onSelect).toHaveBeenLastCalledWith("providers", undefined);
+
+    // The parts a page keeps itself stand there the same way.
+    rerender(at("usage", { activePart: "octant" }));
+    expect(under("Usage")).toEqual(["Spending", "Requests"]);
+    expect(open()).toBe("Requests");
+    await user.click(screen.getByRole("button", { name: "Spending" }));
+    expect(onSelect).toHaveBeenLastCalledWith("usage", "provider");
+    rerender(at("usage"));
+    expect(open()).toBe("Spending");
+
+    // Under a search, and where the page has them as tabs, the list is pages alone.
+    rerender(at("usage", { activePart: "octant", pagesOnly: true }));
+    expect(screen.getAllByRole("button").map((row) => row.textContent)).toEqual([
+      "General",
+      "Models",
+      "Usage",
+    ]);
+    expect(open()).toBe("Usage");
+  });
+
+  it("keeps the parts of a page that was opened, so no row moves from under the pointer or goes with the keyboard on it", () => {
+    const sections = octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label }));
+    const at = (activeSection: SettingsNavigationItem["id"]) => (
+      <SettingsNavigation activeSection={activeSection} onSelect={vi.fn()} sections={sections} />
+    );
+    const withParts = () =>
+      screen
+        .getAllByRole("list")
+        .map((list) => list.getAttribute("aria-label"))
+        .filter((name) => !SETTINGS_PAGE_GROUPS.some(({ label }) => label === name));
+    const rowsOver = (page: string) => {
+      const rows = screen.getAllByRole("button").map((row) => row.textContent);
+      return rows.slice(0, rows.indexOf(page));
+    };
+    const { rerender } = render(at("providers"));
+    expect(withParts()).toEqual(["Models"]);
+
+    const over = rowsOver("Skills & connectors");
+    rerender(at("connectors"));
+    expect(rowsOver("Skills & connectors")).toEqual(over);
+    expect(withParts()).toEqual(["Models", "Skills & connectors"]);
+
+    const part = screen.getByRole("button", { name: "MCP servers" });
+    part.focus();
+    rerender(at("general"));
+    expect(withParts()).toEqual(["General", "Models", "Skills & connectors"]);
+    expect(part).toHaveFocus();
   });
 
   it("shows a page's parts as tabs in the page's order, only those this window can show", async () => {
@@ -161,7 +261,7 @@ describe("SettingsNavigation", () => {
     ).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(["This computer", "Diagnostics"]);
     await user.click(tabs[1]!);
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("diagnostics");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("diagnostics", undefined);
 
     // One part left is the page itself.
     rerender(<SettingsPageParts sections={sections} activeSection="limits" onSelect={onSelect} />);
@@ -208,9 +308,11 @@ describe("SettingsNavigation", () => {
     );
     const row = (name: string) => screen.getByRole("button", { name });
 
-    // Tab enters on the open page, across the groups.
+    // Tab enters on the open row, and the keys go through its parts and across the groups.
     await user.tab();
     expect(row("Appearance")).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(row("Text")).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     expect(row("Notifications")).toHaveFocus();
     await user.keyboard("{ArrowDown}");
@@ -224,11 +326,11 @@ describe("SettingsNavigation", () => {
     // Moving opens nothing; Enter does.
     expect(onSelect).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("notifications");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("notifications", undefined);
 
     await user.tab();
     expect(row("The page")).toHaveFocus();
-    // Coming back starts on the open page again.
+    // Coming back starts on the open row again.
     await user.tab({ shift: true });
     expect(row("Appearance")).toHaveFocus();
   });
