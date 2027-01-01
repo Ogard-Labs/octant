@@ -36,6 +36,7 @@ import {
   SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
 } from "@octant/contracts/scripted-workflows";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
+import { collectEvidenceNamedBy, deleteEvidenceNoEventNames } from "./checkoutEvidenceReferences";
 import { purgeThreadContent } from "./folderlessThreadProjection";
 import { purgeContextCompactions, purgeContextSubjectContent } from "./contextProjection";
 import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
@@ -66,6 +67,7 @@ export function erasePurgedThread(input: {
     // One transaction, so a crash cannot leave the compaction events gone and
     // the surviving ledger versions half-renumbered.
     input.connection.transaction(() => {
+      const evidence = collectEvidenceNamedBy(input.connection, aggregates);
       purgeDerivedContent(input.connection, input.mode, threadId);
       delinkUsageRecords(
         input.connection,
@@ -84,6 +86,8 @@ export function erasePurgedThread(input: {
           .map((aggregate) => aggregate.aggregateId),
       );
       deleteJournalEvents(input.connection, aggregates);
+      // After the thread's own events are gone, so only another thread's keep a text.
+      deleteEvidenceNoEventNames(input.connection, evidence);
       reconcileAggregateHeads(input.connection);
       clampCheckpointsToJournalHead(input.connection);
     })();
@@ -221,6 +225,17 @@ const THREAD_OWNERSHIP_PATHS = [
   // run names the step thread here, so purging it takes only its links.
   "$.ownerThreadId",
   "$.workflowLinkedThreadId",
+  // A review comment, a feedback note, a runtime's work record, a goal and the
+  // loop that works on it, a plan, an agent's request and a to-do each hold
+  // text or history of their thread and name it only here.
+  "$.finding.threadId",
+  "$.note.threadId",
+  "$.work.threadId",
+  "$.goal.threadId",
+  "$.loop.threadId",
+  "$.plan.threadId",
+  "$.request.threadId",
+  "$.workItem.threadId",
 ] as const;
 
 /** The workflow records a removed run takes with it. */
@@ -885,18 +900,6 @@ function purgeDerivedContent(
   threadId: string,
 ): void {
   if (mode === THREAD_ROUTE.text) purgeThreadContent(connection, threadId);
-  if (mode === THREAD_ROUTE.checkout) {
-    const contentIds = connection
-      .prepare(
-        `SELECT content_id FROM checkout_file_projection WHERE thread_id = ? AND content_id IS NOT NULL`,
-      )
-      .all(threadId) as ReadonlyArray<{ readonly content_id: string }>;
-    for (const row of contentIds) {
-      connection
-        .prepare(`DELETE FROM checkout_evidence_content_store WHERE content_id = ?`)
-        .run(row.content_id);
-    }
-  }
   const subject = decodeContextSubjectRef({
     aggregateType: THREAD_STREAM_BY_ROUTE[mode],
     aggregateId: threadId,
