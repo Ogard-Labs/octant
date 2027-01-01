@@ -3763,6 +3763,23 @@ CREATE INDEX validation_evidence_authority_idx
       ALTER TABLE pending_session_sweep_next RENAME TO pending_session_sweep;
     `,
   },
+  {
+    version: 165,
+    name: "queue_unnamed_code_text_sweep",
+    // Most of the Code text an earlier purge left is named by no record. Like
+    // the sweeps above it needs a scan SQL cannot express, so this only queues
+    // it, and sweeps still queued stay queued.
+    sql: `
+      CREATE TABLE pending_session_sweep_next (
+        sweep TEXT PRIMARY KEY
+          CHECK(sweep IN ('unrecorded-sessions', 'purge-leftovers', 'unnamed-code-text'))
+      ) STRICT;
+      INSERT INTO pending_session_sweep_next (sweep) SELECT sweep FROM pending_session_sweep;
+      INSERT INTO pending_session_sweep_next (sweep) VALUES ('unnamed-code-text');
+      DROP TABLE pending_session_sweep;
+      ALTER TABLE pending_session_sweep_next RENAME TO pending_session_sweep;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

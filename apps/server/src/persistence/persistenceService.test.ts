@@ -699,6 +699,97 @@ describe("PersistenceLive", () => {
     },
   );
 
+  it("erases at the first startup the old Code text only a purged thread's leftover record mentioned", async () => {
+    const directory = temporaryDirectory();
+    const purged = "00000000-0000-4000-8000-000000000941";
+    const mentioned = "00000000-0000-4000-8000-000000000942";
+    const seeded = storeWithPurgedCodeThread(directory, purged);
+    // The record goes first, so the text it mentioned is then mentioned nowhere.
+    const request = randomUUID();
+    seeded
+      .prepare(
+        `INSERT INTO event_journal (
+           event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
+           correlation_id, actor_kind, actor_id, occurred_at, payload_json
+         ) VALUES (?, 'work-request', ?, 1, 'thread.folder.request-recorded@1', 1, ?, 'system', ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        request,
+        randomUUID(),
+        "00000000-0000-4000-8000-000000000902",
+        now,
+        JSON.stringify({
+          kind: "requested",
+          request: {
+            requestId: request,
+            projectId: "00000000-0000-4000-8000-000000000943",
+            threadId: purged,
+            providerInstanceId: "00000000-0000-4000-8000-000000000944",
+            providerSessionId: "00000000-0000-4000-8000-000000000945",
+            providerRequestId: "provider-req-1",
+            detail: {
+              kind: "approval",
+              action: "run-terminal-command",
+              description: `Run \`open ${mentioned}\`.`,
+            },
+            status: "pending",
+            requestedAt: now,
+            version: 1,
+          },
+        }),
+      );
+    seeded
+      .prepare(`INSERT INTO checkout_evidence_content_store VALUES (?, 'Private answer', ?, 14, ?)`)
+      .run(mentioned, "a".repeat(64), "2000-01-01T00:00:00.000Z");
+    seeded.close();
+
+    const { status, texts } = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const persistence = yield* Persistence;
+          return {
+            status: persistence.status(),
+            texts: persistence.connection
+              .prepare(`SELECT content_id FROM checkout_evidence_content_store`)
+              .all(),
+          };
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    expect(texts).toEqual([]);
+    expect(status).toMatchObject({ state: "current", integrity: "ok" });
+  });
+
+  it("erases old Code text no record mentions on a host whose earlier purges were already cleaned up", async () => {
+    const directory = temporaryDirectory();
+    const seeded = storeWithPurgedCodeThread(directory, "00000000-0000-4000-8000-000000000951");
+    seeded.exec(`DELETE FROM pending_session_sweep WHERE sweep = 'purge-leftovers'`);
+    seeded
+      .prepare(`INSERT INTO checkout_evidence_content_store VALUES (?, 'Private answer', ?, 14, ?)`)
+      .run(randomUUID(), "a".repeat(64), "2000-01-01T00:00:00.000Z");
+    seeded.close();
+
+    const left = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { connection } = yield* Persistence;
+          return {
+            texts: connection
+              .prepare(`SELECT content_id FROM checkout_evidence_content_store`)
+              .all(),
+            pending: connection.prepare(`SELECT sweep FROM pending_session_sweep`).all(),
+          };
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    expect(left).toEqual({ texts: [], pending: [] });
+  });
+
   it("erases a session's transcript that only a purged thread's leftover request still named", async () => {
     const directory = temporaryDirectory();
     const store = join(directory, "octant.sqlite3");
@@ -1781,6 +1872,32 @@ function startupResult(directory: string, buildIdentity?: () => string | undefin
       ),
     ),
   );
+}
+
+/** A store of the newest version whose journal says this Code thread was purged. */
+function storeWithPurgedCodeThread(directory: string, purged: string): SqliteConnection {
+  const seeded = openSqlite(join(directory, "octant.sqlite3"));
+  applyMigrations(seeded, MIGRATIONS, () => now);
+  const { events, projections } = createPhase1RuntimeRegistries();
+  new Journal({ connection: seeded, registry: events, projections, clock: () => now }).append({
+    aggregate: {
+      aggregateType: THREAD_RETENTION_AGGREGATE,
+      aggregateId: THREAD_RETENTION_AGGREGATE_ID,
+    },
+    expectedVersion: 0,
+    events: [
+      {
+        eventId: randomUUID(),
+        eventName: THREAD_RETENTION_EVENT_NAMES.threadPurged,
+        eventVersion: 1,
+        correlationId: randomUUID(),
+        actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000902" },
+        occurredAt: now,
+        payload: { kind: "thread-purged", mode: "code", threadId: purged, purgedAt: now },
+      },
+    ],
+  });
+  return seeded;
 }
 
 function trackClose(connection: SqliteConnection, onClose: () => void): SqliteConnection {
