@@ -191,6 +191,21 @@ describe("the Needs you commands", () => {
     expect(onAnswerApproval).toHaveBeenCalledExactlyOnceWith(request, "denied");
   });
 
+  it("approves a file by name in Code, never in Work, which leaves its folder out", () => {
+    const text = "Edit · .zshrc";
+    const titles = buildNeedsYouCommands(
+      sources({
+        requests: [
+          { ...workApproval(), text },
+          { ...codeApproval(), text },
+        ],
+      }),
+    ).map((command) => command.title);
+    expect(titles).toContain("Approve: Fix the parser");
+    expect(titles).not.toContain("Approve: Quarterly report");
+    expect(titles).toContain("Deny: Quarterly report");
+  });
+
   it("never approves an ask one character longer than its row holds", () => {
     const listed = (characters: number) => {
       const text = `Bash · ${"a".repeat(characters - "Bash · ".length)}`;

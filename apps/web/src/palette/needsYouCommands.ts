@@ -2,6 +2,7 @@ import type {
   ThreadPendingRequest,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { toolKind } from "@octant/domain/tool-kinds";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
@@ -78,7 +79,8 @@ const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\
  * Whether a row may allow this approval: its one line says the whole call. A
  * sentence or an agent's own title does not, since the Code card may then read
  * the call from the turn. Nor does a connector's tool, whose text leaves out
- * what it is called with, or a line the host left part of the call out of.
+ * what it is called with, a file in Work, which is named without its folder, or
+ * a line the host left part of the call out of.
  */
 function approvedInRow(request: ThreadPendingRequest): boolean {
   if (request.kind !== "approval" || approvedOnlyInThread(request)) return false;
@@ -86,7 +88,9 @@ function approvedInRow(request: ThreadPendingRequest): boolean {
   const tool = NAMED_CALL.exec(text)?.[1];
   if (tool === undefined) return false;
   const kind = toolKind(tool);
-  return kind !== "other" && kind !== "mcp" && !LEFT_OUT.test(text) && shorten(text) === text;
+  if (kind === "other" || kind === "mcp") return false;
+  if (request.mode === THREAD_ROUTE.folder && (kind === "read" || kind === "edit")) return false;
+  return !LEFT_OUT.test(text) && shorten(text) === text;
 }
 
 /**
