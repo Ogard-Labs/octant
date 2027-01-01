@@ -143,7 +143,7 @@ import { computersLinkOpening, deepLinkRefusal, threadRowForScreen } from "./dee
 import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
-import { FOOT_EDGES, pageEdges } from "./pageEdges";
+import { beginsBehindBar, FOOT_EDGES, pageEdges } from "./pageEdges";
 import { PageSceneryProvider } from "./pageScenery";
 import { ApartFromControls, StageSceneryProvider } from "./scene";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
@@ -838,9 +838,12 @@ function PlaceStack(props: { readonly place: Destination }) {
       <View style={styles.fill}>
         <Stack.Navigator
           initialRouteName={`${props.place}Root`}
-          screenLayout={({ children, route }) => (
+          screenLayout={({ children, options, route }) => (
             <SafeAreaView edges={pageEdges(route.name, PLACE_SIDES)} style={[styles.fill, ground]}>
-              <PageSceneryProvider tabs={!screenHidesTabs(route.name)}>
+              <PageSceneryProvider
+                behindBar={beginsBehindBar(options)}
+                tabs={!screenHidesTabs(route.name)}
+              >
                 {children}
               </PageSceneryProvider>
             </SafeAreaView>
@@ -1046,9 +1049,11 @@ function PadStageStack() {
   return (
     <PadStage.Navigator
       initialRouteName="stageRoot"
-      screenLayout={({ children, route }) => (
+      screenLayout={({ children, options, route }) => (
         <SafeAreaView edges={pageEdges(route.name, STAGE_SIDES)} style={[styles.fill, ground]}>
-          <PageSceneryProvider tabs={false}>{children}</PageSceneryProvider>
+          <PageSceneryProvider behindBar={beginsBehindBar(options)} tabs={false}>
+            {children}
+          </PageSceneryProvider>
         </SafeAreaView>
       )}
       screenOptions={{

@@ -16,7 +16,7 @@ vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<object>("../../design-system/tone")),
 }));
 
-import { canMinimizeTabs, PageScroll, useRunsUnderBar } from "./pageScroll";
+import { canMinimizeTabs, PageScroll, useFadesBehindBar } from "./pageScroll";
 import { ScreenBody } from "./ScreenBody";
 
 it("keeps the phone tabs expanded for a short list, bounce and scroll-to-top", () => {
@@ -57,7 +57,7 @@ const node = (testId: string) => host.querySelector<HTMLElement>(`[data-testid="
 const fade = () => node("mobile-bar-fade");
 /** Stands for the screen's bar, which knows whether the page runs under it. */
 function Bar(props: { readonly over: boolean }) {
-  useRunsUnderBar(props.over);
+  useFadesBehindBar(props.over);
   return null;
 }
 const settle = () => act(() => void vi.advanceTimersByTime(400));

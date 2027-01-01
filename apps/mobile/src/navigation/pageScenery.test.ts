@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, createElement, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RefreshControl, Text, View } from "react-native";
+import { Platform, RefreshControl, Text, View } from "react-native";
+import { HeaderHeightContext } from "@react-navigation/elements";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroundPicture } from "../../design-system/groundPrint";
@@ -27,11 +28,24 @@ import {
 } from "./scene";
 
 const COVERED = 34;
+const system = Platform.OS;
 let host: HTMLElement;
 let root: Root;
+/** The pictures the system has been handed and has yet to read. */
+let unread: Array<() => void>;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  unread = [];
+  vi.stubGlobal(
+    "Image",
+    class {
+      onload: ((event: object) => void) | undefined;
+      set src(_: string) {
+        unread.push(() => this.onload?.({}));
+      }
+    },
+  );
   vi.useFakeTimers();
   state.focused = true;
   host = document.body.appendChild(document.createElement("div"));
@@ -41,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  Platform.OS = system;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -81,6 +96,7 @@ function lay(
 /** Prints what is asked for, and tells each picture that the system has read it. */
 function print() {
   act(() => void vi.advanceTimersByTime(600));
+  for (const done of unread.splice(0)) done();
   act(() => void vi.advanceTimersByTime(600));
 }
 
@@ -90,9 +106,14 @@ const size = (view: Element | null | undefined) => {
 };
 
 describe("a page that scrolls", () => {
-  const page = (props: object = {}, row: ReactNode = createElement(Text, null, "The last line")) =>
+  const page = (
+    props: object = {},
+    row: ReactNode = createElement(Text, null, "The last line"),
+    place: { readonly behindBar?: boolean; readonly tabs?: boolean } = {},
+  ) =>
     createElement(PageSceneryProvider, {
-      tabs: false,
+      behindBar: place.behindBar ?? false,
+      tabs: place.tabs ?? false,
       children: createElement(
         View,
         { testID: "page" },
@@ -101,6 +122,7 @@ describe("a page that scrolls", () => {
     });
   /** The end of what the list holds. */
   const mark = () => node("list")?.firstElementChild?.lastElementChild;
+  const scene = () => node("mobile-page-scenery")?.firstElementChild;
 
   it("has the landscape from its last line to the foot of the screen", () => {
     render(page());
@@ -133,6 +155,49 @@ describe("a page that scrolls", () => {
     lay(node("refresh"), 0, 64, 402, 736);
     lay(mark(), 0, 300, 402, 436);
     expect(size(node("mobile-page-scenery")?.firstElementChild).height).toBe(800 - 364);
+  });
+
+  it("leaves the last line alone where the page begins behind the screen's bar", () => {
+    const opened = (bar: number, behindBar: boolean) =>
+      createElement(HeaderHeightContext.Provider, {
+        value: bar,
+        children: page({}, undefined, { behindBar }),
+      });
+    // A large title, which the system keeps the rows below.
+    render(opened(168, true));
+    lay(node("mobile-page-scenery"), 0, 0, 402, 874);
+    lay(node("list"), 0, 0, 402, 874);
+    lay(mark(), 0, 300, 402, 0);
+    expect(size(scene()).height).toBe(874 - 168 - 300);
+    // The bar is told of once it has been drawn, and folds as the page scrolls.
+    render(opened(116, true));
+    expect(size(scene()).height).toBe(874 - 116 - 300);
+    // Any other page begins where its bar ends.
+    render(opened(116, false));
+    expect(size(scene()).height).toBe(874 - 300);
+  });
+
+  it("covers none of the page until its picture comes, since the page may still be moving", () => {
+    render(page());
+    lay(node("mobile-page-scenery"), 0, 0, 398, 800);
+    lay(node("list"), 0, 0, 398, 800);
+    lay(mark(), 0, 300, 398, 500);
+    expect((scene() as HTMLElement).style.opacity).toBe("0");
+    print();
+    expect((scene() as HTMLElement).style.opacity).toBe("1");
+    lay(mark(), 0, 380, 398, 420);
+    expect((scene() as HTMLElement).style.opacity).toBe("1");
+  });
+
+  it("stands over Android's own tab bar, which lies over the page, with room for the last line", () => {
+    Platform.OS = "android";
+    render(page({}, undefined, { tabs: true }));
+    lay(node("mobile-page-scenery"), 0, 0, 402, 800);
+    lay(node("list"), 0, 0, 402, 800);
+    lay(mark(), 0, 1400, 402, 0);
+    const reaches = size(scene()).height;
+    expect(reaches).toBeGreaterThan(COVERED + 80);
+    expect(parseFloat((mark() as HTMLElement).style.minHeight)).toBe(reaches);
   });
 
   it("draws after the list, which the system looks for first, and is nothing to touch or read", () => {

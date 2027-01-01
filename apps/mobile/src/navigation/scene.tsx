@@ -8,12 +8,17 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { Animated, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useIsFocused } from "@react-navigation/native";
 import { useTheme, withAlpha } from "../../design-system";
 import { lightIn, type LandscapeFrame } from "../../design-system/landscape";
-import { HIDDEN, LandscapePicture, LetsGo } from "../appearance/LandscapePicture";
+import {
+  HIDDEN,
+  LandscapePicture,
+  LetsGo,
+  useComesWithPicture,
+} from "../appearance/LandscapePicture";
 import { CLEARS } from "./sceneryPlan";
 
 /** What a page shows of the landscape, along its foot. */
@@ -37,11 +42,13 @@ function SceneView(props: {
 }) {
   const { colors, landscape } = useTheme();
   const { clears, height, lift = 0, picture, tone } = props.scene;
-  if (landscape === undefined) return null;
   const { width } = props;
+  const frame = landscape && { ...picture, ...lightIn(landscape.kind, width), width };
+  const { onComes, opacity } = useComesWithPicture(frame);
+  if (frame === undefined) return null;
   const open = picture.pose === "whole";
   return (
-    <View style={[styles.scene, { height, bottom: lift }]}>
+    <Animated.View style={[styles.scene, { height, bottom: lift, opacity }]}>
       {clears ? <LinearGradient colors={[withAlpha(tone, 0), tone]} style={styles.clears} /> : null}
       <View
         style={[
@@ -49,13 +56,10 @@ function SceneView(props: {
           open ? { backgroundColor: colors.canvas } : clears ? { backgroundColor: tone } : null,
         ]}
       >
-        <LandscapePicture
-          frame={{ ...picture, ...lightIn(landscape.kind, width), width }}
-          from={props.from ?? 0}
-        />
+        <LandscapePicture frame={frame} from={props.from ?? 0} onComes={onComes} />
         {open ? <LetsGo height={clears ? height - CLEARS : height} tone={tone} /> : null}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

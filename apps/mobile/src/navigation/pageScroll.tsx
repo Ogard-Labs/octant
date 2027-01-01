@@ -5,7 +5,7 @@ import { useListScenery } from "./pageScenery";
 
 /** What the bar and the list on a page tell the page they are on. */
 export interface Page {
-  readonly runsUnderBar: (runs: boolean) => void;
+  readonly fadesBehindBar: (fades: boolean) => void;
   /** How far the list has scrolled; undefined once it is gone. */
   readonly scrolled: (offset: number | undefined) => void;
 }
@@ -13,14 +13,14 @@ export interface Page {
 export const PageContext = createContext<Page | undefined>(undefined);
 
 /**
- * For the screen's bar: whether the page runs under it. The system lays a page
- * out below a clear bar, except one whose bar holds a search field.
+ * For the screen's bar: whether the page fades its rows out behind it. Behind
+ * a large title the system does that, since the title goes up with the rows.
  */
-export function useRunsUnderBar(runs: boolean): void {
+export function useFadesBehindBar(fades: boolean): void {
   const page = use(PageContext);
   useEffect(() => {
-    page?.runsUnderBar(runs);
-  }, [page, runs]);
+    page?.fadesBehindBar(fades);
+  }, [fades, page]);
 }
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;

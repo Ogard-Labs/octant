@@ -15,15 +15,22 @@ export interface PageFoot {
 /** Undefined where no landscape shows: another background, a sheet, or the sidebar's lists. */
 export const PageFootContext = createContext<PageFoot | undefined>(undefined);
 
-/** What the screen's bar covers of the page's first view, which the system keeps its rows clear of. */
+/** What the screen's bar covers of a page that begins behind it, where the system keeps a list's rows below. */
 export const PageEdgeContext = createContext(0);
+
+/** How far Android's own tab bar, Material's, reaches over a page above what the system covers. */
+const ANDROID_TABS = 80;
+
+/** What lies over a page's foot, where the system covers this much. On iOS that has the tab bar in it. */
+export function coveredFoot(system: number, tabs: boolean): number {
+  return system + (tabs && Platform.OS === "android" ? ANDROID_TABS : 0);
+}
 
 /**
  * Room a list leaves under its last line, so that it can be scrolled clear of
- * the low picture. The system keeps a list clear of its own bar; a browser,
- * which has the development mock, does not.
+ * the low picture. Only iOS keeps a list clear of what covers the foot.
  */
 export function footRoom(foot: PageFoot | undefined): number {
   if (foot === undefined) return 0;
-  return (foot.tabs ? SHORE + CLEARS : 0) + (Platform.OS === "web" ? foot.covered : 0);
+  return (foot.tabs ? SHORE + CLEARS : 0) + (Platform.OS === "ios" ? 0 : foot.covered);
 }

@@ -15,21 +15,28 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space, useTheme } from "../../design-system";
 import { lightIn, sheetBelow, sheetGround, toneAt } from "../../design-system/landscape";
 import { HIDDEN, LandscapePicture, LetsGo } from "../appearance/LandscapePicture";
-import { footRoom, PageEdgeContext, PageFootContext, type PageFoot } from "./pageFoot";
+import { coveredFoot, footRoom, PageEdgeContext, PageFootContext, type PageFoot } from "./pageFoot";
 import { PageScene, useStageScene, type Scene } from "./scene";
 import { CLEARS, sceneryPlan, startPicture, type StartWords } from "./sceneryPlan";
 
 /** For a screen: the landscape shows where its page has nothing written. */
 export function PageSceneryProvider(props: {
   readonly tabs: boolean;
+  /** Whether the page begins behind the screen's bar, and not right below it. */
+  readonly behindBar: boolean;
   readonly children: ReactNode;
 }) {
-  const { tabs } = props;
+  const { behindBar, tabs } = props;
   const { landscape } = useTheme();
-  const covered = useSafeAreaInsets().bottom;
+  const bar = use(HeaderHeightContext) ?? 0;
+  const covered = coveredFoot(useSafeAreaInsets().bottom, tabs);
   const shows = landscape !== undefined;
   const foot = useMemo(() => (shows ? { tabs, covered } : undefined), [covered, shows, tabs]);
-  return <PageFootContext value={foot}>{props.children}</PageFootContext>;
+  return (
+    <PageFootContext value={foot}>
+      <PageEdgeContext value={behindBar ? bar : 0}>{props.children}</PageEdgeContext>
+    </PageFootContext>
+  );
 }
 
 export interface ListScenery {

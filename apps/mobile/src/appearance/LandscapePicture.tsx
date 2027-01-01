@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Animated, PixelRatio, StyleSheet } from "react-native";
 import { useTheme, withAlpha } from "../../design-system";
@@ -16,6 +16,8 @@ import { useReduceMotion } from "../ui/useReduceMotion";
 const FADE_MS = 320;
 /** The longest a picture waits for the app to have nothing else to do. */
 const PATIENCE_MS = 500;
+/** How long a frame stands still before it is printed. */
+const STILL_MS = 150;
 
 /** Printing takes up to a few frames, so it waits for what the person is doing. */
 function whenIdle(work: () => void): () => void {
@@ -27,9 +29,32 @@ function whenIdle(work: () => void): () => void {
   return () => cancelIdleCallback(waiting);
 }
 
+/**
+ * A page that opens gets its size, its bar and its rows one after the other,
+ * and beside a sidebar that slides it has another width in every frame.
+ */
+function onceStill(work: () => void): () => void {
+  let stop: (() => void) | undefined;
+  const timer = setTimeout(() => {
+    stop = whenIdle(work);
+  }, STILL_MS);
+  return () => {
+    clearTimeout(timer);
+    stop?.();
+  };
+}
+
 interface Print {
   readonly key: string;
   readonly image: LandscapeImage;
+  /** Whether the system has read it, and so can show it. */
+  readonly read: boolean;
+}
+
+/** What names the picture of a frame, and what it is printed from. */
+function printOf(look: LandscapeLook | undefined, frame: LandscapeFrame | undefined) {
+  const input = look && frame && { look, frame, ratio: PixelRatio.get() };
+  return input && { input, key: landscapeKey(input) };
 }
 
 /**
@@ -45,19 +70,25 @@ export function LandscapePicture(props: {
   readonly from?: number;
   /** Another theme's, for a preview of it. */
   readonly look?: LandscapeLook;
+  /** Called as the first picture comes. */
+  readonly onComes?: () => void;
 }) {
+  const { onComes } = props;
   const theme = useTheme();
-  const landscape = props.look ?? theme.landscape;
-  const input = landscape && { look: landscape, frame: props.frame, ratio: PixelRatio.get() };
-  const key = input && landscapeKey(input);
-  const latest = useRef(input);
-  latest.current = input;
+  const wanted = printOf(props.look ?? theme.landscape, props.frame);
+  const key = wanted?.key;
+  const latest = useRef(wanted);
+  latest.current = wanted;
   const [prints, setPrints] = useState<ReadonlyArray<Print>>(() => {
     const image = key === undefined ? undefined : keptLandscape(key);
-    return key === undefined || image === undefined ? [] : [{ key, image }];
+    return key === undefined || image === undefined ? [] : [{ key, image, read: true }];
   });
   // The newest print that the system has read. The ones under it go as it comes.
-  const [shown, setShown] = useState(prints[0]?.key);
+  const shown = prints.filter((print) => print.read).at(-1)?.key;
+  const comes = shown !== undefined;
+  useEffect(() => {
+    if (comes) onComes?.();
+  }, [comes, onComes]);
   useEffect(() => {
     if (key === undefined) {
       setPrints([]);
@@ -65,10 +96,15 @@ export function LandscapePicture(props: {
     }
     const print = () => {
       if (latest.current === undefined) return;
-      const image = landscapeImage(latest.current);
-      setPrints((held) => [...held.filter((one) => one.key !== key).slice(-1), { key, image }]);
+      const image = landscapeImage(latest.current.input);
+      // The system reads a picture once. One that is on its way out when it is
+      // wanted again has been read, and is the one to show as it is.
+      setPrints((held) => [
+        ...held.filter((one) => one.read && one.key !== key),
+        held.find((one) => one.key === key) ?? { key, image, read: false },
+      ]);
     };
-    if (keptLandscape(key) === undefined) return whenIdle(print);
+    if (keptLandscape(key) === undefined) return onceStill(print);
     print();
     return undefined;
   }, [key]);
@@ -78,10 +114,40 @@ export function LandscapePicture(props: {
       image={print.image}
       key={print.key}
       onGone={() => setPrints((held) => held.filter((one) => one.key !== print.key))}
-      onRead={() => setShown(print.key)}
+      onRead={() =>
+        setPrints((held) =>
+          held.map((one) => (one.key === print.key ? { ...one, read: true } : one)),
+        )
+      }
       shown={print.key === shown}
     />
   ));
+}
+
+/**
+ * For what lies over a page with a picture on it: nothing until the picture
+ * comes, and then as one with it. Before that the page may still be moving.
+ */
+export function useComesWithPicture(frame: LandscapeFrame | undefined): {
+  readonly opacity: Animated.Value;
+  readonly onComes: () => void;
+} {
+  const { landscape } = useTheme();
+  const still = useReduceMotion();
+  const [opacity] = useState(() => {
+    const print = printOf(landscape, frame);
+    return new Animated.Value(print !== undefined && keptLandscape(print.key) ? 1 : 0);
+  });
+  const onComes = useCallback(
+    () =>
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: still ? 0 : FADE_MS,
+        useNativeDriver: true,
+      }).start(),
+    [opacity, still],
+  );
+  return { opacity, onComes };
 }
 
 function PrintedPicture(props: {
@@ -117,6 +183,8 @@ function PrintedPicture(props: {
       // Android fades a picture in by itself, which would do it twice.
       fadeDuration={0}
       onLoad={props.onRead}
+      // Android halves a picture over 2048 pixels, which a tablet's is.
+      resizeMethod="none"
       resizeMode="stretch"
       source={{ uri: image.uri }}
       style={[
