@@ -213,10 +213,10 @@ has the name, the link and the search results of a page:
 The page's own row opens its first part, and a first part with the page's own name
 is that row, so no name stands twice. The open part has the mark and is the title
 over the page beside it, and its page keeps the open page's ink. A page keeps its
-parts in view until Settings closes, so opening another takes no row from the
-keyboard and moves the one pressed only where the list has to scroll to show its
-parts. The list stays one Tab stop, and the arrow keys go through the parts as
-through the pages.
+parts in view until Settings closes or the list moves to or from the sidebar, so
+opening another takes no row from the keyboard and moves the one pressed only
+where the list has to scroll to show its parts. The list stays one Tab stop, and
+the arrow keys go through the parts as through the pages.
 
 Where the list and the page take turns, the index and a search list the pages
 alone, and an open page has its parts as tabs beside its title.
