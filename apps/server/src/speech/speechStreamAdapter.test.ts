@@ -87,7 +87,10 @@ describe("cloud streaming speech-to-text adapters", () => {
         readonly audio?: {
           readonly input?: {
             readonly format?: { readonly type?: string; readonly rate?: number };
-            readonly transcription?: { readonly model?: string; readonly language?: string };
+            readonly transcription?: {
+              readonly model?: string;
+              readonly languages?: ReadonlyArray<string>;
+            };
           };
         };
       };
@@ -96,6 +99,7 @@ describe("cloud streaming speech-to-text adapters", () => {
     expect(setupFrame.session?.type).toBe("transcription");
     expect(setupFrame.session?.audio?.input?.format).toEqual({ type: "audio/pcm", rate: 24_000 });
     expect(setupFrame.session?.audio?.input?.transcription?.model).toBe("gpt-live-transcribe");
+    expect(setupFrame.session?.audio?.input?.transcription?.languages).toEqual(["no"]);
 
     const received: Array<SpeechStreamEvent> = [];
     started.session.subscribe((ev) => received.push(ev));
@@ -306,5 +310,47 @@ describe("cloud streaming speech-to-text adapters", () => {
       kind: "interrupted",
       confirmedText: "Vi kjører git status",
     });
+  });
+
+  it("buffers Gemini live dictation until setupComplete and completes on turnComplete without requiring an undocumented finished flag", async () => {
+    const socket = new FakeSocket();
+    const started = await startCloudSpeechStream({
+      provider: "google-live-transcribe",
+      instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+      modelId: ProviderModelId.make("gemini-transcribe-live-1"),
+      credentialResolver: { has: async () => true, resolve: async () => "goog-key" },
+      createWebSocket: () => {
+        queueMicrotask(() => socket.emit("open"));
+        return socket;
+      },
+    });
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    // Audio frame sent BEFORE setupComplete is buffered rather than sent early.
+    expect(await started.session.sendFrame(new Uint8Array(320))).toEqual({ status: "accepted" });
+    expect(socket.sent).toHaveLength(1);
+
+    // setupComplete flushes buffered audio in order.
+    socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+    expect(socket.sent).toHaveLength(2);
+
+    // Incremental inputTranscription chunks WITHOUT `finished: true` accumulate and
+    // finish cleanly when turnComplete arrives after finish().
+    socket.emit("message", {
+      data: new TextEncoder().encode(
+        JSON.stringify({ serverContent: { inputTranscription: { text: "Check " } } }),
+      ),
+    });
+    socket.emit("message", {
+      data: new TextEncoder().encode(
+        JSON.stringify({ serverContent: { inputTranscription: { text: "the build" } } }),
+      ),
+    });
+    const finishPromise = started.session.finish();
+    socket.emit("message", {
+      data: new TextEncoder().encode(JSON.stringify({ serverContent: { turnComplete: true } })),
+    });
+    expect(await finishPromise).toEqual({ status: "completed", text: "Check the build" });
   });
 });

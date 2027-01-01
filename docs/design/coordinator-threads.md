@@ -1838,8 +1838,9 @@ CLI designation or resolution are not added. The rules are:
   Projects, disambiguate duplicate worker titles with Project and short ID,
   report stale or disconnected hosts honestly, suppress duplicate announcements
   across views or reconnects via evidence keys, never mark items read as a side
-  effect of sampling, and expose inspectable source links (including direct
-  jumps to waiting approval cards without switching the active call target).
+  effect of sampling, and expose inspectable source links to worker threads
+  (including workers with waiting approval cards, without switching the active
+  call target).
   Spoken follow-ups reserve utterance IDs synchronously before dispatch, record
   uncertain receipts on thrown send errors, resolve strictly within authorized
   scope, and refuse with zero side effects on ambiguous names, external or

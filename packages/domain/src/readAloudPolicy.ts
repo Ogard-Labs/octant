@@ -324,11 +324,20 @@ function stripMarkdownLinksAndImages(line: string): string {
   const out: Array<string> = [];
   let i = 0;
   const len = line.length;
+  // Monotone lookahead caches guarantee every indexOf scan advances forward at
+  // most once across the entire line, keeping worst-case complexity strictly O(n).
+  let cachedCloseBracket = -2;
+  let cachedInnerBracket = -2;
+  let cachedCloseParen = -2;
+
   while (i < len) {
     const isImage = line.charCodeAt(i) === 33 && i + 1 < len && line.charCodeAt(i + 1) === 91; // ![
     const isLink = line.charCodeAt(i) === 91; // [
     if (!isImage && !isLink) {
-      const nextBracket = line.indexOf("[", i + 1);
+      if (cachedInnerBracket !== -1 && cachedInnerBracket <= i) {
+        cachedInnerBracket = line.indexOf("[", i + 1);
+      }
+      const nextBracket = cachedInnerBracket;
       if (nextBracket === -1) {
         out.push(line.slice(i));
         break;
@@ -340,15 +349,18 @@ function stripMarkdownLinksAndImages(line: string): string {
       continue;
     }
     const labelStart = isImage ? i + 2 : i + 1;
-    const closeBracket = line.indexOf("]", labelStart);
+    if (cachedCloseBracket !== -1 && cachedCloseBracket < labelStart) {
+      cachedCloseBracket = line.indexOf("]", labelStart);
+    }
+    const closeBracket = cachedCloseBracket;
     if (closeBracket === -1) {
-      // No closing ']' remains anywhere in the line — emit tail in O(n) and stop.
       out.push(line.slice(i));
       break;
     }
-    // If another '[' appears before ']', skip straight to that inner bracket so
-    // adversarial sequences like "[[[[...](url)" never rescan the gap.
-    const innerBracket = line.indexOf("[", labelStart);
+    if (cachedInnerBracket !== -1 && cachedInnerBracket < labelStart) {
+      cachedInnerBracket = line.indexOf("[", labelStart);
+    }
+    const innerBracket = cachedInnerBracket;
     if (innerBracket !== -1 && innerBracket < closeBracket) {
       const nextStart =
         innerBracket > labelStart && line.charCodeAt(innerBracket - 1) === 33
@@ -363,9 +375,11 @@ function stripMarkdownLinksAndImages(line: string): string {
       i = closeBracket + 1;
       continue;
     }
-    const closeParen = line.indexOf(")", closeBracket + 2);
+    if (cachedCloseParen !== -1 && cachedCloseParen < closeBracket + 2) {
+      cachedCloseParen = line.indexOf(")", closeBracket + 2);
+    }
+    const closeParen = cachedCloseParen;
     if (closeParen === -1) {
-      // No closing ')' remains anywhere in the line — emit tail in O(n) and stop.
       out.push(line.slice(i));
       break;
     }

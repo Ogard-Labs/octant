@@ -96,6 +96,7 @@ export interface CoordinatorVoiceFollowUpResult {
 
 export interface LiveVoiceSessionHandle extends LiveVoiceSessionStartResponse {
   readonly sendAudio: (pcm: Uint8Array) => Promise<void>;
+  readonly commitTurn?: () => Promise<void>;
   readonly interrupt: () => Promise<void>;
   readonly reportToolResult: (callUtteranceId: string, summary: string) => Promise<void>;
   readonly close: () => Promise<void>;

@@ -15,7 +15,7 @@ import {
   type Project,
   type WindowId,
 } from "@octant/contracts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWorkMutationRouteHandler } from "../workMutationRoutes";
 import { createWorkFileListingRouteHandler } from "../workFileListingRoutes";
 import { WorkFileListingService } from "../folder/workFileListingService";
@@ -471,7 +471,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
               scope,
               requestId: randomUUID(),
               expectedVersion: read.snapshot.version,
-              messageId: utteranceId,
+              messageId: utteranceIdToQueueGuid(utteranceId),
               payload: {
                 mode: routeMode,
                 prompt: text,
@@ -811,6 +811,28 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
 }
 
 export type WorkFilesWiring = ReturnType<typeof wireWorkFiles>;
+
+const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TRAILING_GUID_PATTERN = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
+ * Maps any voice utterance ID (including prefixed desktop IDs like `call-utt-<uuid>`
+ * or provider call IDs) to a deterministic RFC 4122 GUID so busy-worker queue
+ * commands satisfy `GuidSchema` while preserving exact duplicate idempotency.
+ */
+export function utteranceIdToQueueGuid(utteranceId: string): string {
+  const trimmed = utteranceId.trim();
+  if (GUID_PATTERN.test(trimmed)) return trimmed.toLowerCase();
+  const embedded = TRAILING_GUID_PATTERN.exec(trimmed);
+  if (embedded?.[1] !== undefined) return embedded[1].toLowerCase();
+  const bytes = Uint8Array.from(
+    createHash("sha256").update(`octant-voice-utt:${trimmed}`).digest().subarray(0, 16),
+  );
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Buffer.from(bytes).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
 
 /** A saved artifact's root is its immutable recorded add/binding identity, never today's default. */
 export function workArtifactPreviewSource(project: Project | undefined, entry: WorkArtifactEntry) {

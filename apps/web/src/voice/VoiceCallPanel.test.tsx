@@ -616,7 +616,54 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
       emitLiveEvent({ kind: "ended", reason: "Session timed out." });
       expect(onTerminalEnd).toHaveBeenCalledWith("Session timed out.");
       expect(liveStop).toHaveBeenCalledTimes(1);
+      expect(liveClose).toHaveBeenCalledTimes(1);
       await liveDriver.dispose();
+
+      // 4. Mute then unmute while getUserMedia is pending MUST retry and open a fresh mic track.
+      let resolveFirstMic!: (stream: MediaStream) => void;
+      const firstTrackStop = vi.fn();
+      const secondTrackStop = vi.fn();
+      let micCalls = 0;
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        mediaDevices: {
+          getUserMedia: vi.fn(() => {
+            micCalls += 1;
+            if (micCalls === 1) {
+              return new Promise<MediaStream>((resolve) => {
+                resolveFirstMic = resolve;
+              });
+            }
+            return Promise.resolve({
+              getTracks: () => [{ stop: secondTrackStop }],
+            } as unknown as MediaStream);
+          }),
+        },
+      });
+      const retryDriver = createVoiceCallAudioDriver({
+        client,
+        target: {
+          mode: "code" as never,
+          threadId: "code-mute-race",
+          title: "Mute race",
+          agentLabel: "Claude Code",
+          hostLabel: "This computer",
+        },
+        backend: "turn-by-turn",
+        streamingSupported: false,
+        holdToTalk: false,
+        onTranscript: vi.fn(),
+        onStatusNote: vi.fn(),
+        onError: vi.fn(),
+      });
+      await waitFor(() => expect(micCalls).toBe(1));
+      retryDriver.setMuted(true);
+      retryDriver.setMuted(false);
+      resolveFirstMic({ getTracks: () => [{ stop: firstTrackStop }] } as unknown as MediaStream);
+      await waitFor(() => expect(micCalls).toBe(2));
+      expect(firstTrackStop).toHaveBeenCalledTimes(1);
+      await retryDriver.dispose();
+      expect(secondTrackStop).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -826,5 +873,160 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Needs you"));
     await user.click(screen.getByRole("button", { name: "Toggle A open" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Listening"));
+  });
+
+  it("sends 'Tell me how to...' normally to the coordinator, updates live consent audioDestination, and drops late briefings from ended calls", async () => {
+    const submitCoord = vi.fn(async () => ({ ok: true as const }));
+    const coordinatorFollowUp = vi.fn();
+    let resolveLateBriefing!: (res: {
+      readonly spokenText: string;
+      readonly evidenceKeys: ReadonlyArray<string>;
+      readonly sources: ReadonlyArray<never>;
+    }) => void;
+    const coordinatorBriefing = vi.fn(
+      () =>
+        new Promise<{
+          readonly spokenText: string;
+          readonly evidenceKeys: ReadonlyArray<string>;
+          readonly sources: ReadonlyArray<never>;
+        }>((resolve) => {
+          resolveLateBriefing = resolve;
+        }),
+    );
+    const fake = fakeSpeechClient();
+    const client: SpeechClient = {
+      ...fake.client,
+      coordinatorBriefing,
+      coordinatorFollowUp,
+    };
+
+    function LiveAndQuestionHarness() {
+      const call = useVoiceCall()!;
+      return (
+        <div>
+          <button
+            onClick={() =>
+              call.requestStartCall({
+                target: {
+                  mode: "code" as never,
+                  threadId: "coord-live-1",
+                  title: "Call A",
+                  agentLabel: "Coordinator",
+                  hostLabel: "This Mac",
+                },
+                isCoordinator: true,
+                consent: {
+                  audioDestination: "This Mac (Apple Speech)",
+                  transcriptRecipient: "Call A",
+                  agentLabel: "Coordinator",
+                  submissionBehavior: "Submits finalized turns once.",
+                  billingDisclosure: "Standard.",
+                },
+                onSubmitUtterance: submitCoord,
+              })
+            }
+            type="button"
+          >
+            Open A
+          </button>
+          <button
+            onClick={() =>
+              call.requestStartCall({
+                target: {
+                  mode: "code" as never,
+                  threadId: "coord-live-2",
+                  title: "Call B",
+                  agentLabel: "Coordinator",
+                  hostLabel: "This Mac",
+                },
+                isCoordinator: true,
+                consent: {
+                  audioDestination: "This Mac (Apple Speech)",
+                  transcriptRecipient: "Call B",
+                  agentLabel: "Coordinator",
+                  submissionBehavior: "Submits finalized turns once.",
+                  billingDisclosure: "Standard.",
+                },
+                onSubmitUtterance: submitCoord,
+              })
+            }
+            type="button"
+          >
+            Open B
+          </button>
+          <button
+            onClick={() =>
+              void call.receiveFinalUtterance({
+                utteranceId: "u-tell-me",
+                spokenText: "Tell me how to fix the build",
+              })
+            }
+            type="button"
+          >
+            Ask coordinator directly
+          </button>
+          <VoiceCallPanel />
+        </div>
+      );
+    }
+
+    const baseInstance = speechTestInstances()[0]!;
+    if (baseInstance.driverKind !== "openai-compatible") {
+      throw new Error("expected openai-compatible test instance");
+    }
+    const openAiLiveInstance = {
+      ...baseInstance,
+      displayName: "OpenAI API",
+      configuration: {
+        ...baseInstance.configuration,
+        baseUrl: "https://api.openai.com/v1",
+        authentication: "bearer" as const,
+      },
+    };
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={[openAiLiveInstance]}
+        settings={speechTestSettings({ transcription: true })}
+      >
+        <LiveAndQuestionHarness />
+      </SpeechCapabilityProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open A" }));
+    // Switching consent backend to GPT-Live updates the displayed audio destination.
+    const backendTrigger = await screen.findByRole("combobox", { name: "Voice call backend" });
+    await user.click(backendTrigger);
+    await user.click(await screen.findByRole("option", { name: /GPT-Live/i }));
+    expect(screen.getByText(/OpenAI GPT-Live \(OpenAI API\)/i)).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Voice call backend" }));
+    await user.click(await screen.findByRole("option", { name: /Standard speech/i }));
+
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+
+    // "Tell me how to fix the build" MUST go to the coordinator thread, NOT worker lookup "me how".
+    await user.click(screen.getByRole("button", { name: "Ask coordinator directly" }));
+    await waitFor(() => expect(submitCoord).toHaveBeenCalledTimes(1));
+    expect(coordinatorFollowUp).not.toHaveBeenCalled();
+
+    // Start a slow briefing on Call A, end A, open & start Call B, then resolve A's briefing.
+    await user.click(screen.getByRole("button", { name: "Brief me" }));
+    await waitFor(() => expect(coordinatorBriefing).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: "End call" }));
+    await user.click(screen.getByRole("button", { name: "Open B" }));
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+
+    act(() => {
+      resolveLateBriefing({
+        spokenText: "SECRET FROM CALL A",
+        evidenceKeys: ["ev-a-late"],
+        sources: [],
+      });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByText(/SECRET FROM CALL A/i)).toBeNull();
   });
 });

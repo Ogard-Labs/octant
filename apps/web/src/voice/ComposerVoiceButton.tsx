@@ -77,6 +77,8 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
   const requestId = useRef(0);
   const captureRevisionRef = useRef(0);
   const currentRouteKey = JSON.stringify(speech.status.transcription);
+  const currentRouteKeyRef = useRef(currentRouteKey);
+  currentRouteKeyRef.current = currentRouteKey;
   const captureRouteKeyRef = useRef(currentRouteKey);
   const activeStreamRef = useRef<ActiveStreamSession | undefined>(undefined);
   const pendingStartupCleanupRef = useRef<(() => void) | undefined>(undefined);
@@ -153,7 +155,7 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
         if (
           fallbackClip !== undefined &&
           client !== undefined &&
-          captureRouteKeyRef.current === currentRouteKey
+          captureRouteKeyRef.current === currentRouteKeyRef.current
         ) {
           try {
             const clipTranscript = await client.transcribe({

@@ -3458,7 +3458,7 @@ export function createHostOAuthRuntime(options: {
           ...(grant.planUsageEnabled === undefined
             ? {}
             : { subscriptionUsageGranted: grant.planUsageEnabled }),
-          ...(grant.scope !== undefined && grant.scope.trim().length > 0
+          ...(binding === undefined && grant.scope !== undefined && grant.scope.trim().length > 0
             ? {
                 grantedScopes: grant.scope
                   .trim()

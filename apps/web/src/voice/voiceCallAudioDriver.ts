@@ -210,6 +210,7 @@ export function createVoiceCallAudioDriver(
   let captureToken = 0;
   let startingMicToken: number | undefined;
   let earlyReleaseToken: number | undefined;
+  let pendingRestartCapture = false;
 
   const isAborted = () => disposed || options.signal?.aborted === true;
 
@@ -254,11 +255,16 @@ export function createVoiceCallAudioDriver(
 
   const terminateFromLiveEvent = (reason: string, isFailure: boolean) => {
     if (disposed) return;
+    const handleToClose = liveHandle;
+    liveHandle = undefined;
     disposed = true;
+    pendingRestartCapture = false;
     captureToken += 1;
     releaseMicrophone();
     livePlayer.dispose();
-    liveHandle = undefined;
+    if (handleToClose !== undefined) {
+      void handleToClose.close().catch(() => undefined);
+    }
     if (isFailure) {
       options.onError(reason);
     } else {
@@ -348,8 +354,14 @@ export function createVoiceCallAudioDriver(
 
   const startCapture = async () => {
     if (isAborted() || muted || paused || finishingTurn) return;
-    if (mediaStream !== undefined || startingMicToken !== undefined) return;
+    if (mediaStream !== undefined) return;
+    if (startingMicToken !== undefined) {
+      // An obsolete getUserMedia is still settling; restart cleanly as soon as it lands.
+      pendingRestartCapture = true;
+      return;
+    }
     if (options.backend !== "turn-by-turn" && liveHandle === undefined) return;
+    pendingRestartCapture = false;
     const token = ++captureToken;
     startingMicToken = token;
     earlyReleaseToken = undefined;
@@ -362,6 +374,17 @@ export function createVoiceCallAudioDriver(
       for (const track of acquired.getTracks()) track.stop();
       if (releasedEarly && !isAborted()) {
         options.onStatusNote("Hold a moment longer to record a turn.");
+      }
+      if (
+        pendingRestartCapture &&
+        !isAborted() &&
+        !muted &&
+        !paused &&
+        !holdToTalk &&
+        !finishingTurn
+      ) {
+        pendingRestartCapture = false;
+        void startCapture();
       }
       return;
     }
@@ -400,6 +423,7 @@ export function createVoiceCallAudioDriver(
     let preSpeechBytes = 0;
     const earlyFrames: Array<Uint8Array> = [];
     let earlyBytes = 0;
+    let earlyBufferOverflowed = false;
     let readyStream: SpeechTranscriptionStreamHandle | undefined;
     let streamOpening = false;
     let utteranceActive = holdToTalk;
@@ -407,6 +431,7 @@ export function createVoiceCallAudioDriver(
     const openStreamingIfSupported = () => {
       if (
         streamOpening ||
+        earlyBufferOverflowed ||
         readyStream !== undefined ||
         !options.streamingSupported ||
         options.client.startTranscriptionStream === undefined
@@ -425,7 +450,14 @@ export function createVoiceCallAudioDriver(
           signal: abortController.signal,
         })
         .then((handle) => {
-          if (isAborted() || muted || paused || finishingTurn || token !== captureToken) {
+          if (
+            isAborted() ||
+            muted ||
+            paused ||
+            finishingTurn ||
+            earlyBufferOverflowed ||
+            token !== captureToken
+          ) {
             void handle.cancel();
             return;
           }
@@ -447,9 +479,17 @@ export function createVoiceCallAudioDriver(
       }
       if (readyStream !== undefined) {
         void readyStream.sendFrame(frame).catch(() => undefined);
-      } else if (earlyBytes + frame.byteLength <= MAX_EARLY_BUFFER_BYTES) {
-        earlyFrames.push(frame);
-        earlyBytes += frame.byteLength;
+      } else if (!earlyBufferOverflowed) {
+        if (earlyBytes + frame.byteLength <= MAX_EARLY_BUFFER_BYTES) {
+          earlyFrames.push(frame);
+          earlyBytes += frame.byteLength;
+        } else {
+          // Never drop middle words and finish a truncated stream: abort stream
+          // setup and transcribe the complete local clip instead.
+          earlyBufferOverflowed = true;
+          earlyFrames.length = 0;
+          streamAbort?.abort();
+        }
       }
     };
 
@@ -553,11 +593,13 @@ export function createVoiceCallAudioDriver(
       return;
     }
     if (options.backend !== "turn-by-turn") {
-      // On a live backend in Hold-to-Talk mode, releasing stops the mic cleanly.
+      // On a live backend in Hold-to-Talk mode, stop the mic and explicitly commit
+      // the spoken turn to the provider so it responds immediately without waiting for VAD.
       if (holdToTalk) {
         captureToken += 1;
         releaseMicrophone();
-        options.onStatusNote("Live turn finished — hold to talk again.");
+        await liveHandle?.commitTurn?.().catch(() => undefined);
+        options.onStatusNote("Live turn sent — hold to talk again.");
       }
       return;
     }
@@ -637,6 +679,7 @@ export function createVoiceCallAudioDriver(
     setMuted(nextMuted) {
       muted = nextMuted;
       if (muted) {
+        pendingRestartCapture = false;
         captureToken += 1;
         releaseMicrophone();
       } else if (!paused && !holdToTalk && !isAborted()) {
@@ -646,6 +689,7 @@ export function createVoiceCallAudioDriver(
     setPaused(nextPaused) {
       paused = nextPaused;
       if (paused) {
+        pendingRestartCapture = false;
         captureToken += 1;
         releaseMicrophone();
       } else if (!muted && !holdToTalk && !isAborted()) {
@@ -655,6 +699,7 @@ export function createVoiceCallAudioDriver(
     setHoldToTalk(enabled) {
       holdToTalk = enabled;
       if (enabled) {
+        pendingRestartCapture = false;
         captureToken += 1;
         releaseMicrophone();
       } else if (!muted && !paused && !isAborted()) {

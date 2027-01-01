@@ -225,6 +225,7 @@ export async function startLiveVoiceSessionImpl(
   input.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
   const base = `/api/speech/live-sessions/${encodeURIComponent(started.sessionId)}`;
+  let sawTerminalEvent = false;
   if (input.onEvent !== undefined) {
     const listener = input.onEvent;
     void readRawSseJson(
@@ -234,14 +235,31 @@ export async function startLiveVoiceSessionImpl(
       sseAbort.signal,
       (parsed) => {
         if (!closed && typeof parsed === "object" && parsed !== null && "kind" in parsed) {
-          listener(parsed as LiveVoiceClientEvent);
+          const event = parsed as LiveVoiceClientEvent;
+          if (event.kind === "ended" || event.kind === "failed") {
+            sawTerminalEvent = true;
+          }
+          listener(event);
         }
       },
       (failure) => {
-        if (!closed && !sseAbort.signal.aborted) {
+        if (!closed && !sseAbort.signal.aborted && !sawTerminalEvent) {
+          sawTerminalEvent = true;
           listener({
             kind: "failed",
             failure: { category: failure.category, message: failure.message },
+          });
+        }
+      },
+      () => {
+        if (!closed && !sseAbort.signal.aborted && !sawTerminalEvent) {
+          sawTerminalEvent = true;
+          listener({
+            kind: "failed",
+            failure: {
+              category: "interrupted",
+              message: "Live voice event stream closed unexpectedly.",
+            },
           });
         }
       },
@@ -272,6 +290,8 @@ export async function startLiveVoiceSessionImpl(
           category: "rate-limited",
         });
         audioUploadFailure = overflow;
+        sawTerminalEvent = true;
+        sseAbort.abort();
         input.onEvent?.({
           kind: "failed",
           failure: { category: overflow.category, message: overflow.message },
@@ -308,6 +328,8 @@ export async function startLiveVoiceSessionImpl(
                 });
           if (audioUploadFailure === undefined && !closed && !sseAbort.signal.aborted) {
             audioUploadFailure = failure;
+            sawTerminalEvent = true;
+            sseAbort.abort();
             input.onEvent?.({
               kind: "failed",
               failure: { category: failure.category, message: failure.message },
@@ -319,6 +341,17 @@ export async function startLiveVoiceSessionImpl(
       const step = audioUploadChain.then(runUpload, runUpload);
       audioUploadChain = step.catch(() => undefined);
       return step;
+    },
+    async commitTurn() {
+      if (closed) return;
+      await audioUploadChain;
+      if (closed) return;
+      const res = await sendSpeechRequest(options, `${base}/commit`, {
+        method: "POST",
+        headers,
+        signal: sseAbort.signal,
+      });
+      if (!res.ok) throw await speechFailureOf(res, sseAbort.signal);
     },
     async interrupt() {
       if (closed) return;
@@ -518,6 +551,7 @@ async function readRawSseJson(
   signal: AbortSignal,
   onJson: (parsed: unknown) => void,
   onError: (failure: SpeechClientFailure) => void,
+  onUnexpectedEnd?: () => void,
 ): Promise<void> {
   try {
     const response = await options.fetch(new URL(path, options.baseUrl).toString(), {
@@ -544,7 +578,10 @@ async function readRawSseJson(
     let buffer = "";
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        onUnexpectedEnd?.();
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
       for (;;) {
         const boundary = buffer.indexOf("\n\n");

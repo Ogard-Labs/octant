@@ -504,9 +504,13 @@ export class MobileVoiceCall {
   /** Speaks a concise agent reply over the paired host's bounded read-aloud pieces. */
   async speakReply(rawText: string): Promise<void> {
     if (!this.#active || !this.#eligible) return;
-    // Never clobber an active or starting recording turn: defer until the turn finishes
-    // so the microphone is never stranded open while phase switches to speaking.
-    if (this.#phase === "listening" || this.#startingTurnAttempt !== undefined) {
+    // Never clobber an active recording or in-flight transcription turn: defer until
+    // the turn settles so the mic is never stranded open and spoken turns are never lost.
+    if (
+      this.#phase === "listening" ||
+      this.#phase === "transcribing" ||
+      this.#startingTurnAttempt !== undefined
+    ) {
       this.#deferredReply = rawText;
       return;
     }

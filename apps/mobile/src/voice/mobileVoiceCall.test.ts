@@ -442,5 +442,33 @@ describe("MobileVoiceCall eligibility, budgets, and foreground capture lifecycle
       await fx.call.endCall();
       expect(fx.isRecorderActive()).toBe(false);
     }
+
+    // 3. Incoming reply arriving DURING transcription must NOT drop the user's spoken turn.
+    {
+      let resolveTranscribe!: (result: MobileTranscriptionResult) => void;
+      const fx = makeFixture({
+        transcribe: () =>
+          new Promise<MobileTranscriptionResult>((resolve) => {
+            resolveTranscribe = resolve;
+          }),
+      });
+      await fx.call.startCall();
+      await fx.call.startTurn();
+      const finishing = fx.call.finishTurn();
+      await Promise.resolve();
+      expect(fx.call.view().kind).toBe("transcribing");
+
+      // Reply arrives mid-transcription -> deferred cleanly without bumping #turnAttempt.
+      await fx.call.speakReply("Earlier background reply.");
+      expect(fx.call.view().kind).toBe("transcribing");
+      expect(fx.synthesize).not.toHaveBeenCalled();
+
+      resolveTranscribe({ status: "transcribed", text: "Deploy the patch" });
+      await finishing;
+      expect(fx.submitTurn).toHaveBeenCalledTimes(1);
+      expect(fx.submitTurn).toHaveBeenCalledWith(expect.any(String), "Deploy the patch");
+      await Promise.resolve();
+      expect(fx.synthesize).toHaveBeenCalledTimes(1);
+    }
   });
 });

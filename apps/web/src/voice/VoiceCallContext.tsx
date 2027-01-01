@@ -72,6 +72,7 @@ export interface VoiceCallConsentInfo {
 export interface VoiceCallLiveBackendOption {
   readonly backend: VoiceCallBackendKind;
   readonly label: string;
+  readonly audioDestination?: string | undefined;
   readonly providerInstanceId?: ProviderInstanceId | undefined;
   readonly modelId?: ProviderModelId | undefined;
   readonly billingDisclosure: string;
@@ -186,6 +187,38 @@ function makeId(prefix: string): string {
 
 function targetKey(mode: string, threadId: string): string {
   return `${mode}:${threadId}`;
+}
+
+const NON_WORKER_TARGET_WORDS = new Set([
+  "me",
+  "us",
+  "you",
+  "yourself",
+  "myself",
+  "them",
+  "everyone",
+  "it",
+  "this",
+  "that",
+  "something",
+  "anything",
+  "nothing",
+  "what",
+  "how",
+  "why",
+  "where",
+  "when",
+  "if",
+  "whether",
+  "about",
+]);
+
+function isSelfOrQuestionTarget(rawTarget: string): boolean {
+  const words = rawTarget.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const first = words[0] ?? "";
+  const last = words[words.length - 1] ?? "";
+  return NON_WORKER_TARGET_WORDS.has(first) || NON_WORKER_TARGET_WORDS.has(last);
 }
 
 export interface VoiceCallProviderProps {
@@ -383,6 +416,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         {
           backend: "turn-by-turn",
           label: "Standard speech (any coding or chat agent)",
+          audioDestination: baseConsent.audioDestination,
           billingDisclosure: baseConsent.billingDisclosure,
         },
       ];
@@ -410,6 +444,10 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             liveBackend === "gpt-live"
               ? `GPT-Live (${eligibility.modelId})`
               : `Gemini Live (${eligibility.modelId})`,
+          audioDestination:
+            liveBackend === "gpt-live"
+              ? `OpenAI GPT-Live (${matching.displayName})`
+              : `Google Gemini Live (${matching.displayName})`,
           providerInstanceId: matching.id,
           modelId: eligibility.modelId as ProviderModelId,
           billingDisclosure: eligibility.billingDisclosure,
@@ -499,6 +537,10 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             liveModelId: current.liveModelId ?? chosenOption.modelId,
             consent: {
               ...current.consent,
+              ...(chosenOption.backend === current.backend &&
+              chosenOption.audioDestination !== undefined
+                ? { audioDestination: chosenOption.audioDestination }
+                : {}),
               billingDisclosure:
                 chosenOption.backend === current.backend
                   ? chosenOption.billingDisclosure
@@ -526,6 +568,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         liveModelId: option.modelId,
         consent: {
           ...current.consent,
+          ...(option.audioDestination === undefined
+            ? {}
+            : { audioDestination: option.audioDestination }),
           billingDisclosure: option.billingDisclosure,
           muteMeterDisclosure: option.muteMeterDisclosure,
         },
@@ -593,6 +638,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       );
       try {
         const currentCall = activeCallRef.current;
+        const originCallId = currentCall?.callId;
         const client = speechClientRef.current;
         const workerFollowUpMatch =
           currentCall?.isCoordinator === true && client?.coordinatorFollowUp !== undefined
@@ -605,7 +651,11 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         ) {
           const spokenTarget = workerFollowUpMatch[1]?.trim() ?? "";
           const instruction = workerFollowUpMatch[2]?.trim() ?? text;
-          if (spokenTarget.length > 0 && instruction.length > 0) {
+          if (
+            spokenTarget.length > 0 &&
+            instruction.length > 0 &&
+            !isSelfOrQuestionTarget(spokenTarget)
+          ) {
             const routed = await client.coordinatorFollowUp({
               mode: currentCall.target.mode === "work" ? "folder" : "checkout",
               coordinatorThreadId: currentCall.target.threadId,
@@ -613,6 +663,8 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
               spokenTarget,
               spokenText: instruction,
             });
+            // Never leak a late coordinator response into a replacement call.
+            if (activeCallRef.current?.callId !== originCallId) return;
             const replyText =
               routed.spokenReply.trim() ||
               (routed.status === "refused"
@@ -622,7 +674,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
               lastSpokenRef.current = replyText;
               const refused = routed.status === "refused";
               setActiveCall((prev) =>
-                prev === undefined || prev.consentPending
+                prev === undefined || prev.consentPending || prev.callId !== originCallId
                   ? prev
                   : {
                       ...prev,
@@ -645,9 +697,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
                       ],
                     },
               );
-              if (currentCall.backend === "turn-by-turn") {
-                speakCallText(currentCall, replyText, utteranceId);
-              }
+              speakCallText(currentCall, replyText, utteranceId);
             }
             // Always stop here for routed coordinator commands — a refused worker
             // follow-up must NEVER fall through to the coordinator thread.
@@ -655,10 +705,11 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           }
         }
         const outcome = await submitter(utteranceId, text);
+        if (activeCallRef.current?.callId !== originCallId) return;
         if (outcome !== undefined && !outcome.ok) {
           setActiveCall((current) =>
-            current === undefined
-              ? undefined
+            current === undefined || current.callId !== originCallId
+              ? current
               : {
                   ...current,
                   state: current.muted
@@ -674,8 +725,8 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         }
       } catch (error) {
         setActiveCall((current) =>
-          current === undefined
-            ? undefined
+          current === undefined || current.callId !== currentCallAtDispatch?.callId
+            ? current
             : {
                 ...current,
                 state: current.muted
@@ -1169,7 +1220,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
                     ],
             },
       );
-      if (clean.length > 0 && current.backend === "turn-by-turn") {
+      if (clean.length > 0) {
         speakCallText(current, clean, makeId("brief"));
       }
       return true;
@@ -1186,6 +1237,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
     }
     const client = speechClientRef.current;
     if (!current.isCoordinator || client?.coordinatorBriefing === undefined) return;
+    const originCallId = current.callId;
     const bridge = bridgesRef.current.get(targetKey(current.target.mode, current.target.threadId));
     try {
       const response = await client.coordinatorBriefing({
@@ -1193,6 +1245,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         coordinatorThreadId: current.target.threadId,
         announcedEvidenceKeys: Array.from(announcedBriefingKeysRef.current),
       });
+      if (activeCallRef.current?.callId !== originCallId) return;
       pushBriefing({
         spokenText: response.spokenText,
         evidenceKeys: response.evidenceKeys,
@@ -1204,10 +1257,12 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           needsCardAction: src.needsCardAction,
           evidenceKey: src.evidenceKey,
           onInspect: () => {
-            if (bridge?.onInspectThread !== undefined) {
-              bridge.onInspectThread(src.mode, src.threadId);
-            } else if (onInspectThreadRef.current !== undefined) {
+            // Prefer app-level navigation first so cross-Project worker threads open
+            // with their own Project ID rather than the coordinator's Project ID.
+            if (onInspectThreadRef.current !== undefined) {
               onInspectThreadRef.current(src.mode, src.threadId, src.label);
+            } else if (bridge?.onInspectThread !== undefined) {
+              bridge.onInspectThread(src.mode, src.threadId);
             } else {
               returnRef.current?.();
             }
@@ -1215,9 +1270,10 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         })),
       });
     } catch (error) {
+      if (activeCallRef.current?.callId !== originCallId) return;
       setActiveCall((prev) =>
-        prev === undefined
-          ? undefined
+        prev === undefined || prev.callId !== originCallId
+          ? prev
           : {
               ...prev,
               statusNote:
@@ -1325,8 +1381,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         if (backend === "turn-by-turn") {
           pushAgentUpdate(summary, replyKey);
         } else {
-          const nextLiveCallId =
-            pendingLiveCallIdsRef.current.shift() ?? lastUtteranceIdRef.current;
+          // Only report back for an explicitly delegated pending live call ID —
+          // never fall back to a stale previous utterance ID after the FIFO drains.
+          const nextLiveCallId = pendingLiveCallIdsRef.current.shift();
           if (nextLiveCallId !== undefined) {
             void driverRef.current?.reportToolResult(nextLiveCallId, summary);
           }

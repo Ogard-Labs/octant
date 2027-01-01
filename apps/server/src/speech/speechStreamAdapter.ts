@@ -172,6 +172,10 @@ export async function startCloudSpeechStream(
   let closed = false;
   let finishing = false;
   let committedItemId: string | undefined;
+  let geminiSetupReady = options.provider !== "google-live-transcribe";
+  const pendingBeforeSetup: Array<string> = [];
+  let pendingBeforeSetupBytes = 0;
+  let geminiSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let terminalFinishResult: SpeechStreamFinishResult | undefined;
   let finishResolve: ((result: SpeechStreamFinishResult) => void) | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -189,6 +193,10 @@ export async function startCloudSpeechStream(
     if (finishTimer !== undefined) {
       clearTimeout(finishTimer);
       finishTimer = undefined;
+    }
+    if (geminiSettleTimer !== undefined) {
+      clearTimeout(geminiSettleTimer);
+      geminiSettleTimer = undefined;
     }
   };
 
@@ -310,6 +318,19 @@ export async function startCloudSpeechStream(
       return;
     }
 
+    if (options.provider === "google-live-transcribe" && parsed.setupComplete !== undefined) {
+      geminiSetupReady = true;
+      for (const frame of pendingBeforeSetup.splice(0)) {
+        try {
+          socket.send(frame);
+        } catch {
+          // Handled by error/close listeners.
+        }
+      }
+      pendingBeforeSetupBytes = 0;
+      return;
+    }
+
     if (
       options.provider === "openai-live-transcribe" &&
       parsed.type === "input_audio_buffer.committed" &&
@@ -331,7 +352,19 @@ export async function startCloudSpeechStream(
       () => ++revisionCounter,
       now(),
     );
-    if (translated === undefined) return;
+    if (translated === undefined) {
+      if (options.provider === "google-live-transcribe") {
+        const sc = parsed.serverContent as
+          | { readonly turnComplete?: unknown; readonly generationComplete?: unknown }
+          | undefined;
+        if (finishing && (sc?.turnComplete === true || sc?.generationComplete === true)) {
+          const accumulated = (partialBuffers.get("google-live") ?? "").trim();
+          const text = accumulated.length > 0 ? accumulated : confirmedTextNow();
+          closeSession({ kind: "completed", text }, { status: "completed", text });
+        }
+      }
+      return;
+    }
     if (translated.kind === "final") {
       if (translated.text.trim().length > 0) {
         confirmedBySegment.set(translated.segmentId, translated.text.trim());
@@ -352,6 +385,16 @@ export async function startCloudSpeechStream(
     }
     if (translated.kind === "partial") {
       emit(translated);
+      if (options.provider === "google-live-transcribe" && finishing) {
+        if (geminiSettleTimer !== undefined) clearTimeout(geminiSettleTimer);
+        geminiSettleTimer = setTimeout(() => {
+          geminiSettleTimer = undefined;
+          if (!closed && finishing) {
+            const text = (partialBuffers.get("google-live") ?? "").trim() || confirmedTextNow();
+            closeSession({ kind: "completed", text }, { status: "completed", text });
+          }
+        }, 350);
+      }
       return;
     }
     if (translated.kind === "completed") {
@@ -500,7 +543,19 @@ export async function startCloudSpeechStream(
       bumpIdle();
       try {
         const frame = audioFramePayloadFor(options.provider, pcm);
-        socket.send(frame);
+        if (!geminiSetupReady) {
+          if (pendingBeforeSetupBytes + frame.length > MAX_PENDING_BYTES) {
+            return {
+              status: "rejected",
+              message: "Audio arrived before Gemini Live setup completed.",
+              category: "rate-limited",
+            };
+          }
+          pendingBeforeSetup.push(frame);
+          pendingBeforeSetupBytes += frame.length;
+        } else {
+          socket.send(frame);
+        }
         return { status: "accepted" };
       } catch {
         closeSession(
@@ -541,7 +596,26 @@ export async function startCloudSpeechStream(
         finishResolve = resolve;
         try {
           const commitPayload = commitFramePayloadFor(options.provider);
-          if (commitPayload !== undefined) socket.send(JSON.stringify(commitPayload));
+          if (commitPayload !== undefined) {
+            const encoded = JSON.stringify(commitPayload);
+            if (!geminiSetupReady) {
+              pendingBeforeSetup.push(encoded);
+            } else {
+              socket.send(encoded);
+            }
+          }
+          if (
+            options.provider === "google-live-transcribe" &&
+            (partialBuffers.get("google-live") ?? "").trim().length > 0
+          ) {
+            geminiSettleTimer = setTimeout(() => {
+              geminiSettleTimer = undefined;
+              if (!closed && finishing) {
+                const text = (partialBuffers.get("google-live") ?? "").trim() || confirmedTextNow();
+                closeSession({ kind: "completed", text }, { status: "completed", text });
+              }
+            }, 350);
+          }
         } catch {
           const text = confirmedTextNow();
           closeSession(
@@ -705,7 +779,7 @@ function initialSessionFrameFor(
               format: { type: "audio/pcm", rate: 24_000 },
               transcription: {
                 model: modelId,
-                ...(language === undefined ? {} : { language }),
+                ...(language === undefined ? {} : { languages: [language] }),
                 ...(terms.length === 0 ? {} : { prompt: terms.join(", ").slice(0, 800) }),
               },
               turn_detection: null,
@@ -898,16 +972,29 @@ function translateProviderStreamMessage(
     }
     case "google-live-transcribe": {
       const serverContent = payload.serverContent as
-        | { readonly inputTranscription?: { readonly text?: unknown; readonly finished?: unknown } }
+        | {
+            readonly inputTranscription?: { readonly text?: unknown; readonly finished?: unknown };
+            readonly turnComplete?: unknown;
+            readonly generationComplete?: unknown;
+          }
         | undefined;
       const transcription = serverContent?.inputTranscription;
       if (transcription !== undefined && typeof transcription.text === "string") {
-        if (transcription.finished === true) {
+        const piece = transcription.text;
+        const prev = partialBuffers.get("google-live") ?? "";
+        const accumulated =
+          prev.length === 0 ? piece : piece.startsWith(prev) ? piece : `${prev}${piece}`;
+        partialBuffers.set("google-live", accumulated);
+        if (
+          transcription.finished === true ||
+          serverContent?.turnComplete === true ||
+          serverContent?.generationComplete === true
+        ) {
           return {
             kind: "final",
             segmentId: nextSegmentId(),
             revision: nextRevision(),
-            text: transcription.text,
+            text: accumulated.trim(),
             timestampMs,
           };
         }
@@ -915,7 +1002,7 @@ function translateProviderStreamMessage(
           kind: "partial",
           segmentId: "google-live",
           revision: nextRevision(),
-          text: transcription.text,
+          text: accumulated,
           timestampMs,
         };
       }

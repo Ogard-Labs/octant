@@ -1002,6 +1002,12 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
+    if (action === "commit" && request.method === "POST") {
+      bumpLiveSessionIdle(managed);
+      managed.session.commitTurn();
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
     if (action === "tool-result" && request.method === "POST") {
       bumpLiveSessionIdle(managed);
       const decoded = await readJson(request, 16_384);

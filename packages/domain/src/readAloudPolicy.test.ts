@@ -222,5 +222,12 @@ describe("system voice selection and local verification", () => {
     const parenMs = performance.now() - startParens;
     expect(out2.length).toBeGreaterThan(0);
     expect(parenMs).toBeLessThan(150);
+
+    // Nested opening brackets terminated by a closing link stay strictly O(n).
+    const startNestedLink = performance.now();
+    const out3 = briefSpokenReply(`${"[".repeat(80_000)}](https://example.com)`);
+    const nestedMs = performance.now() - startNestedLink;
+    expect(out3.length).toBeGreaterThan(0);
+    expect(nestedMs).toBeLessThan(50);
   });
 });

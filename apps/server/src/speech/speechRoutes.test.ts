@@ -1726,6 +1726,7 @@ describe("streaming dictation routes", () => {
     );
     expect(audioRes?.status).toBe(204);
 
+    sockets[0]!.emit("message", { data: JSON.stringify({ type: "response.created" }) });
     const interruptRes = await handler(
       request(`/api/speech/live-sessions/${sessionId}/interrupt`, { method: "POST" }),
     );
@@ -1986,6 +1987,12 @@ describe("streaming dictation routes", () => {
     );
     expect(outOfOrder?.status).toBe(409);
 
+    // POST /commit triggers Hold-to-Talk turn commit cleanly.
+    const commitRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/commit`, { method: "POST" }),
+    );
+    expect(commitRes?.status).toBe(204);
+
     // Deleting the session MUST push an "ended" SSE event BEFORE closing the stream.
     const del = await handler(
       request(`/api/speech/live-sessions/${sessionId}`, { method: "DELETE" }),
@@ -2002,5 +2009,32 @@ describe("streaming dictation routes", () => {
       }
     }
     expect(sseText).toContain('"kind":"ended"');
+  });
+
+  it("maps prefixed and arbitrary voice utterance IDs deterministically to valid ThreadMessageQueue GUIDs", async () => {
+    const { utteranceIdToQueueGuid } = await import("../wiring/workFiles");
+    const { decodeThreadMessageQueueCommand } = await import("@octant/contracts");
+    const { THREAD_ROUTE } = await import("@octant/contracts/thread-protocol");
+
+    const prefixed = utteranceIdToQueueGuid("call-utt-550e8400-e29b-41d4-a716-446655440000");
+    expect(prefixed).toBe("550e8400-e29b-41d4-a716-446655440000");
+
+    const arbitraryA = utteranceIdToQueueGuid("fn_live_call_abc123");
+    const arbitraryB = utteranceIdToQueueGuid("fn_live_call_abc123");
+    expect(arbitraryA).toBe(arbitraryB);
+    expect(arbitraryA).not.toBe(prefixed);
+
+    // Both decode cleanly through the real ThreadMessageQueue command schema.
+    for (const id of [prefixed, arbitraryA]) {
+      const cmd = decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: THREAD_ROUTE.checkout, threadId: "550e8400-e29b-41d4-a716-446655440001" },
+        requestId: "550e8400-e29b-41d4-a716-446655440002",
+        expectedVersion: 0,
+        messageId: id,
+        payload: { mode: THREAD_ROUTE.checkout, prompt: "Re-run tests" },
+      });
+      expect(cmd.kind).toBe("enqueue");
+    }
   });
 });

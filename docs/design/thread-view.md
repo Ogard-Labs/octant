@@ -390,13 +390,13 @@ stays pinned to its original thread and agent when navigating away—pausing
 capture while viewing another thread so turns never cross threads and offering a
 Return action to resume. One foreground call owner silences read-aloud
 immediately on start or barge-in without cancelling background agent work,
-captures real microphone audio via a local voice-activity gate (never streaming
-quiet silence) for turn-by-turn transcription (with automatic end-of-speech,
+captures real microphone audio via a local voice-activity gate for standard
+turn-by-turn calls (never streaming quiet silence, with automatic end-of-speech,
 **Finish now**, or Hold to talk) or optional host-brokered bidirectional
 **GPT-Live** / **Gemini Live** sessions (`POST /api/speech/live-sessions`,
-events, audio, interrupt, tool-result, and DELETE routes with synchronous
-one-session reservation, SSE keepalive for muted calls, and terminal ended/idle
-teardown), submits each accepted final utterance once through the thread's
+events, audio, commit, interrupt, tool-result, and DELETE routes with
+synchronous one-session reservation, SSE keepalive for muted calls, and
+terminal ended/idle teardown), submits each accepted final utterance once through the thread's
 normal send/queue path, speaks committed assistant replies, forces review if a
 live voice model reformulates instructions, changes scope, or lacks a correlated
 user speech transcript, pauses capture and stops microphone tracks on pending

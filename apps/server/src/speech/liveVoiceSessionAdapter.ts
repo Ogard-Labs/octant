@@ -51,6 +51,7 @@ export interface LiveVoiceSession {
     readonly accepted: boolean;
     readonly reason?: string;
   };
+  readonly commitTurn: () => void;
   readonly bargeIn: () => void;
   readonly reportAgentProgress: (callUtteranceId: string, summary: string) => void;
   readonly end: (reason?: string) => void;
@@ -216,6 +217,10 @@ export async function startLiveVoiceSession(
   let framesSentInBurst = 0;
   let lastSpokenCaption = "";
   let mediaUsageKnown = false;
+  let activeResponseInFlight = false;
+  let pendingResponseCreate = false;
+  let geminiSetupReady = options.backend !== "gemini-live";
+  const pendingBeforeSetup: Array<string> = [];
 
   const emit = (event: LiveVoiceSessionEvent) => {
     for (const listener of listeners) listener(event);
@@ -260,6 +265,28 @@ export async function startLiveVoiceSession(
     ),
   );
 
+  const flushGeminiPending = () => {
+    geminiSetupReady = true;
+    for (const frame of pendingBeforeSetup.splice(0)) {
+      try {
+        if (!closed && socket.readyState === WS_OPEN) socket.send(frame);
+      } catch {
+        // Handled by error/close listeners.
+      }
+    }
+  };
+
+  const sendOrQueueGemini = (payload: Record<string, unknown>) => {
+    const encoded = JSON.stringify(payload);
+    if (!geminiSetupReady) {
+      if (pendingBeforeSetup.length < MAX_BUFFERED_AUDIO_FRAMES) {
+        pendingBeforeSetup.push(encoded);
+      }
+      return;
+    }
+    socket.send(encoded);
+  };
+
   const handleRawMessage = (rawText: string) => {
     if (closed || rawText.length === 0) return;
     let payload: Record<string, unknown>;
@@ -269,6 +296,33 @@ export async function startLiveVoiceSession(
       payload = parsed as Record<string, unknown>;
     } catch {
       return;
+    }
+
+    if (options.backend === "gemini-live" && payload.setupComplete !== undefined) {
+      flushGeminiPending();
+      return;
+    }
+
+    if (options.backend === "gpt-live") {
+      const msgType = typeof payload.type === "string" ? payload.type : "";
+      if (msgType === "response.created") {
+        activeResponseInFlight = true;
+      } else if (msgType === "response.done" || msgType === "response.cancelled") {
+        activeResponseInFlight = false;
+        // Clear previous turn's spoken caption once the turn's response ends so it
+        // can never be reused to satisfy a later unrelated tool call.
+        lastSpokenCaption = "";
+        if (pendingResponseCreate && !closed && socket.readyState === WS_OPEN) {
+          pendingResponseCreate = false;
+          try {
+            socket.send(JSON.stringify({ type: "response.create" }));
+          } catch {
+            // Ignore on closing socket.
+          }
+        }
+      } else if (msgType === "input_audio_buffer.speech_started") {
+        lastSpokenCaption = "";
+      }
     }
 
     const handled = parseLiveProviderEvent({
@@ -281,8 +335,15 @@ export async function startLiveVoiceSession(
     });
 
     if (handled.usageReported) mediaUsageKnown = true;
-    if (handled.spokenCaption !== undefined) lastSpokenCaption = handled.spokenCaption;
-    if (handled.consumedSpokenCaption) lastSpokenCaption = "";
+    if (handled.spokenCaption !== undefined) {
+      lastSpokenCaption = handled.spokenCaption;
+    }
+    if (handled.consumedSpokenCaption || handled.clearSpokenCaption) {
+      lastSpokenCaption = "";
+    }
+    if (handled.deferResponseCreate) {
+      pendingResponseCreate = true;
+    }
 
     for (const event of handled.events) {
       if (event.kind === "failed") {
@@ -376,17 +437,32 @@ export async function startLiveVoiceSession(
           );
         } else {
           const audioBase64 = Buffer.from(pcm).toString("base64");
-          socket.send(
-            JSON.stringify({
-              realtimeInput: {
-                audio: { mimeType: "audio/pcm;rate=16000", data: audioBase64 },
-              },
-            }),
-          );
+          sendOrQueueGemini({
+            realtimeInput: {
+              audio: { mimeType: "audio/pcm;rate=16000", data: audioBase64 },
+            },
+          });
         }
         return { accepted: true };
       } catch {
         return { accepted: false, reason: "Failed to transmit audio frame." };
+      }
+    },
+    commitTurn() {
+      if (closed || socket.readyState !== WS_OPEN) return;
+      try {
+        if (options.backend === "gpt-live") {
+          socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
+          if (activeResponseInFlight) {
+            pendingResponseCreate = true;
+          } else {
+            socket.send(JSON.stringify({ type: "response.create" }));
+          }
+        } else {
+          sendOrQueueGemini({ realtimeInput: { audioStreamEnd: true } });
+        }
+      } catch {
+        // Best-effort turn commit.
       }
     },
     bargeIn() {
@@ -394,9 +470,13 @@ export async function startLiveVoiceSession(
       audioGeneration += 1;
       try {
         if (options.backend === "gpt-live") {
-          socket.send(JSON.stringify({ type: "response.cancel" }));
+          // Only send response.cancel when a response is actually in flight so OpenAI
+          // does not emit a harmless response_cancel_not_active error.
+          if (activeResponseInFlight) {
+            socket.send(JSON.stringify({ type: "response.cancel" }));
+          }
         } else {
-          socket.send(JSON.stringify({ clientContent: { turnComplete: false } }));
+          sendOrQueueGemini({ clientContent: { turnComplete: false } });
         }
       } catch {
         // Best-effort cancel.
@@ -421,21 +501,23 @@ export async function startLiveVoiceSession(
               },
             }),
           );
-          socket.send(JSON.stringify({ type: "response.create" }));
+          if (activeResponseInFlight) {
+            pendingResponseCreate = true;
+          } else {
+            socket.send(JSON.stringify({ type: "response.create" }));
+          }
         } else {
-          socket.send(
-            JSON.stringify({
-              toolResponse: {
-                functionResponses: [
-                  {
-                    id: callUtteranceId,
-                    name: "delegate_to_octant_agent",
-                    response: { status: "committed", summary: safe },
-                  },
-                ],
-              },
-            }),
-          );
+          sendOrQueueGemini({
+            toolResponse: {
+              functionResponses: [
+                {
+                  id: callUtteranceId,
+                  name: "delegate_to_octant_agent",
+                  response: { status: "committed", summary: safe },
+                },
+              ],
+            },
+          });
         }
       } catch {
         // Ignore progress send failures on closing sockets.
@@ -507,7 +589,7 @@ function initialLiveSetupPayload(
             format: { type: "audio/pcm", rate: 24_000 },
             transcription: {
               model: "gpt-transcribe",
-              ...(language === undefined ? {} : { language }),
+              ...(language === undefined ? {} : { languages: [language] }),
             },
           },
           output: {
@@ -577,15 +659,38 @@ function parseLiveProviderEvent(input: {
   readonly usageReported: boolean;
   readonly spokenCaption?: string | undefined;
   readonly consumedSpokenCaption?: boolean | undefined;
+  readonly clearSpokenCaption?: boolean | undefined;
+  readonly deferResponseCreate?: boolean | undefined;
 } {
   const events: Array<LiveVoiceSessionEvent> = [];
   let usageReported = false;
   let spokenCaption: string | undefined;
   let consumedSpokenCaption = false;
+  let clearSpokenCaption = false;
+  let deferResponseCreate = false;
 
   if (input.payload.error !== undefined || input.payload.type === "error") {
-    const err = input.payload.error as { readonly code?: unknown } | undefined;
+    const err = input.payload.error as
+      | { readonly code?: unknown; readonly message?: unknown }
+      | undefined;
     const code = typeof err?.code === "string" ? err.code.toLowerCase() : "";
+    const rawMsg = typeof err?.message === "string" ? err.message.toLowerCase() : "";
+    // Harmless OpenAI Realtime race errors must NOT tear down an otherwise healthy call.
+    if (
+      code === "response_cancel_not_active" ||
+      code === "input_audio_buffer_commit_empty" ||
+      rawMsg.includes("no active response") ||
+      rawMsg.includes("buffer too small")
+    ) {
+      return { events, usageReported };
+    }
+    if (
+      code === "conversation_already_has_active_response" ||
+      rawMsg.includes("already has an active response")
+    ) {
+      deferResponseCreate = true;
+      return { events, usageReported, deferResponseCreate };
+    }
     const category: ProviderFailure["category"] =
       code.includes("rate") || code.includes("quota")
         ? "rate-limited"
@@ -678,6 +783,8 @@ function parseLiveProviderEvent(input: {
     | {
         readonly inputTranscription?: { readonly text?: unknown; readonly finished?: unknown };
         readonly outputTranscription?: { readonly text?: unknown; readonly finished?: unknown };
+        readonly turnComplete?: unknown;
+        readonly generationComplete?: unknown;
         readonly modelTurn?: {
           readonly parts?: ReadonlyArray<{
             readonly inlineData?: { readonly mimeType?: unknown; readonly data?: unknown };
@@ -690,12 +797,22 @@ function parseLiveProviderEvent(input: {
     serverContent?.inputTranscription !== undefined &&
     typeof serverContent.inputTranscription.text === "string"
   ) {
-    const text = serverContent.inputTranscription.text.trim();
-    if (text.length > 0) {
-      const final = serverContent.inputTranscription.finished === true;
-      if (final) spokenCaption = text;
-      events.push({ kind: "caption", speaker: "person", text, final });
+    const piece = serverContent.inputTranscription.text;
+    const prev = input.lastSpokenCaption;
+    const accumulated = (
+      prev.length === 0 ? piece : piece.startsWith(prev) ? piece : `${prev}${piece}`
+    ).trim();
+    if (accumulated.length > 0) {
+      // Gemini Live emits incremental inputTranscription chunks without a guaranteed
+      // `finished: true` flag; retain accumulated text for tool correlation on this turn.
+      spokenCaption = accumulated;
+      const final =
+        serverContent.inputTranscription.finished === true || serverContent.turnComplete === true;
+      events.push({ kind: "caption", speaker: "person", text: accumulated, final });
     }
+  }
+  if (serverContent?.turnComplete === true || serverContent?.generationComplete === true) {
+    clearSpokenCaption = true;
   }
   if (
     serverContent?.outputTranscription !== undefined &&
@@ -758,7 +875,14 @@ function parseLiveProviderEvent(input: {
     }
   }
 
-  return { events, usageReported, spokenCaption, consumedSpokenCaption };
+  return {
+    events,
+    usageReported,
+    spokenCaption,
+    consumedSpokenCaption,
+    clearSpokenCaption,
+    deferResponseCreate,
+  };
 }
 
 interface LiveWebSocketCtor {

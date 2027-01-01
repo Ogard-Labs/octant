@@ -120,8 +120,47 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
     started.session.reportAgentProgress("fn-1", "All 27 tests passed.");
     expect(socket.sent.some((frame) => frame.includes("function_call_output"))).toBe(true);
 
+    // Only emit response.cancel when a response is actively in flight; harmless cancel
+    // or active-response errors never tear down the call.
+    socket.emit("message", { data: JSON.stringify({ type: "response.created" }) });
     started.session.bargeIn();
     expect(socket.sent.some((frame) => frame.includes("response.cancel"))).toBe(true);
+
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "error",
+        error: {
+          code: "response_cancel_not_active",
+          message: "Cancellation failed: no active response found",
+        },
+      }),
+    });
+    expect(socket.closed).toBe(false);
+    expect(events.some((e) => e.kind === "failed")).toBe(false);
+
+    // Hold-to-Talk commitTurn sends input_audio_buffer.commit + response.create cleanly.
+    socket.emit("message", { data: JSON.stringify({ type: "response.done" }) });
+    started.session.commitTurn();
+    expect(socket.sent.some((frame) => frame.includes("input_audio_buffer.commit"))).toBe(true);
+
+    // Previous turn's user caption is cleared on response.done so an unprompted turn-2
+    // tool call cannot silently reuse turn 1's transcript.
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "response.function_call_arguments.done",
+        name: "delegate_to_octant_agent",
+        call_id: "fn-turn2",
+        arguments: JSON.stringify({ instruction: "Delete the branch" }),
+      }),
+    });
+    const turn2 = events.find(
+      (e) => e.kind === "delegated-request" && e.request.utteranceId === "fn-turn2",
+    );
+    expect(turn2?.kind).toBe("delegated-request");
+    if (turn2?.kind === "delegated-request") {
+      expect(turn2.request.spokenText).toBe("");
+      expect(turn2.request.requiresReview).toBe(true);
+    }
 
     started.session.end("User hung up");
     expect(socket.closed).toBe(true);
@@ -179,9 +218,11 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
       const events: Array<LiveVoiceSessionEvent> = [];
       started.session.subscribe((ev) => events.push(ev));
 
-      // Verify Gemini GA realtimeInput.audio payload (never deprecated mediaChunks)
-      // and binary WebSocket message decoding.
+      // Audio queued BEFORE Gemini setupComplete stays buffered and flushes in order after setupComplete.
       expect(started.session.sendAudioPcm(new Uint8Array(320))).toEqual({ accepted: true });
+      expect(socket.sent).toHaveLength(1);
+      socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+      expect(socket.sent).toHaveLength(2);
       const sentAudio = JSON.parse(String(socket.sent[1])) as {
         readonly realtimeInput?: {
           readonly audio?: { readonly mimeType?: string; readonly data?: string };
@@ -191,6 +232,44 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
       expect(sentAudio.realtimeInput?.audio?.mimeType).toBe("audio/pcm;rate=16000");
       expect(sentAudio.realtimeInput?.mediaChunks).toBeUndefined();
 
+      // Hold-to-Talk commitTurn sends Gemini audioStreamEnd.
+      started.session.commitTurn();
+      expect(socket.sent.some((frame) => frame.includes('"audioStreamEnd":true'))).toBe(true);
+
+      // Incremental Gemini inputTranscription chunks (without undocumented `finished: true`)
+      // correlate cleanly with a same-turn delegated request.
+      socket.emit("message", {
+        data: new TextEncoder().encode(
+          JSON.stringify({
+            serverContent: { inputTranscription: { text: "Summarize milestone 2" } },
+          }),
+        ),
+      });
+      socket.emit("message", {
+        data: new TextEncoder().encode(
+          JSON.stringify({
+            toolCall: {
+              functionCalls: [
+                {
+                  id: "gem-fn-correlated",
+                  name: "delegate_to_octant_agent",
+                  args: { instruction: "Summarize milestone 2", scope_changed: false },
+                },
+              ],
+            },
+          }),
+        ),
+      });
+      const correlated = events.find(
+        (e) => e.kind === "delegated-request" && e.request.utteranceId === "gem-fn-correlated",
+      );
+      expect(correlated?.kind).toBe("delegated-request");
+      if (correlated?.kind === "delegated-request") {
+        expect(correlated.request.spokenText).toBe("Summarize milestone 2");
+        expect(correlated.request.requiresReview).toBe(false);
+      }
+
+      // Subsequent toolCall with NO fresh user transcript MUST still force review.
       socket.emit("message", {
         data: new TextEncoder().encode(
           JSON.stringify({
@@ -206,7 +285,9 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
           }),
         ),
       });
-      const delegated = events.find((e) => e.kind === "delegated-request");
+      const delegated = events.find(
+        (e) => e.kind === "delegated-request" && e.request.utteranceId === "gem-fn-1",
+      );
       expect(delegated?.kind).toBe("delegated-request");
       if (delegated?.kind === "delegated-request") {
         // Missing correlated user caption MUST force explicit on-screen review.
