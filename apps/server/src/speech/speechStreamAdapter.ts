@@ -43,6 +43,7 @@ export type SpeechStreamStartResult =
 
 export interface SpeechWebSocket {
   readonly readyState: number;
+  readonly bufferedAmount?: number | undefined;
   send(data: string | Uint8Array): void;
   close(code?: number, reason?: string): void;
   addEventListener(event: string, listener: (event: { readonly data?: unknown }) => void): void;
@@ -84,6 +85,31 @@ export async function startCloudSpeechStream(
       providerFailure: { category: "unsupported", message: authProblem },
     };
   }
+  if (options.instance.configuration.authentication !== "bearer") {
+    return {
+      status: "failed",
+      providerFailure: {
+        category: "unsupported",
+        message: "Live cloud transcription requires an authenticated provider endpoint.",
+      },
+    };
+  }
+
+  const wsUrl = websocketUrlFor(
+    options.provider,
+    options.instance.configuration.baseUrl,
+    String(options.modelId),
+    options.language,
+  );
+  if (wsUrl === undefined) {
+    return {
+      status: "failed",
+      providerFailure: {
+        category: "unsupported",
+        message: `Live transcription for ${options.instance.displayName} requires the provider's official HTTPS origin.`,
+      },
+    };
+  }
 
   let bearerToken: string | undefined;
   if (options.instance.configuration.authentication === "bearer") {
@@ -119,12 +145,6 @@ export async function startCloudSpeechStream(
     }
   }
 
-  const wsUrl = websocketUrlFor(
-    options.provider,
-    options.instance.configuration.baseUrl,
-    String(options.modelId),
-    options.language,
-  );
   const headers = websocketHeadersFor(options.provider, bearerToken);
   const factory = options.createWebSocket ?? defaultWebSocketFactory;
   const idleTimeoutMs = options.idleTimeoutMs ?? SPEECH_STREAM_IDLE_TIMEOUT_MS;
@@ -147,51 +167,70 @@ export async function startCloudSpeechStream(
   const confirmedSegments: Array<string> = [];
   const partialBuffers = new Map<string, string>();
   let totalBytes = 0;
-  let pendingBytes = 0;
   let segmentCounter = 0;
   let revisionCounter = 0;
   let closed = false;
   let finishing = false;
+  let committedItemId: string | undefined;
+  let terminalFinishResult: SpeechStreamFinishResult | undefined;
   let finishResolve: ((result: SpeechStreamFinishResult) => void) | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let finishTimer: ReturnType<typeof setTimeout> | undefined;
 
   const emit = (event: SpeechStreamEvent) => {
     for (const listener of listeners) listener(event);
   };
 
-  const clearIdle = () => {
+  const clearTimers = () => {
     if (idleTimer !== undefined) {
       clearTimeout(idleTimer);
       idleTimer = undefined;
     }
+    if (finishTimer !== undefined) {
+      clearTimeout(finishTimer);
+      finishTimer = undefined;
+    }
+  };
+
+  const confirmedTextNow = () => {
+    const confirmed = confirmedSegments.join(" ").trim();
+    if (confirmed.length > 0) return confirmed.slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
+    return Array.from(partialBuffers.values())
+      .join(" ")
+      .trim()
+      .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
   };
 
   const closeSession = (terminal?: SpeechStreamEvent, finishResult?: SpeechStreamFinishResult) => {
     if (closed) return;
     closed = true;
-    clearIdle();
+    clearTimers();
     try {
       socket.close(1000, "done");
     } catch {
       // Ignore close errors.
     }
+    const resolvedOutcome: SpeechStreamFinishResult = finishResult ?? {
+      status: "failed",
+      providerFailure: {
+        category: "unavailable",
+        message: "Live transcription ended before completion.",
+      },
+    };
+    terminalFinishResult = resolvedOutcome;
     if (terminal !== undefined) emit(terminal);
     const resolve = finishResolve;
     finishResolve = undefined;
-    if (resolve !== undefined) {
-      resolve(
-        finishResult ?? {
-          status: "completed",
-          text: confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS),
-        },
-      );
-    }
+    if (resolve !== undefined) resolve(resolvedOutcome);
   };
 
   const bumpIdle = () => {
-    clearIdle();
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
     idleTimer = setTimeout(() => {
-      const confirmedText = confirmedSegments.join(" ").trim();
+      const confirmedText = confirmedTextNow();
       closeSession(
         {
           kind: "interrupted",
@@ -273,6 +312,15 @@ export async function startCloudSpeechStream(
       return;
     }
 
+    if (
+      options.provider === "openai-live-transcribe" &&
+      parsed.type === "input_audio_buffer.committed" &&
+      typeof parsed.item_id === "string"
+    ) {
+      committedItemId = parsed.item_id;
+      return;
+    }
+
     const translated = translateProviderStreamMessage(
       options.provider,
       parsed,
@@ -285,7 +333,13 @@ export async function startCloudSpeechStream(
     if (translated.kind === "final") {
       if (translated.text.trim().length > 0) confirmedSegments.push(translated.text.trim());
       emit(translated);
-      if (finishing) {
+      const completesAfterCommit =
+        finishing &&
+        ((options.provider === "openai-live-transcribe" &&
+          (committedItemId === undefined || translated.segmentId === committedItemId)) ||
+          options.provider === "elevenlabs-scribe-live" ||
+          options.provider === "google-live-transcribe");
+      if (completesAfterCommit) {
         const text = confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
         closeSession({ kind: "completed", text }, { status: "completed", text });
       }
@@ -299,7 +353,7 @@ export async function startCloudSpeechStream(
       const text =
         translated.text.trim().length > 0
           ? translated.text.trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS)
-          : confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
+          : confirmedTextNow();
       closeSession({ kind: "completed", text }, { status: "completed", text });
       return;
     }
@@ -318,7 +372,7 @@ export async function startCloudSpeechStream(
   });
 
   socket.addEventListener("error", () => {
-    const confirmedText = confirmedSegments.join(" ").trim();
+    const confirmedText = confirmedTextNow();
     closeSession(
       {
         kind: "interrupted",
@@ -337,25 +391,25 @@ export async function startCloudSpeechStream(
 
   socket.addEventListener("close", () => {
     if (closed) return;
-    const text = confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
-    if (finishing) {
-      closeSession({ kind: "completed", text }, { status: "completed", text });
-    } else {
-      closeSession(
-        {
-          kind: "interrupted",
-          reason: "The live transcription connection closed before completion.",
-          confirmedText: text,
+    const text = confirmedTextNow();
+    closeSession(
+      {
+        kind: "interrupted",
+        reason: finishing
+          ? "The live transcription connection closed before returning the final transcript."
+          : "The live transcription connection closed before completion.",
+        confirmedText: text,
+      },
+      {
+        status: "failed",
+        providerFailure: {
+          category: "unavailable",
+          message: finishing
+            ? "The live transcription connection closed before returning the final transcript."
+            : "The live transcription connection closed before completion.",
         },
-        {
-          status: "failed",
-          providerFailure: {
-            category: "unavailable",
-            message: "The live transcription connection closed before completion.",
-          },
-        },
-      );
-    }
+      },
+    );
   });
 
   const session: SpeechStreamSession = {
@@ -394,7 +448,8 @@ export async function startCloudSpeechStream(
           category: "invalid",
         };
       }
-      if (pendingBytes + pcm.byteLength > MAX_PENDING_BYTES) {
+      const buffered = typeof socket.bufferedAmount === "number" ? socket.bufferedAmount : 0;
+      if (buffered + pcm.byteLength > MAX_PENDING_BYTES) {
         return {
           status: "rejected",
           message: "Audio arrived faster than the live transcription connection could accept.",
@@ -409,20 +464,17 @@ export async function startCloudSpeechStream(
         };
       }
       totalBytes += pcm.byteLength;
-      pendingBytes += pcm.byteLength;
       bumpIdle();
       try {
         const frame = audioFramePayloadFor(options.provider, pcm);
         socket.send(frame);
-        pendingBytes = Math.max(0, pendingBytes - pcm.byteLength);
         return { status: "accepted" };
       } catch {
-        pendingBytes = Math.max(0, pendingBytes - pcm.byteLength);
         closeSession(
           {
             kind: "interrupted",
             reason: "Could not send audio to the live transcription provider.",
-            confirmedText: confirmedSegments.join(" ").trim(),
+            confirmedText: confirmedTextNow(),
           },
           {
             status: "failed",
@@ -441,10 +493,15 @@ export async function startCloudSpeechStream(
     },
     finish() {
       if (closed) {
-        return Promise.resolve({
-          status: "completed",
-          text: confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS),
-        });
+        return Promise.resolve(
+          terminalFinishResult ?? {
+            status: "failed",
+            providerFailure: {
+              category: "unavailable",
+              message: "Live transcription ended before completion.",
+            },
+          },
+        );
       }
       finishing = true;
       return new Promise<SpeechStreamFinishResult>((resolve) => {
@@ -453,20 +510,40 @@ export async function startCloudSpeechStream(
           const commitPayload = commitFramePayloadFor(options.provider);
           if (commitPayload !== undefined) socket.send(JSON.stringify(commitPayload));
         } catch {
-          const text = confirmedSegments
-            .join(" ")
-            .trim()
-            .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
-          closeSession({ kind: "completed", text }, { status: "completed", text });
+          const text = confirmedTextNow();
+          closeSession(
+            {
+              kind: "interrupted",
+              reason: "Could not finalize the live transcription stream.",
+              confirmedText: text,
+            },
+            {
+              status: "failed",
+              providerFailure: {
+                category: "unavailable",
+                message: "Could not finalize the live transcription stream.",
+              },
+            },
+          );
           return;
         }
-        setTimeout(() => {
+        finishTimer = setTimeout(() => {
           if (!closed) {
-            const text = confirmedSegments
-              .join(" ")
-              .trim()
-              .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
-            closeSession({ kind: "completed", text }, { status: "completed", text });
+            const text = confirmedTextNow();
+            closeSession(
+              {
+                kind: "interrupted",
+                reason: "Live transcription timed out waiting for the final transcript.",
+                confirmedText: text,
+              },
+              {
+                status: "failed",
+                providerFailure: {
+                  category: "unavailable",
+                  message: "Live transcription timed out waiting for the final transcript.",
+                },
+              },
+            );
           }
         }, 5_000);
       });
@@ -476,7 +553,7 @@ export async function startCloudSpeechStream(
         {
           kind: "interrupted",
           reason: reason ?? "Dictation cancelled.",
-          confirmedText: confirmedSegments.join(" ").trim(),
+          confirmedText: confirmedTextNow(),
         },
         {
           status: "failed",
@@ -492,20 +569,60 @@ export async function startCloudSpeechStream(
   return { status: "ready", session };
 }
 
+/**
+ * Linearly resamples 16 kHz mono 16-bit signed little-endian PCM into 24 kHz
+ * mono 16-bit signed little-endian PCM, as required by OpenAI Realtime `pcm16`.
+ */
+export function resamplePcm16kTo24k(pcm16k: Uint8Array): Uint8Array {
+  const inputSamples = Math.floor(pcm16k.byteLength / 2);
+  if (inputSamples === 0) return new Uint8Array(0);
+  const inputView = new DataView(pcm16k.buffer, pcm16k.byteOffset, inputSamples * 2);
+  const outputSamples = Math.ceil((inputSamples * 3) / 2);
+  const output = new Uint8Array(outputSamples * 2);
+  const outputView = new DataView(output.buffer);
+  for (let i = 0; i < outputSamples; i += 1) {
+    const srcPos = (i * 2) / 3;
+    const idx = Math.floor(srcPos);
+    const frac = srcPos - idx;
+    const s0 = inputView.getInt16(Math.min(idx, inputSamples - 1) * 2, true);
+    const s1 = inputView.getInt16(Math.min(idx + 1, inputSamples - 1) * 2, true);
+    const interpolated = Math.round(s0 + (s1 - s0) * frac);
+    const clamped = Math.max(-32768, Math.min(32767, interpolated));
+    outputView.setInt16(i * 2, clamped, true);
+  }
+  return output;
+}
+
+const APPROVED_STREAMING_HOSTS: Readonly<Record<AuthorizedStreamingProvider, string>> = {
+  "openai-live-transcribe": "api.openai.com",
+  "mistral-voxtral-realtime": "api.mistral.ai",
+  "elevenlabs-scribe-live": "api.elevenlabs.io",
+  "google-live-transcribe": "generativelanguage.googleapis.com",
+};
+
 function websocketUrlFor(
   provider: AuthorizedStreamingProvider,
   baseUrl: string,
   modelId: string,
   language: string | undefined,
-): string {
-  const parsed = new URL(baseUrl);
-  const protocol = parsed.protocol === "http:" ? "ws:" : "wss:";
-  const host = parsed.host;
+): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "https:") return undefined;
+  if (parsed.username !== "" || parsed.password !== "") return undefined;
+  if (parsed.port !== "" && parsed.port !== "443") return undefined;
+  const canonicalHost = APPROVED_STREAMING_HOSTS[provider];
+  if (parsed.hostname.toLowerCase() !== canonicalHost) return undefined;
+
   switch (provider) {
     case "openai-live-transcribe":
-      return `${protocol}//${host}/v1/realtime?intent=transcription`;
+      return `wss://${canonicalHost}/v1/realtime?intent=transcription`;
     case "mistral-voxtral-realtime":
-      return `${protocol}//${host}/v1/audio/transcriptions/realtime?model=${encodeURIComponent(modelId)}`;
+      return `wss://${canonicalHost}/v1/audio/transcriptions/realtime?model=${encodeURIComponent(modelId)}`;
     case "elevenlabs-scribe-live": {
       const params = new URLSearchParams({
         model_id: modelId,
@@ -513,10 +630,10 @@ function websocketUrlFor(
         multilang_mode: "true",
       });
       if (language !== undefined) params.set("language_code", language);
-      return `${protocol}//${host}/v1/speech-to-text/realtime?${params.toString()}`;
+      return `wss://${canonicalHost}/v1/speech-to-text/realtime?${params.toString()}`;
     }
     case "google-live-transcribe":
-      return `${protocol}//${host}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
+      return `wss://${canonicalHost}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
   }
 }
 
@@ -561,10 +678,12 @@ function initialSessionFrameFor(
     case "mistral-voxtral-realtime":
       return {
         type: "session.update",
-        model: modelId,
-        audio_format: { encoding: "pcm_s16le", sample_rate: 16_000 },
-        ...(language === undefined ? {} : { language }),
-        ...(terms.length === 0 ? {} : { context_bias: terms.slice(0, 100) }),
+        session: {
+          model: modelId,
+          audio_format: { encoding: "pcm_s16le", sample_rate: 16_000 },
+          ...(language === undefined ? {} : { language }),
+          ...(terms.length === 0 ? {} : { context_bias: terms.slice(0, 100) }),
+        },
       };
     case "elevenlabs-scribe-live":
       return {
@@ -584,18 +703,30 @@ function initialSessionFrameFor(
 }
 
 function audioFramePayloadFor(provider: AuthorizedStreamingProvider, pcm: Uint8Array): string {
-  const audioBase64 = Buffer.from(pcm).toString("base64");
   switch (provider) {
-    case "openai-live-transcribe":
-      return JSON.stringify({ type: "input_audio_buffer.append", audio: audioBase64 });
+    case "openai-live-transcribe": {
+      const pcm24k = resamplePcm16kTo24k(pcm);
+      return JSON.stringify({
+        type: "input_audio_buffer.append",
+        audio: Buffer.from(pcm24k).toString("base64"),
+      });
+    }
     case "mistral-voxtral-realtime":
-      return JSON.stringify({ type: "input_audio.append", audio: audioBase64 });
+      return JSON.stringify({
+        type: "input_audio.append",
+        audio: Buffer.from(pcm).toString("base64"),
+      });
     case "elevenlabs-scribe-live":
-      return JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: audioBase64 });
+      return JSON.stringify({
+        message_type: "input_audio_chunk",
+        audio_base_64: Buffer.from(pcm).toString("base64"),
+      });
     case "google-live-transcribe":
       return JSON.stringify({
         realtimeInput: {
-          mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: audioBase64 }],
+          mediaChunks: [
+            { mimeType: "audio/pcm;rate=16000", data: Buffer.from(pcm).toString("base64") },
+          ],
         },
       });
   }
@@ -674,14 +805,32 @@ function translateProviderStreamMessage(
     }
     case "mistral-voxtral-realtime": {
       if (type === "transcription.text.delta" || type === "transcript.partial") {
-        const text = typeof payload.text === "string" ? payload.text : "";
+        const piece =
+          typeof payload.text === "string"
+            ? payload.text
+            : typeof payload.delta === "string"
+              ? payload.delta
+              : "";
         const segmentId =
           typeof payload.segment_id === "string" ? payload.segment_id : "mistral-seg-1";
-        return { kind: "partial", segmentId, revision: nextRevision(), text, timestampMs };
+        const accumulated = `${partialBuffers.get(segmentId) ?? ""}${piece}`;
+        partialBuffers.set(segmentId, accumulated);
+        return {
+          kind: "partial",
+          segmentId,
+          revision: nextRevision(),
+          text: accumulated,
+          timestampMs,
+        };
       }
       if (type === "transcription.done" || type === "transcript.final") {
-        const text = typeof payload.text === "string" ? payload.text : "";
-        return { kind: "completed", text };
+        const explicitText = typeof payload.text === "string" ? payload.text : "";
+        const fallbackAccumulated = Array.from(partialBuffers.values()).join("").trim();
+        partialBuffers.clear();
+        return {
+          kind: "completed",
+          text: explicitText.trim().length > 0 ? explicitText : fallbackAccumulated,
+        };
       }
       return undefined;
     }

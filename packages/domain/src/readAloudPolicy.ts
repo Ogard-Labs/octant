@@ -146,14 +146,15 @@ function splitParagraphSentences(paragraph: string): ReadonlyArray<string> {
 }
 
 function isAbbreviationOrNumericBoundary(text: string, dotIndex: number): boolean {
-  const before = text.slice(0, dotIndex);
+  const lookback = text.slice(Math.max(0, dotIndex - 24), dotIndex);
+  const nextChar = text.charAt(dotIndex + 1);
   // Decimal or version number like 0.75 or v1.2.
-  if (/\d$/.test(before) && /^\d/.test(text.slice(dotIndex + 1))) return true;
+  if (/\d$/.test(lookback) && /^\d/.test(nextChar)) return true;
   // Numbered list item like "1. First".
-  if (/(?:^|\s)\d{1,3}$/.test(before)) return true;
+  if (/(?:^|\s)\d{1,3}$/.test(lookback)) return true;
   // Ellipsis "..." stays attached until the last dot.
-  if (text.charAt(dotIndex + 1) === ".") return true;
-  const wordMatch = before.match(/([A-Za-zÆØÅæøå]+(?:\.[A-Za-zÆØÅæøå]+)*)$/);
+  if (nextChar === ".") return true;
+  const wordMatch = lookback.match(/([A-Za-zÆØÅæøå]+(?:\.[A-Za-zÆØÅæøå]+)*)$/);
   if (wordMatch === null) return false;
   const word = wordMatch[1]?.toLowerCase() ?? "";
   if (word.length === 1) return true;
@@ -207,8 +208,6 @@ const TABLE_RULE = /^\s*\|?[\s:-]+\|[\s|:-]*$/;
 const HORIZONTAL_RULE = /^\s*(?:[-*_]\s*){3,}$/;
 const SENSITIVE_LINE =
   /(?:\[redacted\]|\b(?:password|passphrase|secret|client_secret|private[_ ]?key|one[- ]time code|verification code|otp|pin|cvv|card number|recovery key|signing secret)\s*[=:]|\b(?:enter|paste|provide|approve)\s+(?:your\s+)?(?:password|secret|token|api key|one[- ]time code|passphrase)\b)/i;
-const MARKDOWN_IMAGE = /!\[[^\]]*\]\([^)\n]+\)/g;
-const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)\n]+)\)/g;
 const BARE_URL = /\b(?:https?|file|mailto|wss?):\/\/[^\s<>()]+|\bmailto:[^\s<>()]+/gi;
 const HEADING_MARK = /^\s{0,3}#{1,6}\s+/;
 const QUOTE_MARK = /^\s*>\s?/;
@@ -315,14 +314,63 @@ export function briefSpokenReply(text: string, options: BriefSpokenReplyOptions 
   return chosen.join(" ");
 }
 
+/**
+ * Single-pass O(n) stripper for Markdown images `![alt](url)` and links
+ * `[label](url)` so adversarial inputs like tens of thousands of `[` never
+ * trigger quadratic scanning.
+ */
+function stripMarkdownLinksAndImages(line: string): string {
+  if (!line.includes("[")) return line;
+  const out: Array<string> = [];
+  let i = 0;
+  const len = line.length;
+  while (i < len) {
+    const isImage = line.charCodeAt(i) === 33 && i + 1 < len && line.charCodeAt(i + 1) === 91; // ![
+    const isLink = line.charCodeAt(i) === 91; // [
+    if (!isImage && !isLink) {
+      const nextBracket = line.indexOf("[", i + 1);
+      if (nextBracket === -1) {
+        out.push(line.slice(i));
+        break;
+      }
+      const endSlice =
+        nextBracket > i && line.charCodeAt(nextBracket - 1) === 33 ? nextBracket - 1 : nextBracket;
+      out.push(line.slice(i, endSlice));
+      i = endSlice;
+      continue;
+    }
+    const labelStart = isImage ? i + 2 : i + 1;
+    const closeBracket = line.indexOf("]", labelStart);
+    if (
+      closeBracket === -1 ||
+      closeBracket + 1 >= len ||
+      line.charCodeAt(closeBracket + 1) !== 40 // (
+    ) {
+      out.push(line.charAt(i));
+      i += 1;
+      continue;
+    }
+    const closeParen = line.indexOf(")", closeBracket + 2);
+    if (closeParen === -1) {
+      out.push(line.charAt(i));
+      i += 1;
+      continue;
+    }
+    if (!isImage) {
+      const label = line.slice(labelStart, closeBracket).trim();
+      if (label.length > 0) {
+        BARE_URL.lastIndex = 0;
+        if (!BARE_URL.test(label)) out.push(label);
+      }
+    }
+    i = closeParen + 1;
+  }
+  return out.join("");
+}
+
 function cleanProseLine(rawLine: string): string {
   const isHeading = HEADING_MARK.test(rawLine);
-  const withoutImages = rawLine.replace(MARKDOWN_IMAGE, "");
-  const withoutLinks = withoutImages.replace(MARKDOWN_LINK, (_full, label: string) => {
-    const cleanLabel = label.trim();
-    BARE_URL.lastIndex = 0;
-    return BARE_URL.test(cleanLabel) ? "" : cleanLabel;
-  });
+  const withoutLinks = stripMarkdownLinksAndImages(rawLine);
   // Reset stateful global regex before replace.
   BARE_URL.lastIndex = 0;
   const withoutUrls = withoutLinks.replace(BARE_URL, "");

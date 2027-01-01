@@ -44,6 +44,22 @@ describe("sentence splitting for prompt start and native pause boundaries", () =
     for (const piece of pieces) expect(piece.length).toBeLessThanOrEqual(400);
     expect(pieces.join(" ")).toBe(longReply);
   });
+
+  it("handles adversarial 40,000-character punctuation and bracket inputs in linear time", () => {
+    const manyDots = "a.".repeat(20_000);
+    const startDots = performance.now();
+    const dotPieces = readAloudSentences(manyDots, 400);
+    const elapsedDots = performance.now() - startDots;
+    expect(dotPieces.length).toBeGreaterThan(0);
+    expect(elapsedDots).toBeLessThan(250);
+
+    const manyBrackets = "[".repeat(40_000);
+    const startBrackets = performance.now();
+    const brief = briefSpokenReply(manyBrackets);
+    const elapsedBrackets = performance.now() - startBrackets;
+    expect(brief.length).toBeLessThanOrEqual(420);
+    expect(elapsedBrackets).toBeLessThan(250);
+  });
 });
 
 describe("brief spoken updates", () => {

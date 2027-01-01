@@ -14,6 +14,7 @@ import {
 
 class FakeSocket implements SpeechWebSocket {
   readyState = 0;
+  bufferedAmount = 0;
   readonly sent: Array<string | Uint8Array> = [];
   closed = false;
   readonly listeners = new Map<string, Array<(arg: { readonly data?: unknown }) => void>>();
@@ -85,6 +86,14 @@ describe("cloud streaming speech-to-text adapters", () => {
     started.session.subscribe((ev) => received.push(ev));
 
     expect(await started.session.sendFrame(new Uint8Array(320))).toEqual({ status: "accepted" });
+    // OpenAI Realtime requires 24 kHz PCM16: 320 bytes @ 16 kHz resamples to 480 bytes @ 24 kHz.
+    const audioPayload = JSON.parse(String(socket.sent[1])) as {
+      readonly type: string;
+      readonly audio: string;
+    };
+    expect(audioPayload.type).toBe("input_audio_buffer.append");
+    expect(Buffer.from(audioPayload.audio, "base64").byteLength).toBe(480);
+
     expect(
       await started.session.sendFrame(new Uint8Array(SPEECH_STREAM_MAX_FRAME_BYTES + 2)),
     ).toMatchObject({ status: "rejected", category: "invalid" });
@@ -142,6 +151,30 @@ describe("cloud streaming speech-to-text adapters", () => {
     const events: Array<SpeechStreamEvent> = [];
     started.session.subscribe((ev) => events.push(ev));
 
+    // Mistral session.update nests configuration under `session`.
+    const setupFrame = JSON.parse(String(socket.sent[0])) as {
+      readonly type: string;
+      readonly session?: {
+        readonly model?: string;
+        readonly audio_format?: { readonly sample_rate?: number };
+      };
+    };
+    expect(setupFrame.type).toBe("session.update");
+    expect(setupFrame.session?.model).toBe("voxtral-mini-transcribe-realtime-3-0");
+    expect(setupFrame.session?.audio_format?.sample_rate).toBe(16_000);
+
+    // Mistral text deltas append cumulatively rather than replacing prior text.
+    socket.emit("message", {
+      data: JSON.stringify({ type: "transcription.text.delta", text: "Hei " }),
+    });
+    socket.emit("message", {
+      data: JSON.stringify({ type: "transcription.text.delta", text: "verden" }),
+    });
+    expect(events.filter((e) => e.kind === "partial").map((e) => e.text)).toEqual([
+      "Hei ",
+      "Hei verden",
+    ]);
+
     socket.emit("message", {
       data: JSON.stringify({ error: { code: "rate_limit_exceeded", message: "quota reached" } }),
     });
@@ -149,6 +182,77 @@ describe("cloud streaming speech-to-text adapters", () => {
     expect(socket.closed).toBe(true);
     // Single-shot: never opens a second socket or retransmits after failure.
     expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses non-HTTPS origins and custom ports before resolving credentials", async () => {
+    const resolve = vi.fn(async () => "secret-token");
+    const factory = vi.fn<SpeechWebSocketFactory>(() => new FakeSocket());
+
+    const insecure = await startCloudSpeechStream({
+      provider: "mistral-voxtral-realtime",
+      instance: makeInstance("http://api.mistral.ai/v1", "Mistral"),
+      modelId: ProviderModelId.make("voxtral-mini-transcribe-realtime-3-0"),
+      credentialResolver: { has: async () => true, resolve },
+      createWebSocket: factory,
+    });
+    expect(insecure).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unsupported" },
+    });
+
+    const customPort = await startCloudSpeechStream({
+      provider: "mistral-voxtral-realtime",
+      instance: makeInstance("https://api.mistral.ai:8443/v1", "Mistral"),
+      modelId: ProviderModelId.make("voxtral-mini-transcribe-realtime-3-0"),
+      credentialResolver: { has: async () => true, resolve },
+      createWebSocket: factory,
+    });
+    expect(customPort).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unsupported" },
+    });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(factory).not.toHaveBeenCalled();
+  });
+
+  it("enforces socket bufferedAmount backpressure and treats premature close during finish as interrupted", async () => {
+    const socket = new FakeSocket();
+    const started = await startCloudSpeechStream({
+      provider: "mistral-voxtral-realtime",
+      instance: makeInstance("https://api.mistral.ai/v1", "Mistral"),
+      modelId: ProviderModelId.make("voxtral-mini-transcribe-realtime-3-0"),
+      credentialResolver: { has: async () => true, resolve: async () => "mistral-key" },
+      createWebSocket: () => {
+        queueMicrotask(() => socket.emit("open"));
+        return socket;
+      },
+    });
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    socket.bufferedAmount = SPEECH_STREAM_MAX_FRAME_BYTES * 8;
+    expect(await started.session.sendFrame(new Uint8Array(640))).toMatchObject({
+      status: "rejected",
+      category: "rate-limited",
+    });
+    socket.bufferedAmount = 0;
+
+    const events: Array<SpeechStreamEvent> = [];
+    started.session.subscribe((ev) => events.push(ev));
+    socket.emit("message", {
+      data: JSON.stringify({ type: "transcription.text.delta", text: "Bare første del" }),
+    });
+    const finishPromise = started.session.finish();
+    // Socket closes before sending transcription.done: must fail/interrupt, never claim completed.
+    socket.emit("close");
+    expect(await finishPromise).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unavailable" },
+    });
+    expect(events.at(-1)).toMatchObject({
+      kind: "interrupted",
+      confirmedText: "Bare første del",
+    });
   });
 
   it("supports ElevenLabs scribe_v3_live multilang_mode and closes immediately on cancel", async () => {

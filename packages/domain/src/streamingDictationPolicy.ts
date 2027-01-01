@@ -43,31 +43,44 @@ const MISTRAL_LIVE_TRANSCRIBE_MODEL = /^voxtral-mini-transcribe-realtime-3-0(?:-
 const ELEVENLABS_LIVE_TRANSCRIBE_MODEL = /^scribe_v3_live(?:-[a-z0-9._-]+)?$/i;
 const GOOGLE_LIVE_TRANSCRIBE_MODEL = /^gemini-transcribe-live-1(?:-[a-z0-9._-]+)?$/i;
 
-function hostnameOf(baseUrl: string): string {
+function approvedHttpsOriginHost(baseUrl: string): string | undefined {
   try {
-    return new URL(baseUrl).hostname.toLowerCase().replace(/\.+$/, "");
+    const parsed = new URL(baseUrl.trim());
+    if (parsed.protocol !== "https:") return undefined;
+    if (parsed.port !== "" && parsed.port !== "443") return undefined;
+    if (parsed.username !== "" || parsed.password !== "") return undefined;
+    return parsed.hostname.toLowerCase().replace(/\.+$/, "");
   } catch {
-    return "";
+    return undefined;
   }
 }
 
 /**
  * Classifies whether a cloud transcription endpoint + model ID is an authorized
- * dedicated live speech-to-text route (never a conversational agent).
+ * dedicated live speech-to-text route (never a conversational agent). Enforces
+ * strict HTTPS default-port origin and bearer authentication before credentials
+ * can ever be resolved for a WebSocket connection.
  */
 export function authorizedCloudStreamingProviderFor(
   instance: OpenAiCompatibleProviderInstance,
   modelId: string,
 ): AuthorizedStreamingProvider | undefined {
   const normalizedModel = modelId.trim().toLowerCase();
-  const host = hostnameOf(instance.configuration.baseUrl);
   if (isOpenAiApiSpeechEndpoint(instance) && OPENAI_LIVE_TRANSCRIBE_MODEL.test(normalizedModel)) {
     return "openai-live-transcribe";
   }
+  if (instance.configuration.authentication !== "bearer") return undefined;
+  const host = approvedHttpsOriginHost(instance.configuration.baseUrl);
+  if (host === undefined) return undefined;
   if (host === "api.mistral.ai" && MISTRAL_LIVE_TRANSCRIBE_MODEL.test(normalizedModel)) {
     return "mistral-voxtral-realtime";
   }
-  if (host === "api.elevenlabs.io" && ELEVENLABS_LIVE_TRANSCRIBE_MODEL.test(normalizedModel)) {
+  if (
+    (host === "api.elevenlabs.io" ||
+      host === "api.eu.residency.elevenlabs.io" ||
+      host === "api.us.elevenlabs.io") &&
+    ELEVENLABS_LIVE_TRANSCRIBE_MODEL.test(normalizedModel)
+  ) {
     return "elevenlabs-scribe-live";
   }
   if (

@@ -24,37 +24,42 @@ export function startPcmFrameCapture(
       : undefined;
   if (typeof AudioCtx !== "function") return undefined;
 
-  let context: AudioContext;
+  let context: AudioContext | undefined;
   let source: MediaStreamAudioSourceNode;
   let processor: ScriptProcessorNode;
+  let closed = false;
   try {
     context = new AudioCtx();
     source = context.createMediaStreamSource(stream);
     processor = context.createScriptProcessor(4096, 1, 1);
+    const inputRate = context.sampleRate || SPEECH_LOCAL_SAMPLE_RATE;
+
+    processor.onaudioprocess = (event: AudioProcessingEvent) => {
+      if (closed) return;
+      const channel = event.inputBuffer.getChannelData(0);
+      if (channel.length === 0) return;
+      const pcm = downsampleToInt16Pcm(channel, inputRate, SPEECH_LOCAL_SAMPLE_RATE);
+      if (pcm.byteLength === 0) return;
+      for (let offset = 0; offset < pcm.byteLength; offset += SPEECH_STREAM_MAX_FRAME_BYTES) {
+        const end = Math.min(pcm.byteLength, offset + SPEECH_STREAM_MAX_FRAME_BYTES);
+        const slice = pcm.subarray(offset, end);
+        if (slice.byteLength >= 2 && slice.byteLength % 2 === 0) {
+          onFrame(slice);
+        }
+      }
+    };
+
+    source.connect(processor);
+    processor.connect(context.destination);
   } catch {
+    closed = true;
+    try {
+      void context?.close();
+    } catch {
+      // Ignore cleanup failures in torn-down audio contexts.
+    }
     return undefined;
   }
-
-  let closed = false;
-  const inputRate = context.sampleRate || SPEECH_LOCAL_SAMPLE_RATE;
-
-  processor.onaudioprocess = (event: AudioProcessingEvent) => {
-    if (closed) return;
-    const channel = event.inputBuffer.getChannelData(0);
-    if (channel.length === 0) return;
-    const pcm = downsampleToInt16Pcm(channel, inputRate, SPEECH_LOCAL_SAMPLE_RATE);
-    if (pcm.byteLength === 0) return;
-    for (let offset = 0; offset < pcm.byteLength; offset += SPEECH_STREAM_MAX_FRAME_BYTES) {
-      const end = Math.min(pcm.byteLength, offset + SPEECH_STREAM_MAX_FRAME_BYTES);
-      const slice = pcm.subarray(offset, end);
-      if (slice.byteLength >= 2 && slice.byteLength % 2 === 0) {
-        onFrame(slice);
-      }
-    }
-  };
-
-  source.connect(processor);
-  processor.connect(context.destination);
 
   return () => {
     if (closed) return;
@@ -63,7 +68,7 @@ export function startPcmFrameCapture(
       processor.onaudioprocess = null;
       source.disconnect();
       processor.disconnect();
-      void context.close();
+      void context?.close();
     } catch {
       // Ignore cleanup failures in torn-down audio contexts.
     }

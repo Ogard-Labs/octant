@@ -324,23 +324,29 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
     let finishing = false;
     let readyLanguage: string | undefined;
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let finishTimer: ReturnType<typeof setTimeout> | undefined;
+    let terminalFinishResult: SpeechStreamFinishResult | undefined;
     let finishResolve: ((result: SpeechStreamFinishResult) => void) | undefined;
 
     const emit = (event: SpeechStreamEvent) => {
       for (const listener of listeners) listener(event);
     };
 
-    const clearIdle = () => {
+    const clearTimers = () => {
       if (idleTimer !== undefined) {
         clearTimeout(idleTimer);
         idleTimer = undefined;
+      }
+      if (finishTimer !== undefined) {
+        clearTimeout(finishTimer);
+        finishTimer = undefined;
       }
     };
 
     const shutdown = (terminal?: SpeechStreamEvent, finishResult?: SpeechStreamFinishResult) => {
       if (closed) return;
       closed = true;
-      clearIdle();
+      clearTimers();
       request.signal?.removeEventListener("abort", onAbort);
       running.delete(child);
       try {
@@ -353,17 +359,18 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
       } catch {
         // Ignore.
       }
+      const outcome: SpeechStreamFinishResult = finishResult ?? {
+        status: "failed",
+        providerFailure: {
+          category: "provider-failed",
+          message: "Apple Speech closed before finishing.",
+        },
+      };
+      terminalFinishResult = outcome;
       if (terminal !== undefined) emit(terminal);
       const resolveFinish = finishResolve;
       finishResolve = undefined;
-      if (resolveFinish !== undefined) {
-        resolveFinish(
-          finishResult ?? {
-            status: "completed",
-            text: confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS),
-          },
-        );
-      }
+      if (resolveFinish !== undefined) resolveFinish(outcome);
     };
 
     const onAbort = () => {
@@ -382,7 +389,10 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
     request.signal?.addEventListener("abort", onAbort, { once: true });
 
     const bumpIdle = () => {
-      clearIdle();
+      if (idleTimer !== undefined) {
+        clearTimeout(idleTimer);
+        idleTimer = undefined;
+      }
       idleTimer = setTimeout(() => {
         shutdown(
           {
@@ -446,24 +456,23 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
             .join(" ")
             .trim()
             .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
-          if (finishing) {
-            shutdown({ kind: "completed", text }, { status: "completed", text });
-          } else {
-            shutdown(
-              {
-                kind: "interrupted",
-                reason: "Apple Speech closed before finishing.",
-                confirmedText: text,
+          const message = finishing
+            ? "Apple Speech exited before returning the final transcript."
+            : "Apple Speech closed before finishing.";
+          shutdown(
+            {
+              kind: "interrupted",
+              reason: message,
+              confirmedText: text,
+            },
+            {
+              status: "failed",
+              providerFailure: {
+                category: "provider-failed",
+                message,
               },
-              {
-                status: "failed",
-                providerFailure: {
-                  category: "provider-failed",
-                  message: "Apple Speech closed before finishing.",
-                },
-              },
-            );
-          }
+            },
+          );
         }
       });
 
@@ -681,10 +690,15 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
       },
       finish() {
         if (closed) {
-          return Promise.resolve({
-            status: "completed",
-            text: confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS),
-          });
+          return Promise.resolve(
+            terminalFinishResult ?? {
+              status: "failed",
+              providerFailure: {
+                category: "provider-failed",
+                message: "Apple Speech closed before finishing.",
+              },
+            },
+          );
         }
         finishing = true;
         return new Promise<SpeechStreamFinishResult>((resolve) => {
@@ -698,16 +712,42 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
               .join(" ")
               .trim()
               .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
-            shutdown({ kind: "completed", text }, { status: "completed", text });
+            shutdown(
+              {
+                kind: "interrupted",
+                reason: "Apple Speech stopped accepting the end of the recording.",
+                confirmedText: text,
+              },
+              {
+                status: "failed",
+                providerFailure: {
+                  category: "provider-failed",
+                  message: "Apple Speech stopped accepting the end of the recording.",
+                },
+              },
+            );
             return;
           }
-          setTimeout(() => {
+          finishTimer = setTimeout(() => {
             if (!closed) {
               const text = confirmedSegments
                 .join(" ")
                 .trim()
                 .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
-              shutdown({ kind: "completed", text }, { status: "completed", text });
+              shutdown(
+                {
+                  kind: "interrupted",
+                  reason: "Apple Speech timed out before finishing the transcript.",
+                  confirmedText: text,
+                },
+                {
+                  status: "failed",
+                  providerFailure: {
+                    category: "unavailable",
+                    message: "Apple Speech timed out before finishing the transcript.",
+                  },
+                },
+              );
             }
           }, 10_000);
         });

@@ -25,8 +25,39 @@ class FakeRecorder {
   }
 }
 
+let audioCallback:
+  | ((event: { readonly inputBuffer: { getChannelData: (c: number) => Float32Array } }) => void)
+  | undefined;
+
+class FakeAudioContext {
+  sampleRate = 16_000;
+  destination = {};
+  createMediaStreamSource() {
+    return { connect: vi.fn(), disconnect: vi.fn() };
+  }
+  createScriptProcessor() {
+    const node = {
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      set onaudioprocess(
+        cb:
+          | ((event: {
+              readonly inputBuffer: { getChannelData: (c: number) => Float32Array };
+            }) => void)
+          | null,
+      ) {
+        audioCallback = cb ?? undefined;
+      },
+    };
+    return node;
+  }
+  close = vi.fn(async () => undefined);
+}
+
 beforeEach(() => {
+  audioCallback = undefined;
   vi.stubGlobal("MediaRecorder", FakeRecorder);
+  vi.stubGlobal("AudioContext", FakeAudioContext);
   vi.stubGlobal("navigator", {
     ...navigator,
     mediaDevices: {
@@ -215,5 +246,91 @@ describe("streaming dictation in the composer", () => {
     await waitFor(() => expect(client.startTranscriptionStream).toHaveBeenCalledTimes(2));
     view.rerender(<StreamingComposerHarness client={client} scope="thread:work-2" />);
     await waitFor(() => expect(cancel).toHaveBeenCalled());
+  });
+
+  it("opens zero streaming sessions when microphone access is denied", async () => {
+    const getUserMedia = vi.fn(async () => {
+      throw new DOMException("Permission denied", "NotAllowedError");
+    });
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => []),
+      },
+    });
+    const fake = fakeSpeechClient();
+    const startTranscriptionStream = vi.fn();
+    const client: SpeechClient = {
+      ...fake.client,
+      startTranscriptionStream,
+    };
+    render(<StreamingComposerHarness client={client} scope="thread:denied-1" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Dictate message" }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    // Allow microtasks to drain after permission denial.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(startTranscriptionStream).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Dictate message" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("buffers opening PCM frames before stream startup finishes and falls back to full clip transcription if stream finish fails", async () => {
+    let resolveStart!: () => void;
+    const startGate = new Promise<void>((resolve) => {
+      resolveStart = resolve;
+    });
+    const sentFrames: Array<Uint8Array> = [];
+    const fake = fakeSpeechClient();
+    const transcribe = vi.fn(async () => ({ text: "Recovered full recording." }));
+    const client: SpeechClient = {
+      ...fake.client,
+      transcribe,
+      startTranscriptionStream: vi.fn(async ({ captureRevision }) => {
+        await startGate;
+        return {
+          sessionId: "stream-fallback",
+          route: "cloud" as const,
+          captureRevision,
+          sendFrame: vi.fn(async (pcm: Uint8Array) => {
+            sentFrames.push(Uint8Array.from(pcm));
+          }),
+          finish: vi.fn(async () => {
+            throw new Error("Stream disconnected on finish.");
+          }),
+          cancel: vi.fn(async () => undefined),
+        };
+      }),
+    };
+
+    render(<StreamingComposerHarness client={client} scope="thread:buf-1" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Dictate message" }));
+
+    // Emit opening audio BEFORE startTranscriptionStream resolves.
+    await waitFor(() => expect(audioCallback).toBeDefined());
+    act(() => {
+      audioCallback?.({
+        inputBuffer: { getChannelData: () => new Float32Array([0.5, -0.5, 0.25, -0.25]) },
+      });
+    });
+
+    resolveStart();
+    await waitFor(() => expect(sentFrames.length).toBe(1));
+    expect(sentFrames[0]!.byteLength).toBe(8);
+
+    // Stopping when stream finish fails recovers the full recording via clip transcription.
+    await user.click(screen.getByRole("button", { name: "Stop dictating" }));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Message draft") as HTMLTextAreaElement).value).toBe(
+        "Existing draft. Recovered full recording.",
+      ),
+    );
+    expect(transcribe).toHaveBeenCalledTimes(1);
   });
 });

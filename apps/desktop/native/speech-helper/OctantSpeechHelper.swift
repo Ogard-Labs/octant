@@ -208,20 +208,23 @@ private func buffer(_ audio: Data) throws -> AVAudioPCMBuffer {
     return buffer
 }
 
-private func converted(_ input: AVAudioPCMBuffer, to format: AVAudioFormat) throws
-    -> AVAudioPCMBuffer
-{
+private func converted(
+    _ input: AVAudioPCMBuffer,
+    to format: AVAudioFormat,
+    using reusableConverter: AVAudioConverter? = nil,
+    endOfStream: Bool = true
+) throws -> AVAudioPCMBuffer {
     if input.format == format { return input }
     let ratio = format.sampleRate / input.format.sampleRate
     let capacity = AVAudioFrameCount((Double(input.frameLength) * ratio).rounded(.up)) + 1_024
-    guard let converter = AVAudioConverter(from: input.format, to: format),
+    guard let converter = reusableConverter ?? AVAudioConverter(from: input.format, to: format),
         let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity)
     else { throw Refusal.failed }
     var supplied = false
     var failure: NSError?
     let outcome = converter.convert(to: output, error: &failure) { _, provided in
         if supplied {
-            provided.pointee = .endOfStream
+            provided.pointee = endOfStream ? .endOfStream : .noDataNow
             return nil
         }
         supplied = true
@@ -230,6 +233,23 @@ private func converted(_ input: AVAudioPCMBuffer, to format: AVAudioFormat) thro
     }
     guard outcome != .error, failure == nil else { throw Refusal.failed }
     return output
+}
+
+private final class LockedErrorBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var error: Error?
+
+    func set(_ error: Error) {
+        lock.lock()
+        if self.error == nil { self.error = error }
+        lock.unlock()
+    }
+
+    func get() -> Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return error
+    }
 }
 
 @available(macOS 26.0, *)
@@ -278,46 +298,63 @@ private func transcribeStream(_ locale: Locale, _ request: Request) async throws
             compatibleWith: [module], considering: inputFormat)
     else { throw Refusal.failed }
 
+    let streamConverter: AVAudioConverter? =
+        inputFormat == targetFormat ? nil : AVAudioConverter(from: inputFormat, to: targetFormat)
+    if inputFormat != targetFormat && streamConverter == nil {
+        throw Refusal.failed
+    }
+
     let context = AnalysisContext()
     context.contextualStrings[.general] = request.contextualStrings
     let analyzer = SpeechAnalyzer(modules: [module])
     try await analyzer.setContext(context)
     let (inputs, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
+    let analyzerError = LockedErrorBox()
 
     let reading = Task {
         var confirmed = ""
         var segmentNumber = 1
         var revision = 0
-        for try await result in module.results {
-            let chunkText = String(result.text.characters)
-            revision += 1
-            let segmentId = "apple-\(segmentNumber)"
-            if result.isFinal {
-                if !chunkText.isEmpty {
-                    confirmed += chunkText
+        do {
+            for try await result in module.results {
+                let chunkText = String(result.text.characters)
+                revision += 1
+                let segmentId = "apple-\(segmentNumber)"
+                if result.isFinal {
+                    if !chunkText.isEmpty {
+                        confirmed += chunkText
+                    }
+                    answer([
+                        "event": "final",
+                        "segmentId": segmentId,
+                        "revision": revision,
+                        "text": chunkText,
+                    ])
+                    segmentNumber += 1
+                    revision = 0
+                } else {
+                    answer([
+                        "event": "partial",
+                        "segmentId": segmentId,
+                        "revision": revision,
+                        "text": chunkText,
+                    ])
                 }
-                answer([
-                    "event": "final",
-                    "segmentId": segmentId,
-                    "revision": revision,
-                    "text": chunkText,
-                ])
-                segmentNumber += 1
-                revision = 0
-            } else {
-                answer([
-                    "event": "partial",
-                    "segmentId": segmentId,
-                    "revision": revision,
-                    "text": chunkText,
-                ])
             }
+            return confirmed
+        } catch {
+            analyzerError.set(error)
+            throw error
         }
-        return confirmed
     }
 
     let analyzing = Task {
-        try await analyzer.analyzeSequence(inputs)
+        do {
+            return try await analyzer.analyzeSequence(inputs)
+        } catch {
+            analyzerError.set(error)
+            throw error
+        }
     }
 
     // Establish the analyzer before inviting the host to forward audio frames.
@@ -326,6 +363,12 @@ private func transcribeStream(_ locale: Locale, _ request: Request) async throws
     var totalBytes = 0
     var cancelled = false
     while true {
+        if let failure = analyzerError.get() {
+            feed.finish()
+            await analyzer.cancelAndFinishNow()
+            reading.cancel()
+            throw failure
+        }
         guard let frameHeader = readExactly(4) else {
             cancelled = true
             break
@@ -343,9 +386,16 @@ private func transcribeStream(_ locale: Locale, _ request: Request) async throws
             reading.cancel()
             throw Refusal.malformed
         }
+        if let failure = analyzerError.get() {
+            feed.finish()
+            await analyzer.cancelAndFinishNow()
+            reading.cancel()
+            throw failure
+        }
         totalBytes += frameLength
         let rawBuffer = try buffer(pcm)
-        let convertedBuffer = try converted(rawBuffer, to: targetFormat)
+        let convertedBuffer = try converted(
+            rawBuffer, to: targetFormat, using: streamConverter, endOfStream: false)
         feed.yield(AnalyzerInput(buffer: convertedBuffer))
     }
 
@@ -355,6 +405,10 @@ private func transcribeStream(_ locale: Locale, _ request: Request) async throws
         reading.cancel()
         _exit(0)
     }
+
+    // Now that the frame loop finished reading stdin, watch for host disconnect
+    // during finalization so an orphaned helper cannot outlive the host.
+    exitWhenHostLeaves()
 
     if let end = try await analyzing.value {
         try await analyzer.finalizeAndFinish(through: end)

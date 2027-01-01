@@ -36,6 +36,7 @@ import {
   resolveTranscriptionEndpoint,
   speechStatusOf,
   streamingTranscriptionRouteOf,
+  subscriptionDescriptorIdOf,
   VOICE_SYNTHESIS_TARGET,
   VOICE_TRANSCRIPTION_TARGET,
   type RemoteSynthesisEntry,
@@ -67,7 +68,8 @@ import { readLocalSpeechPcm, sniffSpeechAudioMediaType } from "./speechAudio";
 import type { SpeechGates } from "./speechGates";
 
 const METHODS = "GET, POST, DELETE, OPTIONS";
-const HEADERS = "content-type, x-octant-window-capability, x-octant-capture-revision";
+const HEADERS =
+  "content-type, x-octant-window-capability, x-octant-capture-revision, x-octant-frame-seq";
 const STATUS_PATH = "/api/speech/status";
 const TRANSCRIPTIONS_PATH = "/api/speech/transcriptions";
 const TRANSCRIPTION_STREAMS_PATH = "/api/speech/transcriptions/streams";
@@ -143,6 +145,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     readonly ownerKey: string;
     readonly captureRevision: number;
     readonly routeKey: string;
+    lastFrameSeq: number;
     readonly session: SpeechStreamSession;
     readonly bufferedEvents: Array<SpeechStreamEvent>;
     unsubscribe: () => void;
@@ -162,12 +165,27 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     return "local-window";
   }
 
-  function routeKeyOf(settings: VoiceSettings): string {
+  function routeKeyOf(settings: VoiceSettings, instances: ReadonlyArray<ProviderInstance>): string {
     if (settings.transcriptionEngine !== undefined) {
       return `local:${settings.transcriptionEngine}:${settings.language ?? ""}`;
     }
     if (settings.transcription !== undefined) {
-      return `cloud:${String(settings.transcription.providerInstanceId)}:${String(settings.transcription.modelId)}:${settings.language ?? ""}`;
+      const id = String(settings.transcription.providerInstanceId);
+      const instance = instances.find((candidate) => String(candidate.id) === id);
+      if (instance === undefined || instance.driverKind !== "openai-compatible") {
+        return `cloud:${id}:missing`;
+      }
+      const config = instance.configuration;
+      return [
+        "cloud",
+        id,
+        instance.enabled ? "enabled" : "disabled",
+        config.baseUrl.trim(),
+        config.authentication,
+        subscriptionDescriptorIdOf(config) ?? "",
+        String(settings.transcription.modelId),
+        settings.language ?? "",
+      ].join(":");
     }
     return "none";
   }
@@ -504,7 +522,8 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       sessionId,
       ownerKey: principalOwnerKey(principal),
       captureRevision: body.captureRevision,
-      routeKey: routeKeyOf(settings),
+      routeKey: routeKeyOf(settings, dependencies.listInstances()),
+      lastFrameSeq: 0,
       session: started.session,
       bufferedEvents: [
         {
@@ -616,11 +635,13 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       });
     }
 
-    // Recheck that Voice settings did not switch routes mid-stream.
-    if (routeKeyOf(dependencies.readVoiceSettings()) !== managed.routeKey) {
-      teardownStream(managed, "Voice settings changed while dictating.");
+    // Recheck that Voice settings and endpoint authorization did not change mid-stream.
+    const currentSettings = dependencies.readVoiceSettings();
+    const currentInstances = dependencies.listInstances();
+    if (routeKeyOf(currentSettings, currentInstances) !== managed.routeKey) {
+      teardownStream(managed, "Voice settings or provider authorization changed while dictating.");
       return refuse(
-        "Voice settings changed while dictating. Start again to use the new route.",
+        "Voice settings or provider authorization changed while dictating. Start again to use the new route.",
         "unavailable",
         409,
         origin,
@@ -631,6 +652,14 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       const revHeader = request.headers.get("x-octant-capture-revision");
       if (revHeader !== null && Number(revHeader) !== managed.captureRevision) {
         return refuse("Capture revision mismatch.", "invalid", 409, origin);
+      }
+      const seqHeader = request.headers.get("x-octant-frame-seq");
+      if (seqHeader !== null) {
+        const seq = Number(seqHeader);
+        if (!Number.isInteger(seq) || seq <= managed.lastFrameSeq) {
+          return refuse("Audio frame arrived out of order.", "invalid", 409, origin);
+        }
+        managed.lastFrameSeq = seq;
       }
       if (exceedsDeclaredLength(request, SPEECH_STREAM_MAX_FRAME_BYTES)) {
         return refuse("Audio frame exceeds the maximum frame size.", "invalid", 413, origin);

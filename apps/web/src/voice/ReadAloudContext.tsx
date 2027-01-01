@@ -96,7 +96,6 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
   constructor() {
     const prefs = readReadAloudPreferences();
     this.#idleSnapshot = idleSnapshot(prefs.speed, prefs.mode);
-    this.#subscribePrefs();
   }
 
   subscribe = (listener: () => void): (() => void) => {

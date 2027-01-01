@@ -77,6 +77,7 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
   const requestId = useRef(0);
   const captureRevisionRef = useRef(0);
   const activeStreamRef = useRef<ActiveStreamSession | undefined>(undefined);
+  const pendingStartupCleanupRef = useRef<(() => void) | undefined>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
   const onTranscript = useRef(props.onTranscript);
   onTranscript.current = props.onTranscript;
@@ -87,6 +88,9 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
     ready && speech.streamingSupported === true && client.startTranscriptionStream !== undefined;
 
   const teardownStream = useCallback((sendCancel: boolean) => {
+    const cleanupStartup = pendingStartupCleanupRef.current;
+    pendingStartupCleanupRef.current = undefined;
+    cleanupStartup?.();
     const active = activeStreamRef.current;
     activeStreamRef.current = undefined;
     setLivePreview({ confirmedText: "", provisionalText: "" });
@@ -121,7 +125,9 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
       streamSession.stopPcm?.();
       activeStreamRef.current = undefined;
       setLivePreview({ confirmedText: "", provisionalText: "" });
-      await recorder.stop();
+      // Keep the full recorded clip so we can fall back cleanly if the stream
+      // failed or dropped frames instead of silently losing the person's speech.
+      const fallbackClip = await recorder.stop();
       if (id !== requestId.current) {
         void streamSession.handle.cancel();
         return;
@@ -137,13 +143,42 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
           reconciled,
           props.scope,
         );
-        if (finalText.trim().length === 0) {
-          setPhase({ kind: "failed", message: "Nothing was heard in that recording." });
+        if (finalText.trim().length > 0) {
+          commitTranscriptText(finalText);
           return;
         }
-        commitTranscriptText(finalText);
+        // Empty stream result while a recorded clip exists: try bounded clip transcription.
+        if (fallbackClip !== undefined && client !== undefined) {
+          const clipTranscript = await client.transcribe({
+            audio: fallbackClip.audio,
+            ...(props.language === undefined ? {} : { language: props.language }),
+          });
+          if (id !== requestId.current) return;
+          if (clipTranscript.text.trim().length > 0) {
+            commitTranscriptText(clipTranscript.text);
+            return;
+          }
+        }
+        setPhase({ kind: "failed", message: "Nothing was heard in that recording." });
       } catch (error) {
         if (id !== requestId.current) return;
+        // Prefer full recorded clip transcription if live streaming failed mid-way
+        // so early or unconfirmed words are never lost silently.
+        if (fallbackClip !== undefined && client !== undefined) {
+          try {
+            const clipTranscript = await client.transcribe({
+              audio: fallbackClip.audio,
+              ...(props.language === undefined ? {} : { language: props.language }),
+            });
+            if (id !== requestId.current) return;
+            if (clipTranscript.text.trim().length > 0) {
+              commitTranscriptText(clipTranscript.text);
+              return;
+            }
+          } catch {
+            // Fall through to confirmed-text recovery or error notice.
+          }
+        }
         const confirmed = streamSession.helpers.recoverableConfirmedTranscript(
           streamSession.state,
           props.scope,
@@ -288,10 +323,41 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
       ) {
         return;
       }
+      // Never open a host or provider streaming session when microphone capture
+      // failed or was denied (no live MediaStream available).
+      const mediaStream = recorder.mediaStream();
+      if (mediaStream === undefined) return;
+      let earlyStopPcm: (() => void) | undefined;
       try {
         const helpers = await import("./pcmStreamCapture");
         if (id !== requestId.current) return;
+        // Start tapping PCM immediately and buffer frames spoken while the
+        // streaming connection opens so opening words are never dropped.
+        const earlyFrames: Array<Uint8Array> = [];
+        let earlyBytes = 0;
+        const MAX_EARLY_BUFFER_BYTES = 256 * 1024;
+        let readyHandle: SpeechTranscriptionStreamHandle | undefined;
+        earlyStopPcm = helpers.startPcmFrameCapture(mediaStream, (pcm) => {
+          if (id !== requestId.current) return;
+          if (readyHandle !== undefined) {
+            void readyHandle.sendFrame(pcm).catch(() => undefined);
+            return;
+          }
+          if (earlyBytes + pcm.byteLength <= MAX_EARLY_BUFFER_BYTES) {
+            earlyFrames.push(Uint8Array.from(pcm));
+            earlyBytes += pcm.byteLength;
+          }
+        });
+        if (earlyStopPcm === undefined) {
+          // AudioContext PCM capture unavailable: stay in bounded clip mode cleanly.
+          return;
+        }
         const abortController = new AbortController();
+        const stopEarly = earlyStopPcm;
+        pendingStartupCleanupRef.current = () => {
+          stopEarly();
+          abortController.abort();
+        };
         let streamState = helpers.createStreamingTranscriptState(props.scope, captureRevision);
         const handleEvent = (event: SpeechStreamEvent) => {
           if (id !== requestId.current) return;
@@ -324,27 +390,27 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
           onEvent: handleEvent,
           signal: abortController.signal,
         });
+        pendingStartupCleanupRef.current = undefined;
         if (id !== requestId.current) {
+          earlyStopPcm();
           void handle.cancel();
           return;
         }
-        const mediaStream = recorder.mediaStream();
-        const stopPcm =
-          mediaStream === undefined
-            ? undefined
-            : helpers.startPcmFrameCapture(mediaStream, (pcm) => {
-                if (id !== requestId.current) return;
-                void handle.sendFrame(pcm).catch(() => undefined);
-              });
+        readyHandle = handle;
+        for (const buffered of earlyFrames.splice(0)) {
+          void handle.sendFrame(buffered).catch(() => undefined);
+        }
         activeStreamRef.current = {
           captureRevision,
           handle,
-          stopPcm,
+          stopPcm: earlyStopPcm,
           abortController,
           helpers,
           state: streamState,
         };
       } catch {
+        pendingStartupCleanupRef.current = undefined;
+        earlyStopPcm?.();
         // Streaming could not establish before capture: leave the active
         // recorder in bounded clip mode so the person's recording still works.
       }

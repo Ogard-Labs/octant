@@ -137,9 +137,37 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
       input.signal?.addEventListener("abort", onExternalAbort, { once: true });
 
       const eventsPath = `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/events`;
-      void readSseEvents(options, eventsPath, headers, sseAbort.signal, (event) => {
-        if (!closed) input.onEvent(event);
-      });
+      let nextFrameSeq = 1;
+      let uploadChain: Promise<void> = Promise.resolve();
+      let uploadFailure: SpeechClientFailure | undefined;
+      let sseFailure: SpeechClientFailure | undefined;
+
+      const recordAsyncFailure = (failure: SpeechClientFailure) => {
+        if (uploadFailure === undefined && sseFailure === undefined && !closed) {
+          input.onEvent({
+            kind: "failed",
+            error: failure.message,
+            category: failure.category,
+          });
+        }
+      };
+
+      void readSseEvents(
+        options,
+        eventsPath,
+        headers,
+        sseAbort.signal,
+        (event) => {
+          if (!closed) input.onEvent(event);
+        },
+        (failure) => {
+          if (closed || sseAbort.signal.aborted) return;
+          if (sseFailure === undefined) {
+            recordAsyncFailure(failure);
+            sseFailure = failure;
+          }
+        },
+      );
 
       const cleanup = () => {
         closed = true;
@@ -153,26 +181,71 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
         captureRevision: started.captureRevision,
         ...(started.language === undefined ? {} : { language: started.language }),
         ...(started.modelId === undefined ? {} : { modelId: String(started.modelId) }),
-        async sendFrame(pcm) {
-          if (closed) return;
-          const frameResponse = await send(
-            options,
-            `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/frames`,
-            {
-              method: "POST",
-              headers: {
-                ...headers,
-                "content-type": "application/octet-stream",
-                "x-octant-capture-revision": String(started.captureRevision),
-              },
-              body: Uint8Array.from(pcm),
-              signal: sseAbort.signal,
-            },
-          );
-          if (!frameResponse.ok) throw await failureOf(frameResponse, sseAbort.signal);
+        sendFrame(pcm) {
+          if (closed) return Promise.resolve();
+          if (uploadFailure !== undefined) return Promise.reject(uploadFailure);
+          if (sseFailure !== undefined) return Promise.reject(sseFailure);
+          const payload = Uint8Array.from(pcm);
+          const seq = nextFrameSeq++;
+          const runUpload = async () => {
+            if (closed) return;
+            if (uploadFailure !== undefined) throw uploadFailure;
+            if (sseFailure !== undefined) throw sseFailure;
+            try {
+              const frameResponse = await send(
+                options,
+                `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/frames`,
+                {
+                  method: "POST",
+                  headers: {
+                    ...headers,
+                    "content-type": "application/octet-stream",
+                    "x-octant-capture-revision": String(started.captureRevision),
+                    "x-octant-frame-seq": String(seq),
+                  },
+                  body: payload,
+                  signal: sseAbort.signal,
+                },
+              );
+              if (!frameResponse.ok) throw await failureOf(frameResponse, sseAbort.signal);
+            } catch (error) {
+              const failure =
+                error instanceof SpeechClientFailure
+                  ? error
+                  : new SpeechClientFailure({
+                      message: "Could not deliver live dictation audio to the host.",
+                      status: 0,
+                      category: "unavailable",
+                    });
+              if (uploadFailure === undefined) {
+                recordAsyncFailure(failure);
+                uploadFailure = failure;
+              }
+              throw failure;
+            }
+          };
+          const step = uploadChain.then(runUpload, runUpload);
+          uploadChain = step.catch(() => undefined);
+          return step;
         },
         async finish() {
           try {
+            await uploadChain;
+            const priorFailure = uploadFailure ?? sseFailure;
+            if (priorFailure !== undefined) {
+              try {
+                await options.fetch(
+                  new URL(
+                    `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}`,
+                    options.baseUrl,
+                  ).toString(),
+                  { method: "DELETE", headers },
+                );
+              } catch {
+                // Best-effort cleanup after frame/SSE failure.
+              }
+              throw priorFailure;
+            }
             const finishResponse = await send(
               options,
               `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/finish`,
@@ -280,6 +353,7 @@ async function readSseEvents(
   headers: Readonly<Record<string, string>>,
   signal: AbortSignal,
   onEvent: (event: SpeechStreamEvent) => void,
+  onError: (failure: SpeechClientFailure) => void,
 ): Promise<void> {
   try {
     const response = await options.fetch(new URL(path, options.baseUrl).toString(), {
@@ -287,7 +361,20 @@ async function readSseEvents(
       headers,
       signal,
     });
-    if (!response.ok || response.body === null) return;
+    if (!response.ok) {
+      onError(await failureOf(response, signal));
+      return;
+    }
+    if (response.body === null) {
+      onError(
+        new SpeechClientFailure({
+          message: "Live dictation event stream was unavailable.",
+          status: response.status,
+          category: "unavailable",
+        }),
+      );
+      return;
+    }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -315,7 +402,14 @@ async function readSseEvents(
       }
     }
   } catch {
-    // Stream closed or aborted cleanly.
+    if (signal.aborted) return;
+    onError(
+      new SpeechClientFailure({
+        message: "Live dictation event stream disconnected unexpectedly.",
+        status: 0,
+        category: "unavailable",
+      }),
+    );
   }
 }
 

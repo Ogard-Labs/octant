@@ -407,4 +407,27 @@ describe("on-device streaming dictation (protocolVersion 2)", () => {
     engine.dispose();
     expect(helper(1).kill).toHaveBeenCalledWith("SIGKILL");
   });
+
+  it("treats helper close during finish without an explicit completed event as interrupted failure", async () => {
+    const { engine, helper } = setup();
+    const starting = engine.startStream!({ language: "nb-NO" });
+    helper(0).say({ event: "ready", language: "nb-NO" });
+    const started = await starting;
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    const events: Array<string> = [];
+    started.session.subscribe((event) => {
+      events.push(event.kind === "interrupted" ? `interrupted:${event.confirmedText}` : event.kind);
+    });
+    helper(0).say({ event: "final", segmentId: "apple-1", revision: 1, text: "Første setning." });
+
+    const finishing = started.session.finish();
+    helper(0).emit("close");
+    expect(await finishing).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "provider-failed" },
+    });
+    expect(events).toContain("interrupted:Første setning.");
+  });
 });
