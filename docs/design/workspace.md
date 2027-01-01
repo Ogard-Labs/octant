@@ -3726,8 +3726,9 @@ how many rows are cached. Before any Project has been refreshed (while the
 first read runs, or when it cannot start) the page is one empty state
 with **Refresh**. The pull request open beside the list keeps its row until
 another is opened, with the state its own page read last, so one that was merged
-neither shuts while it is read nor goes on saying open. Nothing is kept of a
-Project whose sign-in is gone. How the page looks is in [Workspace presentation: Pull
+neither shuts while it is read nor goes on saying open. Such a row says only its
+state and is in none of the page's counts. Nothing is kept of a Project whose
+sign-in is gone. How the page looks is in [Workspace presentation: Pull
 requests and issues](workspace-presentation.md#pull-requests-and-issues).
 
 The [pull request row](workspace-presentation.md#pull-requests-and-issues) gives

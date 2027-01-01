@@ -1942,6 +1942,43 @@ describe("CodeProjectPullRequests", () => {
         expect(screen.queryByText("List active pull requests")).toBeNull();
       });
 
+      it("says only that it ended, and counts it no more", async () => {
+        const user = userEvent.setup();
+        const waiting = {
+          ...view().rows[0],
+          author: "hubot",
+          reviewRequestedFrom: ["octocat"],
+          mergeability: "conflicting",
+          checks: "failing",
+          review: "changes-requested",
+        };
+        const mine = { ...view().rows[0], repositoryName: "site", number: 13, title: "Mine" };
+        const { renderDetail, read } = pane();
+        let listed = view({ ...aMomentAgo(), rows: [waiting, mine] });
+        const { element } = open({ load: async () => listed, renderDetail });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        const heading = (name: string) => screen.getByRole("heading", { name }).parentElement;
+        const described = () =>
+          screen.getByRole("button", { name: /List active/ }).closest("li")?.textContent;
+        expect(screen.getByText("2 pull requests")).toBeVisible();
+        expect(heading("Needs your review")).toHaveTextContent("Needs your review1");
+        expect(described()).toContain("Checks failing. Review changes requested. Conflicts.");
+
+        listed = view({ ...aMomentAgo(), rows: [mine] });
+        act(() => read(ownReading("merged")));
+        expect(await screen.findByText("Reading #12, merged")).toBeVisible();
+        expect(described()).toContain("Merged. feature/manual-refresh → development.");
+        expect(described()).not.toMatch(/Checks|Review|Conflicts/);
+        expect(screen.getByText("1 pull request")).toBeVisible();
+        // It stays where it was, so nothing moves under the person reading it.
+        expect(heading("Needs your review")).toHaveTextContent("Needs your review0");
+        expect(heading("Your pull requests")).toHaveTextContent("Your pull requests1");
+        await user.click(screen.getByRole("button", { name: "Repository: All repositories" }));
+        expect(await screen.findByRole("menuitemcheckbox", { name: /octant\/site/ })).toBeVisible();
+        expect(screen.queryByRole("menuitemcheckbox", { name: /octant\/octant/ })).toBeNull();
+      });
+
       it("does not go on calling it open once the list let it go, until its page has read it since", async () => {
         const user = userEvent.setup();
         const { renderDetail, read } = pane();

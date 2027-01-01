@@ -570,6 +570,11 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     )
       ? [...listedRows, departedRow]
       : listedRows;
+  // It is there to be read on, and is no part of any number.
+  const counted = (rows: ReadonlyArray<CodeProjectPullRequestRow>) =>
+    departedRow === undefined || departedRow.state === "open"
+      ? rows
+      : rows.filter((row) => row !== departedRow);
   // The dock lists one Project's rows in the page's default order; sorting,
   // grouping and filtering are the page's. So the dock counts no filter either:
   // counting the page's saved ones, an empty dock said nothing matched "these
@@ -598,7 +603,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // choosing one cannot make it appear or go.
   const repositoriesSpanned = repositoryOptions(scopedRows).length;
   const repositoryChoices = repositoryOptions(
-    filterPullRequests(matchingSearch, filters, props.viewerLogin, props.projectLogins),
+    counted(filterPullRequests(matchingSearch, filters, props.viewerLogin, props.projectLogins)),
     repositories,
   );
   const watchRow =
@@ -806,8 +811,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     view === undefined || !onGitHub || (recovering && visibleRows.length === 0)
       ? undefined
       : searching
-        ? searchCountCopy(listFreshness ?? view.freshness, unsearched.length, visibleRows.length)
-        : pullRequestCountCopy(listFreshness ?? view.freshness, visibleRows.length);
+        ? searchCountCopy(
+            listFreshness ?? view.freshness,
+            counted(unsearched).length,
+            counted(visibleRows).length,
+          )
+        : pullRequestCountCopy(listFreshness ?? view.freshness, counted(visibleRows).length);
 
   // The count is status, so a bar hosts it beside the tool's name; the search
   // field is content and keeps the one 32px row under it. Shown alone there is
@@ -1273,6 +1282,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               {groups.map((group) => (
                 <RepositoryGroup
                   busy={busy}
+                  count={counted(group.rows).length}
                   key={group.key}
                   onRefresh={() =>
                     void runRefresh({ kind: "refresh-project", projectId: group.projectId })
@@ -1301,6 +1311,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               {emptyConnected.map((project) => (
                 <RepositoryGroup
                   busy={busy}
+                  count={0}
                   {...(disconnected.has(project.host ?? "github.com")
                     ? {}
                     : {
@@ -1341,7 +1352,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               <div className="work-list__groups">
                 {categoryGroups.map((group) => (
                   <PageSection
-                    count={group.rows.length}
+                    count={counted(group.rows).length}
                     fold={{
                       open: !folded.has(group.id),
                       onOpenChange: (open) => foldGroup(group.id, open),
@@ -1900,6 +1911,7 @@ type StackPlaces = ReadonlyMap<CodeProjectPullRequestRow, PullRequestStackPlace>
 
 function RepositoryGroup(props: {
   readonly title: string;
+  readonly count: number;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }> | undefined;
   readonly busy: boolean;
@@ -1922,7 +1934,7 @@ function RepositoryGroup(props: {
     props.project !== undefined && props.agentMerge?.enabledFor(props.project.projectId) === true;
   return (
     <PageSection
-      count={props.rows.length}
+      count={props.count}
       note={agentsMayMerge ? "Agents may merge" : undefined}
       actions={
         props.project === undefined ? undefined : (

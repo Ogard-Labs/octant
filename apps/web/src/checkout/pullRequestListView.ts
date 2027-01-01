@@ -1,4 +1,5 @@
 import type { CodeProjectPullRequestFreshness, CodeProjectPullRequestRow } from "@octant/contracts";
+import { pullRequestRowStateMark } from "./pullRequestState";
 
 /**
  * The page's ordering and narrowing of the cached rows. Newest and Oldest order
@@ -529,12 +530,21 @@ export function mergeabilityCopy(value: CodeProjectPullRequestRow["mergeability"
 
 export { pullRequestReference, pullRequestLabel } from "./projectPullRequestKey";
 
-/** Every fact the one-word summary leaves out, for a tooltip and for a screen reader. */
+/**
+ * Every fact the one-word summary leaves out, for a tooltip and for a screen
+ * reader. Only an open one waits on its checks and its review.
+ */
 export function pullRequestStatusParts(row: CodeProjectPullRequestRow) {
+  if (row.state !== "open") {
+    return [
+      {
+        text: `${pullRequestRowStateMark(row).label}.`,
+        attributes: { "data-forge-state": row.state },
+      },
+    ];
+  }
   return [
-    ...(row.draft && row.state === "open"
-      ? [{ text: "Draft.", attributes: { "data-forge-state": "draft" } }]
-      : []),
+    ...(row.draft ? [{ text: "Draft.", attributes: { "data-forge-state": "draft" } }] : []),
     {
       // GitLab runs one pipeline per merge request, and calls it that.
       text: `${row.forge === "gitlab" ? "Pipeline" : "Checks"} ${row.checks}.`,
