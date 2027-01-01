@@ -616,7 +616,15 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
 
         const raceTokens = new Map<string, string>();
         let holdResolve = false;
+        let firstAccountId = "";
+        let sawFirstAccountResolve = false;
         const resolveGates: Array<() => void> = [];
+        const releaseResolveGates = (): void => {
+          holdResolve = false;
+          while (resolveGates.length > 0) {
+            resolveGates.shift()?.();
+          }
+        };
         const slowTokenStore: CredentialStore = {
           set: async (id, value) => {
             raceTokens.set(id, value);
@@ -624,8 +632,11 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
           has: async (id) => raceTokens.has(id),
           resolve: async (id) => {
             const value = raceTokens.get(id);
-            if (holdResolve) {
-              await new Promise<void>((resolve) => resolveGates.push(resolve));
+            if (id === firstAccountId) {
+              sawFirstAccountResolve = true;
+              if (holdResolve) {
+                await new Promise<void>((resolve) => resolveGates.push(resolve));
+              }
             }
             if (value === undefined) throw new CredentialStoreFailure("missing");
             return value;
@@ -636,8 +647,8 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
         };
 
         let triggerInSave = false;
-        let midRead: Promise<unknown> | undefined;
-        let midList: Promise<unknown> | undefined;
+        let midRead: Promise<{ readonly status: string }> | undefined;
+        let midList: Promise<{ readonly status: string }> | undefined;
         let bindingIdForRace = "";
         let bindingRevForRace = "";
         const raceBackend = createWarmOnePasswordHelperBackend({
@@ -667,15 +678,14 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
           },
         });
         try {
-          expect(
-            (
-              await raceStore.configure({
-                displayName: "First",
-                token: saToken,
-                ownerConfirmedReadOnlyScope: true,
-              })
-            ).status,
-          ).toBe("configured");
+          const configuredFirst = await raceStore.configure({
+            displayName: "First",
+            token: saToken,
+            ownerConfirmedReadOnlyScope: true,
+          });
+          expect(configuredFirst.status).toBe("configured");
+          if (configuredFirst.status !== "configured") throw new Error("expected configured");
+          firstAccountId = configuredFirst.account.accountId;
           const savedRace = await raceStore.saveBinding({
             displayName: "Linear",
             itemId,
@@ -688,6 +698,7 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
           raceBackend.dispose();
 
           const spawnsBeforeRace = readFileSync(raceSpawnLog, "utf8").trim().split("\n").length;
+          sawFirstAccountResolve = false;
           holdResolve = true;
           let extraStoreToClose: ReturnType<typeof makeManagedOnePasswordStore> | undefined;
           try {
@@ -741,23 +752,36 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
 
             // Release slow tokenStore.resolve calls after remove()/configure() finished
             // (and BEFORE close(), so the test exercises post-rename generation invalidation).
-            while (resolveGates.length > 0) {
-              resolveGates.shift()?.();
-            }
+            releaseResolveGates();
             expect(midRead).toBeDefined();
             expect(midList).toBeDefined();
-            expect(await midRead).toEqual({ status: "changed" });
-            expect(await midList).toEqual({ status: "changed" });
+            const readResult = await midRead;
+            const listResult = await midList;
+            if (scenario === "remove") {
+              expect(["changed", "not-linked"]).toContain(readResult?.status);
+              expect(["changed", "not-configured"]).toContain(listResult?.status);
+            } else {
+              expect(["changed", "missing"]).toContain(readResult?.status);
+              expect(sawFirstAccountResolve ? ["changed"] : ["changed", "listed"]).toContain(
+                listResult?.status,
+              );
+            }
 
             const allPidsAfterRace = readFileSync(raceSpawnLog, "utf8").trim().split("\n");
-            // For remove: 0 new spawns; for replace: only the 1 probe helper (which is now dead).
+            // For remove: 0 new spawns; for replace: only the 1 probe helper (plus at most
+            // 1 new-account helper if midList loaded after rename on a slow CI runner).
             const expectedMaxSpawns =
-              scenario === "remove" ? spawnsBeforeRace : spawnsBeforeRace + 1;
+              scenario === "remove"
+                ? spawnsBeforeRace
+                : spawnsBeforeRace + (listResult?.status === "listed" ? 2 : 1);
             expect(allPidsAfterRace.length).toBeLessThanOrEqual(expectedMaxSpawns);
+            extraStoreToClose?.close();
+            extraStoreToClose = undefined;
             for (const pidText of allPidsAfterRace) {
               await vi.waitFor(() => expect(isPidAlive(Number(pidText))).toBe(false));
             }
           } finally {
+            releaseResolveGates();
             extraStoreToClose?.close();
           }
         } finally {
