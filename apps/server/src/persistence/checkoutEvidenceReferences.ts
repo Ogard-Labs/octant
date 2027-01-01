@@ -2,8 +2,10 @@ import type { SqliteConnection } from "./sqlitePort";
 
 /**
  * Who uses a stored Code text. `checkout_evidence_content_store` keeps each
- * text once, whoever stored it, and its rows name no thread. Only the journal
- * says which records use a row: every event that refers to one does so under
+ * text once, whoever stored it, and its rows name no thread. The journal says
+ * which records use a row, and `checkout_evidence_thread_store` which threads a
+ * text was sent for, since a typed answer, or a message reworded or refused
+ * before its turn, is named by no event. In the journal every event that refers to one does so under
  * the key `contentId`, or `evidenceContentId` for runtime work. A new field
  * that refers to stored Code text has to use one of these two keys, or a purge
  * leaves its text behind or takes text that is still in use.
@@ -24,9 +26,13 @@ export function evidenceIdsNamedIn(payloadJson: string): ReadonlyArray<string> {
   );
 }
 
-/** The stored Code texts these aggregates' events name, read before the events are deleted. */
-export function collectEvidenceNamedBy(
+/**
+ * The stored Code texts a thread uses: those its aggregates' events name and
+ * those sent for it. Read before either is deleted.
+ */
+export function collectEvidenceOfThread(
   connection: SqliteConnection,
+  threadId: string,
   aggregates: ReadonlyArray<{ readonly aggregateType: string; readonly aggregateId: string }>,
 ): ReadonlySet<string> {
   const events = connection.prepare(
@@ -36,7 +42,10 @@ export function collectEvidenceNamedBy(
   const stored = connection.prepare(
     `SELECT 1 FROM checkout_evidence_content_store WHERE content_id = ?`,
   );
-  const named = new Set<string>();
+  const sent = connection
+    .prepare(`SELECT content_id FROM checkout_evidence_thread_store WHERE thread_id = ?`)
+    .all(threadId) as ReadonlyArray<{ readonly content_id: string }>;
+  const named = new Set(sent.map((row) => row.content_id));
   for (const aggregate of aggregates) {
     const rows = events.all(
       aggregate.aggregateType,
@@ -53,10 +62,12 @@ export function collectEvidenceNamedBy(
 }
 
 /**
- * Deletes those of the given texts that no event in the journal names any
- * more. A text another thread also uses stays until that thread is purged too.
+ * Deletes those of the given texts that no event in the journal names any more
+ * and that were sent for no other thread: one sent a moment ago is named only
+ * once its turn starts. A text another thread also uses stays until that thread
+ * is purged too.
  */
-export function deleteEvidenceNoEventNames(
+export function deleteEvidenceNoThreadUses(
   connection: SqliteConnection,
   candidates: ReadonlySet<string>,
 ): void {
@@ -79,7 +90,11 @@ export function deleteEvidenceNoEventNames(
     after = last.global_sequence;
   }
   const remove = connection.prepare(
-    `DELETE FROM checkout_evidence_content_store WHERE content_id = ?`,
+    `DELETE FROM checkout_evidence_content_store
+     WHERE content_id = ? AND NOT EXISTS (
+       SELECT 1 FROM checkout_evidence_thread_store AS sent
+       WHERE sent.content_id = checkout_evidence_content_store.content_id
+     )`,
   );
   for (const id of unnamed) remove.run(id);
 }

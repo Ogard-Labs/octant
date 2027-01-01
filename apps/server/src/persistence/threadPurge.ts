@@ -36,7 +36,7 @@ import {
   SCRIPTED_WORKFLOW_THREAD_LINK_AGGREGATE_TYPE,
 } from "@octant/contracts/scripted-workflows";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
-import { collectEvidenceNamedBy, deleteEvidenceNoEventNames } from "./checkoutEvidenceReferences";
+import { collectEvidenceOfThread, deleteEvidenceNoThreadUses } from "./checkoutEvidenceReferences";
 import { purgeThreadContent } from "./folderlessThreadProjection";
 import { purgeContextCompactions, purgeContextSubjectContent } from "./contextProjection";
 import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
@@ -67,7 +67,7 @@ export function erasePurgedThread(input: {
     // One transaction, so a crash cannot leave the compaction events gone and
     // the surviving ledger versions half-renumbered.
     input.connection.transaction(() => {
-      const evidence = collectEvidenceNamedBy(input.connection, aggregates);
+      const evidence = collectEvidenceOfThread(input.connection, threadId, aggregates);
       purgeDerivedContent(input.connection, input.mode, threadId);
       delinkUsageRecords(
         input.connection,
@@ -86,8 +86,8 @@ export function erasePurgedThread(input: {
           .map((aggregate) => aggregate.aggregateId),
       );
       deleteJournalEvents(input.connection, aggregates);
-      // After the thread's own events are gone, so only another thread's keep a text.
-      deleteEvidenceNoEventNames(input.connection, evidence);
+      // After the thread's own rows and events are gone, so only another thread's keep a text.
+      deleteEvidenceNoThreadUses(input.connection, evidence);
       reconcileAggregateHeads(input.connection);
       clampCheckpointsToJournalHead(input.connection);
     })();

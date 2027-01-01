@@ -355,6 +355,23 @@ describe("thread purge sweep", () => {
     expect(evidence.read(shared)).toBeUndefined();
   });
 
+  it("keeps the same words just sent to another thread, whose turn names them only once it starts", async () => {
+    const harness = openHarness();
+    const evidence = new CodeEvidenceStore({ connection: harness.connection });
+    for (const threadId of [threads.code.id, controlThreadId])
+      seedCheckoutThreadProjection(harness, threadId);
+    insertOperationEvent(harness.connection, threads.code.id, {
+      prompt: evidence.put("run the tests", { sentFor: decodeThreadId(threads.code.id) }),
+    });
+    const sent = evidence.put("run the tests", { sentFor: decodeThreadId(controlThreadId) });
+
+    await purgeThread(harness, "code", threads.code.id);
+    expect(evidence.read(sent)).toBe("run the tests");
+
+    await purgeThread(harness, "code", controlThreadId);
+    expect(evidence.read(sent)).toBeUndefined();
+  });
+
   it("counts the room of purged Code text as free", async () => {
     const harness = openHarness();
     const evidence = new CodeEvidenceStore({ connection: harness.connection, maxEntries: 1 });
@@ -2045,6 +2062,8 @@ function insertOperationEvent(
 /** Code keeps its text outside the journal; each place an event can name one. */
 function seedCodeText(harness: Harness, thread: SeededThread): void {
   const evidence = new CodeEvidenceStore({ connection: harness.connection });
+  // No event names a typed answer, or a message reworded before its turn.
+  evidence.put(`${thread.marker} typed answer`, { sentFor: decodeThreadId(thread.id) });
   const text = (place: string) => evidence.put(`${thread.marker} ${place}`);
   for (const event of [
     { prompt: text("prompt") },
