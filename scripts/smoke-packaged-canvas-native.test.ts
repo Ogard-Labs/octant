@@ -7,6 +7,7 @@ import {
   showsFixtureCanvasTab,
   showsOwnedSharePayload,
   showsPublicShareKind,
+  showsRevokeCard,
   showsServiceAddress,
 } from "./smoke-packaged-canvas-native";
 
@@ -29,6 +30,30 @@ describe("packaged Canvas service address in Settings", () => {
     "other=http:/127.0.0.1:49570",
   ])("rejects a different or partial address in %s", (text) => {
     expect(showsServiceAddress([{ text }], publicUrl)).toBe(false);
+  });
+});
+
+describe("packaged Canvas revoke card", () => {
+  const publicUrl = "http://127.0.0.1:49262";
+  const question = { text: "Revoke this public link?" };
+
+  it.each([
+    "Anyone who has http://127.0.0.1:49262/s/11JZocA5ruVFjHOKn-",
+    "Anyone who has http:/127.0.0.1:49262/s/11JZocA5ruVFjHOKn-",
+  ])("recognizes the owned link in %s", (text) => {
+    expect(showsRevokeCard([question, { text }, { text: "Revoke link" }], publicUrl)).toBe(true);
+  });
+
+  it.each([
+    "Anyone who has http://127.0.0.1:49263/s/11JZocA5ruVFjHOKn-",
+    "Anyone who has http:/127.0.0.2:49262/s/11JZocA5ruVFjHOKn-",
+    "Anyone who has http://127.0.0.1:49262",
+  ])("rejects another link or a bare address in %s", (text) => {
+    expect(showsRevokeCard([question, { text }], publicUrl)).toBe(false);
+  });
+
+  it("rejects the link's own row before the card has opened", () => {
+    expect(showsRevokeCard([{ text: `${publicUrl}/s/11JZocA5ruVFjHOK` }], publicUrl)).toBe(false);
   });
 });
 

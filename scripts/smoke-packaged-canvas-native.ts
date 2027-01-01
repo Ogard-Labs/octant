@@ -120,16 +120,35 @@ export function emptyDestinationTrigger(
   return rows.find((row) => /^Choose a destination$/i.test(row.text.trim()))?.text;
 }
 
-// Vision can merge the two slashes in the selected Settings field. Match a
-// whole address even if it shares a row with Save address. The journal must
-// still confirm the exact URL before the smoke enables public links.
+// Vision can merge the two slashes of an address. The host and the port have to
+// be the test's own.
+const addressReadings = (publicUrl: string): ReadonlyArray<string> => [
+  publicUrl,
+  publicUrl.replace("http://127.0.0.1:", "http:/127.0.0.1:"),
+];
+
+// Match a whole address even if it shares a row with Save address. The journal
+// must still confirm the exact URL before the smoke enables public links.
 export function showsServiceAddress(
   rows: ReadonlyArray<{ readonly text: string }>,
   publicUrl: string,
 ): boolean {
-  const oneSlash = publicUrl.replace("http://127.0.0.1:", "http:/127.0.0.1:");
-  return rows.some(({ text }) =>
-    text.split(/\s+/).some((word) => word === publicUrl || word === oneSlash),
+  const readings = addressReadings(publicUrl);
+  return rows.some(({ text }) => text.split(/\s+/).some((word) => readings.includes(word)));
+}
+
+// The card that asks before a link is revoked names the link, whose id wraps
+// onto a row of its own, so only the address and the start of its path count.
+export function showsRevokeCard(
+  rows: ReadonlyArray<{ readonly text: string }>,
+  publicUrl: string,
+): boolean {
+  const readings = addressReadings(publicUrl);
+  return (
+    rows.some(({ text }) => /Revoke this public link\?/i.test(text)) &&
+    rows.some(({ text }) =>
+      readings.some((address) => text.toLowerCase().includes(`${address}/s/`)),
+    )
   );
 }
 
@@ -1161,11 +1180,8 @@ const timer = setInterval(() => {
     );
     await showPublicLinks("updated");
     await nativeInput("native-revoke", "click-described", "Revoke");
-    await observeUntil(
-      "native-revoke-card",
-      (snapshot) =>
-        hasText(snapshot, "Revoke this public link?") &&
-        hasText(snapshot, `${ownService.publicUrl}/s/`),
+    await observeUntil("native-revoke-card", (snapshot) =>
+      showsRevokeCard(snapshot.texts, ownService.publicUrl),
     );
     const revokeFiles = await readdir(join(root, "share", "shares"));
     if (revokeFiles.length !== 1 || revokeFiles[0] !== `${published.record.publicShareId}.json`)
