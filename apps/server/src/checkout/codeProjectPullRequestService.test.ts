@@ -2716,27 +2716,39 @@ describe("CodeProjectPullRequestService", () => {
     it.each([
       { meanwhile: "its folder gave no answer", waits: true },
       { meanwhile: "it had one of them alone", waits: false },
+      { meanwhile: "the list of Projects named the one it had", waits: false },
     ])(
       "holds the look-up of a Project's two repositories back when $meanwhile: $waits",
-      async ({ waits }) => {
+      async ({ meanwhile, waits }) => {
         const two = [
           { ...remoteOf("octant")[0]!, name: "upstream" },
           { ...remoteOf("renamed")[0]!, name: "origin" },
         ];
-        let remotes: typeof two | undefined = two;
+        const connectedRepository = { host: "github.com", owner: "octant", repository: "renamed" };
+        let changed = false;
         const lookup = vi.fn(async () => undefined);
         const { service, clock } = openedFixture({
-          remoteLookup: async (root) => (root === "/repos/octant" ? remotes : []),
+          projectSource: {
+            bootstrap: async () => ({
+              active: [
+                {
+                  ...twoProjects.projects[0]!,
+                  ...(changed && meanwhile.startsWith("the list") ? { connectedRepository } : {}),
+                },
+              ],
+            }),
+          },
+          remoteLookup: async () => (!changed ? two : waits ? undefined : two.slice(1)),
           baseRepository: lookup,
         });
         for (const seconds of [0, 30, 90, 210]) {
           clock.seconds = seconds;
           await service.refresh(windowId, opened, signal);
         }
-        remotes = waits ? undefined : two.slice(1);
+        changed = true;
         clock.seconds = 271;
         await service.query(windowId, { version: 1 });
-        remotes = two;
+        changed = false;
         clock.seconds = 332;
         lookup.mockClear();
         await service.refresh(windowId, opened, signal);

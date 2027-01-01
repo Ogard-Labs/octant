@@ -199,7 +199,7 @@ interface Started {
 }
 
 /** What is known of a Project's list before it is read again. */
-export interface GitlabLastListed {
+interface GitlabLastListed {
   /** No login of glab's reached it, which only asking again can tell has changed. */
   readonly withoutLogin: boolean;
   readonly freshness?: CodeProjectPullRequestFreshness;
@@ -722,8 +722,16 @@ export class GitlabProjectMergeRequests {
     }
     const answer = await this.#resolveRemotes(urls, signal);
     if (answer !== undefined) {
+      const before = this.#resolutions.get(key)?.resolution;
       this.#resolutions.set(key, { atMs: nowMs, remotes, resolution: answer });
-      if (answer.kind !== "resolved") this.#forget(key);
+      // What was read on another host stays behind: no read here would find its login gone.
+      if (
+        answer.kind !== "resolved" ||
+        before?.kind !== "resolved" ||
+        String(before.host) !== String(answer.host)
+      ) {
+        this.#forget(key);
+      }
       return answer;
     }
     const known = rememberedOf();

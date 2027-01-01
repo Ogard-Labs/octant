@@ -84,7 +84,6 @@ import { mapConcurrentOrdered } from "./boundedReads";
 import {
   remotesNameGitlab,
   type GitlabDetailRead,
-  type GitlabLastListed,
   type GitlabOverlay,
   type GitlabProjectCandidate,
   type GitlabProjectMergeRequests,
@@ -1941,7 +1940,14 @@ export class CodeProjectPullRequestService {
           gitlab,
           windowId,
           await this.#resolveProjects(windowId),
-          (candidate, last) => !opened || this.#gitlabDueWhenOpened(candidate, last),
+          (candidate, last) =>
+            !opened ||
+            this.#dueWhenOpened(
+              this.#gitlabWaits,
+              candidate.projectId,
+              gitlabAsked(candidate),
+              last?.freshness,
+            ),
           signal,
         ),
       ),
@@ -1986,6 +1992,8 @@ export class CodeProjectPullRequestService {
     const overlay = await gitlab.refresh(
       candidates,
       (candidate, last) => {
+        // Without a login nothing had failed, so a Project signed in to again waits for nothing.
+        if (last?.withoutLogin === true) this.#gitlabWaits.delete(candidate.projectId);
         const selected = selects(candidate, last);
         if (selected) read.push(candidate);
         return selected;
@@ -1999,22 +2007,6 @@ export class CodeProjectPullRequestService {
       }
     }
     return overlay;
-  }
-
-  /** Whether an opened list reads a GitLab Project: always where only a login was missing. */
-  #gitlabDueWhenOpened(
-    candidate: GitlabProjectCandidate,
-    last: GitlabLastListed | undefined,
-  ): boolean {
-    return (
-      last?.withoutLogin === true ||
-      this.#dueWhenOpened(
-        this.#gitlabWaits,
-        candidate.projectId,
-        gitlabAsked(candidate),
-        last?.freshness,
-      )
-    );
   }
 
   #dueWhenOpened(
@@ -3004,6 +2996,7 @@ export class CodeProjectPullRequestService {
             owner: project.connectedRepository.owner,
             name: project.connectedRepository.repository,
           };
+          this.#unmatchedRemotes.delete(project.id);
         } else if (project.binding !== undefined) {
           const root = project.binding.canonicalRoot;
           let lookup = remotesByRoot.get(root);

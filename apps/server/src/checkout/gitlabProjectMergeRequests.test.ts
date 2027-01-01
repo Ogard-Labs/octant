@@ -993,6 +993,10 @@ describe("GitLab merge requests on the Pull requests views", () => {
       gitlabList.mockClear();
       await service.refresh(windowId, opened, signal);
       expect(gitlabList).toHaveBeenCalledOnce();
+      // Should it fail once more, that is the first time again.
+      seconds = 433;
+      await service.refresh(windowId, opened, signal);
+      expect(gitlabList).toHaveBeenCalledTimes(2);
     },
   );
 
@@ -1016,9 +1020,14 @@ describe("GitLab merge requests on the Pull requests views", () => {
     expect(gitlabList).toHaveBeenCalledOnce();
   });
 
-  it.each(["left the list", "is on GitHub now"])(
-    "keeps nothing of a GitLab Project that %s, which no read would find signed out",
-    async (why) => {
+  it.each([
+    { why: "left the list", reads: 2 },
+    { why: "was on GitHub meanwhile", reads: 2 },
+    { why: "was on another GitLab host meanwhile", reads: 3 },
+    { why: "was on another GitLab host meanwhile, which gave no answer", reads: 2 },
+  ])(
+    "keeps nothing of a GitLab Project that $why, where no read would find it signed out",
+    async ({ why, reads }) => {
       let seconds = 0;
       const projects = [
         codeProject(githubProject, "Octant", "/repos/octant"),
@@ -1032,6 +1041,12 @@ describe("GitLab merge requests on the Pull requests views", () => {
         clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
         projects,
         remotes,
+        remoteRepository: async (url) => {
+          const { host, pathname } = new URL(url);
+          return host === "code.acme.io" && why.endsWith("gave no answer")
+            ? { status: "unanswered" }
+            : resolvedAt(host, pathname.slice(1, -".git".length));
+        },
         githubList: async ({ name }) => ({
           status: "ok",
           rows: name === "octant" ? [githubRow] : [],
@@ -1040,8 +1055,11 @@ describe("GitLab merge requests on the Pull requests views", () => {
       await service.refresh(windowId, opened, signal);
       await service.refreshDetail(windowId, gitlabTarget, signal);
       const archived = why === "left the list" ? projects.splice(1) : [];
-      if (why === "is on GitHub now") {
+      if (why.startsWith("was on GitHub")) {
         remotes["/repos/app"] = remote("https://github.com/acme/app.git");
+      }
+      if (why.startsWith("was on another")) {
+        remotes["/repos/app"] = remote("https://code.acme.io/acme/platform/app.git");
       }
       seconds = 70;
       await service.refresh(windowId, opened, signal);
@@ -1053,7 +1071,7 @@ describe("GitLab merge requests on the Pull requests views", () => {
       const { detail } = await service.queryDetail(windowId, gitlabTarget);
       expect(detail.state).toBe("empty");
       await service.refresh(windowId, opened, signal);
-      expect(gitlabList).toHaveBeenCalledTimes(2);
+      expect(gitlabList).toHaveBeenCalledTimes(reads);
     },
   );
 
