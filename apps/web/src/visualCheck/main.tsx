@@ -100,6 +100,24 @@ async function loadBundledFaces(): Promise<void> {
 }
 
 /**
+ * Every file's mark on the screen, drawn. Their shapes come from one file that
+ * loads on demand, and a mark measures nothing until it has, or if the file
+ * does not hold it.
+ */
+async function fileMarksDrawn(): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  const blank = () =>
+    [...document.querySelectorAll<SVGSVGElement>("svg[data-file-mark]")].find(
+      (mark) => mark.getClientRects().length > 0 && mark.getBBox().width === 0,
+    );
+  for (let mark = blank(); mark !== undefined; mark = blank()) {
+    if (performance.now() > deadline)
+      throw new Error(`The file mark "${mark.dataset.fileMark ?? ""}" was never drawn.`);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+/**
  * The events a mouse press and release at an element's centre send, in
  * order. A shape inside an SVG has no `click()`, and a board such as the
  * whiteboard picks what is under the pointer as it is pressed.
@@ -190,6 +208,7 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
         }
         if (cancelled) return;
       }
+      await fileMarksDrawn();
       await new Promise<void>((resolve) => setTimeout(resolve, 150));
       if (!cancelled) document.documentElement.dataset.visualReady = "true";
     };

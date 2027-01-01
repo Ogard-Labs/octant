@@ -133,14 +133,13 @@ function until(ready: () => boolean, what: string): () => Promise<void> {
 }
 
 /**
- * Every chip in `strips` strips drawn in full: the icon for a file's type loads
- * on demand behind a plain page, and a photo's thumbnail loads on its own.
- * Each strip here holds one PDF, whose icon differs from the plain page.
+ * Every chip in `strips` strips there, with its photo: a thumbnail loads on its
+ * own. Each strip here holds one PDF.
  */
 function chipsDrawn(strips: number): boolean {
   const photos = document.querySelectorAll<HTMLImageElement>(".attachment-strip img");
   return (
-    document.querySelectorAll(".attachment-strip .octant-icon-file-text").length === strips &&
+    document.querySelectorAll(".attachment-strip [data-file-mark='pdf']").length === strips &&
     [...photos].every((photo) => photo.complete && photo.naturalWidth > 0)
   );
 }
