@@ -1982,6 +1982,17 @@ export const CheckoutRuntimeRemoteStep = Schema.Union([
     ),
     /** The commit the push sent: the remote branch pointing at it means the push landed. */
     commitOid: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
+    /**
+     * For a force-push sent on the Project's "Agents may replace their own
+     * branch" switch: the commit it set out to replace, and that switch as what
+     * allowed it. One the person allowed on a card keeps that approval instead.
+     */
+    replaced: Schema.optional(
+      Schema.Struct({
+        commitOid: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
+        allowedBy: Schema.Literal("project"),
+      }),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("pull-request"),

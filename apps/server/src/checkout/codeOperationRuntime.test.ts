@@ -13975,6 +13975,7 @@ describe("CodeOperationRuntime", () => {
         readonly projectForgeChoices?: {
           readonly comments: boolean;
           readonly defaultBranchPush: boolean;
+          readonly ownBranchReplace: boolean;
         };
         readonly nativeApproval?: boolean;
         /** Whether the thread has read outside content; absent, the host cannot tell. */
@@ -14223,7 +14224,7 @@ describe("CodeOperationRuntime", () => {
         // gate that let the claim through; the post itself still checks the level.
         for (const comments of [false, true]) {
           const { fixture, actions } = actionFixture({
-            projectForgeChoices: { comments, defaultBranchPush: false },
+            projectForgeChoices: { comments, defaultBranchPush: false, ownBranchReplace: false },
           });
           fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy }));
           expect(
@@ -14249,7 +14250,7 @@ describe("CodeOperationRuntime", () => {
       const gated = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
       const allowed = actionFixture({
         approved: false,
-        projectForgeChoices: { comments: true, defaultBranchPush: false },
+        projectForgeChoices: { comments: true, defaultBranchPush: false, ownBranchReplace: false },
         readOutsideContent: false,
       });
       allowed.fixture.setThread(gated);
@@ -14265,7 +14266,11 @@ describe("CodeOperationRuntime", () => {
         actionFixture({
           approved: false,
           standing: ["project"],
-          projectForgeChoices: { comments: false, defaultBranchPush: true },
+          projectForgeChoices: {
+            comments: false,
+            defaultBranchPush: true,
+            ownBranchReplace: false,
+          },
           readOutsideContent: false,
         }),
       ]) {
@@ -14279,7 +14284,7 @@ describe("CodeOperationRuntime", () => {
 
       // Plan stays read-only whatever the Project chose.
       const plan = actionFixture({
-        projectForgeChoices: { comments: true, defaultBranchPush: false },
+        projectForgeChoices: { comments: true, defaultBranchPush: false, ownBranchReplace: false },
       });
       plan.fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" }));
       for (const authorization of [base.authorization, { kind: "full-access" } as const]) {
@@ -14298,7 +14303,7 @@ describe("CodeOperationRuntime", () => {
         body: "Looks right.",
         authorization: { kind: "standing", allowedBy: "project" } as const,
       };
-      const choices = { comments: true, defaultBranchPush: false };
+      const choices = { comments: true, defaultBranchPush: false, ownBranchReplace: false };
       const gated = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
 
       // Marked, or a host that cannot tell: the stored choice does not stand
@@ -15021,7 +15026,11 @@ describe("CodeOperationRuntime", () => {
 
       it("lets an ordinary push reach the default branch when the Project allows it, never a force", async () => {
         const fixture = runtimeFixture({
-          projectForgeChoices: { comments: false, defaultBranchPush: true },
+          projectForgeChoices: {
+            comments: false,
+            defaultBranchPush: true,
+            ownBranchReplace: false,
+          },
         });
         const allowed = await fixture.runtime.execute(windowId, {
           ...to("development"),
@@ -18910,8 +18919,12 @@ function runtimeFixture(options: {
   >[0]["resolvePullRequestTarget"];
   /** The standing merge permissions the stored choices give the thread. */
   standingMergeAllowance?: ReadonlyArray<"project" | "routine">;
-  /** The Project's stored choices for comments and default-branch pushes. */
-  projectForgeChoices?: { readonly comments: boolean; readonly defaultBranchPush: boolean };
+  /** The Project's stored choices for comments and pushes. */
+  projectForgeChoices?: {
+    readonly comments: boolean;
+    readonly defaultBranchPush: boolean;
+    readonly ownBranchReplace: boolean;
+  };
   repositoryTestDiscovery?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["repositoryTestDiscovery"];
@@ -19549,7 +19562,11 @@ function runtimeFixture(options: {
       ? {}
       : {
           projectForgeChoices: () =>
-            options.projectForgeChoices ?? { comments: false, defaultBranchPush: false },
+            options.projectForgeChoices ?? {
+              comments: false,
+              defaultBranchPush: false,
+              ownBranchReplace: false,
+            },
         }),
     resolvePullRequestTarget:
       options.resolvePullRequestTarget ??
@@ -22441,6 +22458,8 @@ describe("the threads tool on checkout turns", () => {
     /** The commit the remote holds for the branch; left out, it has no such branch. */
     readonly remoteOid?: string;
     readonly executionPolicy?: "full-access";
+    /** The Project lets agents replace their own branch. */
+    readonly ownBranchReplace?: boolean;
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -22482,10 +22501,21 @@ describe("the threads tool on checkout turns", () => {
         // GitHub names the base as the repository's default branch.
         actions: { defaultBranch: async () => "development" } as never,
       },
+      ...(input.ownBranchReplace === undefined
+        ? {}
+        : {
+            projectForgeChoices: {
+              comments: false,
+              defaultBranchPush: false,
+              ownBranchReplace: input.ownBranchReplace,
+            },
+          }),
       // `stack-two` is checked out in a second worktree of the repository.
       // `trunk`, the repository's default branch, is checked out in a third.
       gitBranchWorktree: async (_root, branch) =>
-        branch === "stack-two" || branch === "trunk"
+        branch === "stack-two" ||
+        branch === "trunk" ||
+        (branch === "feature/runtime" && input.ownBranchReplace !== undefined)
           ? {
               status: "checked-out",
               oid: "c".repeat(40),
@@ -22776,6 +22806,37 @@ describe("the threads tool on checkout turns", () => {
       }
     },
   );
+
+  it("force-push shows no card where the Project lets agents replace their own branch", async () => {
+    const replaced = "e".repeat(40);
+    const turn = await createTurn({
+      strict: () => false,
+      operation: 1_490,
+      remoteOid: replaced,
+      ownBranchReplace: true,
+      toolInput: { operation: "force-push", expectedHeadSha: replaced },
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: false,
+            resultJson: expect.stringContaining('"allowedBy":"project"'),
+          }),
+        ),
+      );
+      expect(await turn.cards()).toBe(0);
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.objectContaining({ force: { mode: "with-lease", expectedRemoteOid: replaced } }),
+        undefined,
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
 
   it("a host that cannot tell whether the thread is Strict asks before create", async () => {
     const turn = await createTurn({ operation: 1_430 });

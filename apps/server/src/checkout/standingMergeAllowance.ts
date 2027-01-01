@@ -9,6 +9,7 @@ import type {
 import {
   codeProjectAgentsMayComment,
   codeProjectAgentsMayMerge,
+  codeProjectAgentsMayReplaceOwnBranch,
 } from "@octant/domain/project-policy";
 
 /**
@@ -51,21 +52,47 @@ export function standingMergeAllowanceFor(input: {
 }
 
 /**
- * The Project's two stored choices about what reaches the forge without the
+ * The Project's stored choices about what reaches the forge without the
  * person's approval for the act: a comment or review reply below Full access,
- * and an ordinary push to the default branch. Like the merge choice, the host
- * reads them again at every post and push, so switching one off stops the
- * next act. A Project that is gone or is not a checkout Project allows neither.
+ * an ordinary push to the default branch, and a force-push of the thread's own
+ * branch. Like the merge choice, the host reads them again at every post and
+ * push, so switching one off stops the next act. A Project that is gone or is
+ * not a checkout Project allows none of them.
  */
 export interface ProjectForgeChoices {
   readonly comments: boolean;
   readonly defaultBranchPush: boolean;
+  readonly ownBranchReplace: boolean;
 }
 
-export function projectForgeChoicesFor(project: Project | undefined): ProjectForgeChoices {
+export function projectForgeChoicesFor(
+  project: Project | undefined,
+  /** Whether another thread works on this thread's branch; left out, it counts as shared. */
+  ownBranchShared: () => boolean = () => true,
+): ProjectForgeChoices {
   return {
     comments: codeProjectAgentsMayComment(project),
     defaultBranchPush:
       project?.type === THREAD_ROUTE.checkout && project.agentDefaultBranchPush === "enabled",
+    ownBranchReplace: codeProjectAgentsMayReplaceOwnBranch(project) && !ownBranchShared(),
   };
+}
+
+/**
+ * Whether another active thread of the same Project works on this thread's
+ * branch. Replacing it would then replace that thread's work too.
+ */
+export function ownBranchIsShared(
+  thread: Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget">,
+  threads: ReadonlyArray<
+    Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget" | "lifecycle">
+  >,
+): boolean {
+  return threads.some(
+    (other) =>
+      String(other.projectId) === String(thread.projectId) &&
+      String(other.id) !== String(thread.id) &&
+      other.lifecycle === "active" &&
+      other.deliveryTarget.branchIntent === thread.deliveryTarget.branchIntent,
+  );
 }

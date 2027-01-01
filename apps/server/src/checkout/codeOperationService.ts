@@ -1958,9 +1958,10 @@ export interface CodeOperationServiceOptions {
     thread: ThreadWithCheckout,
   ) => ReadonlyArray<CodeMergeStandingSource>;
   /**
-   * The Project's stored choices for comments and default-branch pushes, read
-   * at each act. Absent reads neither, so a comment below Full access and a
-   * push to the default branch each need an approval for the act.
+   * The Project's stored choices for comments, default-branch pushes and
+   * replacing the thread's own branch, read at each act. Absent reads none, so
+   * a comment below Full access, a push to the default branch and a force-push
+   * each need an approval for the act.
    */
   readonly projectForgeChoices?: (thread: ThreadWithCheckout) => ProjectForgeChoices;
   /**
@@ -5627,6 +5628,15 @@ export class CodeOperationService {
         ? "allow"
         : "unauthorized";
     }
+    // And for replacing the thread's own branch on the Project's choice, which
+    // runs only where an ordinary push shows no card: at Full access, or
+    // outside Strict. Plan was refused above.
+    if (command.kind === "push-git" && command.authorization.kind === "standing") {
+      return this.#options.projectForgeChoices?.(thread).ownBranchReplace === true &&
+        (policy.decision === "allow" || this.#options.threadStrict?.(thread) === false)
+        ? "allow"
+        : "unauthorized";
+    }
     if (
       policy.decision === "prompt" &&
       this.#isApprovedTerminalContinuation(windowId, command, thread, checkout)
@@ -6288,6 +6298,19 @@ export class CodeOperationService {
           command.localRef.startsWith("refs/heads/")
             ? { branch: remoteBranch, isDefaultBranch: false }
             : undefined;
+        // A push that relies on the Project's choice never replaces the
+        // default branch, so Git and the forge say first whether this is it.
+        const ownHead =
+          command.authorization.kind === "standing"
+            ? await this.readNamedHead(
+                thread,
+                root.checkoutRoot,
+                thread.deliveryTarget.branchIntent,
+                git,
+              )
+            : undefined;
+        // Read after that answer: a switch turned off meanwhile stops this push.
+        const choices = this.#options.projectForgeChoices?.(thread);
         const decision = decidePushBranch({
           remoteBranch,
           ownBranch: thread.deliveryTarget.branchIntent,
@@ -6306,8 +6329,15 @@ export class CodeOperationService {
           // The person's own click is their request; an agent's push needs an
           // approval for this act, which a standing Full access grant is not.
           approvedForThisAct: command.authorization.kind === "approved" || initiator === "user",
-          defaultBranchAllowedByProject:
-            this.#options.projectForgeChoices?.(thread).defaultBranchPush === true,
+          defaultBranchAllowedByProject: choices?.defaultBranchPush === true,
+          ...(ownHead === undefined
+            ? {}
+            : {
+                ownBranchReplace: {
+                  allowedByProject: choices?.ownBranchReplace === true,
+                  isDefaultBranch: ownHead.status !== "checked-out" || ownHead.defaultBranch,
+                },
+              }),
         });
         if (decision.decision === "refuse") {
           return this.#failed(
@@ -6330,7 +6360,7 @@ export class CodeOperationService {
             expectedHeadOid: command.expectedHeadOid,
             expectedStateToken: command.expectedStateToken,
             ...(command.force === undefined ? {} : { force: command.force }),
-            authority: command.authorization.kind === "approved" ? "approved" : "full-access",
+            authority: command.authorization.kind === "full-access" ? "full-access" : "approved",
             executionPolicy: thread.executionPolicy,
             ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
             ...(namedHead === undefined
@@ -10870,7 +10900,7 @@ function pushRefusalText(reason: PushBranchRefusal): string {
     case "not-own-branch":
       return "A thread pushes only its own branch. This branch is not this thread's, so nothing was pushed.";
     case "needs-the-persons-request":
-      return "A force-push needs the person's approval for this one act, and so does a push to the default branch unless this Project allows it. A standing grant does not cover either, so nothing was pushed.";
+      return "A force-push needs the person's approval for this one act unless this Project lets agents replace their own branch, and a push to the default branch needs it unless this Project allows that. Full access covers neither, so nothing was pushed.";
     case "lease-missing":
       return "A force-with-lease must name the remote head it replaces, so nothing was pushed.";
   }

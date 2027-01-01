@@ -346,6 +346,15 @@ export function checkoutRuntimeWorkPlan(
                 remote: command.remote,
                 remoteRef: command.remoteRef,
                 commitOid: command.expectedHeadOid,
+                ...(command.authorization.kind === "standing" &&
+                command.force?.mode === "with-lease"
+                  ? {
+                      replaced: {
+                        commitOid: command.force.expectedRemoteOid,
+                        allowedBy: command.authorization.allowedBy,
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),

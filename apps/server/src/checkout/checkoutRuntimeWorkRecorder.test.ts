@@ -192,6 +192,31 @@ describe("CheckoutRuntimeWorkRecorder", () => {
         commitOid: "a".repeat(40),
       });
 
+      // One that replaced the branch on the Project's choice also keeps what it
+      // set out to replace: no card says so.
+      const replacement = checkoutRuntimeWorkStarted(
+        decodeCodeOperationCommand({
+          kind: "push-git",
+          ...scope,
+          operationId: "90000000-0000-4000-8000-000000000034",
+          gitOperationId: "90000000-0000-4000-8000-000000000035",
+          remote: "origin",
+          localRef: "refs/heads/feature",
+          remoteRef: "refs/heads/feature",
+          expectedHeadOid: "a".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: "refs/heads/feature:refs/heads/feature" },
+          force: { mode: "with-lease", expectedRemoteOid: "c".repeat(40) },
+          authorization: { kind: "standing", allowedBy: "project" },
+        }),
+      );
+      if (replacement === undefined) throw new Error("A push must start runtime work");
+      expect(recorder.open({ ...replacement, threadId })).toEqual({ status: "recorded" });
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(replacement.id)))
+          ?.remoteStep,
+      ).toMatchObject({ replaced: { commitOid: "c".repeat(40), allowedBy: "project" } });
+
       reconcileCheckoutThreadRestart({
         connection,
         journal,

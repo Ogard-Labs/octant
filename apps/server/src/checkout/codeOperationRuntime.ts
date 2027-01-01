@@ -729,7 +729,7 @@ export interface CodeOperationRuntimeOptions {
   /** A thread's agent opened its pull request through the pull-request tool. */
   readonly onPullRequestCreated?: (threadId: ThreadId) => void;
   readonly onPullRequestOpened?: CodeOperationServiceOptions["onPullRequestOpened"];
-  /** The Project's stored choices for comments and default-branch pushes; absent reads neither. */
+  /** The Project's stored choices for comments and pushes; absent reads none. */
   readonly projectForgeChoices?: (thread: ThreadWithCheckout) => ProjectForgeChoices;
   /**
    * Where a thread was moved into its own worktree from, when it was. A turn
@@ -9354,6 +9354,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             return (
               current !== undefined &&
               this.#options.projectForgeChoices?.(current).comments === true
+            );
+          },
+          projectAllowsOwnBranchReplace: () => {
+            const current = this.#effectiveThread(active.windowId, active.thread.id);
+            return (
+              current !== undefined &&
+              this.#options.projectForgeChoices?.(current).ownBranchReplace === true
             );
           },
           ...(this.#options.linkedIssues === undefined

@@ -90,6 +90,7 @@ describe("forge changes a shell command makes", () => {
       "gh pr update-branch 12 --rebase",
       `gh api graphql -f query='mutation { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: REBASE}) { clientMutationId } }'`,
       `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m=REBASE`,
+      `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m="$METHOD"`,
     ]) {
       const changes = forgeShellChanges(command);
       for (const agentsMayMerge of [true, false]) {

@@ -196,7 +196,7 @@ const NAMED_CALL = /^(File change|\S+)(?: outside the sandbox)? · \S/;
  * What the host writes where it left part of a call out: a hidden path, address
  * or secret, a cut, files it did not list, or one name for several files.
  */
-const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\)/;
+const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\)|…$/;
 
 /**
  * Whether a list may allow this approval: its one line, of at most `characters`,

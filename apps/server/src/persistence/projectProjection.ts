@@ -13,6 +13,7 @@ import {
   decodeCodeProjectPermissionModeChanged,
   decodeCodeProjectAutoReviewerChanged,
   decodeCodeProjectAgentDefaultBranchPushChanged,
+  decodeCodeProjectAgentOwnBranchReplaceChanged,
   decodeCodeProjectIssueUpdatesChanged,
   decodeCodeProjectAgentMergeChanged,
   decodeCodeProjectDelegatedCodeChanged,
@@ -216,6 +217,8 @@ const projectDecoders = {
     decodeCodeProjectAgentPullRequestCommentsChanged(payload).project,
   "project.code-agent-default-branch-push-changed@1": (payload: unknown) =>
     decodeCodeProjectAgentDefaultBranchPushChanged(payload).project,
+  "project.code-agent-own-branch-replace-changed@1": (payload: unknown) =>
+    decodeCodeProjectAgentOwnBranchReplaceChanged(payload).project,
   "project.code-issue-updates-changed@1": (payload: unknown) =>
     decodeCodeProjectIssueUpdatesChanged(payload).project,
   "project.provider-policy-changed@1": (payload: unknown) =>

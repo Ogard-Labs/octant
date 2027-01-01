@@ -4367,6 +4367,86 @@ describe("CodeOperationService", () => {
     expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
   });
 
+  it("replaces the thread's own branch without an approval only while the Project's choice covers it", async () => {
+    const run = async (
+      options: {
+        readonly choice?: () => boolean;
+        readonly strict?: boolean;
+        readonly executionPolicy?: "full-access" | "approval-gated" | "plan";
+        readonly forgeDefault?: string | undefined;
+      } = {},
+    ) => {
+      const push = vi.fn(async (_input: unknown) => ({ status: "applied" as const }));
+      const fixture = providerTurnFixture({
+        git: {
+          branchWorktree: async () => ({
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/own",
+            defaultBranch: "no",
+          }),
+          push,
+        } as never,
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(),
+          actions: {
+            defaultBranch: async () =>
+              "forgeDefault" in options ? options.forgeDefault : "development",
+          },
+        } as never,
+        projectForgeChoices: () =>
+          ({
+            comments: false,
+            defaultBranchPush: false,
+            ownBranchReplace: options.choice?.() ?? true,
+          }) as never,
+        threadStrict: () => options.strict ?? false,
+        thread: decodeThreadWithCheckout({
+          ...thread(),
+          executionPolicy: options.executionPolicy ?? "approval-gated",
+        }),
+      });
+      const ref = `refs/heads/${thread().deliveryTarget.branchIntent}`;
+      const result = await fixture.service.execute(ids.window, {
+        kind: "push-git",
+        operationId: decodeCodeOperationId("66666666-6464-4646-8646-646464646464"),
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+        gitOperationId: "67676767-6565-4656-8656-656565656565" as never,
+        remote: "origin",
+        localRef: ref as never,
+        remoteRef: ref as never,
+        expectedHeadOid: "c".repeat(40),
+        expectedStateToken: "b".repeat(64),
+        confirmation: { remote: "origin", refspec: `${ref}:${ref}` as never },
+        force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
+        authorization: { kind: "standing", allowedBy: "project" },
+      });
+      if (push.mock.calls.length === 0) {
+        expect(result).toMatchObject({ kind: "operation-failed" });
+        return "refused";
+      }
+      expect(push.mock.calls[0]?.[0]).toMatchObject({
+        authority: "approved",
+        force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
+      });
+      return "pushed";
+    };
+    expect(await run()).toBe("pushed");
+    expect(await run({ executionPolicy: "full-access", strict: true })).toBe("pushed");
+    expect(await run({ strict: true })).toBe("refused");
+    expect(await run({ executionPolicy: "plan" })).toBe("refused");
+    expect(await run({ choice: () => false })).toBe("refused");
+    // The choice is read again at the push, after Git and the forge answered.
+    let reads = 0;
+    expect(await run({ choice: () => (reads += 1) === 1 })).toBe("refused");
+    expect(reads).toBe(2);
+    // The branch is the default one, or nobody can tell.
+    expect(await run({ forgeDefault: thread().deliveryTarget.branchIntent })).toBe("refused");
+    expect(await run({ forgeDefault: undefined })).toBe("refused");
+  });
+
   it("pushes another worktree's branch only for a create from a named head, never forced", async () => {
     const branchWorktree = vi.fn(async () => ({
       status: "checked-out" as const,

@@ -663,9 +663,11 @@ function readGh(args: ReadonlyArray<string>, text: string, expands: boolean): Fo
   const rest = args.slice(1);
   if (rest.includes("graphql")) {
     // `updatePullRequestBranch` merges the base in unless its method is
-    // `REBASE`, which a variable's value may carry.
+    // `REBASE`. A method a variable carries counts as one unless `MERGE` is
+    // written out.
     const rebase =
-      /\bupdatePullRequestBranch\b/.test(text) && /\bREBASE\b/.test(text)
+      /\bupdatePullRequestBranch\b/.test(text) &&
+      (/\bREBASE\b/.test(text) || (/\bupdateMethod\b/.test(text) && !/\bMERGE\b/.test(text)))
         ? [forgeRebase("github", undefined, true)]
         : [];
     return /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/.test(text)
@@ -1528,7 +1530,7 @@ export function forgeShellHardLineMessage(
     case "merge-not-asked":
       return `Octant refused this command: this Project's Agents may merge switch is off, so a ${forge === "gitlab" ? "merge request" : "pull request"} is merged only with the person's approval for that merge. Use Octant's merge tool, which asks for it, or ask the person to turn the switch on.`;
     case "force-push-not-asked":
-      return "Octant refused this command: replacing a branch on the remote, also with a lease, or deleting one that is not this thread's own, happens only when the person allows that one push. Deleting the branch and pushing it again is the same act, and so is having the forge rebase it. To replace this thread's own branch, rebase or amend it in the checkout, then use octant_pull_request with operation force-push, which asks them. To bring in the base branch without replacing anything, merge it in and push normally. If you do not have that tool, leave the push to the person and say so.";
+      return "Octant refused this command: replacing a branch on the remote, also with a lease, or deleting one that is not this thread's own, happens only when the person allows that one push. Deleting the branch and pushing it again is the same act, and so is having the forge rebase it. To replace this thread's own branch, rebase or amend it in the checkout, then use octant_pull_request with operation force-push, which asks them when it must. To bring in the base branch without replacing anything, merge it in and push normally. If you do not have that tool, leave the push to the person and say so.";
     case "other-thread-branch":
       return "Octant refused this command: it pushes to a branch another thread works on, which this thread never changes.";
   }

@@ -2068,7 +2068,7 @@ describe("ProjectService", () => {
     expect(observed).toEqual([["ask-first", 1, "remote-device"]]);
   });
 
-  it("journals one event when a checkout Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
+  it("journals one event when a checkout Project stops agents commenting on pull requests, or lets them push to the default branch or replace their own", async () => {
     const fixture = fixtureService({ projects: [memoryProject(), codeProject()] });
     await expect(
       fixture.service.executeProject(windowId, {
@@ -2106,9 +2106,21 @@ describe("ProjectService", () => {
         version: 3,
       },
     });
+    expect(
+      await fixture.service.executeProject(windowId, {
+        kind: "change-code-project-agent-own-branch-replace",
+        projectId: workId,
+        expectedVersion: 3,
+        agentOwnBranchReplace: "enabled",
+      }),
+    ).toMatchObject({
+      kind: "code-project-agent-own-branch-replace-changed",
+      project: { agentOwnBranchReplace: "enabled", version: 4 },
+    });
     expect(fixture.append.mock.calls.map((call) => call[0]?.events?.[0]?.eventName)).toEqual([
       "project.code-agent-pull-request-comments-changed@1",
       "project.code-agent-default-branch-push-changed@1",
+      "project.code-agent-own-branch-replace-changed@1",
     ]);
   });
 

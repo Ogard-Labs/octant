@@ -499,6 +499,14 @@ export type CodeProjectAgentPullRequestComments = typeof CodeProjectAgentPullReq
  */
 export const CodeProjectAgentDefaultBranchPush = Schema.Literals(["enabled", "disabled"]);
 export type CodeProjectAgentDefaultBranchPush = typeof CodeProjectAgentDefaultBranchPush.Type;
+/**
+ * Whether an agent may force-push its thread's own branch through Octant's
+ * pull-request tool without the person's approval for that one push. Absent
+ * means disabled. It never covers another branch, the default branch or the
+ * thread's base. Only a window on the host sets it.
+ */
+export const CodeProjectAgentOwnBranchReplace = Schema.Literals(["enabled", "disabled"]);
+export type CodeProjectAgentOwnBranchReplace = typeof CodeProjectAgentOwnBranchReplace.Type;
 
 /**
  * Whether this Project's language services run the Project's own copy of a
@@ -646,6 +654,7 @@ export const CheckoutProject = Schema.Struct({
   ownToolchain: Schema.optional(CodeProjectOwnToolchain),
   agentPullRequestComments: Schema.optional(CodeProjectAgentPullRequestComments),
   agentDefaultBranchPush: Schema.optional(CodeProjectAgentDefaultBranchPush),
+  agentOwnBranchReplace: Schema.optional(CodeProjectAgentOwnBranchReplace),
   /**
    * The host moves the issues linked to this Project's threads to In
    * Progress, In Review and Done, with a comment on merge. Absent is off.
@@ -734,6 +743,7 @@ const CheckoutProjectSummary = Schema.Struct({
   ownToolchain: Schema.optional(CodeProjectOwnToolchain),
   agentPullRequestComments: Schema.optional(CodeProjectAgentPullRequestComments),
   agentDefaultBranchPush: Schema.optional(CodeProjectAgentDefaultBranchPush),
+  agentOwnBranchReplace: Schema.optional(CodeProjectAgentOwnBranchReplace),
   /**
    * The host moves the issues linked to this Project's threads to In
    * Progress, In Review and Done, with a comment on merge. Absent is off.
@@ -1080,6 +1090,11 @@ export const ProjectCommand = Schema.Union([
     agentDefaultBranchPush: CodeProjectAgentDefaultBranchPush,
   }),
   Schema.Struct({
+    kind: Schema.Literal("change-code-project-agent-own-branch-replace"),
+    ...ProjectCommandFields,
+    agentOwnBranchReplace: CodeProjectAgentOwnBranchReplace,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("change-code-project-issue-updates"),
     ...ProjectCommandFields,
     keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
@@ -1302,6 +1317,10 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("code-project-agent-default-branch-push-changed"),
+    project: CheckoutProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("code-project-agent-own-branch-replace-changed"),
     project: CheckoutProject,
   }),
   Schema.Struct({
@@ -1618,6 +1637,12 @@ export const CodeProjectAgentDefaultBranchPushChanged = Schema.Struct({
 });
 export type CodeProjectAgentDefaultBranchPushChanged =
   typeof CodeProjectAgentDefaultBranchPushChanged.Type;
+/** Journaled once per change, as the merge permission is, so it survives a restart and shows who set it. */
+export const CodeProjectAgentOwnBranchReplaceChanged = Schema.Struct({
+  project: CheckoutProject,
+});
+export type CodeProjectAgentOwnBranchReplaceChanged =
+  typeof CodeProjectAgentOwnBranchReplaceChanged.Type;
 /** Journaled once per change of either issue choice. */
 export const CodeProjectIssueUpdatesChanged = Schema.Struct({
   project: CheckoutProject,
@@ -1856,6 +1881,10 @@ export const decodeCodeProjectAgentPullRequestCommentsChanged = Schema.decodeUnk
 );
 export const decodeCodeProjectAgentDefaultBranchPushChanged = Schema.decodeUnknownSync(
   CodeProjectAgentDefaultBranchPushChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeProjectAgentOwnBranchReplaceChanged = Schema.decodeUnknownSync(
+  CodeProjectAgentOwnBranchReplaceChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeProjectIssueUpdatesChanged = Schema.decodeUnknownSync(

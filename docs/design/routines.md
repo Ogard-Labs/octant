@@ -1247,7 +1247,8 @@ host that could miss the handoff evidence.
   sent the turn (maintainer decision, 2027-01-01). At Full access such a device
   may also have answered or steered the turn, since it is the person. The wait
   names the device that armed it, and revoking or lowering that device stops its
-  run. The card stays for a turn any other device sent, and once anyone but the
+  run. Which other devices steered the turn is not kept, so lowering one of them
+  later does not. The card stays for a turn any other device sent, and once anyone but the
   person has answered its question, questionnaire, approval or Plan block,
   because their words may be in the wait. Below Full access it also stays for
   every turn a paired device sent, answered or steered. The mark lives in memory
