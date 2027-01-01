@@ -141,7 +141,12 @@ export class ThreadTranscription {
           thread,
           audio.digest,
           target,
-          transcriptionRequestIdentity(ready.instance.configuration.baseUrl, language, preferences),
+          transcriptionRequestIdentity(
+            ready.instance.configuration.baseUrl,
+            language,
+            preferences,
+            String(ready.modelId),
+          ),
         ]);
         const cached = this.#pages.get(key);
         if (cached !== undefined) return { status: "transcribed", text: cached.text };

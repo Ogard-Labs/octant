@@ -4,13 +4,25 @@ import {
   addVoiceDictionaryTerms,
   admitRemoteSynthesis,
   admitRemoteTranscription,
+  analyzeTranscriptionDictionary,
+  applyTranscriptionLanguages,
+  effectiveTranscriptionLanguages,
   isOpenAiApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
+  isOpenAiGptTranscribeModelId,
+  isRetiredOpenAiTranscriptionModelId,
   isRetiredOpenAiTtsModelId,
   listSpeechEligibleInstances,
   LOCAL_SPEECH_PAIRED_REASON,
+  normalizeOpenAiTranscriptionLanguage,
+  normalizeOpenAiTranscriptionLanguages,
+  OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_AT_MS,
   openAiSpeechAuthenticationProblem,
+  openAiTranscriptionPricingDisclosure,
+  openAiTranscriptionRetirementCutoffForModel,
+  openAiTranscriptionRetirementFor,
   openAiTtsRetirementFor,
   PAIRED_READ_ALOUD_REASON,
   pairedDeviceSpeechStatusOf,
@@ -460,15 +472,22 @@ describe("on-device transcription", () => {
   const local = { transcriptionEngine: "apple-speech" as const, transcription: endpoint };
 
   it("keeps the endpoint for everyone who has not chosen the on-device engine", () => {
-    expect(resolveTranscriptionEndpoint({ transcription: endpoint }, instances)).toMatchObject({
+    expect(
+      resolveTranscriptionEndpoint({ transcription: endpoint }, instances, { now: beforeCutoff }),
+    ).toMatchObject({
       status: "ready",
       modelId: "whisper-1",
     });
     expect(
-      speechStatusOf({ transcription: endpoint }, instances, {
-        status: "ready",
-        language: "nb-NO" as never,
-      }).transcription,
+      speechStatusOf(
+        { transcription: endpoint },
+        instances,
+        {
+          status: "ready",
+          language: "nb-NO" as never,
+        },
+        { now: beforeCutoff },
+      ).transcription,
     ).toEqual({ status: "ready", providerInstanceId: compatibleId, modelId: "whisper-1" });
   });
 
@@ -632,5 +651,211 @@ describe("voice dictionary", () => {
     expect(prompt.length).toBeLessThanOrEqual(800);
     expect(prompt.startsWith("term-number-0, term-number-1,")).toBe(true);
     expect(prompt).not.toContain("term-number-99");
+  });
+
+  it("rejects angle brackets and line breaks when adding dictionary terms and explains skipped/truncated entries", () => {
+    expect(addVoiceDictionaryTerms([], "Octant, <script>")).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/<, >/),
+    });
+    expect(addVoiceDictionaryTerms([], "foo>bar")).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/<, >/),
+    });
+    expect(addVoiceDictionaryTerms([], "safe\rterm")).toMatchObject({
+      status: "refused",
+      reason: expect.stringMatching(/<, >/),
+    });
+
+    const kwAnalysis = analyzeTranscriptionDictionary(
+      ["Octant", "OAuth 2.0", "<bad>", "also>bad", "C++"],
+      "openai-keywords",
+    );
+    expect(kwAnalysis).toEqual({
+      sent: ["Octant", "OAuth 2.0", "C++"],
+      skippedUnsupported: ["<bad>", "also>bad"],
+      skippedOverLimit: [],
+    });
+
+    const long = Array.from({ length: 100 }, (_, i) => `term-number-${String(i)}`);
+    const promptAnalysis = analyzeTranscriptionDictionary(long, "prompt");
+    expect(promptAnalysis.sent.length).toBeGreaterThan(0);
+    expect(promptAnalysis.skippedOverLimit.length).toBeGreaterThan(0);
+    expect(promptAnalysis.sent.length + promptAnalysis.skippedOverLimit.length).toBe(100);
+  });
+});
+
+describe("OpenAI transcription retirement, bilingual languages, and pricing policy", () => {
+  const openAiApi = compatible(compatibleId, true, {
+    displayName: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+  });
+  const euOpenAi = compatible("00000000-0000-4000-8000-00000000c019", true, {
+    displayName: "OpenAI EU",
+    baseUrl: "https://eu.api.openai.com/v1",
+  });
+  const customHost = compatible(customHostId, true, {
+    displayName: "Local Whisper",
+    baseUrl: "http://127.0.0.1:7401/v1",
+    authentication: "none",
+  });
+  const mistral = compatible(mistralId, true, {
+    displayName: "Mistral",
+    baseUrl: "https://api.mistral.ai/v1",
+  });
+  const all = [openAiApi, euOpenAi, customHost, mistral];
+
+  it("applies January 20 cutoff to gpt-4o-mini-transcribe-2025-03-20 and February 26 to remaining legacy models across OpenAI API hosts", () => {
+    expect(isOpenAiGptTranscribeModelId("gpt-transcribe")).toBe(true);
+    expect(isOpenAiGptTranscribeModelId("gpt-transcribe-2027-01-01")).toBe(true);
+    expect(isOpenAiGptTranscribeModelId("gpt-4o-mini-transcribe")).toBe(false);
+
+    expect(
+      openAiTranscriptionRetirementCutoffForModel("gpt-4o-mini-transcribe-2025-03-20"),
+    ).toEqual({
+      retiresAtMs: OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
+      dateLabel: "January 20, 2027",
+    });
+    for (const model of [
+      "whisper-1",
+      "gpt-4o-transcribe",
+      "gpt-4o-mini-transcribe",
+      "gpt-4o-mini-transcribe-2025-12-15",
+      "gpt-4o-transcribe-diarize",
+    ]) {
+      expect(isRetiredOpenAiTranscriptionModelId(model)).toBe(true);
+      expect(openAiTranscriptionRetirementCutoffForModel(model)).toEqual({
+        retiresAtMs: OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+        dateLabel: "February 26, 2027",
+      });
+    }
+    expect(isRetiredOpenAiTranscriptionModelId("gpt-transcribe")).toBe(false);
+
+    const snapshotRef = {
+      providerInstanceId: euOpenAi.id,
+      modelId: "gpt-4o-mini-transcribe-2025-03-20" as never,
+    };
+    expect(
+      openAiTranscriptionRetirementFor(
+        snapshotRef,
+        all,
+        OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS - 1,
+      )?.status,
+    ).toBe("retiring");
+    expect(
+      resolveTranscriptionEndpoint({ transcription: snapshotRef }, all, {
+        now: OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS - 1,
+      }).status,
+    ).toBe("ready");
+    expect(
+      openAiTranscriptionRetirementFor(
+        snapshotRef,
+        all,
+        OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
+      )?.status,
+    ).toBe("retired");
+    expect(
+      resolveTranscriptionEndpoint({ transcription: snapshotRef }, all, {
+        now: OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
+      }),
+    ).toMatchObject({ status: "unavailable", reason: expect.stringMatching(/January 20, 2027/) });
+
+    const whisperRef = {
+      providerInstanceId: openAiApi.id,
+      modelId: "whisper-1" as never,
+    };
+    expect(
+      resolveTranscriptionEndpoint({ transcription: whisperRef }, all, {
+        now: OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS - 1,
+      }).status,
+    ).toBe("ready");
+    expect(
+      resolveTranscriptionEndpoint({ transcription: whisperRef }, all, {
+        now: OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+      }),
+    ).toMatchObject({ status: "unavailable", reason: expect.stringMatching(/February 26, 2027/) });
+
+    const gptTranscribeRef = {
+      providerInstanceId: openAiApi.id,
+      modelId: "gpt-transcribe" as never,
+    };
+    expect(
+      openAiTranscriptionRetirementFor(
+        gptTranscribeRef,
+        all,
+        OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS + 86_400_000,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveTranscriptionEndpoint({ transcription: gptTranscribeRef }, all, {
+        now: OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS + 86_400_000,
+      }).status,
+    ).toBe("ready");
+
+    const customWhisperRef = {
+      providerInstanceId: customHost.id,
+      modelId: "whisper-1" as never,
+    };
+    expect(
+      openAiTranscriptionRetirementFor(
+        customWhisperRef,
+        all,
+        OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS + 86_400_000,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveTranscriptionEndpoint({ transcription: customWhisperRef }, all, {
+        now: OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS + 86_400_000,
+      }).status,
+    ).toBe("ready");
+  });
+
+  it("normalizes BCP-47 tags for OpenAI languages[] and keeps primary language populated in VoiceSettings", () => {
+    expect(normalizeOpenAiTranscriptionLanguage("nb-NO")).toBe("no");
+    expect(normalizeOpenAiTranscriptionLanguage("nn-NO")).toBe("no");
+    expect(normalizeOpenAiTranscriptionLanguage("en-US")).toBe("en");
+    expect(normalizeOpenAiTranscriptionLanguage("zh-CN")).toBe("zh-cn");
+    expect(normalizeOpenAiTranscriptionLanguages(["nb-NO", "no", "en-US", "EN"])).toEqual([
+      "no",
+      "en",
+    ]);
+
+    const single = applyTranscriptionLanguages({}, ["no"]);
+    expect(single).toEqual({ language: "no" });
+    expect("languages" in single).toBe(false);
+
+    const bilingual = applyTranscriptionLanguages(single, ["no", "en"]);
+    expect(bilingual).toEqual({ language: "no", languages: ["no", "en"] });
+    expect(effectiveTranscriptionLanguages(bilingual)).toEqual(["no", "en"]);
+
+    const backToSingle = applyTranscriptionLanguages(bilingual, ["no"]);
+    expect(backToSingle).toEqual({ language: "no" });
+    expect("languages" in backToSingle).toBe(false);
+
+    const automatic = applyTranscriptionLanguages(bilingual, []);
+    expect(automatic).toEqual({});
+  });
+
+  it("reports concrete OpenAI gpt-transcribe pricing consequences", () => {
+    expect(
+      openAiTranscriptionPricingDisclosure({
+        accountName: "OpenAI",
+        targetModelId: "gpt-transcribe",
+        previousModelId: "gpt-4o-mini-transcribe",
+      }),
+    ).toContain("50% more");
+    expect(
+      openAiTranscriptionPricingDisclosure({
+        accountName: "OpenAI",
+        targetModelId: "gpt-transcribe",
+        previousModelId: "whisper-1",
+      }),
+    ).toContain("25% less");
+    expect(
+      openAiTranscriptionPricingDisclosure({
+        accountName: "OpenAI",
+        targetModelId: "gpt-transcribe",
+      }),
+    ).toContain("$0.0045/min");
   });
 });

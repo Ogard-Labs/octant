@@ -422,3 +422,131 @@ it("keeps reusing the paid transcript when a Voice change does not alter what th
   expect((await f.call()).result).toMatchObject({ status: "transcribed" });
   expect(f.fetch).toHaveBeenCalledTimes(1);
 });
+
+it("keys OpenAI gpt-transcribe cache on bilingual languages and keywords, refuses retired models across cutoff, and never retries a quota failure", async () => {
+  let clock = Date.parse("2027-02-25T23:59:59.000Z");
+  const windowId = decodeWindowId(randomUUID());
+  const scopeId = decodeImageGenerationScopeId(randomUUID());
+  const offers = new ServiceOfferService<ServiceOffer, ServiceOfferAnswer>(8, {
+    uuid: randomUUID,
+    now: () => clock,
+  });
+  let model = "gpt-transcribe";
+  let preferences: {
+    readonly language?: string;
+    readonly languages?: ReadonlyArray<string>;
+    readonly dictionary?: ReadonlyArray<string>;
+  } = { language: "nb-NO", languages: ["nb-NO", "en-US"], dictionary: ["Octant", "<bad>"] };
+  let failQuota = false;
+  const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+    if (failQuota) {
+      return new Response(JSON.stringify({ error: { message: "quota exceeded" } }), {
+        status: 429,
+      });
+    }
+    return Response.json({ text: "abcdefghij".repeat(4_000) });
+  });
+  const service = new ThreadTranscription();
+  const gates = createSpeechGates();
+  const openAiInstance = decodeProviderInstance({
+    id: "00000000-0000-4000-8000-00000000c009",
+    displayName: "OpenAI",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+  });
+  const credentialResolver = { has: async () => true, resolve: async () => "sk-test" };
+  const makeTool = () =>
+    service.forTurn({
+      windowId,
+      threadKind: "thread.folder",
+      scopeId,
+      inPlan: () => false,
+      strict: () => false,
+      offers,
+      gates,
+      allowed: () => true,
+      root: async () => folder,
+      uuid: randomUUID,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: ["octant_transcribe"] },
+      }),
+      endpoint: () =>
+        resolveSpeechEndpoint(
+          { providerInstanceId: openAiInstance.id, modelId: decodeProviderModelId(model) },
+          [openAiInstance],
+          { now: clock },
+        ),
+      preferences: () => preferences as never,
+      adapter: (ready, prefs) =>
+        makeOpenAiCompatibleSpeechAdapter({
+          instance: ready.instance,
+          fetch,
+          credentialResolver,
+          transcriptionPreferences: prefs,
+          now: () => clock,
+        }),
+    });
+
+  // 1. Bilingual gpt-transcribe call sends languages[] + valid keywords[], and paging uses cache (1 fetch total).
+  const t1 = makeTool()!;
+  const page1 = await t1.execute({
+    name: "octant_transcribe",
+    inputJson: JSON.stringify({ relativePath: path }),
+  });
+  expect(page1.result).toMatchObject({
+    status: "transcribed",
+    truncated: true,
+    nextOffset: 32_000,
+  });
+  const page2 = await t1.execute({
+    name: "octant_transcribe",
+    inputJson: JSON.stringify({ relativePath: path, offset: 32_000 }),
+  });
+  expect(page2.result).toMatchObject({ status: "transcribed", truncated: false });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const firstForm = fetch.mock.calls[0]?.[1]?.body as FormData;
+  expect(firstForm.get("language")).toBeNull();
+  expect(firstForm.getAll("languages[]")).toEqual(["no", "en"]);
+  expect(firstForm.getAll("keywords[]")).toEqual(["Octant"]);
+
+  // 2. Changing bilingual languages triggers a fresh paid call (fetch #2).
+  preferences = { language: "nb-NO", dictionary: ["Octant"] };
+  const changed = await makeTool()!.execute({
+    name: "octant_transcribe",
+    inputJson: JSON.stringify({ relativePath: path }),
+  });
+  expect(changed.result).toMatchObject({ status: "transcribed" });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const secondForm = fetch.mock.calls[1]?.[1]?.body;
+  if (!(secondForm instanceof FormData)) throw new Error("expected a multipart request");
+  expect(secondForm.getAll("languages[]")).toEqual(["no"]);
+
+  // 3. Quota failure (429) triggers exactly one request and never retries automatically (fetch #3).
+  failQuota = true;
+  preferences = { language: "sv", dictionary: ["Octant"] };
+  const quotaRes = await makeTool()!.execute({
+    name: "octant_transcribe",
+    inputJson: JSON.stringify({ relativePath: path }),
+  });
+  expect(quotaRes.isError).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(3);
+
+  // 4. Crossing Feb 26 cutoff with a retiring model refuses locally with zero outbound calls.
+  failQuota = false;
+  model = "whisper-1";
+  clock = Date.parse("2027-02-26T00:00:00.000Z");
+  expect(makeTool()).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(3);
+});

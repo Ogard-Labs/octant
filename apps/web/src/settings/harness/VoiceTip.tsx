@@ -1,5 +1,6 @@
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { VoiceSettings } from "@octant/contracts";
+import { isOpenAiGptTranscribeModelId, openAiTranscriptionPricingDisclosure } from "@octant/domain";
 import { useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import type { VoiceModels } from "./voiceModels";
@@ -46,7 +47,17 @@ export function VoiceTip(props: VoiceTipProps) {
           <span>
             {transcriptionInUse
               ? `Dictation uses ${transcription} on ${props.instanceName}.`
-              : `${transcription} can turn your speech into text.`}
+              : isOpenAiGptTranscribeModelId(transcription)
+                ? `${transcription} can turn your speech into text. ${openAiTranscriptionPricingDisclosure(
+                    {
+                      accountName: props.instanceName,
+                      targetModelId: transcription,
+                      ...(current === undefined
+                        ? {}
+                        : { previousModelId: String(current.modelId) }),
+                    },
+                  )}`
+                : `${transcription} can turn your speech into text.`}
           </span>
           {transcriptionInUse ? null : (
             <OctantButton

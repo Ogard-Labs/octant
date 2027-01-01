@@ -198,7 +198,7 @@ describe("VoiceSettingsView", () => {
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
     expect(options).toEqual([
       "Off",
-      "gpt-4o-mini-transcribe on OpenAI",
+      "gpt-transcribe on OpenAI",
       "whisper-large-v3 on Groq",
       "Other model…",
     ]);
@@ -208,6 +208,50 @@ describe("VoiceSettingsView", () => {
       voice: { transcription: { providerInstanceId: groqId, modelId: "whisper-large-v3" } },
     });
     expect(screen.queryByRole("button", { name: /Save transcription/ })).toBeNull();
+  });
+
+  it("confirms account, effective model, and pricing before switching dictation to OpenAI gpt-transcribe", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot()}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "gpt-4o-mini-transcribe" as never,
+          },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    const dialog = screen.getByRole("form", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain("OpenAI");
+    expect(dialog.textContent).toContain("gpt-transcribe");
+    expect(dialog.textContent).toContain("$0.0045/min");
+    expect(dialog.textContent).toContain("50% more");
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Cancelling changes nothing.
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Confirming saves gpt-transcribe explicitly.
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    const confirmDialog = screen.getByRole("form", { name: "Confirm dictation model" });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Use gpt-transcribe" }));
+    expect(onSettingsChange).toHaveBeenCalledWith({
+      voice: {
+        transcription: {
+          providerInstanceId: compatibleId,
+          modelId: "gpt-transcribe",
+        },
+      },
+    });
   });
 
   it("turning transcription off clears the setting and keeps speech", async () => {
@@ -240,6 +284,8 @@ describe("VoiceSettingsView", () => {
   });
 
   it("keeps a typed model id reachable under Other model and names a saved one no endpoint lists", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-10T12:00:00.000Z"));
     const user = userEvent.setup();
     const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
     const { rerender } = render(
@@ -505,6 +551,159 @@ describe("VoiceSettingsView", () => {
       /OpenAI retired tts-1 on January 6, 2027/,
     );
     expect(onSettingsChange).not.toHaveBeenCalled();
+  });
+
+  it("handles OpenAI transcription retirement at Jan 20 and Feb 26 cutoffs without silent reassignment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-19T23:59:59.000Z"));
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const snapshot = providerSnapshot({ withCustom: true, withMistral: true });
+
+    const snapshotModel = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-4o-mini-transcribe-2025-03-20" as never,
+    };
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{ transcription: snapshotModel }}
+      />,
+    );
+
+    // Before Jan 20 cutoff: saved snapshot stays ready and warns with Change dictation model.
+    expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
+      "Dictation uses gpt-4o-mini-transcribe-2025-03-20 on OpenAI.",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI is retiring gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027/,
+    );
+    expect(screen.getByRole("button", { name: "Change dictation model" })).toBeVisible();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Crossing Jan 20 transitions to retired unavailability live.
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(within(transcriptionRow()).getByRole("status").textContent).toMatch(
+      /Dictation is unavailable: OpenAI retired gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027/,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027\. Octant blocks requests/,
+    );
+
+    // Opening Change dictation model refuses saving the retired snapshot and shows gpt-transcribe pricing.
+    await user.click(screen.getByRole("button", { name: "Change dictation model" }));
+    const form = screen.getByRole("form", { name: "Model for dictation" });
+    expect(form.textContent).toContain("Suggested models: gpt-transcribe.");
+    await user.click(within(form).getByRole("button", { name: "Save dictation model" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027/,
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    // After Feb 26, whisper-1 on OpenAI is blocked while a custom server reusing whisper-1 stays ready.
+    vi.setSystemTime(Date.parse("2027-02-26T00:00:01.000Z"));
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+    expect(within(transcriptionRow()).getByRole("status").textContent).toMatch(
+      /OpenAI retired whisper-1 on February 26, 2027/,
+    );
+
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+    expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
+      "Dictation uses whisper-1 on Local TTS.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("saves bilingual languages while keeping primary language populated, and warns on unsupported or over-limit dictionary terms", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const gptTranscribe = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-transcribe" as never,
+    };
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{ transcription: gptTranscribe, language: "no" }}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Additional dictation language" }));
+    await user.click(await screen.findByRole("option", { name: "English" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: gptTranscribe,
+        language: "no",
+        languages: ["no", "en"],
+      },
+    });
+
+    // Removing the second language collapses back to language-only (no `languages` field).
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{
+          transcription: gptTranscribe,
+          language: "no",
+          languages: ["no", "en"],
+          dictionary: ["Octant", "<bad>"],
+        }}
+      />,
+    );
+    expect(screen.getByText(/Skipped by OpenAI gpt-transcribe.*<bad>/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Remove English" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: gptTranscribe,
+        language: "no",
+        dictionary: ["Octant", "<bad>"],
+      },
+    });
+
+    // Legacy prompt endpoint explicitly warns when terms exceed the 800-character prompt limit.
+    const longDictionary = Array.from({ length: 100 }, (_, i) => `term-number-${String(i)}`);
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+          dictionary: longDictionary,
+        }}
+      />,
+    );
+    expect(screen.getByText(/800-character prompt limit and will not be sent/)).toBeVisible();
   });
 
   it("saves the dictation language, and Automatic removes it", async () => {

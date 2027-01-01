@@ -3,6 +3,7 @@ import {
   isSpeechUsable,
   presetVoiceHintFor,
   suggestedSynthesisModelsFor,
+  suggestedTranscriptionModelsFor,
   transcriptionChoices,
   voiceModelsOf,
 } from "./voiceModels";
@@ -128,7 +129,13 @@ describe("which endpoints Voice can use", () => {
     for (const stamp of ["2027-01-05T23:59:59.000Z", "2027-01-06T00:00:00.000Z"]) {
       vi.setSystemTime(Date.parse(stamp));
 
-      expect(presetVoiceHintFor(openAi)).toEqual({ transcription: "gpt-4o-mini-transcribe" });
+      expect(presetVoiceHintFor(openAi)).toEqual({ transcription: "gpt-transcribe" });
+      const euOpenAi = compatibleInstance({
+        id: "00000000-0000-4000-8000-00000000c015",
+        displayName: "OpenAI EU",
+        baseUrl: "https://eu.api.openai.com/v1",
+      });
+      expect(presetVoiceHintFor(euOpenAi)).toEqual({ transcription: "gpt-transcribe" });
       expect(presetVoiceHintFor(chatGptPlan)).toBeUndefined();
       expect(presetVoiceHintFor(customHost)).toBeUndefined();
       expect(presetVoiceHintFor(mistral)).toEqual({
@@ -136,15 +143,44 @@ describe("which endpoints Voice can use", () => {
         speech: "voxtral-mini-tts-2603",
       });
 
-      // Even when OpenAI's /models response lists retired TTS models or snapshots,
-      // they are omitted from speech suggestions on api.openai.com.
+      // Even when OpenAI's /models response lists retired TTS or legacy transcription
+      // models and snapshots, they are omitted from suggestions on OpenAI's API.
       expect(
         voiceModelsOf(
-          ids("gpt-4.1", "whisper-1", "tts-1", "tts-1-hd-1106", "gpt-4o-mini-tts-2025-12-15"),
+          ids(
+            "gpt-4.1",
+            "whisper-1",
+            "gpt-4o-mini-transcribe-2025-03-20",
+            "gpt-4o-transcribe-diarize",
+            "tts-1",
+            "tts-1-hd-1106",
+            "gpt-4o-mini-tts-2025-12-15",
+          ),
           presetVoiceHintFor(openAi),
           { instance: openAi },
         ),
-      ).toEqual({ transcription: "whisper-1" });
+      ).toEqual({});
+      expect(
+        voiceModelsOf(
+          ids("gpt-4.1", "whisper-1", "gpt-transcribe", "tts-1"),
+          presetVoiceHintFor(openAi),
+          { instance: openAi },
+        ),
+      ).toEqual({ transcription: "gpt-transcribe" });
+      expect(
+        suggestedTranscriptionModelsFor(openAi, [
+          {
+            instanceId: "00000000-0000-4000-8000-00000000c001",
+            models: ids(
+              "whisper-1",
+              "gpt-4o-mini-transcribe",
+              "gpt-4o-mini-transcribe-2025-03-20",
+              "gpt-4o-transcribe-diarize",
+              "gpt-transcribe",
+            ),
+          } as never,
+        ]),
+      ).toEqual(["gpt-transcribe"]);
       expect(
         suggestedSynthesisModelsFor(openAi, [
           {
@@ -162,18 +198,29 @@ describe("which endpoints Voice can use", () => {
         voiceModelsOf(ids("whisper-1", "gpt-4o-mini-tts"), undefined, { instance: chatGptPlan }),
       ).toEqual({});
       expect(suggestedSynthesisModelsFor(chatGptPlan)).toEqual([]);
+      expect(suggestedTranscriptionModelsFor(chatGptPlan)).toEqual([]);
       expect(
         transcriptionChoices([openAi, disabledOpenAi, chatGptPlan, mistral], []).map(
-          (choice) => choice.instanceName,
+          (choice) => `${choice.modelId} on ${choice.instanceName}`,
         ),
-      ).toEqual(["OpenAI", "Mistral"]);
+      ).toEqual(["gpt-transcribe on OpenAI", "voxtral-mini-latest on Mistral"]);
 
       // A custom/private compatible host reusing the same model IDs still suggests them.
       expect(
-        voiceModelsOf(ids("gpt-4o-mini-tts", "tts-1"), presetVoiceHintFor(customHost), {
-          instance: customHost,
-        }),
-      ).toEqual({ speech: "gpt-4o-mini-tts" });
+        voiceModelsOf(
+          ids("whisper-1", "gpt-4o-mini-tts", "tts-1"),
+          presetVoiceHintFor(customHost),
+          {
+            instance: customHost,
+          },
+        ),
+      ).toEqual({ transcription: "whisper-1", speech: "gpt-4o-mini-tts" });
+      expect(suggestedTranscriptionModelsFor(customHost)).toEqual([
+        "gpt-transcribe",
+        "gpt-4o-mini-transcribe",
+        "gpt-4o-transcribe",
+        "whisper-1",
+      ]);
       expect(suggestedSynthesisModelsFor(customHost)).toEqual([
         "gpt-4o-mini-tts",
         "tts-1",
