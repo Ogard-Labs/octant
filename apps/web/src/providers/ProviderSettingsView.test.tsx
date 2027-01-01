@@ -4216,6 +4216,7 @@ describe("ProviderSettingsView", () => {
             removed("98", "lost"),
             removed("99", "older"),
             removed("99", "lost"),
+            removed("97", "anthropic/lost"),
           ],
           version: 0 as never,
         }}
@@ -4253,7 +4254,7 @@ describe("ProviderSettingsView", () => {
     expect(providers[0]?.querySelectorAll(".setgroup-head > .provider-glyph")).toHaveLength(1);
     expect(within(list).getAllByText("Existing CLI")).toHaveLength(1);
 
-    // Two removed providers had it: one name, and one switch for both.
+    // Three removed providers had it, one under a longer id: one name, and one switch for all.
     await user.click(
       screen.getByRole("switch", { name: "Lost from a removed provider, no longer offered" }),
     );

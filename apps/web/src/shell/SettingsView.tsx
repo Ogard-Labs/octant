@@ -1135,7 +1135,15 @@ export function SettingsView(props: SettingsViewProps) {
     >
       <div className="settings-view__columns">
         {listPlace === null ? list : createPortal(list, listPlace)}
-        <div className="settings-view__page" ref={pageColumn}>
+        <div
+          className="settings-view__page"
+          // A field of the page, or the picker it opens, has the keyboard from
+          // here on, also where what had it before only went out of sight.
+          onFocusCapture={() => {
+            keyboard.current = null;
+          }}
+          ref={pageColumn}
+        >
           <div className="settings-view__page-bar">
             {/* A sub-page brings its own heading and Back control. */}
             <header

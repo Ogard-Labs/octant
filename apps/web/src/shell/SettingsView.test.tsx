@@ -1657,6 +1657,31 @@ describe("SettingsView", () => {
       expect(screen.getByRole("tab", { name: "Text" })).toHaveFocus();
     });
 
+    it("leaves the keyboard in a field of the page a search opened as the sidebar takes the list", async () => {
+      const user = userEvent.setup();
+      function Window(props: { readonly sidebar: boolean }) {
+        const [search, setSearch] = useState("");
+        return (
+          <BesideSidebar sidebar={props.sidebar}>
+            <SettingsView
+              {...defaultProps()}
+              onSearchChange={setSearch}
+              search={search}
+              visit={1}
+            />
+          </BesideSidebar>
+        );
+      }
+      const { rerender } = render(<Window sidebar={false} />);
+      // The field takes what was typed, and goes out of sight with the list as Enter opens the page.
+      await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+      await user.keyboard("captures kept{Enter}");
+      const field = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
+      await user.click(field);
+      rerender(<Window sidebar />);
+      expect(field).toHaveFocus();
+    });
+
     it("keeps the keyboard in Settings as its area gets room for two columns and loses it", async () => {
       const user = userEvent.setup();
       const onBack = vi.fn();

@@ -774,28 +774,29 @@ function AgentEligibleModelsControls(props: {
       };
     });
     // A stored model its provider no longer lists stays on show and can be
-    // turned off, so a stale default never silently lingers.
-    const gone = (id: ProviderModelId, refs: ReadonlyArray<AgentEligibleModelRef>) => ({
-      id,
-      name: readableModelId(String(id)),
-      offered: false,
-      refs,
-    });
-    const removed = new Map<ProviderModelId, ReadonlyArray<AgentEligibleModelRef>>();
+    // turned off, so a stale default never silently lingers. Two stored ids can
+    // read as one name ("anthropic/…"), which is then one row with one switch.
+    listed.push({ id: REMOVED_PROVIDERS, name: "Removed providers", models: [] });
     for (const ref of selected) {
-      const at = listed.findIndex((group) => group.id === ref.providerInstanceId);
+      const own = listed.findIndex((group) => group.id === ref.providerInstanceId);
+      const at = own < 0 ? listed.length - 1 : own;
       const group = listed[at];
-      if (group === undefined) {
-        removed.set(ref.modelId, [...(removed.get(ref.modelId) ?? []), ref]);
-      } else if (!group.models.some((model) => model.id === ref.modelId)) {
-        listed[at] = { ...group, models: [...group.models, gone(ref.modelId, [ref])] };
-      }
+      if (group === undefined) continue;
+      if (group.models.some((model) => model.offered && model.id === ref.modelId)) continue;
+      const name = readableModelId(String(ref.modelId));
+      const same = group.models.find((model) => !model.offered && model.name === name);
+      const gone = {
+        id: same?.id ?? ref.modelId,
+        name,
+        offered: false,
+        refs: [...(same?.refs ?? []), ref],
+      };
+      const models =
+        same === undefined
+          ? [...group.models, gone]
+          : group.models.map((model) => (model === same ? gone : model));
+      listed[at] = { ...group, models };
     }
-    listed.push({
-      id: REMOVED_PROVIDERS,
-      name: "Removed providers",
-      models: [...removed].map(([id, refs]) => gone(id, refs)),
-    });
     return listed.filter((group) => group.models.length > 0);
   }, [props.agentEligibleModels, props.instances, props.observedByInstance]);
   const isOn = (model: AgentEligibleGroup["models"][number]) =>
