@@ -10,12 +10,20 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { HeaderHeightContext } from "@react-navigation/elements";
+import { HeaderHeightContext, useFrameSize } from "@react-navigation/elements";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space, useTheme } from "../../design-system";
 import { lightIn, sheetBelow, sheetGround, toneAt } from "../../design-system/landscape";
 import { HIDDEN, LandscapePicture, LetsGo } from "../appearance/LandscapePicture";
-import { coveredFoot, footRoom, PageEdgeContext, PageFootContext, type PageFoot } from "./pageFoot";
+import {
+  coveredFoot,
+  footRoom,
+  openBar,
+  PageEdgeContext,
+  PageFootContext,
+  type OpenBar,
+  type PageFoot,
+} from "./pageFoot";
 import { PageScene, useStageScene, type Scene } from "./scene";
 import { CLEARS, sceneryPlan, startPicture, type StartWords } from "./sceneryPlan";
 
@@ -29,12 +37,23 @@ export function PageSceneryProvider(props: {
   const { behindBar, tabs } = props;
   const { landscape } = useTheme();
   const bar = use(HeaderHeightContext) ?? 0;
+  const tall = useFrameSize((frame) => frame.height, true);
+  const [open, setOpen] = useState<OpenBar>({ height: bar });
+  const now = openBar(open, bar, tall);
+  if (now !== open) setOpen(now);
+  const edge = useMemo(
+    () => ({
+      covered: behindBar ? now.height : 0,
+      guess: behindBar && now.page === undefined,
+    }),
+    [behindBar, now],
+  );
   const covered = coveredFoot(useSafeAreaInsets().bottom, tabs);
   const shows = landscape !== undefined;
   const foot = useMemo(() => (shows ? { tabs, covered } : undefined), [covered, shows, tabs]);
   return (
     <PageFootContext value={foot}>
-      <PageEdgeContext value={behindBar ? bar : 0}>{props.children}</PageEdgeContext>
+      <PageEdgeContext value={edge}>{props.children}</PageEdgeContext>
     </PageFootContext>
   );
 }
@@ -57,7 +76,7 @@ export function useListScenery(
   const { contentContainerStyle: content, refreshControl } = props;
   const page = use(PageFootContext);
   const foot = useMemo(() => page && ({ ...page, list: true } as const), [page]);
-  const edge = use(PageEdgeContext);
+  const edge = use(PageEdgeContext).covered;
   const [top, setTop] = useState(0);
   const [words, setWords] = useState<number>();
   if (foot === undefined) return undefined;
@@ -100,6 +119,7 @@ export function PageScenery(props: {
   readonly foot: PageFoot;
 }) {
   const { landscape, sheet } = useTheme();
+  const { guess } = use(PageEdgeContext);
   const [page, setPage] = useState({ width: 0, height: 0 });
   if (landscape === undefined) return null;
   const plan = sceneryPlan({ ...page, ...props.foot, end: props.end });
@@ -118,6 +138,7 @@ export function PageScenery(props: {
             ...plan,
             tone: toneAt(sheet, 1 - (plan.height - CLEARS) / page.height),
             clears: true,
+            waits: guess,
           }}
           width={page.width}
         />

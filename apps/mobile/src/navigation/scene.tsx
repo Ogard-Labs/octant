@@ -32,6 +32,8 @@ export interface Scene {
   readonly tone: string;
   /** Whether lines of text go out of sight over its first points. */
   readonly clears: boolean;
+  /** Whether the page may yet turn out to be another, so that the picture waits to see. */
+  readonly waits?: boolean;
 }
 
 /** One part of a picture this wide: from its left edge, or from further in. */
@@ -41,10 +43,10 @@ function SceneView(props: {
   readonly from?: number;
 }) {
   const { colors, landscape } = useTheme();
-  const { clears, height, lift = 0, picture, tone } = props.scene;
+  const { clears, height, lift = 0, picture, tone, waits = false } = props.scene;
   const { width } = props;
   const frame = landscape && { ...picture, ...lightIn(landscape.kind, width), width };
-  const { onComes, opacity } = useComesWithPicture(frame);
+  const { onComes, opacity } = useComesWithPicture(frame, waits);
   if (frame === undefined) return null;
   const open = picture.pose === "whole";
   return (
@@ -56,7 +58,7 @@ function SceneView(props: {
           open ? { backgroundColor: colors.canvas } : clears ? { backgroundColor: tone } : null,
         ]}
       >
-        <LandscapePicture frame={frame} from={props.from ?? 0} onComes={onComes} />
+        <LandscapePicture frame={frame} from={props.from ?? 0} onComes={onComes} waits={waits} />
         {open ? <LetsGo height={clears ? height - CLEARS : height} tone={tone} /> : null}
       </View>
     </Animated.View>

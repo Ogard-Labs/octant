@@ -16,7 +16,30 @@ export interface PageFoot {
 export const PageFootContext = createContext<PageFoot | undefined>(undefined);
 
 /** What the screen's bar covers of a page that begins behind it, where the system keeps a list's rows below. */
-export const PageEdgeContext = createContext(0);
+export interface PageEdge {
+  /** With the page at its top. */
+  readonly covered: number;
+  /** The bar says how tall it is a moment after its page opens. Until then this is a guess. */
+  readonly guess: boolean;
+}
+
+export const PageEdgeContext = createContext<PageEdge>({ covered: 0, guess: false });
+
+/** How tall a bar stands over a page that is at its top. */
+export interface OpenBar {
+  readonly height: number;
+  /** How tall the page was when the bar said so; none while the height is a guess. */
+  readonly page?: number;
+}
+
+/**
+ * What a bar's height says of how tall it stands open. It folds as its page
+ * scrolls, so a lower one counts only as the first it says itself, or on a page
+ * that has another height.
+ */
+export function openBar(was: OpenBar, height: number, page: number): OpenBar {
+  return height > was.height || (height < was.height && page !== was.page) ? { height, page } : was;
+}
 
 /** How far Android's own tab bar, Material's, reaches over a page above what the system covers. */
 const ANDROID_TABS = 80;

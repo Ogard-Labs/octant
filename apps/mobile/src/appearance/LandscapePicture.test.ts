@@ -68,7 +68,7 @@ afterEach(() => {
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 /** A frame this wide: a whole number of dots, which no other test has a picture of. */
-function want(width: number) {
+function want(width: number, waits = false) {
   act(() =>
     root.render(
       createElement(ThemeProvider, {
@@ -76,6 +76,7 @@ function want(width: number) {
         backgroundPicture: "landscape-ridges",
         children: createElement(LandscapePicture, {
           frame: { width, height: 120, composed: 60, sky: 60, pose: "whole" },
+          waits,
         }),
       }),
     ),
@@ -135,6 +136,39 @@ it("is never gone while the next one is on its way, however many were asked for"
   await read();
   await wait(FADES);
   expect(pictures()).toEqual([[228, 1]]);
+});
+
+it("waits for a frame that is a guess, also where that one was printed before", async () => {
+  want(240);
+  await wait(PRINTS);
+  await read();
+  await wait(FADES);
+  act(() => root.unmount());
+  root = createRoot(host);
+
+  // Another page's picture is this tall, and this page is about to say that it is not.
+  want(240, true);
+  await wait(PRINTS / 2);
+  expect(pictures()).toEqual([]);
+  want(244);
+  await wait(PRINTS);
+  await read();
+  await wait(FADES);
+  expect(pictures()).toEqual([[244, 1]]);
+
+  // One that says so at last, or never, has the picture all the same.
+  act(() => root.unmount());
+  for (const says of [true, false]) {
+    root = createRoot(host);
+    want(240, true);
+    if (says) want(240);
+    else await wait(PRINTS);
+    await read();
+    await wait(FADES);
+    expect(pictures()).toEqual([[240, 1]]);
+    act(() => root.unmount());
+  }
+  root = createRoot(host);
 });
 
 it("is printed once for a frame that moves, when it stands still", async () => {

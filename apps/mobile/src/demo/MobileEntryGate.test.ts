@@ -21,6 +21,9 @@ const CANVAS = "#16171c";
 const CONTROL = "#2a2b32";
 const screen = vi.hoisted(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
 const ground = (style: unknown) => Object.assign({}, ...[style].flat(9)).backgroundColor;
+/** All that can change how much room it takes. */
+const box = (style: unknown) =>
+  JSON.stringify({ ...Object.assign({}, ...[style].flat(9)), backgroundColor: undefined });
 const appState = vi.hoisted(() => ({
   currentState: "active" as AppStateStatus,
   listeners: new Set<(next: AppStateStatus) => void>(),
@@ -40,6 +43,9 @@ vi.mock("react-native", () => ({
       {
         "data-testid": props.testID,
         "data-stands-on": ground(
+          typeof props.style === "function" ? props.style({ pressed: false }) : props.style,
+        ),
+        "data-box": box(
           typeof props.style === "function" ? props.style({ pressed: false }) : props.style,
         ),
         onClick: props.onPress,
@@ -83,6 +89,7 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   appState.currentState = "active";
   screen.width = 390;
+  screen.height = 844;
   document.body.replaceChildren();
   vi.useRealTimers();
 });
@@ -350,6 +357,21 @@ describe("public offline entry", () => {
     };
     expect(await standsOn(1194)).toBe(CONTROL);
     expect(await standsOn(390)).toBeNull();
+  });
+  it("gives that surface no room of its own, which would take the picture's and bring it back", async () => {
+    screen.width = 844;
+    const boxes: Array<string | null | undefined> = [];
+    for (const height of [844, 320]) {
+      screen.height = height;
+      await mount(async () => ({ kind: "ok", hosts: [] }));
+      const demo = document.querySelector('[data-testid="mobile-entry-demo"]');
+      // The words take 300 of it, so the lower window has no room for a picture.
+      expect(demo?.getAttribute("data-stands-on")).toBe(height === 844 ? CONTROL : null);
+      boxes.push(demo?.getAttribute("data-box"));
+      await act(async () => root?.unmount());
+      document.body.replaceChildren();
+    }
+    expect(boxes[0]).toBe(boxes[1]);
   });
   it("tells the app once which way in was chosen, so unlocking it opens that page", async () => {
     for (const choice of ["connect", "pair"] as const) {

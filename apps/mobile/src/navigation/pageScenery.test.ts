@@ -8,9 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GroundPicture } from "../../design-system/groundPrint";
 import { ThemeProvider } from "../../design-system/theme";
 
-const state = vi.hoisted(() => ({ focused: true }));
+const state = vi.hoisted(() => ({ focused: true, tall: 874 }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => state.focused }));
+vi.mock("@react-navigation/elements", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@react-navigation/elements")>()),
+  useFrameSize: <T>(select: (frame: { width: number; height: number }) => T) =>
+    select({ width: 402, height: state.tall }),
+}));
 vi.mock("../../design-system", async () => ({
   ...(await vi.importActual<object>("../../design-system/theme")),
   ...(await vi.importActual<object>("../../design-system/tokens")),
@@ -48,6 +53,7 @@ beforeEach(() => {
   );
   vi.useFakeTimers();
   state.focused = true;
+  state.tall = 874;
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -157,24 +163,60 @@ describe("a page that scrolls", () => {
     expect(size(node("mobile-page-scenery")?.firstElementChild).height).toBe(800 - 364);
   });
 
-  it("leaves the last line alone where the page begins behind the screen's bar", () => {
-    const opened = (bar: number, behindBar: boolean) =>
+  /** A page that holds 300 points of words under a bar this tall. */
+  const opened = (bar: number, behindBar = true) => {
+    render(
       createElement(HeaderHeightContext.Provider, {
         value: bar,
         children: page({}, undefined, { behindBar }),
-      });
-    // A large title, which the system keeps the rows below.
-    render(opened(168, true));
-    lay(node("mobile-page-scenery"), 0, 0, 402, 874);
-    lay(node("list"), 0, 0, 402, 874);
+      }),
+    );
+    lay(node("mobile-page-scenery"), 0, 0, 402, state.tall);
+    lay(node("list"), 0, 0, 402, state.tall);
     lay(mark(), 0, 300, 402, 0);
-    expect(size(scene()).height).toBe(874 - 168 - 300);
-    // The bar is told of once it has been drawn, and folds as the page scrolls.
-    render(opened(116, true));
-    expect(size(scene()).height).toBe(874 - 116 - 300);
+    return size(scene()).height;
+  };
+
+  it("leaves the last line alone where the page begins behind the screen's bar", () => {
+    // Where the title is a small one the bar says it is lower than was thought.
+    expect(opened(116)).toBe(874 - 116 - 300);
+    expect(opened(64)).toBe(874 - 64 - 300);
+    // A large title, which the system keeps the rows below.
+    expect(opened(168)).toBe(874 - 168 - 300);
     // Any other page begins where its bar ends.
-    render(opened(116, false));
-    expect(size(scene()).height).toBe(874 - 300);
+    expect(opened(168, false)).toBe(874 - 300);
+  });
+
+  it("keeps to the open bar while the page scrolls, which folds it, until the page itself changes", () => {
+    opened(116);
+    expect(opened(168)).toBe(874 - 168 - 300);
+    // The rows are back under all of it when the person lets go.
+    expect(opened(116)).toBe(874 - 168 - 300);
+    expect(opened(168)).toBe(874 - 168 - 300);
+    // A phone that is turned has a lower bar, which it says a moment later.
+    state.tall = 760;
+    expect(opened(168)).toBe(760 - 168 - 300);
+    expect(opened(54)).toBe(760 - 54 - 300);
+  });
+
+  it("does not bring another page's picture before the bar has said how tall it is", () => {
+    const shows = () => (scene() as HTMLElement).style.opacity;
+    // Two pages, whose pictures are printed.
+    for (const bar of [140, 200]) {
+      opened(0);
+      opened(bar);
+      print();
+      expect(shows()).toBe("1");
+      render(null);
+    }
+    // A third one is thought to be like the first, and is like the second.
+    opened(140);
+    act(() => void vi.advanceTimersByTime(100));
+    expect(shows()).toBe("0");
+    opened(200);
+    for (const done of unread.splice(0)) done();
+    act(() => void vi.advanceTimersByTime(400));
+    expect(shows()).toBe("1");
   });
 
   it("covers none of the page until its picture comes, since the page may still be moving", () => {

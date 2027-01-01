@@ -120,7 +120,7 @@ export function ThreadList(props: {
   const shelfScroll = useKeptListScroll(props.shelves, () => foot.map((item) => item.key));
   const onScroll = usePageScroll(scroll.onScroll);
   const page = use(PageFootContext);
-  const edge = use(PageEdgeContext);
+  const edge = use(PageEdgeContext).covered;
   const inList = useMemo(() => page && ({ ...page, list: true } as const), [page]);
   const content = useContentHeight(scroll.ref, page !== undefined);
   const [top, setTop] = useState(0);

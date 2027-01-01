@@ -242,13 +242,15 @@ function MobileEntryWelcome(props: {
         intro: { gap: space.sm },
         title: { ...typography.large, color: colors.textStrong },
         demo: { minHeight: 48, alignItems: "center", justifyContent: "center", gap: 2 },
-        // Its small words are not for a picture's dots.
-        demoBehind: {
+        // Room for the surface, whether it is there or not: the picture comes
+        // where the words leave room, so it must not change their height.
+        demoWide: {
           paddingHorizontal: space.md,
           paddingVertical: space.sm,
           borderRadius: radii.md,
-          backgroundColor: colors.control,
         },
+        // Its small words are not for a picture's dots.
+        demoBehind: { backgroundColor: colors.control },
         demoLabel: {
           color: colors.accent,
           fontSize: typography.body.fontSize,
@@ -312,6 +314,7 @@ function MobileEntryWelcome(props: {
             onPress={props.onDemo}
             style={({ pressed }) => [
               styles.demo,
+              wide ? styles.demoWide : null,
               wide && scenery !== null ? styles.demoBehind : null,
               pressed ? { opacity: 0.5 } : null,
             ]}

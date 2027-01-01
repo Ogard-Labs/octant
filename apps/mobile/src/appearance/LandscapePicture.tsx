@@ -72,15 +72,17 @@ export function LandscapePicture(props: {
   readonly look?: LandscapeLook;
   /** Called as the first picture comes. */
   readonly onComes?: () => void;
+  /** Whether the frame may yet change, so that one printed before waits too. */
+  readonly waits?: boolean;
 }) {
-  const { onComes } = props;
+  const { onComes, waits = false } = props;
   const theme = useTheme();
   const wanted = printOf(props.look ?? theme.landscape, props.frame);
   const key = wanted?.key;
   const latest = useRef(wanted);
   latest.current = wanted;
   const [prints, setPrints] = useState<ReadonlyArray<Print>>(() => {
-    const image = key === undefined ? undefined : keptLandscape(key);
+    const image = key === undefined || waits ? undefined : keptLandscape(key);
     return key === undefined || image === undefined ? [] : [{ key, image, read: true }];
   });
   // The newest print that the system has read. The ones under it go as it comes.
@@ -104,10 +106,10 @@ export function LandscapePicture(props: {
         held.find((one) => one.key === key) ?? { key, image, read: false },
       ]);
     };
-    if (keptLandscape(key) === undefined) return onceStill(print);
+    if (waits || keptLandscape(key) === undefined) return onceStill(print);
     print();
     return undefined;
-  }, [key]);
+  }, [key, waits]);
   return prints.map((print) => (
     <PrintedPicture
       from={props.from ?? 0}
@@ -128,14 +130,17 @@ export function LandscapePicture(props: {
  * For what lies over a page with a picture on it: nothing until the picture
  * comes, and then as one with it. Before that the page may still be moving.
  */
-export function useComesWithPicture(frame: LandscapeFrame | undefined): {
+export function useComesWithPicture(
+  frame: LandscapeFrame | undefined,
+  waits: boolean,
+): {
   readonly opacity: Animated.Value;
   readonly onComes: () => void;
 } {
   const { landscape } = useTheme();
   const still = useReduceMotion();
   const [opacity] = useState(() => {
-    const print = printOf(landscape, frame);
+    const print = waits ? undefined : printOf(landscape, frame);
     return new Animated.Value(print !== undefined && keptLandscape(print.key) ? 1 : 0);
   });
   const onComes = useCallback(
