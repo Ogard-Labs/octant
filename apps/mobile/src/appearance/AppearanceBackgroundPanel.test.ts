@@ -83,6 +83,7 @@ vi.mock("./AppearanceContext", () => ({
     preferences: state.preferences,
   }),
 }));
+vi.mock("./customThemeDraft", { spy: true });
 vi.mock("./PairedTheme", () => ({
   ThemeSourceSection: () => createElement("section", { "data-testid": "theme-source" }),
 }));
@@ -135,6 +136,7 @@ vi.mock("../ui/SegmentedControl", () => ({
 }));
 
 import { AppearanceBackgroundPanel } from "./AppearanceBackgroundPanel";
+import { customThemeGrounds } from "./customThemeDraft";
 import { ThemeEditorSlot } from "./themeEditor";
 
 const roots: Root[] = [];
@@ -391,6 +393,22 @@ describe("the theme editor", () => {
       }),
     );
     expect(find("mobile-theme-builder-sheet")).toBeNull();
+  });
+
+  it("works the colours out for another colour, and not for each letter of the name", async () => {
+    const { find, press } = renderPanel({});
+    await press("mobile-appearance-create-theme");
+    const worked = vi.mocked(customThemeGrounds).mock.calls.length;
+    const name = find("mobile-theme-builder-name") as HTMLInputElement;
+    const write = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    act(() => {
+      write?.call(name, "Dusk");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(find("mobile-theme-builder-preview")?.getAttribute("aria-label")).toContain("Dusk");
+    expect(customThemeGrounds).toHaveBeenCalledTimes(worked);
+    await press("mobile-theme-builder-tone-plum");
+    expect(customThemeGrounds).toHaveBeenCalledTimes(worked + 1);
   });
 
   it("keeps an unsaved theme when the phone turns light or dark", async () => {

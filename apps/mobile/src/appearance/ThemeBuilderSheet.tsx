@@ -79,9 +79,27 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
   useEffect(() => onChange?.(draft), [draft, onChange]);
   const change = (part: Partial<MobileCustomTheme>) =>
     setDraft((current) => ({ ...current, ...part }));
+  // All but its name, which is typed a letter at a time and colours nothing.
+  const { accent, effect, id, picture, surfaceStyle, surfaceTone, tintStrength } = draft;
   const grounds = useMemo(
-    () => customThemeGrounds(draft, previewScheme, { increasedContrast, reduceTransparency }),
-    [draft, increasedContrast, previewScheme, reduceTransparency],
+    () =>
+      customThemeGrounds(
+        { accent, effect, id, name: "", picture, surfaceStyle, surfaceTone, tintStrength },
+        previewScheme,
+        { increasedContrast, reduceTransparency },
+      ),
+    [
+      accent,
+      effect,
+      id,
+      increasedContrast,
+      picture,
+      previewScheme,
+      reduceTransparency,
+      surfaceStyle,
+      surfaceTone,
+      tintStrength,
+    ],
   );
   const preview = grounds.colors;
   const pinned = height >= PINNED_PREVIEW_MIN_HEIGHT;

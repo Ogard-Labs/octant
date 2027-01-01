@@ -1085,6 +1085,8 @@ function ComputerClones(
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: colors.edge,
         },
+        // One that cannot be pressed yet is see-through, and the landscape lies behind this bar.
+        primaryGround: { borderRadius: radii.md, backgroundColor: colors.canvas },
         primaryButton: {
           minHeight: 48,
           borderRadius: radii.md,
@@ -1768,17 +1770,19 @@ function ComputerClones(
 
       {step.kind === "configure" ? (
         <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={!canReview}
-            onPress={() => void requestBatchPlan()}
-            style={[styles.primaryButton, !canReview ? styles.primaryButtonDisabled : null]}
-            testID="mobile-clone-review-button"
-          >
-            <Text
-              style={styles.primaryButtonLabel}
-            >{t`Review clone plan (${String(queue.length)})`}</Text>
-          </Pressable>
+          <View style={styles.primaryGround}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canReview}
+              onPress={() => void requestBatchPlan()}
+              style={[styles.primaryButton, !canReview ? styles.primaryButtonDisabled : null]}
+              testID="mobile-clone-review-button"
+            >
+              <Text
+                style={styles.primaryButtonLabel}
+              >{t`Review clone plan (${String(queue.length)})`}</Text>
+            </Pressable>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => setStep({ kind: "pick" })}
@@ -1791,19 +1795,21 @@ function ComputerClones(
 
       {step.kind === "confirm" ? (
         <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={!canConfirm}
-            onPress={() => void runBatchClones(step.entries)}
-            style={[styles.primaryButton, !canConfirm ? styles.primaryButtonDisabled : null]}
-            testID="mobile-clone-confirm-button"
-          >
-            <Text style={styles.primaryButtonLabel}>
-              {step.entries.filter((entry) => entry.kind === "ready").length === 1
-                ? t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repository on ${hostLabel}`
-                : t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repositories on ${hostLabel}`}
-            </Text>
-          </Pressable>
+          <View style={styles.primaryGround}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canConfirm}
+              onPress={() => void runBatchClones(step.entries)}
+              style={[styles.primaryButton, !canConfirm ? styles.primaryButtonDisabled : null]}
+              testID="mobile-clone-confirm-button"
+            >
+              <Text style={styles.primaryButtonLabel}>
+                {step.entries.filter((entry) => entry.kind === "ready").length === 1
+                  ? t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repository on ${hostLabel}`
+                  : t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repositories on ${hostLabel}`}
+              </Text>
+            </Pressable>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => backFromConfirm(step.entries)}
