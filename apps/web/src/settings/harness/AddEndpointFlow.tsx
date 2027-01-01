@@ -13,7 +13,7 @@ import {
   NativeHarnessClientFailure,
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
-import { ollamaAddressWarning } from "@octant/domain";
+import { isOpenAiApiSpeechEndpoint, ollamaAddressWarning } from "@octant/domain";
 import { createPortal } from "react-dom";
 import { Cloud, Link, MessagesSquare, X } from "../../ui/icons";
 import {
@@ -302,7 +302,9 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
         onClose={props.onClose}
         onOpenAdded={props.onOpenAdded}
         {...(props.voice === undefined ? {} : { voice: props.voice })}
-        voiceModels={voiceModelsOf(added.observed?.models, presetVoiceHintFor(added.instance))}
+        voiceModels={voiceModelsOf(added.observed?.models, presetVoiceHintFor(added.instance), {
+          instance: added.instance,
+        })}
       />
     );
   }
@@ -2157,6 +2159,7 @@ function DoneStep(props: {
         <VoiceTip
           instanceId={props.added.instance.id}
           instanceName={props.added.instance.displayName}
+          isOpenAiApi={isOpenAiApiSpeechEndpoint(props.added.instance)}
           links={props.voice}
           voiceModels={props.voiceModels}
         />

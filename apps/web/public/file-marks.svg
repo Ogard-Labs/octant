@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   The marks of files, one drawing for each entry of
-  apps/web/src/checkout/fileMarks.ts, in the ink of whoever draws it.
+  packages/theme/src/fileMarks.ts, in the ink of whoever draws it.
 
   From Simple Icons (CC0 1.0), unchanged:
     typescript, react, javascript, python, notebook, rust, go, swift, kotlin,

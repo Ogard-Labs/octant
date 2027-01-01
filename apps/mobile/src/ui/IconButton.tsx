@@ -53,7 +53,7 @@ export function IconButton(props: IconButtonProps) {
           backgroundColor: colors.send,
         },
         tile: {
-          backgroundColor: withAlpha(colors.textStrong, 0.08),
+          backgroundColor: withAlpha(colors.washInk, 0.08),
         },
         disabled: {
           opacity: 0.4,

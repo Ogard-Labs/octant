@@ -265,6 +265,7 @@ export function CommandPaletteDialog(props: {
                     as="div"
                     className="command-palette__result"
                     data-active={index === active}
+                    data-whole-detail={command.wholeDetail}
                     id={optionId(index)}
                     key={command.id}
                     onClick={() => run(command)}

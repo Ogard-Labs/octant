@@ -664,7 +664,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           ...mobileTypography.detail,
         },

@@ -108,10 +108,7 @@ function SuggestionCard(props: {
   const where = runsWhere(wouldCreate);
   return (
     <View
-      style={[
-        styles.preview,
-        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.edge },
-      ]}
+      style={[styles.preview, { backgroundColor: colors.surfaceSolid, borderColor: colors.edge }]}
       testID={props.testID}
     >
       {where === undefined ? null : (

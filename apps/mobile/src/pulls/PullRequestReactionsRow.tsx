@@ -75,7 +75,7 @@ export function PullRequestReactionsRow(props: {
           fontSize: typography.meta.fontSize,
           fontVariant: ["tabular-nums"],
         },
-        pillTextMine: { color: colors.accent, fontWeight: "600" },
+        pillTextMine: { color: colors.textStrong, fontWeight: "600" },
         picker: {
           flexDirection: "row",
           flexWrap: "wrap",
@@ -84,7 +84,7 @@ export function PullRequestReactionsRow(props: {
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
         },
       }),
     [colors],

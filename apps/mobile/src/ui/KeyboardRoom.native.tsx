@@ -33,7 +33,7 @@ export function KeyboardRoom(props: KeyboardRoomProps) {
     [enabled, leaves],
   );
   return (
-    <Animated.View style={[props.style, dock]} testID={props.testID}>
+    <Animated.View onLayout={props.onLayout} style={[props.style, dock]} testID={props.testID}>
       {props.children}
     </Animated.View>
   );
@@ -53,7 +53,7 @@ export function KeyboardPage(props: KeyboardRoomProps) {
     [enabled, leaves],
   );
   return (
-    <Animated.View style={[props.style, room]} testID={props.testID}>
+    <Animated.View onLayout={props.onLayout} style={[props.style, room]} testID={props.testID}>
       {props.children}
     </Animated.View>
   );

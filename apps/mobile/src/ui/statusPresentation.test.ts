@@ -21,7 +21,7 @@ describe("a state's ink on the phone", () => {
   it("draws each tone in the ink the desktop gives it, and ember only for a wait on the person", () => {
     for (const colors of [lightColors, darkColors]) {
       expect(statusInk("held", colors)).toBe(colors.warning);
-      expect(statusInk("progress", colors)).toBe(colors.textSecondary);
+      expect(statusInk("progress", colors)).toBe(colors.progress);
       expect(statusInk("positive", colors)).toBe(colors.success);
       expect(statusInk("negative", colors)).toBe(colors.danger);
       expect(statusInk("neutral", colors)).toBe(colors.textTertiary);

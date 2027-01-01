@@ -2481,6 +2481,8 @@ describe("CodeOperationService", () => {
     await asked.service.execute(ids.window, startProviderTurn);
     const stored = asked.evidence.put.mock.calls[0]?.[0] as string | undefined;
     expect(stored).toContain("launch review");
+    // A turn refused from here on leaves no event that names the new words.
+    expect(asked.evidence.put).toHaveBeenCalledWith(stored, { sentFor: ids.thread });
     expect(stored?.startsWith("/deck")).toBe(false);
 
     const unreadable = providerTurnFixture({ admitPrompt });

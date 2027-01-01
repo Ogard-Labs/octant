@@ -1647,8 +1647,9 @@ account on a Chat thread outside a Project), the main action is "Allow all tools
 of this server", the detail says a server is asked about once, and a local
 window also offers "Allow only this tool". For a network server on a thread that
 has read outside content the action is "Allow this server in this thread", and
-the detail says why. Otherwise it is "Approve once". Not built yet: the mobile
-approval card does not show these choices. Settings › Permissions lists those
+the detail says why. Otherwise it is "Approve once". The phone's card
+shows the same choices, and offers "Allow only this tool" where its session
+acts as the host's own person. Settings › Permissions lists those
 answers by Project, each with Revoke, under **What you have allowed**, beside
 Remembered websites. Taking a remembered answer back narrows what an agent may
 do, so **Forget** and **Revoke** there run at once. Settings › Threads shows the

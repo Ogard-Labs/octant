@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { radii, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
+import { fieldPaint } from "../ui/fieldPaint";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { MoreMenu, type MoreMenuSection } from "../ui/MoreMenu";
@@ -101,9 +102,8 @@ export function SidebarHeader(props: {
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
+          ...fieldPaint(colors),
           paddingLeft: 10,
-          borderRadius: radii.sm,
-          backgroundColor: colors.control,
         },
         input: {
           flex: 1,

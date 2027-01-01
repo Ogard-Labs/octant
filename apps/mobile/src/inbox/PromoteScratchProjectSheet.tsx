@@ -32,7 +32,7 @@ export interface PromoteScratchProjectSheetProps {
 export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProps) {
   const { visible, onClose, transport, projectId, initialName, expectedVersion, onPromoted } =
     props;
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [name, setName] = useState(initialName);
   const [initializeGit, setInitializeGit] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
             styles.input,
             {
               color: colors.textPrimary,
-              backgroundColor: colors.instrumentWell,
+              backgroundColor: colors.field,
               borderColor: colors.edge,
             },
           ]}

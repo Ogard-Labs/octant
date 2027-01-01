@@ -244,7 +244,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
     status === "done"
       ? colors.success
       : status === "in-progress"
-        ? colors.accent
+        ? colors.progress
         : colors.textTertiary;
 
   const stepBody = (step: ThreadPlanStep, state?: string) => (

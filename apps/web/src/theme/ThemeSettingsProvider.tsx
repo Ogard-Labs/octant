@@ -14,6 +14,7 @@ import {
 import { inksOverGlass } from "@octant/theme/contrast";
 import { CUSTOM_CONTRAST_SCALE } from "@octant/theme/custom-preset";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
+import type { ReadingPage } from "@octant/theme/reading-veil";
 import { getDefaultToken } from "@octant/theme/tokens";
 import {
   DEFAULT_TERMINAL_COLORS,
@@ -37,7 +38,6 @@ import {
   SYSTEM_INCREASED_CONTRAST,
 } from "./increasedContrastAttribute";
 import { rememberThemeMode } from "./firstPaintTheme";
-import type { ReadingPage } from "./readingVeil";
 import { upgradeLegacyAccent } from "./accentSwatches";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import type { TimestampFormatPreference } from "./timestampFormat";

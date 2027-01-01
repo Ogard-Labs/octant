@@ -1,6 +1,13 @@
-import type { SpeechStatusResponse } from "@octant/contracts";
+import type {
+  ProviderInstance,
+  ProviderInstanceId,
+  ProviderModelId,
+  SpeechStatusResponse,
+  SpeechSynthesisVoice,
+} from "@octant/contracts";
 import { LOCAL_SPEECH_DOWNLOADING_REASON } from "@octant/domain";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { memo } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider, useSpeechCapability } from "./SpeechCapabilityContext";
 import { fakeSpeechClient, speechTestInstances, speechTestSettings } from "./speechTestSupport";
@@ -152,5 +159,161 @@ describe("speech capability", () => {
     } as never);
     screen.getByText("refresh").click();
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("ready"));
+  });
+
+  it("keeps the shared context value stable across identical re-renders", () => {
+    const fake = fakeSpeechClient();
+    const instances = speechTestInstances();
+    const settings = speechTestSettings();
+    let consumerRenders = 0;
+
+    const MemoConsumer = memo(function MemoConsumer() {
+      const speech = useSpeechCapability();
+      consumerRenders += 1;
+      return <output>{speech.status.synthesis.status}</output>;
+    });
+
+    const { rerender } = render(
+      <SpeechCapabilityProvider
+        client={fake.client}
+        instances={instances}
+        onOpenSettings={() => undefined}
+        settings={settings}
+      >
+        <MemoConsumer />
+      </SpeechCapabilityProvider>,
+    );
+    expect(consumerRenders).toBe(1);
+
+    for (let i = 0; i < 20; i += 1) {
+      rerender(
+        <SpeechCapabilityProvider
+          client={fake.client}
+          instances={instances}
+          onOpenSettings={() => undefined}
+          settings={settings}
+        >
+          <MemoConsumer />
+        </SpeechCapabilityProvider>,
+      );
+    }
+
+    expect(consumerRenders).toBe(1);
+  });
+
+  it("flips a retiring OpenAI voice to unavailable even when the cutoff is over 24.8 days away", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-01T00:00:00.000Z"));
+      const fake = fakeSpeechClient();
+      const baseInstance = speechTestInstances()[0];
+      if (baseInstance === undefined || baseInstance.driverKind !== "openai-compatible") {
+        throw new Error("expected an openai-compatible test instance");
+      }
+      const openAiId = "00000000-0000-4000-8000-00000000c099" as ProviderInstanceId;
+      const instances: ReadonlyArray<ProviderInstance> = [
+        {
+          ...baseInstance,
+          id: openAiId,
+          displayName: "OpenAI",
+          configuration: {
+            ...baseInstance.configuration,
+            baseUrl: "https://api.openai.com/v1",
+          },
+        },
+      ];
+      const settings = {
+        ...speechTestSettings(),
+        synthesis: {
+          providerInstanceId: openAiId,
+          modelId: "tts-1" as ProviderModelId,
+          voice: "alloy" as SpeechSynthesisVoice,
+        },
+      };
+
+      function SynthesisProbe() {
+        const speech = useSpeechCapability();
+        return <output>{speech.status.synthesis.status}</output>;
+      }
+
+      render(
+        <SpeechCapabilityProvider client={fake.client} instances={instances} settings={settings}>
+          <SynthesisProbe />
+        </SpeechCapabilityProvider>,
+      );
+
+      expect(screen.getByRole("status")).toHaveTextContent("ready");
+
+      // Advance past the 24.85-day browser setTimeout ceiling (still before Jan 6, 2027).
+      act(() => {
+        vi.advanceTimersByTime(25 * 24 * 60 * 60 * 1_000);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("ready");
+
+      // Advance the remaining 11 days across 2027-01-06T00:00:00.000Z.
+      act(() => {
+        vi.advanceTimersByTime(11 * 24 * 60 * 60 * 1_000 + 10);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("unavailable");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("flips a retiring OpenAI transcription model to unavailable across a 56-day open window", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+      const fake = fakeSpeechClient();
+      const baseInstance = speechTestInstances()[0];
+      if (baseInstance === undefined || baseInstance.driverKind !== "openai-compatible") {
+        throw new Error("expected an openai-compatible test instance");
+      }
+      const openAiId = "00000000-0000-4000-8000-00000000c098" as ProviderInstanceId;
+      const instances: ReadonlyArray<ProviderInstance> = [
+        {
+          ...baseInstance,
+          id: openAiId,
+          displayName: "OpenAI",
+          configuration: {
+            ...baseInstance.configuration,
+            baseUrl: "https://api.openai.com/v1",
+          },
+        },
+      ];
+      const settings = {
+        transcription: {
+          providerInstanceId: openAiId,
+          modelId: "whisper-1" as ProviderModelId,
+        },
+      };
+
+      function TranscriptionProbe() {
+        const speech = useSpeechCapability();
+        return <output>{speech.status.transcription.status}</output>;
+      }
+
+      render(
+        <SpeechCapabilityProvider client={fake.client} instances={instances} settings={settings}>
+          <TranscriptionProbe />
+        </SpeechCapabilityProvider>,
+      );
+
+      expect(screen.getByRole("status")).toHaveTextContent("ready");
+
+      // Advance 55 days (multiple 24.85-day timer hops, still before Feb 26, 2027).
+      act(() => {
+        vi.advanceTimersByTime(55 * 24 * 60 * 60 * 1_000);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("ready");
+
+      // Cross 2027-02-26T00:00:00.000Z.
+      act(() => {
+        vi.advanceTimersByTime(24 * 60 * 60 * 1_000 + 10);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("unavailable");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

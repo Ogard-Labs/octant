@@ -356,17 +356,20 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   auth variables (existing installs authenticate that way). Extra
   assigned homes strip those variables so they cannot share the
   host key, and strip `CODEX_SQLITE_HOME` so their thread state
-  database is not the host's. No account receives the AWS profile
-  or shared-config variables (`AWS_PROFILE`, `AWS_CONFIG_FILE`,
-  `AWS_SHARED_CREDENTIALS_FILE`); a Bedrock sign-in follows the
+  database is not the host's. Under Strict no account receives the
+  AWS profile or shared-config variables (`AWS_PROFILE`,
+  `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`) unless the
+  person let them through; a Bedrock sign-in follows the
   rule under the confinement matrix in
   [security and authority](../architecture.md#security-and-authority). An
   explicit API-key instance still receives only the
   broker-resolved key. Each Codex account has its own
   app-server processes and never shares one with another
-  account. Below Full access each runs under Octant's profile, and
-  the account `CODEX_HOME` is the only extra path that
-  launch receives. Extra Claude accounts are a
+  account. Below Full access each runs under Octant's profile under
+  Strict, in Plan and in Chat. That launch receives the account
+  `CODEX_HOME`, and an inherited `CODEX_SQLITE_HOME` for the first account.
+  Outside Strict, a Plan or Chat launch may also read the person's AWS
+  profile files. Extra Claude accounts are a
   maintainer-approved exception to the rule that a CLI uses its
   documented host profile and does not take a second login:
   two logins cannot share one profile without sharing credentials and
@@ -668,8 +671,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   `thoughtsTokenCount` as output, while Black Forest Labs and Ideogram return
   no token counts. No image response states a cost in US dollars — Black
   Forest Labs states one in its own credits — so an image row is never
-  `provider-recorded` and Octant does not convert credits or price images
-  from a list; a job cancelled after its provider returned images keeps its row with those images counted, as a completed job does, since they were billed, even though the cancellation removes the images themselves; a job refused or failed after its provider answered leaves one unreported, unpriced row with no image units, since it may have been billed; and a job that failed before any provider answer, or was cancelled before images came back, leaves none; Usage lists each job with its provider, model, and quality, under the Project and mode of the thread it was made in, and a library job is unfiled). Thread-scoped generation — from both the composer/manual route and the agent tool — is admitted against the thread's and its current Project's configured spend ceilings before provider dispatch (`ImageJobService.enqueue`), independently of the in-thread cost confirmation card; host-wide `image-library` jobs carry no thread or Project ceiling. A job uses exactly one profile; a safety refusal ends it
+  `provider-recorded`; Octant records an `api-estimate` from its own image rate
+  table ([Spend ceilings](provider-usage.md#spend-ceilings-and-accounting)), and
+  an image with no known rate stays unpriced; a job cancelled after its provider returned images keeps its row with those images counted, as a completed job does, since they were billed, even though the cancellation removes the images themselves; a job refused or failed after its provider answered leaves one unreported, unpriced row with no image units, since it may have been billed; and a job that failed before any provider answer, or was cancelled before images came back, leaves none; Usage lists each job with its provider, model, and quality, under the Project and mode of the thread it was made in, and a library job is unfiled). Thread-scoped generation — from both the composer/manual route and the agent tool — is admitted against the thread's and its current Project's configured spend ceilings before provider dispatch (`ImageJobService.enqueue`), independently of the in-thread cost confirmation card; host-wide `image-library` jobs carry no thread or Project ceiling. A job uses exactly one profile; a safety refusal ends it
   and is never retried elsewhere, and one per-image safety failure refuses
   the whole result; a driver that cannot honour the image count or the
   references fails closed as invalid configuration. A custom image source is
@@ -738,8 +742,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   and shows what was made below as pictures.
   The agent's tool is offered in Chat, Work, and Code turns whose provider
   carries app-managed tools (never a Side Chat; in a turn the host runs as
-  itself, such as a routine's, only where the Project holds a kept choice
-  when the turn starts, since nobody could answer its card), and only while
+  itself, such as a routine's, only in a thread with a folder or a checkout
+  whose Project holds a kept choice when the turn starts, since nobody could
+  answer its card), and only while
   an enabled image profile exists; every
   provider is also told, in the turn's tool host lines, to call it for a
   picture instead of drawing one as SVG or HTML. A call spends nothing by
@@ -868,16 +873,39 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   speaks besides OpenAI's: on `api.mistral.ai` the voice goes as `voice_id`
   and the reply is JSON with base64 `audio_data`, as Mistral's OpenAPI
   description lays out; transcription there is OpenAI-shaped except for Voice
-  settings' dictionary, which an OpenAI-shaped route reads as one `prompt` of
-  at most about 800 characters and Mistral as one `context_bias` field per
-  term. Every transcription the host makes (dictation, a paired phone's clips,
-  the agent's tool) carries the dictionary, and Voice settings' language when
-  the request names none. Voice settings choose transcription from one menu: Off, then each
-  enabled OpenAI-compatible endpoint with the transcription model it lists or
-  its preset knows, saved on choice, with Other model… for a typed id; a
-  Test microphone row plays a ten-second clip back in the window and sends it
-  to the transcription route only on request. An endpoint page, and Add
-  endpoint's last step, offer the endpoint's voice models to Voice settings
+  settings' dictionary, which an OpenAI-compatible legacy route reads as one
+  `prompt` of at most about 800 characters, Mistral as one `context_bias` field
+  per term, and OpenAI's `gpt-transcribe` as repeated `keywords[]` entries
+  (scoping OpenAI's `<`, `>`, and line-break rejection/skipping specifically to
+  the OpenAI `gpt-transcribe` destination so Apple Speech, Mistral, and private
+  endpoints keep accepting those terms, while surfacing any skipped or
+  prompt-truncated terms in Settings).
+  Every transcription the host makes (dictation, a paired phone's clips, the
+  agent's tool) carries the dictionary and Voice settings' language preference
+  when the request names none. On OpenAI's API hosts, `gpt-transcribe` sends
+  normalized ISO language hints as repeated `languages[]` (omitted when
+  Automatic; converting BCP-47 tags such as `nb-NO` to `no`, and never mixing
+  `languages[]` with legacy `language`). Voice settings keep the primary
+  language in `language` (so single-language engines such as Apple Speech keep
+  working) and store `languages` only when two or more languages are chosen;
+  advancing the SQLite store version for `voice.languages` means a data
+  directory opened by this build cannot be downgraded to an older Octant build
+  (an older build refuses the store as too new rather than failing to decode
+  saved settings, while newer windows talking to an older host strip
+  `voice.languages` on save fallback). `octant_transcribe` includes effective
+  normalized languages and effective keywords/prompt/context bias in its cache
+  key. Voice settings choose
+  transcription from one menu: Off, then each enabled OpenAI-compatible endpoint
+  with the transcription model it lists or its preset knows (restricting OpenAI
+  API suggestions to the `gpt-transcribe` recorded-clip family, excluding both
+  retiring legacy models and live-only realtime models), saved on choice
+  (confirming selected account, effective model, and pricing consequence before
+  switching to OpenAI `gpt-transcribe` at `$0.0045/min`, showing OpenAI pricing
+  only on OpenAI API endpoints and comparing against the prior OpenAI model rate
+  only when the prior endpoint was also on OpenAI's API), with Other model… for
+  a typed id; a Test microphone row plays a ten-second clip back in the window
+  and sends it to the transcription route only on request. An endpoint page, and
+  Add endpoint's last step, offer the endpoint's voice models to Voice settings
   when it lists any (a preset's known models, or ids that read as
   transcription or speech models): one click makes a transcription model the
   one Voice uses, and speech is named
@@ -885,7 +913,31 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   choose one. The host serves `/api/speech/status`, `/api/speech/transcriptions`,
   and `/api/speech/synthesis` behind window authority, sniffs and bounds the
   audio, persists nothing, and reports each direction `ready`, `unconfigured`,
-  or `unavailable` with the Settings link that fixes it.
+  or `unavailable` with the Settings link that fixes it. OpenAI's classic
+  `/audio/speech` text-to-speech models (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`,
+  and their dated or named snapshots) on OpenAI's API hosts
+  (`https://api.openai.com` and regional data-residency endpoints `us`, `eu`,
+  `au`, `ca`, `jp`, `in`, `sg`, `kr`, `gb`, and `ae` under `.api.openai.com`,
+  including trailing DNS dots and repeated path slashes) are omitted from OpenAI
+  endpoint and Voice suggestions; saved
+  settings targeting them remain inspectable, warn before 6 January 2027 UTC,
+  and fail closed locally from that cutoff onward with zero outbound calls to
+  OpenAI and a **Change voice** repair path. Likewise, OpenAI's retiring legacy
+  `/audio/transcriptions` models (`gpt-4o-mini-transcribe-2025-03-20` on
+  20 January 2027 UTC, and `whisper-1`, `gpt-4o-transcribe`,
+  `gpt-4o-mini-transcribe`, `gpt-4o-transcribe-diarize`, and remaining
+  snapshots on 26 February 2027 UTC) are omitted from OpenAI API suggestions in
+  favor of `gpt-transcribe`, while saved settings stay inspectable, warn before
+  each cutoff, and fail closed locally at and after the cutoff with **Change
+  dictation model** and zero outbound requests. ChatGPT plan sign-in on
+  OpenAI's API hosts is refused for speech independently of the date, while
+  private OpenAI-compatible hosts reusing those model IDs and working
+  third-party voices keep working unchanged. Read-aloud distinguishes a saved
+  provider voice that cannot play from no provider voice selected, never
+  silently switching to system voices, another account, or another billing
+  route, while keeping paired read-aloud and file narration unavailable until
+  the person chooses a working route or explicitly switches back to this
+  computer's voices.
   **Apple Speech on this Mac** is a Transcribe with choice (Voice settings'
   `transcriptionEngine`; absent keeps the endpoint, so nothing changes for
   anyone who does not pick it). It runs on the host, not in the window: the
@@ -1048,9 +1100,11 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   `not-confirmed` when the runtime is neither ready nor degraded and so
   reported no capabilities, and `none` otherwise, mirroring the host's
   compaction decision, which treats such a runtime as unavailable rather than
-  unable). ACP agents
-  read `not-reported` and `none`: their history is the agent's own and opaque
-  to Octant. Settings › Providers & Models shows these facts on each runtime
+  unable). An ACP agent
+  reads `reported` unless its release never emits usage, and `none` for
+  compaction unless it is one that takes the request
+  ([Compacting a session on request](provider-sessions.md#compacting-a-session-on-request)).
+  Settings › Providers & Models shows these facts on each runtime
   card (Octant tools, Activity, Resume, Context window, Compaction). A runtime
   that does not carry Octant's tools is offered neither Browser nor Computer.
   Bounded
@@ -1114,7 +1168,8 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   cloud-IAM request signing (`directory-oauth`, `cloud-iam`) are an accepted
   design (2026-10-26) in [Enterprise provider identity](enterprise-provider-identity.md).
   Azure AI Foundry speaks `directory-oauth`: the server begins a sign-in only
-  for a local principal and only from the instance's own tenant, client, and
+  for a local window or a device the host's own person paired, and only from the
+  instance's own tenant, client, and
   endpoint origin (the `/api/providers/oauth` route builds the broker
   descriptor from configuration), the driver resolves one audience-bound
   bearer per request through `DirectoryOAuthHost` and sends no stored value,
@@ -1122,8 +1177,8 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   tenant, client, or base URL, deletes the stored credential and forgets the
   grant before the change is journaled. A device-code sign-in begins only for
   an instance opted in to it, from the host-local `octant provider sign-in`
-  command, a local desktop window or, not built yet, a paired device's
-  session (see "Organization sign-in on a host
+  command, a local desktop window or the session of a device the
+  host's own person paired (see "Organization sign-in on a host
   without the desktop app" under [security and authority](../architecture.md#security-and-authority)).
   An OpenAI-compatible or Anthropic-compatible gateway speaks
   `directory-oauth` against the organization's own OpenID Connect issuer (the
@@ -1182,7 +1237,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   a connection made before `write` was asked for stays read-only and its
   writes fail closed with a reconnect message until the person reconnects.
   GitHub issue writes use the host's `gh` login only; Octant stores no forge
-  token ([Reading GitHub](pull-requests.md#git-and-pull-requests)).
+  token for them ([Reading GitHub](pull-requests.md#git-and-pull-requests)).
 
 ## Provider sign-in and account usage
 

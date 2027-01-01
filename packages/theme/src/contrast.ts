@@ -1,6 +1,7 @@
 import {
   contrastRatio,
   hexToOklch,
+  luminanceContrast,
   oklchToHex,
   parseHexColor,
   relativeLuminance,
@@ -196,8 +197,12 @@ function inkShare(
   strengthen: (amount: number) => string,
   surfaces: ReadonlyArray<string>,
 ): number | undefined {
-  const passes = (amount: number) =>
-    surfaces.every((surface) => contrastRatio(strengthen(amount), surface) >= 4.55);
+  const luminance = (color: string) => relativeLuminance(parseHexColor(color));
+  const grounds = surfaces.map(luminance);
+  const passes = (amount: number) => {
+    const ink = luminance(strengthen(amount));
+    return grounds.every((ground) => luminanceContrast(ink, ground) >= 4.55);
+  };
   if (passes(0)) return 0;
   if (!passes(1)) return undefined;
   let low = 0;

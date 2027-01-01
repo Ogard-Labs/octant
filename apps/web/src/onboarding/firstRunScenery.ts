@@ -1,8 +1,7 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import { noise1 } from "../theme/appBackdropScenes";
-import { printLandscape, threshold, type PrintedLandscape } from "../theme/landscape";
-import { smoothstep } from "../theme/landscapeField";
-import { filling } from "../theme/landscapePrint";
+import { printLandscape, type PrintedLandscape } from "@octant/theme/landscape";
+import { thinOut } from "@octant/theme/landscape-end";
+import { fillingWindow } from "../theme/landscapePrint";
 
 /** The landscape the first start is drawn with, and the size of its dots. */
 export interface FirstRunScenery {
@@ -42,7 +41,7 @@ export function printFirstRunPicture(print: FirstRunPicturePrint): PrintedLandsc
   const { grey, kind } = scenery.landscape;
   const side = ends === "side";
   const picture = printLandscape({
-    ...filling(height),
+    ...fillingWindow(height),
     kind,
     dark,
     grey,
@@ -57,17 +56,6 @@ export function printFirstRunPicture(print: FirstRunPicturePrint): PrintedLandsc
         ]
       : { x: 200, y: height / 2, across: 300, down: height },
   });
-  const pixels = new Uint32Array(picture.rgba.buffer);
-  const length = side ? width : height;
-  const fade = FADE[ends];
-  for (let row = 0; row < picture.rows; row += 1) {
-    for (let column = 0; column < picture.columns; column += 1) {
-      const [along, across] = side ? [column, row] : [row, column];
-      const at = across * cell;
-      const wander = (noise1(5, at * 0.015) - 0.5) * 0.34 + (noise1(9, at * 0.07) - 0.5) * 0.12;
-      const gone = smoothstep(0, 0.92, (along * cell - (length - fade)) / fade + wander) ** 1.25;
-      if (gone > threshold(column + 5, row + 3)) pixels[row * picture.columns + column] = 0;
-    }
-  }
+  thinOut(picture, { width, height }, { at: ends, over: FADE[ends], cell });
   return picture;
 }

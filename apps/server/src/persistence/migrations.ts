@@ -3721,6 +3721,31 @@ CREATE INDEX validation_evidence_authority_idx
     // instead of failing to read its journal.
     sql: "SELECT 1;",
   },
+  {
+    version: 162,
+    name: "add_checkout_evidence_threads",
+    // The threads a Code text was sent for. No event names a typed answer, or a
+    // message that was reworded or refused before its turn, so a purge could
+    // not tell whose they were.
+    sql: `
+      CREATE TABLE checkout_evidence_thread_store (
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        content_id TEXT NOT NULL CHECK(length(trim(content_id)) > 0),
+        PRIMARY KEY (thread_id, content_id)
+      ) STRICT, WITHOUT ROWID;
+      CREATE INDEX checkout_evidence_thread_content_idx
+        ON checkout_evidence_thread_store(content_id);
+    `,
+  },
+  {
+    version: 163,
+    name: "accept_voice_transcription_languages",
+    // Changes no table. Voice settings gain `languages` when a person chooses
+    // more than one dictation language, which an older build's decoder refuses;
+    // advancing the version makes that build refuse the store instead of
+    // calling it damaged.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -11,9 +11,6 @@ data](connect-terms-and-data.md) owns deleting an account. What one account may 
 [another limit](octant-connect.md#reaching-a-computer-when-away), and no allowance changes
 it.
 
-**Not built yet in Octant:** sharing with people, and so what it shows of their number and room. The
-service has it all.
-
 _Rationale (maintainer decision, 2026-12-28):_ an allowance is about room and numbers alone.
 Every feature is free on every service. Nothing in Octant sets how many people an account
 can share with. A service may, and where it does not, there is no such number.

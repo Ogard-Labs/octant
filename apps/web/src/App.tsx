@@ -3999,6 +3999,7 @@ function LaunchedShell(
     client: checkoutThreadClient,
     navigationRefreshMs: 0,
     changeRevision: machineChanges.navigation[THREAD_ROUTE.checkout],
+    followUpRevision: machineChanges.threadFollowUps,
     readCursorStore: checkoutThreadReadCursorStore,
     readSync: threadReadSync,
   });
@@ -14626,6 +14627,7 @@ function LaunchedShell(
                                       providerController.snapshot?.instances ??
                                       NO_PROVIDER_INSTANCES
                                     }
+                                    onOpenSettings={openNavigatorSettings}
                                     settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                   >
                                     <PersonalListProvider

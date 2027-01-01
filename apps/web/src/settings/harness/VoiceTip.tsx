@@ -1,5 +1,14 @@
-import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
-import type { VoiceSettings } from "@octant/contracts";
+import type {
+  ProviderInstance,
+  ProviderInstanceId,
+  ProviderModelId,
+  VoiceSettings,
+} from "@octant/contracts";
+import {
+  isOpenAiApiSpeechEndpoint,
+  isOpenAiGptTranscribeModelId,
+  openAiTranscriptionPricingDisclosure,
+} from "@octant/domain";
 import { useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import type { VoiceModels } from "./voiceModels";
@@ -7,6 +16,7 @@ import type { VoiceModels } from "./voiceModels";
 /** How an endpoint page reaches Voice settings: what they hold, and the two things it may do. */
 export interface VoiceLinks {
   readonly settings: VoiceSettings | undefined;
+  readonly instances?: ReadonlyArray<ProviderInstance>;
   readonly onUseForTranscription: (
     instanceId: ProviderInstanceId,
     modelId: ProviderModelId,
@@ -17,6 +27,7 @@ export interface VoiceLinks {
 export interface VoiceTipProps {
   readonly instanceId: ProviderInstanceId;
   readonly instanceName: string;
+  readonly isOpenAiApi?: boolean;
   readonly voiceModels: VoiceModels;
   readonly links: VoiceLinks;
   readonly disabled?: boolean;
@@ -38,6 +49,22 @@ export function VoiceTip(props: VoiceTipProps) {
     current !== undefined &&
     String(current.providerInstanceId) === String(props.instanceId) &&
     String(current.modelId) === transcription;
+  const showOpenAiPricing =
+    props.isOpenAiApi === true &&
+    transcription !== undefined &&
+    isOpenAiGptTranscribeModelId(transcription);
+  const previousIsOpenAiApi = (() => {
+    if (current === undefined || props.links.settings?.transcriptionEngine !== undefined) {
+      return false;
+    }
+    if (String(current.providerInstanceId) === String(props.instanceId)) {
+      return props.isOpenAiApi === true;
+    }
+    const previousInstance = props.links.instances?.find(
+      (candidate) => String(candidate.id) === String(current.providerInstanceId),
+    );
+    return previousInstance !== undefined && isOpenAiApiSpeechEndpoint(previousInstance);
+  })();
   return (
     <div className="voice-tip" data-testid="voice-tip">
       {transcription === undefined ? null : (
@@ -45,7 +72,15 @@ export function VoiceTip(props: VoiceTipProps) {
           <span>
             {transcriptionInUse
               ? `Dictation uses ${transcription} on ${props.instanceName}.`
-              : `${transcription} · speech to text`}
+              : showOpenAiPricing
+                ? `${transcription} · speech to text. ${openAiTranscriptionPricingDisclosure({
+                    accountName: props.instanceName,
+                    targetModelId: transcription,
+                    ...(current !== undefined && previousIsOpenAiApi
+                      ? { previousModelId: String(current.modelId) }
+                      : {}),
+                  })}`
+                : `${transcription} · speech to text`}
           </span>
           {transcriptionInUse ? null : (
             <OctantButton

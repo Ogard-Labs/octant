@@ -3,8 +3,11 @@ import { decodeWaitingAsk, type ThreadPendingRequest } from "@octant/contracts/p
 import type { ApprovalPendingRequest } from "../palette/needsYouCommands";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  codeApproval,
   folderlessQuestion,
   codeChildQuestion,
   codeQuestion,
@@ -1011,6 +1014,29 @@ describe("a waiting request in a Home slot", () => {
     await user.click(within(row).getByRole("button", { name: "release" }));
 
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "choice", label: "release" });
+  });
+
+  it("says the command under a question on the row that allows it, on its own line", () => {
+    const text = "Run this in the thread's terminal?\nrm -rf dist";
+    render(
+      <PendingRequestRow
+        now={NOW}
+        onAnswer={vi.fn()}
+        onOpenThread={vi.fn()}
+        presentation="slot"
+        request={{ ...codeApproval(), text }}
+      />,
+    );
+    const row = screen.getByRole("group");
+    expect(within(row).getByRole("button", { name: "Allow once" })).toBeInTheDocument();
+    expect(row.querySelector(".pending-request__slot-line")?.textContent).toBe(text);
+    const styles = readFileSync(
+      join(import.meta.dirname, "..", "home", "sections", "home-sections.css"),
+      "utf8",
+    );
+    expect(styles).toMatch(
+      /\.pending-request\[data-kind="approval"\] \.pending-request__slot-line \{\s*white-space: pre-wrap;/,
+    );
   });
 
   it("offers Answer… instead of an answer when the row had to cut what is asked", async () => {

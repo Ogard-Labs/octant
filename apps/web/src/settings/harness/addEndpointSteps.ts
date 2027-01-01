@@ -132,9 +132,10 @@ export const ENDPOINT_PRESETS: ReadonlyArray<EndpointPreset> = [
     baseUrl: "https://api.openai.com/v1",
     protocol: "responses",
     keyPage: { label: "the OpenAI API platform", url: "https://platform.openai.com/api-keys" },
-    // The audio routes serve these on every API account; an account whose
-    // model list loads still offers what it lists instead.
-    voice: { transcription: "gpt-4o-mini-transcribe", speech: "gpt-4o-mini-tts" },
+    // OpenAI retires its classic /audio/speech models (Jan 6, 2027) and legacy
+    // /audio/transcriptions models (Jan 20 / Feb 26, 2027), so only
+    // gpt-transcribe is suggested here.
+    voice: { transcription: "gpt-transcribe" },
   },
   {
     id: "openrouter-api",

@@ -38,32 +38,24 @@ still clear their stored API keys on removal.
 **Activation ladder.** `resolveExtensionActivation` resolves each component to
 an effective state with a structured reason. Install, trust, and enable stay
 three steps by default; one confirmation may cover the install and the trust,
-or all three, and the journal still holds each step as its own event (built).
-**Install and trust** is on a Marketplace, npm, local-folder, or
-standalone-skill preview; the command carries `trust: true`, the host installs,
-then appends the trust in the same call, so the journal holds the install and a
-separate `source-trust-changed`. **Install, trust and turn on** covers any
-plugin or connector and not only a provider driver
-(maintainer decision, 2026-11-12): the install command also carries
-`enable: true`, and after the trust the host turns on the package and each of
+or all three (maintainer decisions, 2026-11-12 and 2026-11-13; built), and the
+journal still holds each step as its own event. The `install-package` command
+carries `trust: true` and `enable: true`: the host installs, appends the trust
+as a separate `source-trust-changed`, and then turns on the package and each of
 its components, journaled as the package's switch and one switch per
 component. A switch never lifts a hold, so a component held for review or
 admission stays held. The command schema refuses `enable` without `trust`, and
-a refused trust turns nothing on. It is offered beside the other two on a
-Marketplace, npm, or local-folder preview, and the Library's reviewed plugin
-leads with it and keeps **Install only**; Trust and Turn on stay separate
-commands for a person who wants the steps apart. The same one confirmation
-covers a standalone skill and a server the person adds directly (maintainer
-decision, 2026-11-13; built): `install-skill` carries the same `trust` and
-`enable`, its preview offers **Install, trust and turn on** beside Confirm
-install and Install and trust, and adding a server sends the one-step install
-itself (Connectors and user-added MCP servers, below). Trust rules are
+a refused trust turns nothing on. Adding an MCP server or connecting a connector
+sends the one-step install itself, and **Add only** leaves Trust and Turn on as
+the person's own steps ([Connectors and user-added MCP
+servers](connectors.md#connectors-and-user-added-mcp-servers)). A skill found in
+a folder has no install: its row in Settings keeps **Review**, **Trust** and its
+switch apart. Trust rules are
 unchanged: a signed package
 pins its publisher key at that trust, and if the trust is refused the
-package stays installed and untrusted. Choice: both one-step forms are offered
-for a new install only, never an update, because an update keeps the package's
-trust decision and a changed digest deserves its own look; a person who wants
-the update trusted already has **Trust source**.
+package stays installed and untrusted. Choice: the one-step form is for
+a new install only, never an update, because an update keeps the package's
+trust decision and a changed digest deserves its own look.
 A component is active only when
 the package is installed, its source is trusted, the plugin master switch and
 the component switch are enabled, compatibility passes, and host, mode,
@@ -485,8 +477,8 @@ that is not yet effective for the thread is refused and never reaches the model.
   and subject to ordinary sandbox and approval policy. Structured extension or
   plugin references cannot install, trust, enable, elevate, or bypass policy.
   The three steps stay separate by default; one confirmation may cover the
-  install and the trust, or all three (built: **Install and trust** and
-  **Install, trust and turn on** beside **Confirm install**), and the journal
+  install and the trust, or all three (built: adding an MCP server or connecting
+  a connector does all three), and the journal
   still holds each step as its own event.
   A forge adapter an integration registers through its host port
   (`registerForgeAdapter`) follows the same ladder: it is refused at

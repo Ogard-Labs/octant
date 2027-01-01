@@ -21,13 +21,14 @@ SQLite server (`apps/server`), a shared React renderer (`apps/web`, used by
 both desktop windows and paired browsers), an Expo companion phone app
 (`apps/mobile`), and a headless CLI (`packages/cli`). Everything the person
 cares about — Projects, threads, memory, event history, credential references,
-layouts — stays on the host machine. Artifact versions are the one exception
-once sync is enabled: they are copied into a folder or bucket the person owns.
-They may also be kept on an Octant Connect server the person chooses, locked so
-that whoever runs it cannot read them (maintainer decision, 2026-12-27:
-[Connect artifact library](design/connect-artifact-library.md)). No
-readable copy ever goes into an Octant-operated cloud. The event journal never
-leaves the host. See [Persistence](#persistence).
+layouts — stays on the host machine, apart from what the person chooses to
+sync, move or share. Synced artifact versions are copied into a folder or bucket
+the person owns. They may also be kept on an Octant Connect server the person
+chooses, locked so that whoever runs it cannot read them (maintainer decision,
+2026-12-27: [Connect artifact library](design/connect-artifact-library.md)). No
+readable copy of an artifact, a thread or a Project goes into an Octant-operated
+cloud, except a [link the person publishes](design/canvas-public-links.md). The
+event journal never leaves the host. See [Persistence](#persistence).
 
 ### Product principles
 
@@ -80,8 +81,8 @@ stands.
    steps. Octant holds back what a native app would allow only for the hard
    lines below, the first-run rule that a new thread never starts at Full
    access (principle 3), protected provider-account credentials
-   ([Security and authority](#security-and-authority)), and Chat, a mode of
-   Octant's own with no folder and no shell. _Rationale (compared 2026-10-31):_
+   ([Security and authority](#security-and-authority)), and a thread without a
+   folder, which has no shell. _Rationale (compared 2026-10-31):_
    Claude Code and Codex both offer bypass/full-access modes, automatic
    approval reviewers, and native subagents; making Octant stricter than the
    tools it hosts removes the reason to run them here, while Octant still keeps
@@ -91,11 +92,12 @@ stands.
 
 **Hard lines.** No setting, guardrail level, or reviewer turns these off:
 
-- No telemetry, no usage data, no Octant cloud; nothing leaves unless the
-  person sent it or chose where it goes.
-- Octant stores no forge token, never journals a secret value, and redacts
-  secrets from logs, the journal, and exports. Credentials reach a provider
-  only through the credential broker; Octant never injects ambient keys.
+- No telemetry, no usage data, and no cloud account that Octant needs; nothing
+  leaves unless the person sent it or chose where it goes.
+- Octant stores no forge token for Git or pull request work, never journals a
+  secret value, and redacts secrets from logs, the journal, and exports.
+  Credentials reach a provider only through the credential broker; Octant never
+  injects ambient keys.
 - Updates are signed and verified; anything unverifiable is refused.
 - Authority is checked on the host before any side effect; a phone or web
   client never exceeds what the person allowed on the host.
@@ -104,8 +106,8 @@ stands.
   force-push, with who allowed it.
 - An agent never force-pushes on its own initiative: only when the person asked
   for it, or under a standing setting the person turned on.
-- An agent never marks a thread Done, and a spend ceiling the person set holds
-  at every level.
+- An agent settles a thread only under the checks a person's own Settle passes,
+  and a spend ceiling the person set holds at every level.
 - Plan access is read-only. That is the definition of Plan, not a guardrail: in
   Plan an agent may look and propose, and changes nothing in the workspace (the
   Code checkout or the Work folder), on the host, or in the outside world.
@@ -121,11 +123,181 @@ stands.
   `create` and `revise`), because a Canvas changes only the thread's own
   document, never the checkout, the host, or the outside world; publishing,
   sharing, the artifact mirror, and replica sync of a Plan thread's Canvas stay
-  refused ([Canvas](design/canvas.md)).
+  refused ([Canvas](design/canvas.md)). The person may save a copy of it to a
+  folder of their own; the agent may not. The host does not allow that copy yet.
+
+The lines on the cloud, forge tokens and settling, and the person's own copy of
+a Plan thread's Canvas, have had these words since 2027-01-01 (maintainer
+decision). _Rationale:_ the public Octant Connect, connectors that keep their own
+GitHub sign-in, and agents that settle threads were decided after the earlier
+words, which no longer said what Octant does.
 
 Every other product rule that limits what a person or an agent may do is a
 default: on out of the box, lowerable by the person, and journaled when
 lowered.
+
+### What binds
+
+The first line here that answers a question settles it. It covers what Octant
+does, allows, asks, stores and sends. [DESIGN.md](../DESIGN.md#what-binds) has its
+own order for the look.
+
+1. **A hard line.** The list above is the whole list, whatever another page calls
+   a hard line. Only the maintainer changes its words.
+2. **A dated maintainer decision.** Where two cover the same point the newer one
+   stands, and the change that notices it corrects the older text.
+3. **A principle** above.
+4. **A rule with its reason beside it,** while the reason holds.
+5. **A settled pattern** below.
+6. **Everything else describes today,** and a change corrects it. A rule that
+   refuses, asks or protects is never only a description: it stands until a change
+   says why it goes.
+
+A section marked as a proposal settles nothing until the maintainer approves it.
+Where a page and the code disagree, this order says which one is wrong. A rule
+about permission, privacy, money or stored data is never loosened to match the code.
+
+### Settled patterns
+
+Most choices in a new feature have been made before. These are the usual answers.
+Follow them without asking. They undo nothing that is decided: a page that differs,
+with a date or a reason, wins. An older difference that has neither stays until a
+change gives it a reason or removes it. A new one needs its reason from the start.
+
+**Who decides**
+
+- **A device the person paired at Full is the person.** It does what a window on
+  the host does, and the journal names it. What stays at the computer stands under
+  [What stays on the host](design/remote-client-authority.md#remote-client-authority-and-pairing)
+  or on its own page. A device at a lower level, an agent, a routine and another
+  computer get only what the person gave them.
+- **Only the person sets** levels, roles, limits, grants and standing permissions.
+  Each change is journaled. The host reads a standing permission again at each act, and
+  never takes it from the caller. A running turn may keep the level it started with.
+- **Work an agent starts runs at its own level or lower.** More takes the person,
+  on a card or in the limits they set
+  ([Coordinator threads](design/coordinator-threads.md)). A message to a thread that
+  exists is no new work: that thread keeps its own level, and only Strict asks
+  ([Thread messaging](design/thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+- **The nearest choice wins:** the thread, then its Project, then Settings, then
+  what Octant ships with. Where nothing is set, the next one out counts. A cap or a
+  ban holds everything under it
+  ([A Project's highest level](design/approvals.md#a-projects-highest-level)).
+- **What the person named is never swapped.** A model, an account or a service that
+  cannot be used waits or is refused, with the reason. Octant moves on only along a
+  list the person set, or to an account they named for that thread, and says so
+  ([Accounts](design/provider-registry.md#driver-policy-catalog-and-accounts)).
+
+**Asking**
+
+- **Outside Strict, Octant's own tools do their work without a card.** Commands
+  follow the thread's level, and the provider's sandbox and modes decide the rest.
+  Under Strict, below Full access, they ask. Plan refuses what changes something.
+  A tool that asks anyway says so on its page
+  ([Approval policies](design/approvals.md#approval-policies)).
+- **An ask waits.** It ends when someone answers or the work it belongs to ends, never
+  because time passed. Outside Strict, a new ask does not end because others wait
+  either. Only a live secret, a sign-in or the host's own authority sets a time.
+- **An answer covers what the card showed,** and the card says how far it reaches. An
+  answer kept for a Project can be seen and taken back. If what was shown has
+  changed, Octant asks again. An approval is answered by the person, or by the
+  reviewer the level names, and never by another agent. A secret is given by the
+  person alone. A reviewer's answer covers one call.
+- **The person's own act is its own approval.** What can be taken back runs at once
+  and offers Undo. What cannot, and what goes to another service, asks once; a form or
+  a button that says what is sent and where is that ask. A thread's level changes in
+  one click and is journaled, and the first Full access asks.
+
+**Something new**
+
+- **A new switch starts off** when it lets Octant, by itself, spend, open something to
+  others, hand over a credential or delete, or when it is experimental. A switch added
+  to something that already runs starts as that runs today. What an agent may do at its
+  access level is not covered here. What is on or off today stays as it is.
+- **A new setting stores only a real choice.** It is an optional field, and a missing
+  value means the default, so a changed default reaches everyone who never chose, and
+  nobody who did. Most older settings were saved with their default filled in, so
+  changing one of those also needs a step for the stores in use.
+- **A limit is a setting,** with today's value as its default, under
+  [Limits](design/settings.md#groups-and-pages) or beside what it bounds. It is fixed
+  only to protect a hard line or the integrity of stored data, with the reason beside
+  it. A new count of what an agent does in one turn holds only under Strict.
+  Lowering a limit removes nothing already kept, unless its page says so and the
+  person is asked first.
+- **Money is stated as known.** Measured, estimated and unknown are told apart, and
+  unknown is never zero. A price in advance needs a known rate and a known length
+  ([Spend ceilings](design/provider-usage.md#spend-ceilings-and-accounting)).
+- **A new call off the computer** needs the maintainer's request. It goes where the
+  person chose or starts off, sends only what it needs, and stands in the
+  [traffic inventory](design/host-protocol.md#local-first-traffic-inventory).
+
+**When something is missing or fails**
+
+- **Not sure means no.** An authority or an answer that cannot be read counts as the
+  stricter one. A setting nobody set has its default. A fact nobody reported is
+  unknown, and is said to be.
+- **No weaker way instead.** Without a required protection Octant refuses and says why.
+- **Never twice by itself.** When Octant cannot prove whether something happened, it
+  says so and the person decides. Work a restart cut off goes on by itself only when
+  no step is in doubt, and missed work runs at most once
+  ([Recovery](design/journal-and-replay.md#diagnostics-recovery-and-reads)).
+- **A part is never shown as the whole.** At a limit Octant says what is missing, or
+  refuses the whole.
+- **A refusal never tells** that something exists which the caller may not see.
+
+**What is kept**
+
+- **Nothing is deleted unless the person asked.** Cleanup that runs by itself is a
+  named exception on its page, which says what does not come back
+  ([Data lifecycle](design/thread-data.md#data-lifecycle)).
+- **Long text stays out of the journal,** in a store a purge can reach, unless the
+  owning page names it.
+- **Unsent words stay where they were typed.** Read marks, pins and order follow the
+  person.
+- **Outside content marks the thread that reads it,** and the work it starts. At Full
+  access the mark adds no question. Below it, the mark adds one under Strict, for the
+  Octant Harness's own tools, before a reviewed
+  workflow command, for an automation a text conversation sets up, and where
+  [Octant Shield](design/shield.md#octant-shield-1) would otherwise allow something that
+  reaches out or cannot be undone. Any other place says so on its page
+  ([Untrusted content](design/thread-data.md#untrusted-content-taint)).
+
+**Where it goes**
+
+- **A new feature joins a place that exists,** uses the words and states that exist, and
+  has one owning page. Its setting stands on the
+  [page of what it changes](design/settings.md#groups-and-pages).
+- **What is handed to Octant becomes a draft.** A link, a selection or a failing check
+  fills the message box. The person, or a switch they turned on, sends it.
+- **A rule that protects nothing goes,** or becomes a default the person can change.
+  [When to ask](#when-to-ask-the-maintainer) still holds for it. Old records still
+  open.
+- **Stored shapes and published names** follow
+  [Changing a stored shape](design/journal-and-replay.md#changing-a-stored-shape) and
+  [Changing what crosses versions](design/host-protocol.md#changing-what-crosses-versions).
+
+### When to ask the maintainer
+
+Ask when the answer would:
+
+- change a hard line, or settle how one is read;
+- undo or narrow a dated decision, or choose between two whose dates do not settle it;
+- approve a section marked as a proposal;
+- let an agent do without the person what it asks for today, unless the level or the
+  answer the person chose already allows it;
+- let a credential reach something new, or weaken a sandbox;
+- add an ask at Full access, or an ask or a refusal outside Strict that the person
+  cannot lift and that neither a hard line nor a pattern above calls for;
+- change a default for people who already use Octant;
+- start spending in the background, send data to a new place, or rely on a new account,
+  service or dependency;
+- delete or rename stored data, or add a cleanup that runs by itself;
+- take away something a person can do today;
+- settle something consequential that neither the order nor a pattern answers.
+
+Ask once, with a recommendation, and group what belongs together. The order above
+answers the rest. Say in the pull request which rule settled a choice when a reader
+could have expected another.
 
 ### Package invariants
 
@@ -306,9 +478,10 @@ tool grants whenever a thread opens, moves or resumes.
 A thread's resources determine what the host can offer.
 
 - **No folder.** A thread can use Project memory and approved research
-  tools. It has no filesystem, shell, Browser or board. Scheduled routines
-  support intervals, weekly schedules and one-time follow-ups. File arrivals
-  and integration events cannot trigger them (maintainer decision, 2026-12-11).
+  tools. It has no filesystem, shell or board. Its Browser opens Private pages
+  only. In a Project, scheduled routines support intervals, weekly schedules
+  and one-time follow-ups. File arrivals and integration events cannot trigger
+  them (maintainer decision, 2026-12-11).
 - **Folder grant.** The Project supplies a folder. With **No Project** the
   host can create a private scratch folder at
   `~/.octant/scratch/<date>-<slug>-<id>` and later promote it in place.
@@ -353,9 +526,11 @@ Owning topic specifications:
 
 ### Project memory
 
-Project memory reaches threads bound to that Project. Agent proposals carry
-provenance and require the person's confirmation (on desktop or paired browser)
-before writing.
+Project memory reaches threads bound to that Project. Agent writes carry
+provenance. They apply without asking at Full access, and below it while the
+Project setting **Agents may write Project memory without asking** is on, its
+default (maintainer decision, 2026-12-07). Otherwise the person confirms the
+exact change before it is written. Plan refuses every agent write.
 
 [Project memory](design/memory.md#project-memory).
 
@@ -496,9 +671,12 @@ so engineering effort matches real protocol depth:
   setup outside Strict, Plan and the host sandbox can use them.
 - **Provider subscription sign-ins stay with each provider.** The proposed
   `Subscription sign-in inside the provider's terms` design is retired
-  (maintainer decision, 2026-12-11); Octant never mints or copies provider
-  subscription tokens and relies on each provider's own sign-in flow or API
-  keys in the credential broker.
+  (maintainer decision, 2026-12-11); a provider runtime such as Claude Code
+  signs in through its own flow, and Octant never mints or copies its
+  subscription tokens. API keys stay in the credential broker. For OpenRouter
+  and a ChatGPT plan the host can also run the [sign-in those services offer
+  apps](design/provider-runtimes.md#subscription-sign-in-dialects) and keep the
+  key or grant in the broker.
 
 Owning topic specifications:
 
@@ -642,7 +820,11 @@ The host checks authority before every side effect. The guardrail level and
 optional Strict govern tools and runtimes, the authenticated principal sets the
 ceiling, and the credential broker handles secrets. A server's self-reported
 `readOnlyHint` is never trusted and is not used to pre-suggest Plan read-only
-marks (maintainer decision, 2026-12-11).
+marks (maintainer decision, 2026-12-11). A [connector
+app](design/connectors.md#connector-apps) is the one exception: a tool it calls
+that declares itself read-only runs without a prompt, and any other asks the
+person. In Plan the exception does not hold: an app's call is judged as the agent's
+own is.
 
 **Linked machines and paired devices for one person (maintainer decision,
 2026-12-11).** Octant commits to a simpler one-person model across any number
@@ -725,17 +907,19 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   client may disconnect. This uses signed thread actions between linked
   computers and requires no shared checkout or transfer of a running thread.
   See [Workers on linked computers](design/coordinator-threads.md#workers-on-linked-computers).
-- **Octant Connect finds and carries, and grants nothing.** A person may run one
-  small service of their own and sign their computers and apps in to it with an
-  email code, a passkey or a provider such as Google. They accept each new
-  device once, by typing the digits on its screen on a computer they already
-  use, and it then has all their computers. Those computers sign who is accepted
-  between them. The service keeps that list, the names of what is signed in and
-  the public keys of passkeys. It carries a device's encrypted connection to a
-  computer while away and optionally keeps their profile and [signed thread
+- **Octant Connect finds and carries, and grants nothing.** A person may sign
+  their computers and apps in to one small service, the public one that Ogard
+  Labs runs or one of their own, with an email code, a passkey or a provider
+  such as Google. They accept each new device once, by typing the digits on its
+  screen on a computer they already use, and it then has all their computers.
+  Those computers sign who is accepted between them. The service keeps that
+  list, the names of what is signed in and the public keys of passkeys. It
+  carries a device's encrypted connection to a computer while away and
+  optionally keeps their profile and [signed thread
   settings](design/octant-connect.md#thread-settings) separately. It can keep their
-  [artifacts](design/connect-artifact-library.md) in step, locked so that it cannot
-  read them. An email code or a provider alone shows no name and changes nothing on
+  [artifacts](design/connect-artifact-library.md) in step and [share one with named
+  people](design/connect-shared-artifacts.md), locked so that it cannot read
+  them. An email code or a provider alone shows no name and changes nothing on
   the account until the new device is accepted. Whoever runs the service can read the
   rest of what it keeps. It cannot accept, pair, approve or open a computer. Without
   it Octant has no account and everything works as before. See [Octant
@@ -802,23 +986,23 @@ desktop and paired browser.
 
 ## Package map
 
-| Package                   | Responsibility                                                                                                                                                                                                                     | Depends on                                                                     |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                                                                 | `effect`                                                                       |
-| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                                                               | contracts, theme                                                               |
-| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                                                                        | contracts                                                                      |
-| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                                                            | contracts, `effect`                                                            |
-| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader                                             | contracts, `yaml`                                                              |
-| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)                                                | —                                                                              |
-| `packages/push-sender`    | Sends checked and encrypted phone notifications to Apple and Google with an app's push keys; shared by the server and Octant Connect                                                                                               | contracts, domain                                                              |
-| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                                                                 | contracts, domain                                                              |
-| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                                                                    | contracts, host-runtime                                                        |
-| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                                                                  | contracts, domain, plugin-host, host-runtime, provider-sdk, push-sender, theme |
-| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                                                                  | contracts, domain, host-runtime                                                |
-| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                                                                     | client-runtime, contracts, domain, plugin-host, theme                          |
-| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                                                                   | client-runtime, contracts, domain                                              |
-| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                                                                       | contracts, domain                                                              |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them, optional profile and thread settings sync, locked artifacts, and phone notifications for computers without a push key | contracts, domain, push-sender                                                 |
+| Package                   | Responsibility                                                                                                                                                                                                                                                        | Depends on                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                                                                                                    | `effect`                                                                            |
+| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                                                                                                  | contracts, theme                                                                    |
+| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                                                                                                           | contracts                                                                           |
+| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                                                                                               | contracts, `effect`                                                                 |
+| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader                                                                                | contracts, `yaml`                                                                   |
+| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)                                                                                   | contracts, domain                                                                   |
+| `packages/push-sender`    | Sends checked and encrypted phone notifications to Apple and Google with an app's push keys; shared by the server and Octant Connect                                                                                                                                  | contracts, domain                                                                   |
+| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                                                                                                    | contracts, domain, provider-sdk                                                     |
+| `packages/cli`            | `octant` binary: headless host and service manager, terminal agent client, pairing, settings, Projects, Connect, MCP, diagnostics, `web` launcher, artifact install                                                                                                   | client-runtime, contracts, domain, host-runtime, theme                              |
+| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                                                                                                     | cli, contracts, domain, plugin-host, host-runtime, provider-sdk, push-sender, theme |
+| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                                                                                                     | cli, client-runtime, contracts, domain, host-runtime                                |
+| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                                                                                                        | client-runtime, contracts, domain, plugin-host, theme                               |
+| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                                                                                                      | client-runtime, contracts, domain, theme                                            |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves; Ogard Labs runs one beside the public Octant Connect)                                                                                                                    | contracts, domain                                                                   |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them, optional profile and thread settings sync, locked artifacts and sharing them with named people, and phone notifications for computers without a push key | contracts, domain, push-sender                                                      |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -862,14 +1046,13 @@ Windows:
   Keychain integration, iOS Simulator workbench (`describe-ui` and
   tap-by-element), Android emulator pane, Computer use, and signed updates.
 - **Linux** ships the desktop shell for x64 and ARM64, AppImages with a signed
-  feed, `.deb` packages, Bubblewrap confinement for providers, tools, MCP
-  servers, and Canvas export workers, and headless server / Server Project
-  support.
+  feed, `.deb` packages, Bubblewrap confinement for providers, tools and MCP
+  servers, and headless server / Server Project support.
 - **Windows** ships Full access with Job Object process-tree reaping, provider
   turns below Full access using each provider's own approvals (with no Octant
   sandbox claimed), packaged signed installer update handoff, AppContainer
-  confinement for Octant's confined MCP servers and Canvas export workers, and
-  [Windows Strict, phase 1](#windows-strict-phase-1) for Codex. Arbitrary
+  confinement for Octant's confined MCP servers and Strict Codex catalog reads,
+  and [Windows Strict, phase 1](#windows-strict-phase-1) for Codex. Arbitrary
   Windows shells and non-Codex CLIs below Full access are not boxed in
   AppContainer — claiming or forcing brittle containerization over arbitrary
   Windows CLIs is dropped.
@@ -909,7 +1092,8 @@ Windows:
   signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
   Connect (`apps/connect`: one optional sign-in and one accept for each device to
   have all the person's computers, at home and away, optionally sync the profile,
-  thread settings and locked artifacts, and [phone
+  thread settings and locked artifacts, optionally [share an artifact with named
+  people](design/connect-shared-artifacts.md), and [phone
   notifications](design/octant-connect.md#phone-notifications) without an
   account). Ogard Labs runs one public Connect at `connect.octant.sh` (maintainer
   decision, 2026-12-27), [the address Octant comes
@@ -920,9 +1104,9 @@ Windows:
   recovery screen, and opt-in user-owned artifact mirror and replica sync.
 
 The earlier 2026-11-12 **Scope hold** is retired (maintainer decision,
-2026-12-11). Active planned tracks — including full Bots (registry, home
-Projects, unattended jobs, channel bots), linked-machine
-simplification, plugin extraction, and maintainer live smokes — live in Linear.
+2026-12-11). Active planned tracks — full Bots (registry, home Projects,
+unattended jobs, channel bots), checks of the one kind of thread, and maintainer
+live smokes — live in Linear.
 
 **Out of scope and retired.** The following are explicitly out of scope and
 require an approved design change to revisit:
@@ -935,7 +1119,8 @@ require an approved design change to revisit:
   could read. A [link the person publishes](design/canvas-public-links.md) is a
   readable copy, and the approval says so. An artifact can be [shared with named
   people](design/connect-shared-artifacts.md) on the same Connect, locked in the
-  same way (maintainer decision, 2026-12-28; not built yet).
+  same way (maintainer decision, 2026-12-28; off until whoever runs the service
+  turns it on).
 - Apple physical devices and App Store Connect upload, submission, and release
   (maintainer decision, 2026-10-29: Octant drives the iOS Simulator only).
 - Groups of computers led by a hub, delegation between members, cross-member thread
@@ -965,9 +1150,8 @@ explicit maintainer action.
 Windows Strict covers Codex Work and Code turns at Full access (using Codex's
 own elevated sandbox) and Strict Codex catalog reads (using Octant's
 AppContainer launcher), alongside AppContainer confinement for Octant's
-confined MCP servers and Canvas export workers. Arbitrary Windows shells and
-non-Codex CLIs below Full access are not boxed in AppContainer and remain
-refused under Strict by name.
+confined MCP servers. Arbitrary Windows shells and non-Codex CLIs below Full
+access are not boxed in AppContainer and remain refused under Strict by name.
 
 [Windows Strict, phase 1](design/windows-confinement.md#windows-strict-phase-1).
 

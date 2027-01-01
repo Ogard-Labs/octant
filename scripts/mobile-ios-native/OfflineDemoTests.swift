@@ -567,6 +567,12 @@ final class OfflineDemoTests: XCTestCase {
             case "right": control.swipeRight()
             case "up": app.swipeUp()
             case "down": app.swipeDown()
+            case "pull":
+                // Held for a moment, as a page that is refreshed by hand: what
+                // follows its bar moves only while the bar stands still.
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1)
             case "type": app.typeText(target)
             case "wait": Thread.sleep(forTimeInterval: Double(target) ?? 1)
             case "rotate":

@@ -106,12 +106,17 @@ export class ThreadNarration {
           return { status: "refused", reason: "Narration is unavailable for this turn." };
         }
 
-        const ready = readySynthesis(input.endpoint());
+        const resolution = input.endpoint();
+        const ready = readySynthesis(resolution);
         if (ready === undefined) {
           return {
             status: "refused",
             reason:
-              "Choose a provider's voice under Read aloud with in Settings › Voice, images & video first.",
+              resolution.status === "unavailable"
+                ? resolution.reason.includes("Settings › Voice, images & video")
+                  ? resolution.reason
+                  : `${resolution.reason} Choose another voice in Settings › Voice, images & video.`
+                : "Choose a provider's voice under Read aloud with in Settings › Voice, images & video first.",
           };
         }
         const target = destination(ready);

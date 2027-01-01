@@ -83,6 +83,7 @@ vi.mock("./AppearanceContext", () => ({
     preferences: state.preferences,
   }),
 }));
+vi.mock("./customThemeDraft", { spy: true });
 vi.mock("./PairedTheme", () => ({
   ThemeSourceSection: () => createElement("section", { "data-testid": "theme-source" }),
 }));
@@ -114,15 +115,28 @@ vi.mock("../ui/SegmentedControl", () => ({
     readonly selected: string;
     readonly testID?: string;
     readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+    readonly onSelect: (id: string) => void;
+    readonly optionTestID?: (id: string) => string;
   }) =>
     createElement(
       "div",
       { "data-testid": props.testID, "data-selected": props.selected },
-      props.options.map((option) => option.label).join("|"),
+      props.options.map((option, index) =>
+        createElement(
+          "span",
+          {
+            "data-testid": props.optionTestID?.(option.id),
+            key: option.id,
+            onClick: () => props.onSelect(option.id),
+          },
+          `${index === 0 ? "" : "|"}${option.label}`,
+        ),
+      ),
     ),
 }));
 
 import { AppearanceBackgroundPanel } from "./AppearanceBackgroundPanel";
+import { customThemeGrounds } from "./customThemeDraft";
 import { ThemeEditorSlot } from "./themeEditor";
 
 const roots: Root[] = [];
@@ -218,7 +232,8 @@ describe("the Appearance page", () => {
     for (const { id } of BACKGROUND_OPTIONS) {
       await press(`mobile-appearance-picture-${id}`);
       expect(state.setPicture).toHaveBeenLastCalledWith(id);
-      expect(parseAppearancePreferences(JSON.stringify({ picture: id })).picture).toBe(id);
+      const saved = JSON.stringify({ picture: id, knowsLandscapes: true });
+      expect(parseAppearancePreferences(saved).picture).toBe(id);
     }
   });
 
@@ -237,6 +252,25 @@ describe("the Appearance page", () => {
 
     const pattern = renderPanel({ preferences: { picture: "pattern-grid" } });
     expect(pattern.find("mobile-appearance-effect-halftone")).not.toBeNull();
+    expect(pattern.find("mobile-appearance-dots-row")).toBeNull();
+  });
+
+  it("offers the size of a landscape's dots where a picture has its effects", async () => {
+    const { find, press } = renderPanel({
+      preferences: { effect: { kind: "dither", cell: 3, levels: 6 } },
+    });
+    expect(find("mobile-appearance-picture-landscape-ridges-check")).not.toBeNull();
+    expect(find("mobile-appearance-effect-halftone")).toBeNull();
+    const dots = find("mobile-appearance-dots-row");
+    expect(dots?.textContent).toBe("Fine|Medium|Coarse");
+    expect(dots?.getAttribute("data-selected")).toBe("fine");
+    // The rest of the effect is kept for the background that has one.
+    await press("mobile-appearance-dots-coarse");
+    expect(state.setEffect).toHaveBeenCalledWith({ kind: "dither", cell: 6, levels: 6 });
+
+    await press("mobile-appearance-create-theme");
+    expect(find("mobile-theme-builder-dots-row")).not.toBeNull();
+    expect(find("mobile-theme-builder-effect-halftone")).toBeNull();
   });
 
   it("puts light and dark first and shows a dozen themes, with the rest behind See all", async () => {
@@ -359,6 +393,22 @@ describe("the theme editor", () => {
       }),
     );
     expect(find("mobile-theme-builder-sheet")).toBeNull();
+  });
+
+  it("works the colours out for another colour, and not for each letter of the name", async () => {
+    const { find, press } = renderPanel({});
+    await press("mobile-appearance-create-theme");
+    const worked = vi.mocked(customThemeGrounds).mock.calls.length;
+    const name = find("mobile-theme-builder-name") as HTMLInputElement;
+    const write = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    act(() => {
+      write?.call(name, "Dusk");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(find("mobile-theme-builder-preview")?.getAttribute("aria-label")).toContain("Dusk");
+    expect(customThemeGrounds).toHaveBeenCalledTimes(worked);
+    await press("mobile-theme-builder-tone-plum");
+    expect(customThemeGrounds).toHaveBeenCalledTimes(worked + 1);
   });
 
   it("keeps an unsaved theme when the phone turns light or dark", async () => {

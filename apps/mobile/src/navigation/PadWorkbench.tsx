@@ -10,6 +10,7 @@ import { StyleSheet, View } from "react-native";
 import type { TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hasActiveGroundPicture, ScreenCanvas, useTheme } from "../../design-system";
+import { sheetGround } from "../../design-system/landscape";
 import { MOBILE_COPY } from "../copy";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { InboxScreen } from "../inbox/InboxScreen";
@@ -86,7 +87,7 @@ export interface PadWorkbenchProps {
  * and Settings.
  */
 export function PadWorkbench(props: PadWorkbenchProps) {
-  const { colors, increasedContrast } = useTheme();
+  const { colors, increasedContrast, sheet } = useTheme();
   const appearance = useAppearance();
   const rail = appearance.preferences.navigation?.rail;
   const baseNavigationTheme = useNavigationTheme();
@@ -305,20 +306,18 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
-  // Docked over a picture the sidebar lets the unified workbench ground flow
-  // seamlessly through PlaceSplitHost's calibrated veil; overlaid drawers stay
-  // opaque so stage text cannot bleed behind them.
-  const translucentSidebar = hasPicture && !props.sidebar.overlays;
+  // PlaceSplitHost paints the sidebar: a veil where it is docked over a
+  // picture, and its own opaque ground otherwise.
   const sidebarTheme = useMemo(
     () => ({
       ...baseNavigationTheme,
       colors: {
         ...baseNavigationTheme.colors,
-        background: translucentSidebar ? "transparent" : colors.sidebar,
-        card: translucentSidebar ? "transparent" : colors.sidebar,
+        background: "transparent",
+        card: "transparent",
       },
     }),
-    [baseNavigationTheme, colors.sidebar, translucentSidebar],
+    [baseNavigationTheme],
   );
 
   const sidebarWidth = props.sidebar.width;
@@ -328,12 +327,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         workbench: {
           flex: 1,
           flexDirection: "row",
-          backgroundColor: hasPicture ? "transparent" : colors.canvas,
+          ...(hasPicture ? null : sheetGround(sheet)),
         },
         splitHost: { flex: 1 },
         sidebar: {
           flex: 1,
-          backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
           paddingTop: headRoom(topInset, SIDEBAR_LINE_HEIGHT),
           paddingLeft: insets.left,
         },
@@ -342,7 +340,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           backgroundColor: "transparent",
         },
       }),
-    [colors, hasPicture, insets.left, topInset, translucentSidebar],
+    [hasPicture, insets.left, sheet, topInset],
   );
 
   const sidebarBar: SidebarBarState = {
@@ -369,9 +367,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         <SidebarStack.Navigator
           screenOptions={{
             headerShown: false,
-            contentStyle: {
-              backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
-            },
+            contentStyle: { backgroundColor: "transparent" },
           }}
         >
           <SidebarStack.Screen name="list">

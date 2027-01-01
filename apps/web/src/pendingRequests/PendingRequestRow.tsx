@@ -392,7 +392,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       ? snoozedUntilWords(request.deferredUntil ?? "", props.now, timestampFormat)
       : [
           props.projectName,
-          askLine(request),
+          // Whole, never its first line alone: the line decides whether the
+          // row can answer, and what stands under a question is what it allows.
+          request.kind === "approval" ? request.text : askLine(request),
           // A worker's own mark says it where the Project's does not stand in its place.
           props.slotMark === undefined || props.coordinatorTitle === undefined
             ? undefined

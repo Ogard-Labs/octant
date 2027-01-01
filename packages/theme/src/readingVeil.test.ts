@@ -1,11 +1,10 @@
 import { AppBackgroundLandscape } from "@octant/contracts/theme";
-import type { ResolvedAppBackground } from "@octant/domain";
-import { contrastRatio } from "@octant/theme/color";
-import { frostOf } from "./frost";
-import { mixHex, paintedRoles, workspaceSurfaces } from "@octant/theme/contrast";
-import { resolveThemePresetTokens, THEME_PRESETS } from "@octant/theme";
 import { describe, expect, it } from "vitest";
+import { contrastRatio } from "./color";
+import { mixHex, paintedRoles, workspaceSurfaces } from "./contrast";
+import { frostOf } from "./frost";
 import { printLandscape } from "./landscape";
+import { resolveThemePresetTokens, THEME_PRESETS } from "./presets";
 import {
   frostVeil,
   greyAcross,
@@ -16,19 +15,6 @@ import {
   type PictureTones,
   type ReadingPage,
 } from "./readingVeil";
-
-const GROUND: ResolvedAppBackground = {
-  kind: "photo",
-  backgroundId: null,
-  backgroundUrl: null,
-  backgroundStillUrl: null,
-  backgroundLightUrl: null,
-  backgroundAnimated: false,
-  effect: { kind: "none", cell: 3, levels: 8 },
-  photoOpacity: 1,
-  scope: "everywhere",
-  coversSidebar: true,
-};
 
 /** Every page a theme paints, with the ink of its quietest words. */
 const PAGES: ReadonlyArray<ReadingPage & { readonly theme: string }> = THEME_PRESETS.flatMap(
@@ -86,16 +72,10 @@ describe("the veil a thread, a page and Settings are read on", () => {
   });
 
   it("is one for a picture nobody has read yet, and one for all that Octant draws in the theme's ink", () => {
-    expect(readingVeil(GROUND, "dark")).toBe(USUAL_VEIL);
-    const drawn: ReadonlyArray<ResolvedAppBackground> = [
-      { ...GROUND, kind: "flowing" },
-      ...(["burst", "drift", "picture"] as const).map((scene) => ({
-        ...GROUND,
-        kind: "pixels" as const,
-        scene,
-      })),
-    ];
-    for (const ground of drawn)
+    const landscape = { kind: "ridges", strength: 1, grey: false };
+    for (const ground of [{ kind: "photo" }, { kind: "pixels", landscape }])
+      expect(readingVeil(ground, "dark")).toBe(USUAL_VEIL);
+    for (const ground of [{ kind: "flowing" }, { kind: "pixels" }])
       expect([readingVeil(ground, "dark"), readingVeil(ground, "light")]).toEqual([90, 80]);
   });
 

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { fieldPaint } from "./fieldPaint";
 import { Text, TextInput } from "./Text";
 import type { ProviderModelOption, ProviderModelOptionValues } from "@octant/contracts";
 import { Icon } from "./Icon";
@@ -102,7 +103,7 @@ function groupModelOptions(options: ReadonlyArray<ModelOption>): ReadonlyArray<P
 }
 
 export function ModelPickerSheet(props: ModelPickerSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { modelPreferences: preferences, onApply, onChangeValue } = props;
   const [{ query, filter }, setSearch] = useState<ModelSearch>(emptySearch);
   const { visible: open, search } = props;
@@ -463,12 +464,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
           {showSearch || showApply ? (
             <View style={styles.footer}>
               {showSearch ? (
-                <View
-                  style={[
-                    styles.search,
-                    { borderColor: colors.edge, backgroundColor: colors.control },
-                  ]}
-                >
+                <View style={[styles.search, fieldPaint(colors)]}>
                   <Icon color={colors.textSecondary} name="search" size={18} />
                   <TextInput
                     accessibilityLabel={t("Search models")}
@@ -576,8 +572,6 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingHorizontal: 12,
     minHeight: target,
-    borderRadius: radii.sm,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   input: { flex: 1, fontSize: typography.detail.fontSize, paddingVertical: space.sm },
 });

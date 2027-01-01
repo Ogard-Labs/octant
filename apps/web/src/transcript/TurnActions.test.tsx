@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { PickerGroup } from "@octant/domain";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
+import {
+  fakeSpeechClient,
+  speechTestInstances,
+  speechTestSettings,
+} from "../voice/speechTestSupport";
 
 import { TurnActions } from "./TurnActions";
 import { turnTimeTitle } from "./TurnHeader";
@@ -125,5 +131,108 @@ describe("TurnActions", () => {
     render(<TurnActions latest onRegenerate={onRegenerate} outcome="completed" />);
     fireEvent.click(screen.getByRole("button", { name: "Regenerate response" }));
     expect(onRegenerate).toHaveBeenCalledOnce();
+  });
+
+  it("opens Voice settings from a clickable Change voice button when the saved voice is unavailable", () => {
+    const onOpenSettings = vi.fn();
+    const disabledInstance = { ...speechTestInstances()[0]!, enabled: false };
+    render(
+      <SpeechCapabilityProvider
+        client={fakeSpeechClient().client}
+        instances={[disabledInstance as never]}
+        onOpenSettings={onOpenSettings}
+        settings={speechTestSettings({ synthesis: true })}
+      >
+        <TurnActions copyValue="Answer" latest outcome="completed" />
+      </SpeechCapabilityProvider>,
+    );
+    const button = screen.getByRole("button", { name: /Change voice.*disabled/i });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(onOpenSettings).toHaveBeenCalledWith({ section: "voice", setting: "synthesis" });
+  });
+
+  it("disables Change voice without calling speak when Settings cannot be opened", () => {
+    const disabledInstance = { ...speechTestInstances()[0]!, enabled: false };
+    const { client, synthesize } = fakeSpeechClient();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={[disabledInstance as never]}
+        settings={speechTestSettings({ synthesis: true })}
+      >
+        <TurnActions copyValue="A spoken reply." latest outcome="completed" />
+      </SpeechCapabilityProvider>,
+    );
+
+    const button = screen.getByRole("button", {
+      name: /Change voice — The chosen provider is disabled/i,
+    });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(synthesize).not.toHaveBeenCalled();
+  });
+
+  it("keeps Stop reading clickable and pauses audio if the provider becomes unavailable mid-playback", async () => {
+    class FakeAudio {
+      static instances: Array<FakeAudio> = [];
+      paused = false;
+      constructor(_src: string) {
+        FakeAudio.instances.push(this);
+      }
+      addEventListener() {}
+      async play() {}
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const prevCreate = URL.createObjectURL;
+    const prevRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:reply");
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const enabledInstance = speechTestInstances()[0]!;
+      const disabledInstance = { ...enabledInstance, enabled: false };
+      const { client } = fakeSpeechClient();
+      const settings = speechTestSettings({ synthesis: true });
+      const view = render(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={[enabledInstance as never]}
+          onOpenSettings={vi.fn()}
+          settings={settings}
+        >
+          <TurnActions copyValue="A spoken reply." latest outcome="completed" />
+        </SpeechCapabilityProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Read aloud" }));
+      await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
+      expect(screen.getByRole("button", { name: "Stop reading" })).toBeVisible();
+
+      view.rerender(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={[disabledInstance as never]}
+          onOpenSettings={vi.fn()}
+          settings={settings}
+        >
+          <TurnActions copyValue="A spoken reply." latest outcome="completed" />
+        </SpeechCapabilityProvider>,
+      );
+
+      const stopButton = screen.getByRole("button", { name: "Stop reading" });
+      expect(stopButton).toBeEnabled();
+      act(() => {
+        fireEvent.click(stopButton);
+      });
+      expect(FakeAudio.instances[0]?.paused).toBe(true);
+      expect(screen.getByRole("button", { name: /Change voice/i })).toBeEnabled();
+    } finally {
+      URL.createObjectURL = prevCreate;
+      URL.revokeObjectURL = prevRevoke;
+      vi.unstubAllGlobals();
+    }
   });
 });

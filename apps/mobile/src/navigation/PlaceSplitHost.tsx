@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme, withAlpha } from "../../design-system";
+import { sheetGround } from "../../design-system/landscape";
 import { MOBILE_COPY } from "../copy";
 import { useReduceMotion } from "../ui/useReduceMotion";
 import { inspectorColumnWidth, listColumnWidth } from "./columns";
@@ -29,8 +30,9 @@ export interface PlaceSplitHostProps {
   /**
    * When true, an outer full-window ScreenCanvas sits behind the workbench so
    * docked sidebar, stage, and inspector paint calibrated translucent veils
-   * over the continuous ground instead of opaque slabs. An overlaid sidebar
-   * stays opaque so stage content never bleeds through the drawer.
+   * over the continuous ground. Otherwise the stage is the workbench's own
+   * ground and the sidebar and inspector are opaque. An overlaid sidebar is
+   * always opaque, so stage content never bleeds through the drawer.
    */
   readonly backgroundVisible?: boolean | undefined;
 }
@@ -51,23 +53,23 @@ const SLIDE_MS = 260;
  * translateX on the native driver, while docked mode animates column width.
  */
 export function PlaceSplitHost(props: PlaceSplitHostProps) {
-  const { colors, reduceTransparency } = useTheme();
+  const { colors, reduceTransparency, sidebarSheet } = useTheme();
   const reduceMotion = useReduceMotion();
   const listWidth = props.sidebarWidth ?? listColumnWidth(props.width);
   const inspectorWidth = inspectorColumnWidth(props.width);
   const hidden = props.sidebarHidden === true;
   const overlays = props.sidebarOverlays === true;
   const transparentGround = props.backgroundVisible === true;
+  const sidebarFill = sheetGround(sidebarSheet);
   const dockedSidebarFill = transparentGround
-    ? reduceTransparency
-      ? colors.sidebarVeilDense
-      : colors.sidebarVeil
-    : colors.sidebar;
+    ? { backgroundColor: reduceTransparency ? colors.sidebarVeilDense : colors.sidebarVeil }
+    : sidebarFill;
+  // Over anything but a picture the stage is the workbench's own ground.
   const stageFill = transparentGround
     ? reduceTransparency
       ? colors.stageVeilDense
       : colors.stageVeil
-    : colors.canvas;
+    : "transparent";
   const stageInset = props.stageInsetLeft ?? 0;
   const dockedShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
   const overlayShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
@@ -99,10 +101,7 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
   }, [dockedShown, hidden, overlayShown, overlays, reduceMotion]);
 
   return (
-    <View
-      style={[styles.row, { backgroundColor: transparentGround ? "transparent" : colors.canvas }]}
-      testID="mobile-place-columns"
-    >
+    <View style={styles.row} testID="mobile-place-columns">
       <Animated.View
         accessibilityElementsHidden={hidden}
         aria-hidden={hidden}
@@ -122,9 +121,9 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
         <Animated.View
           style={[
             styles.sidebarInner,
+            overlays ? sidebarFill : dockedSidebarFill,
             {
               width: listWidth,
-              backgroundColor: overlays ? colors.sidebar : dockedSidebarFill,
               borderRightWidth: StyleSheet.hairlineWidth,
               borderRightColor: colors.hairline,
             },
@@ -168,12 +167,14 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
       </Animated.View>
       {props.showInspector ? (
         <View
-          style={{
-            width: inspectorWidth,
-            backgroundColor: dockedSidebarFill,
-            borderLeftWidth: StyleSheet.hairlineWidth,
-            borderLeftColor: colors.hairline,
-          }}
+          style={[
+            dockedSidebarFill,
+            {
+              width: inspectorWidth,
+              borderLeftWidth: StyleSheet.hairlineWidth,
+              borderLeftColor: colors.hairline,
+            },
+          ]}
           testID="mobile-thread-inspector-column"
         >
           {props.inspector}

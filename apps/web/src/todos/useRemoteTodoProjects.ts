@@ -5,7 +5,7 @@ import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-thread
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
-import { pairedComputerRefreshOwner } from "../host/pairedComputerRefresh";
+import { pairedComputerRefreshOwner, PAIRED_TODO_REFRESH_MS } from "../host/pairedComputerRefresh";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -242,7 +242,7 @@ function watchComputers(
   let ready = false;
   const subscription = pairedComputerRefreshOwner(transports).subscribe(
     {
-      intervalMs: 30_000,
+      intervalMs: PAIRED_TODO_REFRESH_MS,
       order: 1,
       wantsHost: (hostId) => ready && (projectHosts === undefined || projectHosts.has(hostId)),
       sync: ({ tick }) => {

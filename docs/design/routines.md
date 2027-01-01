@@ -53,15 +53,17 @@ through the ordinary thread and turn services; a routine cannot do anything the
 thread it creates could not do. The exceptions are a follow-up and a routine
 in a thread (target policy `same-thread`, below), which create no thread and
 send each run as a turn into one existing thread. A Chat run's turn, a follow-up's included, is sent as
-the host with no window and takes Chat's host-run tool set (maintainer
-decision, 2026-11-21): the Canvas only, bound to the thread's own Chat Project
+the host with no window and takes Chat's host-run tool set: the Canvas
+(maintainer decision, 2026-11-21), bound to the thread's own Chat Project
 as the host records it (an active Chat Project, else refused) or to the thread
-alone when it is in none. That is the scope a window showing that Project
-gives, never wider, and the Canvas tool asks the person nothing, so no answer
-is borrowed from a window. Where the thread's saved session has a fixed tool
+alone when it is in none, and the video tool where that Project keeps a choice
+([Video generation](video-generation.md)). That is the scope a window showing
+that Project gives, never wider, and neither asks the person anything there,
+so no answer is borrowed from a window. Where the thread's saved session has a
+fixed tool
 catalog without the Canvas (a Codex session begun before it), the turn goes
 without the Canvas and resumes that session, since no person is there to
-choose Continue with updated tools; a person's own send still asks. Chat has no Browser, from a window or not, and the
+choose Continue with updated tools; a person's own send still asks. The Browser and the
 other window tools (Computer, the window's harness, thread dialogue, image
 generation) are keyed on the window that sends a turn, so a host-run turn
 takes none of them. A child's result delivery and a usage-limit retry into
@@ -737,7 +739,9 @@ host that could miss the handoff evidence.
   agent-settable event source and change its trigger, pause or archive one that is
   its thread's own, resume, edit, delete or run now any routine of its thread's
   Project and mode, and report its own run's result. Outside Strict none of
-  these shows a card at any level, so an edit that sets the routine disabled
+  these shows a card at any level, except setting up or changing what starts a
+  routine from outside Octant, and a change that sets work going above the
+  agent's own level (both below), so an edit that sets the routine disabled
   pauses it and a delete archives it (maintainer decision, 2026-12-07). Under
   Strict pause and archive wait for the person's card at every level, and
   resume, edit, delete and run now ask below Full access. Every change runs as
@@ -1313,9 +1317,9 @@ host that could miss the handoff evidence.
   turn, are journaled as the host's `system` actor, so the journal tells a routine's thread from one a person
   started. A browser-origin approval a routine's turn raises has no window of
   its own, so it is offered to every local window that may drive that thread's
-  browser (one bound to the routine's Project) and to the person's paired
-  devices (maintainer decision, 2026-11-12; not built yet: today local windows
-  only); answering settles only that prompt, and an "always allow" is journaled
+  browser (one bound to the routine's Project) and to a device the host's own
+  person paired (maintainer decision, 2026-11-12); answering settles only that
+  prompt, and an "always allow" is journaled
   by the answering window or device.
 - **Journal.** Definitions, revisions, lifecycle changes, occurrence claims and
   skips, runs, dispatch intents and claims, cancellations, and a run's

@@ -8,10 +8,11 @@ comments and messages still say "Machine" for a host.
 ## Control and ownership
 
 **Device**:
-A phone, browser, laptop, or desktop app used to control one host. Device
-type, renderer mode, and development tooling use the canonical host and
-authoritative store by default; an explicitly named isolated data directory is
-the documented exception.
+A phone, browser, laptop, or desktop app used to control one or more of the
+person's hosts. Device type, renderer mode, and development tooling use the
+canonical host and authoritative store by default. The documented exceptions are
+Octant Nightly, which works on its own data on macOS and Linux unless set to
+Octant's, and an explicitly named isolated data directory.
 _Avoid_: Host, environment
 
 **Host**:
@@ -24,31 +25,58 @@ A Device-local presentation context such as its active panes, layout, focus,
 and unsaved drafts. It never owns or partitions Projects, threads, or history.
 _Avoid_: Host, Project
 
-**This Mac**:
-The label for the local desktop host running the current Octant app.
-_Avoid_: Local device
+**This computer**:
+What copy calls the host: `this Mac` when the host reports macOS, and
+`that computer` or `paired computer` from a paired browser.
+_Avoid_: Host, machine, or server in copy; local device
 
-**Remote host**:
-Another paired host.
+**Paired computer**:
+Another host this Device is paired with. Code calls it a remote host.
 _Avoid_: Remote device
 
-**Station**:
-A persistent headless Linux host. Not built: the isolation tracer names it, but
-no Station is provisioned or shown in navigation.
-_Avoid_: Cloud, server container, orb
+**Paired device**:
+A phone, browser, or desktop window that the host's own person approved. A
+device without that approval in the journal is an **unproved device** and never
+acts as the person.
+_Avoid_: Linked computer
+
+**Linked computer**:
+Another of the person's computers that this host has approved directly, in
+either direction, so that one can ask the other for work.
+_Avoid_: Hub, group, paired device
+
+**Registered server**:
+A machine the person added in Settings that the host reaches over SSH. A
+**Server Project** has its folder on one, and no folder on the host.
+_Avoid_: Paired computer, linked computer
+
+**Octant Connect**:
+A service where each of a person's devices signs in once and is accepted once.
+It then has all their computers, at home and away. A sign-in alone opens none.
+Anyone can run one; **Octant Cloud** is the one Ogard Labs runs. Everything in Octant works without it.
+_Avoid_: Hub
+
+**Update channel**:
+Stable, Preview, or Nightly. The ring ids in code differ from these names:
+Preview follows the `candidate` ring, and Octant Nightly the `preview` ring.
+_Avoid_: Preview for a Nightly build
 
 ## Places work lives
 
 **Default folder**:
-The one host-wide folder Octant uses for anything nobody gave a home: the
-default Projects of Work and Code, and mirrored artifact files.
+The one host-wide folder (`~/Octant` unless changed) that holds the default
+Projects and mirrored artifact files.
 _Avoid_: Octant folder, home, scratch, projectless folder
 
 **Default Project**:
-The Work or Code Project the host provisions under the default folder so a
-thread can start without a chosen Project. An ordinary Project in every other
-respect.
+A reusable Project the host makes under the default folder when asked for one.
+An ordinary Project in every other respect.
 _Avoid_: Rootless thread, unfiled thread, projectless thread, quick task
+
+**Scratch folder**:
+The private folder the host makes for one thread started with **No Project**.
+**Turn into Project** keeps the folder and the thread.
+_Avoid_: Default folder, default Project
 
 **Plain folder**:
 A Code checkout that is the bound folder itself, with no Git repository behind
@@ -58,27 +86,84 @@ _Avoid_: Unborn checkout, detached folder, non-repo worktree
 **Project status**:
 The `STATUS.md` at the top of a Work Project folder that opted into a status
 file: where the work stands, with dated follow-ups and deadlines. The agent
-keeps it; Octant reads it into every task and backfills only what changed. Off
+keeps it; Octant reads it into every turn and backfills only what changed. Off
 by default and never offered for the default folder.
 _Avoid_: Memory, summary, changelog, Project brief
 
 **Resume brief**:
-The instruction a Work task opens with when the Project status is stale or a
+The instruction a folder thread opens with when the Project status is stale or a
 date is near: take stock, ask what happened, update the status, then proceed.
 _Avoid_: Reminder, digest, catch-up
 
-## Thread execution
+## Threads and agents
+
+**Thread binding**:
+What a thread was given to work in: nothing, a folder, or a checkout. The host
+decides from it what the thread can do. Code and some pages still write Chat,
+Work, and Code for the three.
+_Avoid_: Mode
+
+**Thread states**:
+Needs you, Working, Finished, Waiting, and Paused: the one set every list shows.
+Finished says that the latest turn ran to its end, and nothing about the work.
+_Avoid_: Done
+
+**Settled**:
+A thread put aside by a person, an explicit agent action, or a rule. A new
+message brings it back. A snoozed thread is hidden until its wake time, and an
+archived one takes no new work until restored. Code says completed.
+_Avoid_: Done, finished
+
+**Access**:
+What an agent may do without asking: Plan, Ask first, Accept edits, Auto, or
+Full access. The specifications also say guardrail level.
+_Avoid_: Mode, Strict
+
+**Strict**:
+A setting, off by default, that adds protections of Octant's own to the
+provider's, at any access.
+_Avoid_: Access, guardrail level
+
+**Outside content**:
+What a thread has read from outside, such as a web page or a tool result. The
+host marks the thread until a person clears it, and below Full access some later
+actions then ask. Code says taint.
+_Avoid_: Taint in copy
 
 **Environment**:
-The thread's current execution context and status summary.
-_Avoid_: Host, Station
+The thread's own view of where it works and what it has in hand: computer,
+folder, Git, pull requests, issues, running servers and agents, and usage.
+_Avoid_: Host
 
-**Execution capsule**:
-A protected coding environment owned by one Code thread or one writing child
-AgentRun. Not built.
-_Avoid_: Worktree, session, environment
+**Agents**:
+The agents a thread starts to help it. Code calls each a child AgentRun.
+_Avoid_: Subagents, helpers, child agents, or child runs in copy
 
-**Disposable Desktop**:
-A temporary interactive desktop leased by one thread for graphical testing and
-shared agent or user control. Not built.
-_Avoid_: Station, execution capsule
+**Coordinator**:
+A thread whose agent splits work into **worker** threads, starts them, and
+brings their questions back to the person. The **Project conversation** is a
+Project's one dedicated coordinator.
+_Avoid_: Planner
+
+**Automation**:
+A saved prompt the host starts on a schedule or an event. Code and the
+specifications call it a routine.
+_Avoid_: Routine in copy
+
+**Playbook**:
+A saved plan that a coordinator's agent carries out.
+_Avoid_: Workflow
+
+**Workflow**:
+A script that the host itself carries out, with no agent turn between the steps.
+_Avoid_: Playbook
+
+**Artifact**:
+A document, sheet, deck, board, or design that belongs to a thread or its
+Project. Code and the specifications call it a Canvas.
+_Avoid_: Canvas in copy
+
+**Disposable desktop**:
+A temporary Linux desktop leased by one thread for graphical testing. The agent
+drives it, and the person can watch or take over.
+_Avoid_: Computer

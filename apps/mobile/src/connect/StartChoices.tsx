@@ -64,7 +64,7 @@ function Choice(props: {
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
+          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceSolid,
         },
         pressed: { backgroundColor: colors.controlPressed },
         mark: { width: 32, alignItems: "center" },

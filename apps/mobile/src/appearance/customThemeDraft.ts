@@ -4,6 +4,8 @@ import {
   CUSTOM_ACCENT_OPTIONS,
   CUSTOM_SURFACE_TONES,
   GROUND_PATTERNS,
+  hasActiveGroundPicture,
+  landscapeOf,
   type CustomAccentId,
   type CustomAccentOption,
   type CustomSurfaceToneOption,
@@ -14,22 +16,46 @@ import {
   type ThemeColors,
   type ThemeScheme,
 } from "../../design-system";
+import { landscapeDot } from "../../design-system/landscape";
+import { pageGrounds, type PageGrounds } from "../../design-system/pageGrounds";
+import type { LitGrounds } from "../../design-system/tokens";
 import type { AppearancePreferences } from "./AppearanceStore";
 import { backgroundLabel } from "./lookOptions";
 
 const TINTS: ReadonlyArray<CustomTintStrength> = ["subtle", "balanced", "rich"];
 
-/** The colours a theme gives, for a preview or a swatch of it. */
+const accentStyleOf = (theme: MobileCustomTheme) => (theme.accent === "mono" ? "mono" : "colour");
+
+/** The colours a theme gives, for a swatch of it. */
 export function customThemeColors(
   theme: MobileCustomTheme,
   scheme: ThemeScheme,
   increasedContrast: boolean,
+  lit?: LitGrounds,
 ): ThemeColors {
-  return colorsForScheme(scheme, theme.accent === "mono" ? "mono" : "colour", undefined, {
+  return colorsForScheme(scheme, accentStyleOf(theme), undefined, {
     customTheme: theme,
     increasedContrast,
-    overPicture: theme.picture !== "plain",
+    lit,
+    overPicture: hasActiveGroundPicture({ picture: theme.picture }),
     surfaceStyle: theme.surfaceStyle,
+  });
+}
+
+/** What the app would stand on in a theme, and its colours there, for a preview of it. */
+export function customThemeGrounds(
+  theme: MobileCustomTheme,
+  scheme: ThemeScheme,
+  asked: { readonly increasedContrast: boolean; readonly reduceTransparency: boolean },
+): PageGrounds {
+  const kind = asked.increasedContrast ? undefined : landscapeOf(theme.picture);
+  return pageGrounds({
+    accentStyle: accentStyleOf(theme),
+    background: theme.picture,
+    chosen: kind && { kind, cell: landscapeDot(theme.effect.cell) },
+    paint: (lit) => customThemeColors(theme, scheme, asked.increasedContrast, lit),
+    reduceTransparency: asked.reduceTransparency,
+    scheme,
   });
 }
 

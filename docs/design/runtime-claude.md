@@ -275,7 +275,7 @@ renames it leaves the tool out, and Octant admits `Artifact` only in a session
 that offers it ([full built-in tool set](#full-built-in-tool-set)).
 
 Under [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)
-(maintainer decision, 2026-11-16; designed, not built), the account switch
+(maintainer decision, 2026-11-16; built), the account switch
 alone decides whether a Work or Code launch offers `Artifact`; the thread's
 Canvas or artifacts choice only points Octant's delivery instructions. The
 tool keeps every action, so Claude Design's `/design` and `/slides` run as
