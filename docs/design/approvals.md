@@ -172,8 +172,9 @@ mechanisms are:
     2. A force-push and a push to the default branch through Octant's own
        pull-request tool or Octant Harness, and a merge there while the
        Project's "Agents may merge" switch is off. An agent that replaces its
-       own branch after a rebase force-pushes, also with a lease (maintainer
-       decision, 2027-01-01). The switch is on by default,
+       own branch after a rebase force-pushes, also with a lease, and so does
+       one that asks GitHub or GitLab to rebase a branch outside a merge the
+       person allowed (maintainer decisions, 2027-01-01). The switch is on by default,
        and with it on an agent merges with no card (maintainer decision,
        2026-12-07). A GitHub or GitLab connector merge follows that switch
        too. Octant's own tool transport refuses the call when the switch

@@ -46,9 +46,85 @@ describe("forge changes a shell command makes", () => {
   });
 
   it("gh pr update-branch is a pull-request change", () => {
-    expect(forgeShellChanges("gh pr update-branch 12 --rebase")).toMatchObject([
-      { kind: "pull-request" },
-    ]);
+    for (const command of [
+      "gh pr update-branch 12",
+      "gh pr update-branch 12 --rebase=false",
+      "gh api -X PUT repos/o/r/pulls/12/update-branch",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual([
+        { kind: "pull-request", unreadable: false },
+      ]);
+    }
+  });
+
+  it("a rebase GitHub makes is a force-push, whoever's branch it names and however merges are set", () => {
+    const rebase = (change: object) => [
+      {
+        kind: "push",
+        branches: [],
+        allBranches: false,
+        force: "plain",
+        deletes: false,
+        unreadable: false,
+        forge: "github",
+        ...change,
+      },
+      { kind: "pull-request", unreadable: false },
+    ];
+    expect(forgeShellChanges("gh pr update-branch --rebase")).toEqual(rebase({}));
+    expect(forgeShellChanges("gh pr update-branch feature/mine --rebase")).toEqual(
+      rebase({ branches: ["feature/mine"] }),
+    );
+    // A number, an address and a fork's branch do not say whose branch is replaced.
+    for (const command of [
+      "gh pr update-branch 12 --rebase",
+      "gh pr update-branch -R o/r 12 --rebase=true",
+      "gh pr update-branch https://github.com/o/r/pull/12 --rebase",
+      "gh pr update-branch someone:feature/x --rebase",
+    ]) {
+      expect(forgeShellChanges(command), command).toEqual(rebase({ unreadable: true }));
+    }
+    for (const command of [
+      "gh pr update-branch --rebase",
+      "gh pr update-branch feature/mine --rebase",
+      "gh pr update-branch 12 --rebase",
+      `gh api graphql -f query='mutation { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: REBASE}) { clientMutationId } }'`,
+      `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m=REBASE`,
+    ]) {
+      const changes = forgeShellChanges(command);
+      for (const agentsMayMerge of [true, false]) {
+        expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge }), command).toBe(
+          "force-push-not-asked",
+        );
+      }
+    }
+    expect(lineOf("gh pr update-branch feature/theirs --rebase")).toBe("other-thread-branch");
+  });
+
+  it("a rebase that is part of a merge follows the merge's rule", () => {
+    for (const command of [
+      "gh pr merge 7 --rebase",
+      "gh pr merge 7 --auto --rebase",
+      "glab mr merge 12 --rebase",
+      "glab mr merge 12 -r",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellChangeSummary(changes).kinds, command).not.toContain("force-push");
+      expect(
+        forgeShellHardLine(changes, { ...threads, agentsMayMerge: true }),
+        command,
+      ).toBeUndefined();
+      expect(forgeShellHardLine(changes, { ...threads, agentsMayMerge: false }), command).toBe(
+        "merge-not-asked",
+      );
+    }
+    // Asked for on its own, it rewrites the branch whether or not the merge follows.
+    expect(
+      forgeShellHardLine(forgeShellChanges("glab mr rebase 12 && glab mr merge 12"), {
+        ...threads,
+        agentsMayMerge: true,
+      }),
+    ).toBe("force-push-not-asked");
   });
 
   it("gh pr revert is a pull-request change", () => {
@@ -301,6 +377,7 @@ describe("hard lines on a shell command nothing else reviews", () => {
     const refused = forgeShellHardLineMessage("force-push-not-asked");
     expect(refused).toContain("octant_pull_request with operation force-push");
     expect(refused).toContain("If you do not have that tool");
+    expect(refused).toContain("having the forge rebase it");
     expect(FORGE_SHELL_TOOL_REQUIRED_MESSAGE).toContain("octant_pull_request");
     expect(FORGE_SHELL_TOOL_REQUIRED_MESSAGE).toContain("If you do not have that tool");
   });
@@ -466,7 +543,6 @@ describe("an agent's own glab commands", () => {
       "glab mr update 12 --draft",
       "glab mr delete 12",
       "glab mr del 12",
-      "glab mr rebase 12",
       "glab mr subscribe 12",
       "glab mr todo 12",
       "glab mr for 3",
@@ -481,6 +557,49 @@ describe("an agent's own glab commands", () => {
         { kind: "pull-request", unreadable: false, forge: "gitlab" },
       ]);
     }
+  });
+
+  it("a rebase GitLab makes is a force-push, also through its API and a quick action", () => {
+    for (const command of [
+      "glab mr rebase",
+      "glab mr rebase 12 --skip-ci",
+      "glab mr rebase feature/mine",
+      "glab -R group/app mr rebase 12",
+      "glab api -X PUT projects/:id/merge_requests/12/rebase",
+      "glab api -X PUT projects/:id/merge_requests/12/:act --placeholder act=rebase",
+      "glab mr note 12 -m /rebase",
+      "glab mr update 12 -d /Rebase",
+      "glab api projects/:id/merge_requests/12/notes -f body=/rebase",
+      `glab api graphql -f query='mutation { createNote(input: {noteableId: "x", body: "/rebase"}) { errors } }'`,
+      "git push -o merge_request.create -o merge_request.description=/rebase origin feature/mine",
+    ]) {
+      const changes = forgeShellChanges(command);
+      expect(forgeShellChangeSummary(changes), command).toMatchObject({ forge: "gitlab" });
+      expect(kindsOf(command), command).toContain("force-push");
+      expect(kindsOf(command), command).not.toContain("merge");
+      for (const agentsMayMerge of [on, off]) {
+        expect(forgeShellHardLine(changes, agentsMayMerge), command).toBe("force-push-not-asked");
+      }
+    }
+    expect(forgeShellChanges("glab mr rebase feature/mine")).toEqual([
+      {
+        kind: "push",
+        branches: ["feature/mine"],
+        allBranches: false,
+        force: "plain",
+        deletes: false,
+        unreadable: false,
+        forge: "gitlab",
+      },
+      { kind: "pull-request", unreadable: false, forge: "gitlab" },
+    ]);
+    expect(lineOf("glab mr rebase feature/theirs")).toBe("other-thread-branch");
+    expect(kindsOf("glab mr note 12 -m '/rebase\n/merge'")).toEqual([
+      "pull-request",
+      "force-push",
+      "merge",
+      "auto-merge",
+    ]);
   });
 
   it("a glab command run with a root -R is read like one with mr -R", () => {
@@ -618,9 +737,6 @@ describe("an agent's own glab commands", () => {
         "glab api -X POST projects/:id/merge_requests/12/cancel_merge_when_pipeline_succeeds",
       ),
     ).toEqual([{ kind: "pull-request", unreadable: false, forge: "gitlab" }]);
-    expect(forgeShellChanges("glab api -X PUT projects/:id/merge_requests/12/rebase")).toEqual([
-      { kind: "pull-request", unreadable: false, forge: "gitlab" },
-    ]);
     // Reads, and writes outside merge requests, change no merge request.
     expect(forgeShellChanges("glab api projects/:id/merge_requests/12")).toEqual([]);
     expect(forgeShellChanges("glab api projects/:id/merge_requests/12/merge")).toEqual([]);
