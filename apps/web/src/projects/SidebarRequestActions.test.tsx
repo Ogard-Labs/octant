@@ -346,6 +346,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     ["a connector's tool", asking("mcp__github__delete_file · README.md")],
     ["a hidden path", asking("Bash · rm -rf [redacted path]")],
     ["files the host did not list", asking("File change · a.md, b.md and 3 more")],
+    ["a call the host cut", asking("Bash · npm te…")],
   ])("offers no Allow once where the card shows only part of it: %s", async (_case, request) => {
     const user = userEvent.setup();
     const clients = answerClients();

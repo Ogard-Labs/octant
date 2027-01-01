@@ -202,8 +202,8 @@ const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\
  * Whether a list may allow this approval: its one line, of at most `characters`,
  * says the whole call. A sentence or an agent's own title does not, since the
  * Code card may then read the call from the turn. Nor does a connector's tool,
- * whose text leaves out what it is called with, a file in Work, which is named
- * without its folder, a call of more than one line, or a line the host left
+ * whose text leaves out what it is called with, a file or folder in Work, which
+ * is named without where it is, a call of more than one line, or a line the host left
  * part of the call out of. The list must show that line uncut.
  */
 export function approvedInRow(request: ThreadPendingRequest, characters: number): boolean {
@@ -213,7 +213,8 @@ export function approvedInRow(request: ThreadPendingRequest, characters: number)
   if (tool === undefined) return false;
   const kind = toolKind(tool);
   if (kind === "other" || kind === "mcp") return false;
-  if (request.mode === THREAD_ROUTE.folder && (kind === "read" || kind === "edit")) return false;
+  const namesPath = kind === "read" || kind === "edit" || kind === "search";
+  if (request.mode === THREAD_ROUTE.folder && namesPath) return false;
   return (
     !LEFT_OUT.test(text) && text.length <= characters && text.replace(/\s+/g, " ").trim() === text
   );
