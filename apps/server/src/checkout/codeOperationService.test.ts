@@ -4172,6 +4172,26 @@ describe("CodeOperationService", () => {
       expect(fixture.ensure).not.toHaveBeenCalled();
     });
 
+    it("says a comment GitLab never confirmed may be there, so it is not sent twice", async () => {
+      const lost = gitlabFixture({ write: { status: "unavailable", reason: "unavailable" } });
+      expect(await lost.service.execute(ids.window, comment)).toMatchObject({
+        kind: "operation-failed",
+        failure: {
+          category: "unavailable",
+          message: expect.stringContaining("may already be posted"),
+        },
+      });
+      // A signed-out account is refused before anything is posted.
+      const signedOut = gitlabFixture({
+        write: { status: "unavailable", reason: "unauthenticated" },
+      });
+      expect(await signedOut.service.execute(ids.window, comment)).toMatchObject({
+        kind: "pull-request-state",
+        state: "unavailable",
+        failureCode: "auth",
+      });
+    });
+
     it("a paired device cannot create a GitLab merge request through a thread operation", async () => {
       const fixture = gitlabFixture();
       expect(
@@ -4386,6 +4406,113 @@ describe("CodeOperationService", () => {
     expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
   });
 
+  it("replaces the thread's own branch without an approval only while the Project's choice covers it", async () => {
+    const run = async (
+      options: {
+        readonly choice?: () => boolean;
+        readonly strict?: boolean;
+        readonly executionPolicy?: "full-access" | "approval-gated" | "plan";
+        readonly forgeDefault?: string | undefined;
+        readonly initiator?: "user";
+        readonly remoteBranch?: string;
+        readonly whileQueued?: () => void;
+      } = {},
+    ) => {
+      // Git asks once more when the push leaves the checkout's queue.
+      const push = vi.fn(async (input: { readonly current?: () => boolean }) => {
+        options.whileQueued?.();
+        return input.current?.() === false
+          ? { status: "rejected" as const, reason: "stale-state" as const }
+          : { status: "applied" as const };
+      });
+      const fixture = providerTurnFixture({
+        git: {
+          branchWorktree: async () => ({
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/own",
+            defaultBranch: "no",
+          }),
+          push,
+        } as never,
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(),
+          actions: {
+            defaultBranch: async () =>
+              "forgeDefault" in options ? options.forgeDefault : "development",
+          },
+        } as never,
+        projectForgeChoices: () =>
+          ({
+            comments: false,
+            defaultBranchPush: false,
+            ownBranchReplace: options.choice?.() ?? true,
+          }) as never,
+        threadStrict: () => options.strict ?? false,
+        thread: decodeThreadWithCheckout({
+          ...thread(),
+          executionPolicy: options.executionPolicy ?? "approval-gated",
+        }),
+      });
+      const ref = `refs/heads/${thread().deliveryTarget.branchIntent}`;
+      const remoteRef =
+        options.remoteBranch === undefined ? ref : `refs/heads/${options.remoteBranch}`;
+      const result = await fixture.service.execute(
+        ids.window,
+        {
+          kind: "push-git",
+          operationId: decodeCodeOperationId("66666666-6464-4646-8646-646464646464"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          gitOperationId: "67676767-6565-4656-8656-656565656565" as never,
+          remote: "origin",
+          localRef: ref as never,
+          remoteRef: remoteRef as never,
+          expectedHeadOid: "c".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: `${ref}:${remoteRef}` as never },
+          force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
+          authorization: { kind: "standing", allowedBy: "project" },
+        },
+        options.initiator === undefined ? {} : { initiator: options.initiator },
+      );
+      if (push.mock.calls.length === 0) {
+        expect(result).toMatchObject({ kind: "operation-failed" });
+        return "refused";
+      }
+      expect(push.mock.calls[0]?.[0]).toMatchObject({
+        authority: "approved",
+        force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
+      });
+      expect(result).toMatchObject({ kind: "git-mutation-state" });
+      return result.kind === "git-mutation-state" && result.state === "completed"
+        ? "pushed"
+        : "stopped in the queue";
+    };
+    expect(await run()).toBe("pushed");
+    expect(await run({ executionPolicy: "full-access", strict: true })).toBe("pushed");
+    expect(await run({ strict: true })).toBe("refused");
+    expect(await run({ executionPolicy: "plan" })).toBe("refused");
+    expect(await run({ choice: () => false })).toBe("refused");
+    // The choice is read again at the push, after Git and the forge answered.
+    let reads = 0;
+    expect(await run({ choice: () => (reads += 1) === 1 })).toBe("refused");
+    expect(reads).toBe(2);
+    // And once more when the push leaves the checkout's queue.
+    let allowed = true;
+    expect(await run({ choice: () => allowed, whileQueued: () => (allowed = false) })).toBe(
+      "stopped in the queue",
+    );
+    // A window that names the choice is held to it too: never the base branch.
+    expect(await run({ initiator: "user" })).toBe("pushed");
+    const baseBranch = thread().deliveryTarget.proposedBaseBranch;
+    expect(await run({ initiator: "user", remoteBranch: baseBranch })).toBe("refused");
+    // The branch is the default one, or nobody can tell.
+    expect(await run({ forgeDefault: thread().deliveryTarget.branchIntent })).toBe("refused");
+    expect(await run({ forgeDefault: undefined })).toBe("refused");
+  });
+
   it("pushes another worktree's branch only for a create from a named head, never forced", async () => {
     const branchWorktree = vi.fn(async () => ({
       status: "checked-out" as const,
@@ -4592,6 +4719,57 @@ describe("CodeOperationService", () => {
       }
     },
   );
+
+  it("keeps that a push made the branch only for the repository the thread's own branch is in", async () => {
+    const attached = decodeCodeCheckoutId("34343434-3434-4434-8434-343434343434");
+    const branch = "refs/heads/feature/exact";
+    const describe = vi.fn();
+    const pushFrom = async (checkoutId: typeof attached) => {
+      describe.mockClear();
+      const { service } = providerTurnFixture({
+        thread: decodeThreadWithCheckout({
+          ...thread(),
+          executionPolicy: "full-access",
+          linkedCheckouts: [
+            { label: "other", checkoutId: attached, repositoryId: `repo_${"c".repeat(64)}` },
+          ],
+        }),
+        git: {
+          push: async () => ({ status: "applied" as const, createdBranch: true as const }),
+        } as never,
+        unconfirmedSteps: { list: () => [], settle: () => "settled", describe },
+      });
+      await expect(
+        service.execute(
+          ids.window,
+          {
+            kind: "push-git",
+            operationId: ids.operation,
+            threadId: ids.thread,
+            checkoutId,
+            gitOperationId: "65656565-6565-4656-8656-656565656565" as never,
+            remote: "origin",
+            localRef: branch,
+            remoteRef: branch,
+            expectedHeadOid: "a".repeat(40),
+            expectedStateToken: "b".repeat(64),
+            confirmation: { remote: "origin", refspec: `${branch}:${branch}` },
+            authorization: { kind: "full-access" },
+          },
+          { initiator: "user" },
+        ),
+      ).resolves.toMatchObject({ mutation: "push", state: "completed" });
+    };
+    await pushFrom(ids.checkout);
+    expect(describe).toHaveBeenCalledExactlyOnceWith(
+      ids.thread,
+      { id: "65656565-6565-4656-8656-656565656565", kind: "git" },
+      expect.objectContaining({ kind: "push", remoteRef: branch, createdBranch: true }),
+    );
+    // A branch of that name in the other repository says nothing about this one.
+    await pushFrom(attached);
+    expect(describe).not.toHaveBeenCalled();
+  });
 
   it("keeps the delivery-target baseRepository in PR results while recording a renamed canonicalBaseRepository in the link registry", async () => {
     const recordObservation = vi.fn(async () => ({ status: "ignored" as const }));
@@ -5758,6 +5936,7 @@ function providerTurnFixture(
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
       | "projectForge"
+      | "unconfirmedSteps"
       | "gitlabMergeRequests"
       | "threadReadOutsideContent"
       | "standingMergeAllowance"

@@ -192,12 +192,69 @@ describe("CheckoutRuntimeWorkRecorder", () => {
         commitOid: "a".repeat(40),
       });
 
+      // One that replaced the branch on the Project's choice also keeps what it
+      // set out to replace: no card says so.
+      const replacement = checkoutRuntimeWorkStarted(
+        decodeCodeOperationCommand({
+          kind: "push-git",
+          ...scope,
+          operationId: "90000000-0000-4000-8000-000000000034",
+          gitOperationId: "90000000-0000-4000-8000-000000000035",
+          remote: "origin",
+          localRef: "refs/heads/feature",
+          remoteRef: "refs/heads/feature",
+          expectedHeadOid: "a".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: "refs/heads/feature:refs/heads/feature" },
+          force: { mode: "with-lease", expectedRemoteOid: "c".repeat(40) },
+          authorization: { kind: "standing", allowedBy: "project" },
+        }),
+      );
+      if (replacement === undefined) throw new Error("A push must start runtime work");
+      expect(recorder.open({ ...replacement, threadId })).toEqual({ status: "recorded" });
+      expect(
+        readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(replacement.id)))
+          ?.remoteStep,
+      ).toMatchObject({ replaced: { commitOid: "c".repeat(40), allowedBy: "project" } });
+
+      // Two comments sent as the host stops: one that says where it was posted
+      // and what stood there before, and one that nothing could ever look for.
+      const comment = {
+        kind: "pull-request" as const,
+        action: "comment" as const,
+        commentDigest: "d".repeat(64) as never,
+      };
+      const comments = [
+        {
+          id: decodeCodeOperationId("90000000-0000-4000-8000-000000000036"),
+          kind: "delivery" as const,
+          remoteStep: {
+            ...comment,
+            pullRequest: { owner: "octant", name: "octant", number: 7 },
+            priorMatches: 0,
+          },
+        },
+        {
+          id: decodeCodeOperationId("90000000-0000-4000-8000-000000000037"),
+          kind: "delivery" as const,
+          remoteStep: comment,
+        },
+      ];
+      for (const work of comments)
+        expect(recorder.open({ ...work, threadId })).toEqual({ status: "recorded" });
+
       reconcileCheckoutThreadRestart({
         connection,
         journal,
         reconciledAt: "2026-08-31T10:05:00.000Z",
       });
 
+      expect(
+        comments.map(
+          (work) =>
+            readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(work.id)))?.state,
+        ),
+      ).toEqual(["ambiguous", "interrupted"]);
       expect(
         readCheckoutRuntimeWork(connection, decodeCodeRuntimeWorkId(String(push.id))),
       ).toMatchObject({ kind: "git", state: "ambiguous" });

@@ -133,6 +133,7 @@ import {
   type CodeReviewFinding,
   type ThreadWithCheckout,
   type CheckoutRuntimeRemoteStep,
+  type CheckoutRuntimeWorkKind,
   type CheckoutRuntimeWork,
   type ThreadId,
   type AgentRun,
@@ -201,7 +202,11 @@ import {
   type PushBranchRefusal,
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
-import { pullRequestCommentDigest } from "./checkoutRuntimeWorkRecorder";
+import {
+  checkoutRuntimeWorkPlan,
+  pullRequestCommentDigest,
+  type CheckoutRuntimeWorkUnitId,
+} from "./checkoutRuntimeWorkRecorder";
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import {
   splitRepositoryName,
@@ -1078,7 +1083,13 @@ export interface CodeOperationGitPort {
 }
 
 type GitMutationOutcome =
-  | { readonly status: "applied"; readonly oid?: string; readonly branch?: string }
+  | {
+      readonly status: "applied";
+      readonly oid?: string;
+      readonly branch?: string;
+      /** A push that made the branch on the remote, which had none of that name. */
+      readonly createdBranch?: true;
+    }
   | {
       readonly status: "rejected";
       readonly reason?:
@@ -1939,12 +1950,13 @@ export interface CodeOperationServiceOptions {
       state: "completed" | "failed" | "interrupted",
     ) => "settled" | "not-recorded";
     /**
-     * Record on a running step's work what it will be settled by, before the
-     * step reaches the remote: a comment's pull request and prior matches.
+     * Record on a running step's work what the host learned about it: before a
+     * comment is posted, its pull request and prior matches, which it will be
+     * settled by; once a push landed, that it made the branch on the remote.
      */
     readonly describe: (
       threadId: ThreadId,
-      operationId: CodeOperationCommand["operationId"],
+      work: { readonly id: CheckoutRuntimeWorkUnitId; readonly kind: CheckoutRuntimeWorkKind },
       remoteStep: CheckoutRuntimeRemoteStep,
     ) => void;
   };
@@ -1958,9 +1970,10 @@ export interface CodeOperationServiceOptions {
     thread: ThreadWithCheckout,
   ) => ReadonlyArray<CodeMergeStandingSource>;
   /**
-   * The Project's stored choices for comments and default-branch pushes, read
-   * at each act. Absent reads neither, so a comment below Full access and a
-   * push to the default branch each need an approval for the act.
+   * The Project's stored choices for comments, default-branch pushes and
+   * replacing the thread's own branch, read at each act. Absent reads none, so
+   * a comment below Full access, a push to the default branch and a force-push
+   * each need an approval for the act.
    */
   readonly projectForgeChoices?: (thread: ThreadWithCheckout) => ProjectForgeChoices;
   /**
@@ -5628,6 +5641,15 @@ export class CodeOperationService {
         ? "allow"
         : "unauthorized";
     }
+    // And for replacing the thread's own branch on the Project's choice, which
+    // runs only where an ordinary push shows no card: at Full access, or
+    // outside Strict. Plan was refused above.
+    if (command.kind === "push-git" && command.authorization.kind === "standing") {
+      return this.#options.projectForgeChoices?.(thread).ownBranchReplace === true &&
+        (policy.decision === "allow" || this.#options.threadStrict?.(thread) === false)
+        ? "allow"
+        : "unauthorized";
+    }
     if (
       policy.decision === "prompt" &&
       this.#isApprovedTerminalContinuation(windowId, command, thread, checkout)
@@ -6289,6 +6311,19 @@ export class CodeOperationService {
           command.localRef.startsWith("refs/heads/")
             ? { branch: remoteBranch, isDefaultBranch: false }
             : undefined;
+        // A push that relies on the Project's choice never replaces the
+        // default branch, so Git and the forge say first whether this is it.
+        const ownHead =
+          command.authorization.kind === "standing"
+            ? await this.readNamedHead(
+                thread,
+                root.checkoutRoot,
+                thread.deliveryTarget.branchIntent,
+                git,
+              )
+            : undefined;
+        // Read after that answer: a switch turned off meanwhile stops this push.
+        const choices = this.#options.projectForgeChoices?.(thread);
         const decision = decidePushBranch({
           remoteBranch,
           ownBranch: thread.deliveryTarget.branchIntent,
@@ -6305,10 +6340,20 @@ export class CodeOperationService {
               : {}),
           ...(command.force === undefined ? {} : { force: command.force }),
           // The person's own click is their request; an agent's push needs an
-          // approval for this act, which a standing Full access grant is not.
-          approvedForThisAct: command.authorization.kind === "approved" || initiator === "user",
-          defaultBranchAllowedByProject:
-            this.#options.projectForgeChoices?.(thread).defaultBranchPush === true,
+          // approval for this act, which a standing Full access grant is not. A
+          // push that names the Project's choice is held to it, whoever sent it.
+          approvedForThisAct:
+            command.authorization.kind === "approved" ||
+            (initiator === "user" && command.authorization.kind !== "standing"),
+          defaultBranchAllowedByProject: choices?.defaultBranchPush === true,
+          ...(ownHead === undefined
+            ? {}
+            : {
+                ownBranchReplace: {
+                  allowedByProject: choices?.ownBranchReplace === true,
+                  isDefaultBranch: ownHead.status !== "checked-out" || ownHead.defaultBranch,
+                },
+              }),
         });
         if (decision.decision === "refuse") {
           return this.#failed(
@@ -6317,28 +6362,48 @@ export class CodeOperationService {
             pushRefusalText(decision.reason),
           );
         }
-        return this.#gitMutation(
-          command.operationId,
-          command.gitOperationId,
-          "push",
-          await git.push({
-            checkoutId: checkout.id,
-            checkoutRoot: root.checkoutRoot,
-            remote: command.remote,
-            localRef: command.localRef,
-            remoteRef: command.remoteRef,
-            confirmation: command.confirmation,
-            expectedHeadOid: command.expectedHeadOid,
-            expectedStateToken: command.expectedStateToken,
-            ...(command.force === undefined ? {} : { force: command.force }),
-            authority: command.authorization.kind === "approved" ? "approved" : "full-access",
-            executionPolicy: thread.executionPolicy,
-            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
-            ...(namedHead === undefined
-              ? {}
-              : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
-          }),
-        );
+        // Git asks again once the push leaves the checkout's queue, where it may
+        // wait behind a slow hook: a switch turned off by then stops it too.
+        const pushCurrent =
+          command.authorization.kind === "standing"
+            ? () =>
+                admissionCurrent?.() !== false &&
+                this.#options.projectForgeChoices?.(thread).ownBranchReplace === true
+            : admissionCurrent;
+        const pushed = await git.push({
+          checkoutId: checkout.id,
+          checkoutRoot: root.checkoutRoot,
+          remote: command.remote,
+          localRef: command.localRef,
+          remoteRef: command.remoteRef,
+          confirmation: command.confirmation,
+          expectedHeadOid: command.expectedHeadOid,
+          expectedStateToken: command.expectedStateToken,
+          ...(command.force === undefined ? {} : { force: command.force }),
+          authority: command.authorization.kind === "full-access" ? "full-access" : "approved",
+          executionPolicy: thread.executionPolicy,
+          ...(pushCurrent === undefined ? {} : { current: pushCurrent }),
+          ...(namedHead === undefined
+            ? {}
+            : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
+        });
+        // Kept on the push's record: only a branch this thread put on the
+        // remote is its own to replace on the Project's choice.
+        const step = checkoutRuntimeWorkPlan(command)?.remoteStep;
+        if (
+          pushed.status === "applied" &&
+          pushed.createdBranch === true &&
+          step?.kind === "push" &&
+          // Another repository of this thread may hold a branch of the same name.
+          String(command.checkoutId) === String(thread.checkoutId)
+        ) {
+          this.#options.unconfirmedSteps?.describe(
+            command.threadId,
+            { id: command.gitOperationId, kind: "git" },
+            { ...step, createdBranch: true },
+          );
+        }
+        return this.#gitMutation(command.operationId, command.gitOperationId, "push", pushed);
       }
       case "pull-git": {
         if (git === undefined || git.pull === undefined)
@@ -8402,8 +8467,12 @@ export class CodeOperationService {
         },
         new AbortController().signal,
       );
+      if (result.status === "none") return unavailable("not-found");
       if (result.status !== "updated")
-        return unavailable(result.status === "none" ? "not-found" : undefined);
+        // Any other code is from before the first edit was sent.
+        return result.code === undefined || result.code === "pr-update-unavailable"
+          ? unavailable()
+          : this.#failed(command.operationId, "failed", PULL_REQUEST_UNREAD);
       draft = result.draft;
       identity = result.pullRequest;
       if (linkedCheckoutId === undefined) {
@@ -8411,8 +8480,15 @@ export class CodeOperationService {
       }
     }
     if (changesLabels) {
+      // The text is on GitHub by now, so a label step that stops says so.
+      const afterText = (result: CodeOperationResult): CodeOperationResult => {
+        if (identity === undefined) return result;
+        if (result.kind === "pull-request-state" && result.state !== "unavailable") return result;
+        const lost = result.kind === "pull-request-state" && result.failureCode === undefined;
+        return this.#failed(command.operationId, lost ? "unavailable" : "failed", LABELS_NOT_SEEN);
+      };
       const located = await this.#locatePullRequest(command.threadId, "open", linkedCheckoutId);
-      if (located.status !== "found") return located.result(command.operationId);
+      if (located.status !== "found") return afterText(located.result(command.operationId));
       if (linkedCheckoutId === undefined) {
         await this.#recordPullRequestLink(thread, located.pullRequest);
       }
@@ -8424,8 +8500,10 @@ export class CodeOperationService {
         },
         new AbortController().signal,
       );
-      if (done === undefined) return unavailable();
-      return this.#actionResult(command.operationId, done, identity ?? located.pullRequest, draft);
+      if (done === undefined) return afterText(unavailable());
+      return afterText(
+        this.#actionResult(command.operationId, done, identity ?? located.pullRequest, draft),
+      );
     }
     // An edited pull request is still the existing one; the journaled state
     // says what GitHub holds, not which change made it so.
@@ -8484,18 +8562,22 @@ export class CodeOperationService {
       );
     // Durable before the post: a crash while posting leaves a record that
     // names the pull request and the count to compare against.
-    this.#options.unconfirmedSteps?.describe(command.threadId, command.operationId, {
-      kind: "pull-request",
-      action: "comment",
-      commentDigest: pullRequestCommentDigest(command.body),
-      ...(command.reviewThreadId === undefined ? {} : { reviewThreadId: command.reviewThreadId }),
-      pullRequest: {
-        owner: located.target.owner,
-        name: located.target.name,
-        number: located.target.number,
+    this.#options.unconfirmedSteps?.describe(
+      command.threadId,
+      { id: command.operationId, kind: "delivery" },
+      {
+        kind: "pull-request",
+        action: "comment",
+        commentDigest: pullRequestCommentDigest(command.body),
+        ...(command.reviewThreadId === undefined ? {} : { reviewThreadId: command.reviewThreadId }),
+        pullRequest: {
+          owner: located.target.owner,
+          name: located.target.name,
+          number: located.target.number,
+        },
+        ...(already.priorMatches === undefined ? {} : { priorMatches: already.priorMatches }),
       },
-      ...(already.priorMatches === undefined ? {} : { priorMatches: already.priorMatches }),
-    });
+    );
     const signal = new AbortController().signal;
     const done =
       command.reviewThreadId === undefined
@@ -8508,7 +8590,19 @@ export class CodeOperationService {
             signal,
           );
     if (done === undefined) return this.#pullRequestUnavailable(command.operationId);
-    return this.#actionResult(command.operationId, done, located.pullRequest, undefined);
+    return this.#commentResult(
+      this.#actionResult(command.operationId, done, located.pullRequest, undefined),
+      COMMENT_NOT_CONFIRMED_ON_GITHUB,
+    );
+  }
+
+  /** A comment the forge never confirmed may be there, and whoever sent it is told so. */
+  #commentResult(result: CodeOperationResult, notConfirmed: string): CodeOperationResult {
+    return result.kind === "pull-request-state" &&
+      result.state === "unavailable" &&
+      result.failureCode === undefined
+      ? this.#failed(result.operationId, "unavailable", notConfirmed)
+      : result;
   }
 
   /**
@@ -8520,7 +8614,7 @@ export class CodeOperationService {
    * count for this attempt, taken now, before it posts.
    *
    * An earlier attempt recorded without its pull request or its prior count
-   * cannot be judged and stays unconfirmed; it does not hold this one back.
+   * cannot be judged; it does not hold this one back.
    */
   async #settleEarlierComment(
     command: Extract<CodeOperationCommand, { readonly kind: "comment-pull-request" }>,
@@ -8630,10 +8724,10 @@ export class CodeOperationService {
     if (String(command.checkoutId) === String(thread.checkoutId)) {
       await this.#recordPullRequestLink(thread, located.pullRequest);
     }
-    if (actions === undefined) return this.#pullRequestUnavailable(command.operationId);
     const signal = new AbortController().signal;
-    const summary = await actions.summary(located.target, signal);
-    if (summary.status !== "read") return this.#pullRequestUnavailable(command.operationId);
+    const summary = await actions?.summary(located.target, signal);
+    if (actions === undefined || summary?.status !== "read")
+      return this.#failed(command.operationId, "failed", PULL_REQUEST_UNREAD);
     if (summary.state === "merged")
       return this.#pullRequestUnavailable(command.operationId, "already-merged");
     if (summary.state !== "open")
@@ -8739,11 +8833,11 @@ export class CodeOperationService {
     }
     return {
       status: "missing",
+      // Looking for it sends nothing, so this is a failure and not a lost answer.
       result: (operationId) =>
-        this.#pullRequestUnavailable(
-          operationId,
-          located?.status === "none" ? "not-found" : undefined,
-        ),
+        located?.status === "none"
+          ? this.#pullRequestUnavailable(operationId, "not-found")
+          : this.#failed(operationId, "failed", PULL_REQUEST_UNREAD),
     };
   }
 
@@ -9019,7 +9113,15 @@ export class CodeOperationService {
       return this.#failed(operationId, "unsupported", GITLAB_LABELS);
     // The thread's own merge request, found by its branch, as GitHub's is.
     const located = await gitlab.agentLocate(caller.windowId, thread.id, signal);
-    if (located.status !== "found") return this.#gitlabRefusal(operationId, located);
+    if (located.status !== "found") {
+      const refused = this.#gitlabRefusal(operationId, located);
+      // Nothing was sent, so the step failed; it is not one whose answer was lost.
+      return refused.kind === "pull-request-state" &&
+        refused.state === "unavailable" &&
+        refused.failureCode === undefined
+        ? this.#failed(operationId, "failed", MERGE_REQUEST_UNREAD)
+        : refused;
+    }
     const number = located.number;
     const writes: ReadonlyArray<GitlabAgentWrite> =
       command.kind === "comment-pull-request"
@@ -9044,7 +9146,11 @@ export class CodeOperationService {
       const refused = gitlabRefusalOf(
         await gitlab.agentWrite(caller.windowId, thread.id, write, signal),
       );
-      if (refused !== undefined) return this.#gitlabRefusal(operationId, refused);
+      if (refused === undefined) continue;
+      const result = this.#gitlabRefusal(operationId, refused);
+      return command.kind === "comment-pull-request"
+        ? this.#commentResult(result, COMMENT_NOT_CONFIRMED_ON_GITLAB)
+        : result;
     }
     return gitlabPullRequestState(operationId, "existing", {
       number,
@@ -10871,7 +10977,7 @@ function pushRefusalText(reason: PushBranchRefusal): string {
     case "not-own-branch":
       return "A thread pushes only its own branch. This branch is not this thread's, so nothing was pushed.";
     case "needs-the-persons-request":
-      return "A force-push needs the person's approval for this one act, and so does a push to the default branch unless this Project allows it. A standing grant does not cover either, so nothing was pushed.";
+      return "A force-push needs the person's approval for this one act unless this Project lets agents replace their own branch, and a push to the default branch needs it unless this Project allows that. Full access covers neither, so nothing was pushed.";
     case "lease-missing":
       return "A force-with-lease must name the remote head it replaces, so nothing was pushed.";
   }
@@ -10929,6 +11035,16 @@ const GITLAB_QUICK_ACTION =
 const UNOBSERVED = { status: "unobserved" } as const;
 const GITLAB_LABELS =
   "Labels on GitLab merge requests are not available in Octant yet. Nothing reached GitLab.";
+const PULL_REQUEST_UNREAD =
+  "Octant could not read the pull request on GitHub, so it stopped there. Check that GitHub can be reached and that its access is signed in, then try again.";
+const MERGE_REQUEST_UNREAD =
+  "Octant could not read the merge request on GitLab, so it stopped there. Check that GitLab can be reached and that its access is signed in, then try again.";
+const COMMENT_NOT_CONFIRMED_ON_GITHUB =
+  "GitHub did not confirm the comment, so it may already be posted. Look at the pull request before sending it again.";
+const COMMENT_NOT_CONFIRMED_ON_GITLAB =
+  "GitLab did not confirm the comment, so it may already be posted. Look at the merge request before sending it again.";
+const LABELS_NOT_SEEN =
+  "The change to the title, description or draft state is on GitHub, but Octant could not confirm the labels. Check that the repository has them and that GitHub can be reached, then change only the labels.";
 const GITLAB_CREATE_UNOBSERVED =
   "GitLab took the merge request, but Octant could not find it again. Look for it on GitLab before opening another.";
 

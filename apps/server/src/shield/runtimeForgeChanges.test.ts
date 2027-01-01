@@ -46,6 +46,34 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     expect(record.mock.calls[1]?.[0].changes[0]).not.toHaveProperty("forge");
   });
 
+  it("keeps the forge a rebase names, in a Project on the other one", async () => {
+    const record = vi.fn();
+    const projectForge = vi.fn(async () => "gitlab" as const);
+    const observer = createRuntimeForgeChangeObserver({ branches, record, projectForge });
+    await observer.observe({
+      threadId: "t",
+      command: "gh pr update-branch 12 --rebase",
+      fullAccess: true,
+    });
+    expect(projectForge).not.toHaveBeenCalled();
+    await observer.observe({
+      threadId: "t",
+      command: "git push --force && gh pr update-branch 12 --rebase",
+      fullAccess: true,
+    });
+    const rebase = [
+      expect.objectContaining({ kind: "push", force: "plain", forge: "github" }),
+      expect.objectContaining({ kind: "pull-request" }),
+    ];
+    expect(record.mock.calls.map(([input]) => [input.hardLine, input.changes])).toEqual([
+      ["force-push-not-asked", rebase],
+      [
+        "force-push-not-asked",
+        [expect.objectContaining({ kind: "push", forge: "gitlab" }), ...rebase],
+      ],
+    ]);
+  });
+
   it("flags a Full access merge only where the Project does not let agents merge", () => {
     const record = vi.fn();
     const observe = (agentsMayMerge: boolean) =>

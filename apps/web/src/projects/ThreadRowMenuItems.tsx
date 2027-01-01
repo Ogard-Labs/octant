@@ -24,6 +24,7 @@ import {
   CircleCheck,
   Mail,
   MailOpen,
+  MessageSquare,
   PanelRight,
   Pencil,
   Pin,
@@ -109,9 +110,10 @@ export function ThreadRowMenu(props: {
     (closed ? props.actions.onReopenThread : props.actions.onCompleteThread) !== undefined ||
     (snoozed ? props.actions.onWakeThread : props.actions.onSnoozeThread) !== undefined;
   // A waiting thread's answers lead its menu: they are on the row's hover card
-  // for the pointer, and here for the keyboard.
+  // for the pointer, and here for the keyboard. Where the card does not say the
+  // whole ask, Open thread takes the place of Allow once.
   const waiting = useContext(ThreadRowAskContext);
-  const answers = waiting?.ask?.answer === undefined ? undefined : waiting;
+  const answers = waiting?.ask?.deny === undefined ? undefined : waiting;
   return (
     <OctantContextMenuContent
       aria-label={`Actions for ${props.thread.title}`}
@@ -120,17 +122,27 @@ export function ThreadRowMenu(props: {
       {answers === undefined ? null : (
         <>
           <OctantContextMenuGroup>
-            <OctantContextMenuItem
-              className="thread-row-context-menu__item"
-              label="Allow once"
-              onClick={() => void answerThreadRowAsk(answers, true)}
-            >
-              <MenuContent icon={Check}>Allow once</MenuContent>
-            </OctantContextMenuItem>
+            {answers.ask?.allowOnce === undefined ? (
+              <OctantContextMenuItem
+                className="thread-row-context-menu__item"
+                label="Open thread"
+                onClick={answers.onOpen}
+              >
+                <MenuContent icon={MessageSquare}>Open thread</MenuContent>
+              </OctantContextMenuItem>
+            ) : (
+              <OctantContextMenuItem
+                className="thread-row-context-menu__item"
+                label="Allow once"
+                onClick={() => void answerThreadRowAsk(answers, "allowOnce")}
+              >
+                <MenuContent icon={Check}>Allow once</MenuContent>
+              </OctantContextMenuItem>
+            )}
             <OctantContextMenuItem
               className="thread-row-context-menu__item"
               label="Deny"
-              onClick={() => void answerThreadRowAsk(answers, false)}
+              onClick={() => void answerThreadRowAsk(answers, "deny")}
             >
               <MenuContent icon={Ban}>Deny</MenuContent>
             </OctantContextMenuItem>
