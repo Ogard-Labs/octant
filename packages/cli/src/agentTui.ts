@@ -65,6 +65,7 @@ import {
   decideAgentApproval,
   preselectedCommandHosts,
   listAgentModels,
+  startableAgentModels,
   listAgentNavigation,
   type AgentNavigationThread,
   openAgentSideChat,
@@ -1393,13 +1394,15 @@ class AgentScreen {
     } else if (this.#listing === "models") {
       this.#panel.title = " Models ";
       this.#panel.borderColor = p.border;
-      const lines = this.#models.slice(0, 9).map((model, index) => {
-        const here =
-          this.#thread !== undefined &&
-          model.instanceId === this.#thread.providerInstanceId &&
-          model.modelId === this.#thread.modelId;
-        return `${here ? "●" : "○"} ${index + 1}. ${model.displayName}  ${model.endpoint}${model.contextLimit === undefined ? "" : `  ${Math.round(model.contextLimit / 1000)}k`}`;
-      });
+      const lines = startableAgentModels(this.#models)
+        .slice(0, 9)
+        .map((model, index) => {
+          const here =
+            this.#thread !== undefined &&
+            model.instanceId === this.#thread.providerInstanceId &&
+            model.modelId === this.#thread.modelId;
+          return `${here ? "●" : "○"} ${index + 1}. ${model.displayName}  ${model.endpoint}${model.contextLimit === undefined ? "" : `  ${Math.round(model.contextLimit / 1000)}k`}`;
+        });
       this.#panelText.content = t`${fg(p.textSecondary)(lines.length === 0 ? "No enabled provider offers a model yet. Add one in Settings › Providers & Models." : lines.join("\n"))}\n${dim(fg(p.muted)("/model N switches the thread's model."))}`;
       this.#panel.visible = true;
     } else if (this.#listing === "goal") {
@@ -2120,7 +2123,7 @@ class AgentScreen {
         return;
       }
       const choice = /^\d+$/.test(argument)
-        ? this.#models[Number(argument) - 1]
+        ? startableAgentModels(this.#models)[Number(argument) - 1]
         : pickAgentModel(this.#models, argument);
       if (choice === undefined || this.#thread === undefined) {
         this.#note = "Pick a model by number from /model: /model 2";

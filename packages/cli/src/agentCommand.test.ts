@@ -875,7 +875,7 @@ describe("octant agent command line", () => {
       stderr: sink(),
     });
     expect(code).toBe(0);
-    expect(stdout.text()).toContain("no native harness session");
+    expect(stdout.text()).toContain("This thread has no Octant Harness session.");
     const opened = seen.indexOf("POST /api/shell/commands");
     const read = seen.indexOf(`GET /api/native-harness/sessions/${threadId}`);
     expect(opened).toBeGreaterThan(-1);
