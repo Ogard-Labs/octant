@@ -26,6 +26,7 @@ import {
   isAutomationMutationAllowed,
   type AutomationFollowUpThreadFacts,
 } from "@octant/domain";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -1143,6 +1144,46 @@ describe("AutomationDispatchService", () => {
     expect(session.projection.getDefinition(definition.id)?.blockedReason).toBe("project-mismatch");
     session.connection.close();
   });
+
+  it.each(["unattended", "started by the person"] as const)(
+    "fails a due run (%s) with the reason while Octant Harness is off, makes no thread and leaves the automation on",
+    async (start) => {
+      const session = openSession();
+      const definition = codeDefinition();
+      const run = claimQueuedRun(session, definition);
+      const due = session.projection.getDefinition(definition.id);
+      const code = createCodePort();
+      const dispatcher = new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: code.port,
+        work: unavailableAutomationFolderDispatchPort(),
+        capacity: alwaysAdmit(),
+        resolveFacts: () => ({
+          ...matchingFacts(definition),
+          providerRefusal: OCTANT_HARNESS_OFF_MESSAGE,
+        }),
+        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      });
+
+      await dispatcher.dispatchNow(
+        definition.id,
+        run.id,
+        start === "unattended"
+          ? undefined
+          : decodeWindowId("00000000-0000-4000-8000-000000000099"),
+      );
+
+      expect(code.create).not.toHaveBeenCalled();
+      expect(session.projection.getRun(run.id)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason: "provider-capability-mismatch", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(session.projection.getDefinition(definition.id)).toEqual(due);
+      expect(due).toMatchObject({ lifecycle: "enabled", nextDueAt: expect.any(String) });
+      session.connection.close();
+    },
+  );
 
   it("dispatches a routine on Google Antigravity personal sign-in directly now that personal sign-in limits are lifted", async () => {
     const session = openSession();

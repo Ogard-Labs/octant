@@ -25,7 +25,11 @@ export interface AutomationAuthorityLiveFacts {
    */
   readonly serverProject?: AutomationServerProjectFacts;
   readonly providerInstance: ProviderInstance | undefined;
-  /** Why the account runs no threads now though it is on, in words for the person. */
+  /**
+   * Why the account runs no threads now though it is on, in words for the
+   * person. Only the dispatch of a due run asks it: the automation itself is
+   * as sound as before, and goes on watching its files and events.
+   */
   readonly providerRefusal?: string;
   readonly providerSupportsModel: boolean;
   readonly executionProfileMatches: boolean;
@@ -136,9 +140,6 @@ export function revalidateAutomationAuthority(input: {
       "execution-profile-mismatch",
       "Execution profile revision no longer matches the definition.",
     );
-  }
-  if (input.facts.providerRefusal !== undefined) {
-    return blocked("provider-capability-mismatch", input.facts.providerRefusal);
   }
   if (
     input.facts.providerInstance === undefined ||

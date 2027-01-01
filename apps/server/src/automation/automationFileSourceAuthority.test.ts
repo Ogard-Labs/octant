@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
 import { CodexProviderInstance, FolderProject } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { captureAutomationDefinitionSnapshot } from "./automationRunIdentity";
 import { automationDefinitionFixture, AUTOMATION_TEST_IDS } from "./automationTestFixtures";
 import { resolveAutomationFileSourceAuthority } from "./automationFileSourceAuthority";
@@ -51,10 +52,12 @@ function fixture() {
   });
   let profileVersion = 1;
   let model = true;
+  let refusal: string | undefined;
   const deps = {
     hostId: "local",
     readProject: () => project,
     readProviderInstance: () => provider,
+    providerRefusal: () => refusal,
     providerSupportsModel: () => model,
     readExecutionProfileVersion: () => ({
       version: profileVersion,
@@ -62,13 +65,18 @@ function fixture() {
     }),
     readCodeCheckoutAvailable: () => false,
   };
-  const captured = resolveAutomationFileSourceAuthority(
-    deps,
-    captureAutomationDefinitionSnapshot(definition),
-    definition.createdAt,
-  );
+  const resolve = () =>
+    resolveAutomationFileSourceAuthority(
+      deps,
+      captureAutomationDefinitionSnapshot(definition),
+      definition.createdAt,
+    );
   return {
-    captured,
+    captured: resolve(),
+    resolve,
+    turnOctantHarnessOff: () => {
+      refusal = OCTANT_HARNESS_OFF_MESSAGE;
+    },
     mutations: {
       archived: () => {
         project = Schema.decodeUnknownSync(FolderProject)({
@@ -117,6 +125,14 @@ describe("file source uses ordinary routine authority", () => {
     expect(captured?.canonicalRoot).toBe("/project");
     expect(captured?.current()).toBe(true);
     expect(captured?.bindingIdentity).toContain(AUTOMATION_TEST_IDS.bindingRevision);
+  });
+  it("goes on watching while Octant Harness is off, so nothing waits for the person afterwards", () => {
+    const { captured, resolve, turnOctantHarnessOff } = fixture();
+
+    turnOctantHarnessOff();
+
+    expect(captured?.current()).toBe(true);
+    expect(resolve()?.canonicalRoot).toBe("/project");
   });
   it.each(["archived", "root", "binding", "profile", "provider", "model", "policy"] as const)(
     "invalidates the retained source after %s changes without a provider probe",

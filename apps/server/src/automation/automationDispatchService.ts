@@ -383,6 +383,12 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         this.#refuse(definition, run, revalidation.reason, revalidation.message);
         return;
       }
+      // While Octant Harness is off this run fails and the automation stays on,
+      // so there is nothing to resume once the harness is on again.
+      if (facts.providerRefusal !== undefined) {
+        this.#failRun(run, "provider-capability-mismatch", facts.providerRefusal);
+        return;
+      }
       // Checked here, not in the revalidation source polling and file arming
       // share, so a routine on a personal sign-in that does not permit
       // unattended runs keeps observing and holds each due run for explicit

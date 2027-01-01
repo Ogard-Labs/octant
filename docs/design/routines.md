@@ -633,9 +633,11 @@ host that could miss the handoff evidence.
   Octant passes at launch, never the agent's own report: an Antigravity
   instance configured with a Gemini API key or Agent Platform carries none of
   these limits ([Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity)).
-  A routine on one of Octant Harness's endpoints is blocked the same way while
-  [Octant Harness is off](native-harness.md#the-switch), with the sentence that says
-  where to turn it on, and runs again at its next time once it is on.
+  While [Octant Harness is off](native-harness.md#the-switch), a due run of a
+  routine on one of its endpoints fails with the sentence that says where to turn
+  it on, before any thread exists. The routine itself stays on and a file or event
+  trigger keeps watching, so it runs at its next time once the harness is on, and
+  Retry starts the run that failed.
   A routine runs at the level it was given, Full access included, in a thread
   or in new threads (maintainer decision, 2026-12-07): a Full access execution
   profile is eligible, no trigger caps the level, only its Project's
