@@ -33,6 +33,7 @@ import {
   mobileModeAttachmentOffer,
   mobileThreadLevel,
   mobileThreadHasDoneMark,
+  queueMobileMessage,
   readMobileNextMessages,
   readMobileThreadExternalContent,
   revokeMobileTerminalBrowserGrant,
@@ -179,9 +180,11 @@ import { ModelPickerSheet, type ModelSearch } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
 import { ComposerAttachments } from "./thread/ComposerAttachments";
+import { MobileVoiceCallBar } from "../voice/MobileVoiceCallBar";
 import { ReadAloudStage } from "../voice/ReadAloudStage";
 import { mockReadAloud } from "../dev/mobileMockReadAloud";
 import { useMobileReadAloud } from "../voice/useMobileReadAloud";
+import { useMobileVoiceCall } from "../voice/useMobileVoiceCall";
 import { useVoiceDictation } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
 import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
@@ -1810,12 +1813,33 @@ export function ThreadScreen(props: ThreadScreenProps) {
     editable: draftOpen,
     appendToDraft,
   });
+  const mobileCall = useMobileVoiceCall({
+    transport: historyOnly || offlineDemo ? undefined : transport,
+    hostLabel: hostLabel ?? t("Computer"),
+    threadTitle: selected?.title ?? t("Thread"),
+    actsAsHostPerson: standing.actsAsHostPerson,
+    permittedThread:
+      !historyOnly && !offlineDemo && composerAccess.editable && selected !== undefined,
+    onScreen: props.onScreen !== false,
+    pendingDecisions: 0,
+    recorder: voice?.recorder,
+    onSubmitTurn: async (utteranceId, spokenText) => {
+      if (transport === undefined || selected === undefined) return;
+      await queueMobileMessage({
+        transport,
+        scope: { mode: selected.mode, threadId: selected.threadId },
+        messageId: utteranceId,
+        prompt: spokenText,
+        typedByPerson: false,
+      });
+    },
+  });
   const readAloud = useMobileReadAloud({
     demo: environment.kind === "mock" ? mockReadAloud : undefined,
     thread: selected,
     transport: offlineDemo ? undefined : transport,
     enabled: !historyOnly && standing.actsAsHostPerson,
-    recording: voice?.state === "recording",
+    recording: voice?.state === "recording" || mobileCall?.view.active === true,
     onScreen: props.onScreen !== false,
   });
   const replyDetail = useThreadReplyDetail({
@@ -4310,6 +4334,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {tShared(readAloud.notice)}
                     </Text>
                   ) : null}
+                  {mobileCall === undefined ? null : (
+                    <MobileVoiceCallBar
+                      call={mobileCall}
+                      colors={{
+                        surface: colors.surfaceElevatedSolid,
+                        border: colors.glassStroke,
+                        text: colors.textPrimary,
+                        muted: colors.textSecondary,
+                        accent: colors.accent,
+                        danger: colors.danger,
+                      }}
+                    />
+                  )}
                   {settledNotice === undefined ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-thread-settled-notice">
                       {tShared(settledNotice)}
