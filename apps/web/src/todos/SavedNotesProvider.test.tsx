@@ -45,6 +45,11 @@ function adding(n: number) {
   return decodeSavedNoteCommand({ kind: "add-saved-note", ...note });
 }
 
+const deleting = (n: number) =>
+  decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: noteId(n) });
+const tagging = (n: number, tag: string) =>
+  decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId: noteId(n), tags: [tag] });
+
 describe("the window's one reader of notes and prompts", () => {
   it("reads only while something holds it, and follows the host's changes then", async () => {
     const host = fakeNoteHost([fixtureNote(1)]);
@@ -149,14 +154,36 @@ describe("the window's one reader of notes and prompts", () => {
     });
 
     it("keeps the later list when the earlier answer comes last", async () => {
-      const { host, add } = await open();
+      const { add, slowRead } = await open();
       const [first, second] = [add(1), add(2)];
       await second();
+      slowRead();
       await first();
       expect(screen.getByText("2 read")).toBeVisible();
-      // It has all there is, so it is not read once more.
-      expect(host.client.read).not.toHaveBeenCalled();
     });
+
+    it("lets go of one that was deleted before its first save was answered", async () => {
+      const { add, send } = await open();
+      const [added, deleted] = [add(1), send(deleting(1))];
+      await added();
+      await deleted();
+      expect(await screen.findByText("0 read")).toBeVisible();
+    });
+
+    it.each(["a list that was read", "an answer"])(
+      "does not bring back one that was seen in %s and deleted since",
+      async (seen) => {
+        const { host, window, add, send, slowRead } = await open(true, [fixtureNote(2)]);
+        const [added, tagged] = [add(1), send(tagging(2, "trip"))];
+        if (seen === "an answer") await added();
+        else window.rerender(<Window active host={host} revision={1} />);
+        expect(await screen.findByText("2 read")).toBeVisible();
+        await send(deleting(1))();
+        slowRead();
+        await (seen === "an answer" ? tagged : added)();
+        expect(screen.getByText("1 read")).toBeVisible();
+      },
+    );
 
     it("shows each answer as it comes in turn, before it has read again", async () => {
       const { add, slowRead } = await open();
@@ -185,8 +212,8 @@ describe("the window's one reader of notes and prompts", () => {
 
     describe.each([
       ["one added", { ...adding(3) }],
-      ["a tag", { kind: "set-saved-note-tags", noteId: noteId(1), tags: ["trip"] }],
-      ["one deleted", { kind: "delete-saved-note", noteId: noteId(1) }],
+      ["a tag", tagging(1, "trip")],
+      ["one deleted", deleting(1)],
     ])("the answer to %s", (_, change) => {
       // Another device adds, changes and deletes one meanwhile, and the list is read for it.
       it.each(["after", "before"])(
@@ -196,8 +223,8 @@ describe("the window's one reader of notes and prompts", () => {
           const { host, window, send, slowRead } = await open(true, saved);
           const answer = send(decodeSavedNoteCommand(change), read === "before");
           host.apply(adding(2));
-          host.apply({ kind: "set-saved-note-tags", noteId: noteId(4), tags: ["home"] });
-          host.apply({ kind: "delete-saved-note", noteId: noteId(5) });
+          host.apply(tagging(4, "home"));
+          host.apply(deleting(5));
           window.rerender(<Window active host={host} revision={1} />);
           await waitFor(() => expect(notes?.read).toMatchObject({ view: host.view() }));
           slowRead();
@@ -207,19 +234,23 @@ describe("the window's one reader of notes and prompts", () => {
       );
     });
 
-    it("reads again when a change is answered while the list is being read", async () => {
-      const { host, window, add, slowRead } = await open();
-      const answer = add(1);
-      host.apply(adding(2));
-      const read = slowRead();
-      window.rerender(<Window active host={host} revision={1} />);
-      await answer();
-      expect(screen.getByText("1 read")).toBeVisible();
-      await read();
-      expect(screen.getByText("2 read")).toBeVisible();
-    });
+    const ends = [{ how: "comes" }, { how: "fails", failed: new Error("Timed out.") }];
+    it.each(ends)(
+      "reads again when a change is answered during a read that $how",
+      async ({ failed }) => {
+        const { host, window, add, slowRead } = await open();
+        const answer = add(1);
+        host.apply(adding(2));
+        const read = slowRead();
+        window.rerender(<Window active host={host} revision={1} />);
+        await answer();
+        expect(screen.getByText("1 read")).toBeVisible();
+        await read(failed);
+        expect(screen.getByText("2 read")).toBeVisible();
+      },
+    );
 
-    it.each([{ how: "comes" }, { how: "fails", failed: new Error("Timed out.") }])(
+    it.each(ends)(
       "keeps the later list when the one a refusal asked for $how last",
       async ({ failed }) => {
         const { host, window, slowRead } = await open();
@@ -234,15 +265,6 @@ describe("the window's one reader of notes and prompts", () => {
         expect(now?.notes).toHaveLength(1);
       },
     );
-
-    it("keeps the answer to a change when a read from before it fails last", async () => {
-      const { host, window, add, slowRead } = await open();
-      const read = slowRead();
-      window.rerender(<Window active host={host} revision={1} />);
-      await add(1)();
-      await read(new Error("Timed out."));
-      expect(screen.getByText("1 read")).toBeVisible();
-    });
 
     it.each(["before", "after"])(
       "does not put back a list without a change, asked for %s the change was",

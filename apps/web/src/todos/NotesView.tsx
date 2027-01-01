@@ -242,23 +242,26 @@ export function NotesView(
     if (on === "row") document.getElementById(rowId(id))?.focus();
     else ({ title, text, page, make })[on].current?.focus();
   }, [focus]);
+  const [deleting, setDeleting] = useState<NoteRow>();
   /** The last thing focused in the list or the open one. */
   const focused = useRef<Element | null>(null);
   useLayoutEffect(() => {
     if (focused.current?.isConnected !== false) return;
+    const at = document.activeElement;
+    const listGone = openId === undefined && make.current === null;
+    // Not yet while there is no list to have it, or a dialog over the page has it.
+    if (listGone || at?.closest('[role="dialog"]')) return;
     // It is looked for once: whoever has gone on since is not called back.
     focused.current = null;
-    if (document.activeElement !== document.body) return;
+    if (at !== document.body) return;
     // Deleted elsewhere, and the focus went with it. The page that takes its
     // place has it as a whole: a key meant for the lost one writes in no other.
     if (openId !== undefined) setFocus({ on: "page", id: openId });
     else if (recent !== undefined) setFocus({ on: "row", id: recent.id });
     else setFocus({ on: "make", id: "" });
-  }, [openId, recent, shown]);
+  }, [deleting, openId, recent, shown]);
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
-
-  const [deleting, setDeleting] = useState<NoteRow>();
 
   const choose = useCallback((id: string) => {
     // What is said of this one is read in it, and what was said of another is over.

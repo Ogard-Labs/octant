@@ -193,7 +193,8 @@ Each list has one **list host**.
   its ordinary route. A changed note or prompt uses the same `todos` notice, since
   an older window refuses a topic it does not know. Answers can come in another
   order than they were asked for. The answer to a change is shown unless the list on
-  the page holds that change already, which the versions of its entries tell.
+  the page holds that change already, which the versions of its entries tell. Where
+  another list came in between, the list is read once more.
 - **Conflicts.** There is one journal, so nothing is merged. An edit to the
   title or notes carries the version it was made on; when the title or notes
   changed after that version it is refused as `changed-elsewhere` (a tick or a
@@ -361,7 +362,8 @@ A to-do may be started again; each start adds a link.
   both. Where it was deleted, Keep mine saves it as a new one, with its tags and
   Projects. Each choice puts the focus back in the text. When the open one is
   deleted elsewhere, the page that takes its place has the focus as a whole, so what
-  is typed on lands in no other note.
+  is typed on lands in no other note. A dialog over the page keeps the focus until it
+  is closed.
 - **Deleting one** puts the focus on the row beside it, or on New when none is
   left. Nothing brings the note back, also not a first save of it that is still on
   its way from any window. If the list host does not take the deletion, the note is

@@ -549,6 +549,34 @@ describe("writing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "New note" })).toHaveFocus());
   });
 
+  it("goes on to the page once the question about one that was deleted elsewhere is closed", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    const page = render(<Page host={host} />);
+    const first = await row(/^Note 1/);
+    act(() => first.focus());
+    await user.keyboard("{Delete}");
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    page.rerender(<Page host={host} revision={1} />);
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("article", { name: "Note 2" })).toHaveFocus());
+  });
+
+  it("has the focus again when the list host has refused the list for a while", async () => {
+    const host = fakeNoteHost([fixtureNote(1)]);
+    const page = render(<Page host={host} />);
+    await row(/^Note 1/);
+    act(() => text().focus());
+    vi.mocked(host.client.read).mockRejectedValueOnce(new TodoClientFailure("Pair again.", 403));
+    page.rerender(<Page host={host} revision={1} />);
+    expect(await screen.findByText("Pair again.")).toBeVisible();
+    page.rerender(<Page host={host} revision={2} />);
+    await waitFor(() => expect(screen.getByRole("article", { name: "Note 1" })).toHaveFocus());
+  });
+
   it("goes on to the page when the row with the focus no longer matches the search", async () => {
     const user = userEvent.setup();
     const host = fakeNoteHost([fixtureNote(1, { tags: ["trip"] })]);
