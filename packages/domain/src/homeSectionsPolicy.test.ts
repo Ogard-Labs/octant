@@ -15,6 +15,7 @@ import {
   dropHomeSection,
   dropHomeSectionAtEnd,
   hideHomeSection,
+  homeLineLeavesRoomAfter,
   homeSectionLines,
   moveHomeSection,
   resetHomeSections,
@@ -338,6 +339,17 @@ describe("dropping a section on another", () => {
     // Without b, c moves up beside a, and there is no room after it any more.
     expect(drop("a:h b:h c:h", "b", "c", "room")).toBe("place: a:h c:h / b:h");
     expect(drop("a:h b:h c:h", "b", "c", "end")).toBe("after: a:h c:q b:q");
+  });
+
+  it("finds the room after the last one on a line, as the page draws it", () => {
+    const roomAfter = (from: string, narrowest: HomeNarrowestWidth = "quarter") =>
+      arranged(from)
+        .map(({ id }) => id)
+        .filter((id) => homeLineLeavesRoomAfter(arranged(from), id, narrowest));
+    expect(roomAfter("a:f b:h c:q d:h e:h f:q | s")).toEqual(["c", "f"]);
+    // Two quarters are drawn as two halves there, and fill the line.
+    expect(roomAfter("a:q b:q c:q", "half")).toEqual(["c"]);
+    expect(roomAfter("a:q b:q c:q", "full")).toEqual([]);
   });
 
   it("takes its place from the side it came from where it cannot stand beside, as on the middle", () => {

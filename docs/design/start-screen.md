@@ -592,9 +592,10 @@ of the work, where the host knows it.
 - _Failed after it had answered._ The rows stay, and the page's head says once
   that they are old: "Couldn't refresh · Updated 12m ago", the age of what is
   shown, beside **Refresh Home** ([Page shell](../../DESIGN.md#page-shell)). The
-  line goes once every read, the host's board among them, answers again.
-  Needs you is the exception: a request is never offered from an old list, so
-  it says it could not read what waits, with **Try again**.
+  line goes once every read answers again. The host's board counts while a row
+  shown says something of it. Needs you is the exception: a request is never
+  offered from an old list, so it says it could not read what waits, with **Try
+  again**.
 - _Not set up._ A source the person can connect or fix from here (a signed-out
   GitHub, a sign-in that needs secure storage) gets the same one line with its
   step, last on the page: under the narrow column, or under the lists where that

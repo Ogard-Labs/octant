@@ -61,6 +61,8 @@ export interface HomeRow {
   readonly doing?: string;
   /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */
   readonly at?: string;
+  /** A later read of some of the row failed, so that is the answer that came then. */
+  readonly keptFrom?: number;
   /**
    * The last fact is the row's age and stays whole while the facts before it
    * give way, for a row whose chip or button narrows its line.

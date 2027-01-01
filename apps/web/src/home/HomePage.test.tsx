@@ -11,10 +11,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import { codeBoardCard } from "../threadBoard/boardCards.test-fixtures";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { homeGreeting } from "./homeCounts";
 import {
   activityView,
+  boardEntry,
   homeSources,
   listedThread,
   planUsage,
@@ -70,6 +72,16 @@ function sectionOf(widget: string): HTMLElement {
 }
 
 const WEEK = { sharedRange: { kind: "this-week" }, source: "github", pins: [] } as const;
+
+/** A finished thread, and the host's board once it has read it. */
+function finishedOnBoard(): HomeReadSources {
+  const card = codeBoardCard("01", "Task 1");
+  const { board, finished } = homeSources();
+  return homeSources({
+    finished: { ...finished, threads: [listedThread(1, { threadId: String(card.threadId) })] },
+    board: { ...board, entries: [boardEntry(card)], readAt: Date.now() },
+  });
+}
 
 describe("the Home page", () => {
   it("greets the person by their first name over one sentence of what the window counts", () => {
@@ -406,9 +418,7 @@ describe("the Home page", () => {
     });
 
     it("is as old as the board's last answer once the board fails by itself", async () => {
-      const finished = homeSources({
-        finished: { ...homeSources().finished, threads: [listedThread(1)] },
-      });
+      const finished = finishedOnBoard();
       const home = (board: Partial<HomeReadSources["board"]>) =>
         homePage({ sources: { ...finished, board: { ...finished.board, ...board } } });
       const opened = Date.now();
@@ -456,9 +466,7 @@ describe("the Home page", () => {
   });
 
   it("says it too when the host's board stops answering under rows it filled in", async () => {
-    const finished = homeSources({
-      finished: { ...homeSources().finished, threads: [listedThread(1)] },
-    });
+    const finished = finishedOnBoard();
     const home = (status: "ready" | "failed") =>
       homePage({ sources: { ...finished, board: { ...finished.board, status } } });
     const { rerender } = render(home("ready"));
@@ -491,11 +499,19 @@ describe("the Home page", () => {
     [
       "the sidebar lists the threads",
       homeSources({
-        recentWork: {
-          ...homeSources().recentWork,
-          threads: [listedThread(1, {}, "chat")],
-          listedInSidebar: true,
+        board: {
+          ...homeSources().board,
+          entries: [boardEntry(codeBoardCard("01", "Task 1"))],
+          readAt: 0,
         },
+        recentWork: { ...homeSources().recentWork, listedInSidebar: true },
+      }),
+    ],
+    [
+      "a finished text thread is there, which a board never lists",
+      homeSources({
+        board: { ...homeSources().board, readAt: 0 },
+        finished: { ...homeSources().finished, threads: [listedThread(1, {}, "chat")] },
       }),
     ],
   ])("says nothing of a board that fails with no rows of it on the page: %s", async (_, quiet) => {
@@ -856,6 +872,19 @@ describe("arranging Home", () => {
     const place: Place = [gripX("new-issues") + aside, over("needs-you")[1]];
     expect(dragTo("new-issues", place)).toBe("needs-you place");
     expect(stored()).toBe("recent-work:half needs-you:half new-issues:half");
+  });
+
+  it("tells the room a line leaves from the margin after a full one, however far out", async () => {
+    const stored = await arrange(
+      "recent-work:half new-issues:half needs-you:half pull-requests:full",
+    );
+    const past = (widget: string, pixels: number): Place => [
+      over(widget, 1)[0] + pixels,
+      over(widget)[1],
+    ];
+    expect(pickUp("recent-work").hold(past("pull-requests", 60))).toBe("pull-requests after");
+    expect(dragTo("recent-work", past("needs-you", 1))).toBe("needs-you place");
+    expect(stored()).toBe("new-issues:half needs-you:half recent-work:half pull-requests:full");
   });
 
   it("takes a section by the nearest one where the pointer is over none", async () => {

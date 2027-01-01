@@ -110,6 +110,21 @@ export function homeSectionLines(
   return lines;
 }
 
+/** What a line of the main column has room for beside the sections on it, in tracks. */
+function roomOn(line: HomeSections, narrowest: HomeNarrowestWidth): number {
+  return line.reduce((left, section) => left - tracksOf(section, narrowest), LINE);
+}
+
+/** Whether the line a section stands last on leaves room after it, as the page draws it. */
+export function homeLineLeavesRoomAfter(
+  sections: HomeSections,
+  id: HomeWidgetId,
+  narrowest: HomeNarrowestWidth,
+): boolean {
+  const line = homeSectionLines(sections, narrowest).find((each) => each.at(-1)?.id === id);
+  return line !== undefined && roomOn(line, narrowest) > 0;
+}
+
 /** The part of a section another one is held over, or the room its line leaves after it. */
 export type HomeDropPart = "start" | "middle" | "end" | "room";
 
@@ -261,7 +276,7 @@ export function dropHomeSection(
     if (next.every((section, index) => section.id === sections[index]?.id)) return undefined;
     if (shareLine(next)) return { sections: next, mark };
   }
-  const room = lineOf(rest).reduce((left, section) => left - tracksOf(section, narrowest), LINE);
+  const room = roomOn(lineOf(rest), narrowest);
   if (on.part === "room" && room === 0) return onTheMiddle();
   const fits = room < TRACKS.half ? "quarter" : own === "full" ? "half" : own;
   const shares = SHARED[ontoWidth].filter(
