@@ -347,8 +347,9 @@ leave a changed session. See [Pi](provider-runtimes.md#pi) and
 Every runtime also refuses, before anything is journaled, with `turn-running`
 (a turn is in flight; compaction never runs inside one), `compaction-running`,
 `no-session` (nothing has been sent, so there is no session to compact),
-`provider-unavailable` (the instance is disabled, signed out or unreachable, or
-the Project's provider policy does not allow it),
+`provider-unavailable` (the instance is disabled, signed out or unreachable, its
+sessions may not be opened because [Octant Harness is off](native-harness.md#the-switch),
+or the Project's provider policy does not allow it),
 `spend-ceiling-reached`, `mode-disabled`, or `remote-client`. The Claude decoder
 reads `compact_boundary` with its trigger and token figures, and the `status`
 message with its `compact_result`.

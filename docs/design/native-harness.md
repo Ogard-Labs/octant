@@ -49,11 +49,20 @@ and remove the endpoints.
   driver refuses to open or resume a session for a path that did not ask. The
   refusal is one sentence everywhere: "Octant Harness is off. Turn it on in
   Settings › General › Experimental, or choose another model." A thread with a
-  folder or a checkout is refused when it would be made. One without can be made
-  and read, and its send is refused, since its model can still be changed.
-- **What runs, finishes.** Turning it off ends no turn that is running; the next
-  one is refused. A turn the host would carry on after a restart says the
-  sentence instead.
+  folder or a checkout is refused when it would be made, a fork included, and so
+  is a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+  conversation, whose model is fixed. Any other thread without a folder can be
+  made and read, and its send is refused, since its model can still be changed.
+  Compact on a Code thread would open its session, so it is refused as
+  `provider-unavailable`.
+- **What runs, finishes.** Turning it off ends no turn that is running and its
+  answer is kept; the next one is refused. Such a turn stays on the model it
+  has: its Advisor and a [lead fallback](#native-harness) would start another
+  endpoint, so neither is there for the rest of it. A turn the host would carry
+  on after a restart says the sentence instead.
+- **What was chosen stays.** A default or a fallback already on an endpoint is
+  kept, and what is saved together with it can still be saved. Only choosing an
+  endpoint's model anew is refused.
 - **What starts by itself says why it did not.** A routine's occurrence is
   blocked with the sentence and the routine stays on. A workflow with a step on
   an endpoint is not approved, and one already running pauses at that step with
@@ -92,7 +101,9 @@ turn that is already running.
   byte is the same number. There is no limit on how long an answer may take, so
   a slow model on the person's own computer is not cut off while it writes. The
   thread's own [stalled-turn limit](approvals.md#approval-policies) applies as
-  before.
+  before. A Tools off conversation follows the same number, except that a direct
+  API sends its answer there in one piece, so that wait is never under two
+  minutes.
 - **Tries when a service is busy** (`requestTries`) is how many times one
   request goes out, the first included ([Endpoint failures](#native-harness)). A
   request given up as silent before its answer began counts as one of them, so a
@@ -102,7 +113,9 @@ turn that is already running.
   of its own. One the model names counts instead, up to ten minutes, and a
   goal's checks have ten minutes.
 - **Command output the model reads** (`commandOutputKilobytes`) keeps the end of
-  a command's output, where its errors and result are.
+  a command's output, where its errors and result are. A tool result holds 64 KB
+  as it is encoded, where a quote or a line break takes twice its size, so
+  output full of them is cut shorter than the number rather than lost.
 
 ### Tools the person blocks
 
