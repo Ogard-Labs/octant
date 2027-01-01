@@ -58,13 +58,14 @@ afterEach(() => {
 async function render(
   onSelect: PlaceTabsProps["onSelect"],
   options: Partial<PlaceTabsProps> = {},
+  preference: "light" | "dark" = "light",
 ): Promise<void> {
   const { PlaceTabs } = await import("./PlaceTabs.native");
   root = createRoot(document.createElement("div"));
   await act(async () =>
     root.render(
       createElement(ThemeProvider, {
-        preference: "light",
+        preference,
         children: createElement(PlaceTabs, {
           active: "threads",
           inboxCount: 0,
@@ -210,6 +211,29 @@ it("wears the threads that wait for the person on Inbox alone, and nothing when 
   native.screens = [];
   await render(vi.fn());
   expect(badges()).toEqual([]);
+});
+
+it("gives the count a fill that reads under white, the one ink iOS writes it in", async () => {
+  const { contrastRatio } = await import("@octant/theme/color");
+  for (const scheme of ["light", "dark"] as const) {
+    await render(vi.fn(), { inboxCount: 1 }, scheme);
+    const inbox = drawnTabs().find((tab) => tab["screenKey"] === "inbox");
+    const { standardAppearance } = inbox?.["ios"] as {
+      readonly standardAppearance: Readonly<
+        Record<
+          string,
+          Readonly<Record<string, { readonly tabBarItemBadgeBackgroundColor: string }>>
+        >
+      >;
+    };
+    const fills = Object.values(standardAppearance).flatMap((layout) => Object.values(layout));
+    expect(fills).toHaveLength(6);
+    for (const fill of fills)
+      expect(contrastRatio("#ffffff", fill.tabBarItemBadgeBackgroundColor)).toBeGreaterThan(4.5);
+    act(() => root.unmount());
+    native.screens = [];
+  }
+  await render(vi.fn());
 });
 
 it("puts the bar away on a page that ends in a reply field", async () => {

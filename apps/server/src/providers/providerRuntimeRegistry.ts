@@ -151,6 +151,9 @@ function isNonFailureReadiness(readiness: ProviderObservedState["readiness"]): b
   return readiness === "ready" || readiness === "degraded" || readiness === "checking";
 }
 
+const MAX_OBSERVED_PROJECT_COMMANDS_PER_INSTANCE = 64;
+const MAX_KNOWN_COMMANDS_PER_INSTANCE = 512;
+
 export class ProviderRuntimeRegistry {
   readonly #receiptDirectory: string | undefined;
   readonly #processIdentity: ((pid: number) => Promise<string | undefined>) | undefined;
@@ -161,6 +164,14 @@ export class ProviderRuntimeRegistry {
     | ((durationMs: number, kind: "started" | "reused") => void)
     | undefined;
   readonly #observedByInstance = new Map<ProviderInstanceId, ProviderObservedState>();
+  readonly #observedProjectCommandsByInstance = new Map<
+    ProviderInstanceId,
+    Map<string, ReadonlyArray<ProviderSlashCommand>>
+  >();
+  readonly #knownCommandsByInstance = new Map<
+    ProviderInstanceId,
+    Map<string, ProviderSlashCommand>
+  >();
   readonly #verifiedToolModelsByInstance = new Map<
     ProviderInstanceId,
     ReadonlyArray<ProviderModelId>
@@ -245,9 +256,8 @@ export class ProviderRuntimeRegistry {
 
   /**
    * Replaces the provider's own slash commands on the instance's observation,
-   * for a session that reported its list changed (Claude Code's
-   * `commands_changed`, an ACP agent's `available_commands_update`). Without
-   * an observation nothing is recorded.
+   * for an account-level update (probe or Chat session). Without an observation
+   * nothing is recorded.
    */
   setObservedCommands(
     instanceId: ProviderInstanceId,
@@ -259,9 +269,116 @@ export class ProviderRuntimeRegistry {
     return this.#storeObservedState(commands.length === 0 ? rest : { ...rest, commands }, false);
   }
 
+  /**
+   * Records slash commands observed for one local Project root without
+   * overwriting the account-wide command list seen by other Projects or Chat.
+   */
+  setObservedProjectCommands(
+    instanceId: ProviderInstanceId,
+    projectRoot: string,
+    commands: ReadonlyArray<ProviderSlashCommand>,
+  ): void {
+    let byProject = this.#observedProjectCommandsByInstance.get(instanceId);
+    if (byProject === undefined) {
+      byProject = new Map();
+      this.#observedProjectCommandsByInstance.set(instanceId, byProject);
+    }
+    byProject.delete(projectRoot);
+    byProject.set(projectRoot, [...commands]);
+    if (byProject.size > MAX_OBSERVED_PROJECT_COMMANDS_PER_INSTANCE) {
+      const oldest = byProject.keys().next();
+      if (!oldest.done) byProject.delete(oldest.value);
+    }
+    this.#rememberKnownCommands(instanceId, commands);
+  }
+
+  /**
+   * Records slash commands seen during a live turn-time command lookup into
+   * the instance's bounded refusal history without overwriting the active
+   * account or Project listings.
+   */
+  rememberObservedCommands(
+    instanceId: ProviderInstanceId,
+    commands: ReadonlyArray<ProviderSlashCommand>,
+  ): void {
+    this.#rememberKnownCommands(instanceId, commands);
+  }
+
+  observedProjectCommands(
+    instanceId: ProviderInstanceId,
+    projectRoot: string,
+  ): ReadonlyArray<ProviderSlashCommand> | undefined {
+    return this.#observedProjectCommandsByInstance.get(instanceId)?.get(projectRoot);
+  }
+
+  observedCommands(
+    instanceId: ProviderInstanceId,
+  ): ReadonlyArray<ProviderSlashCommand> | undefined {
+    return this.#observedByInstance.get(instanceId)?.commands;
+  }
+
+  /**
+   * Union of account-level, active Project-scoped, and previously advertised
+   * commands for this instance, used by runtimes (such as OpenCode) to refuse
+   * removed or other-Project slash commands rather than sending them as text.
+   */
+  observedAllCommands(
+    instanceId: ProviderInstanceId,
+  ): ReadonlyArray<ProviderSlashCommand> | undefined {
+    const account = this.#observedByInstance.get(instanceId)?.commands;
+    const byProject = this.#observedProjectCommandsByInstance.get(instanceId);
+    const known = this.#knownCommandsByInstance.get(instanceId);
+    if (
+      account === undefined &&
+      (byProject === undefined || byProject.size === 0) &&
+      (known === undefined || known.size === 0)
+    ) {
+      return undefined;
+    }
+    const merged = new Map<string, ProviderSlashCommand>();
+    for (const command of account ?? []) merged.set(command.name.toLowerCase(), command);
+    if (byProject !== undefined) {
+      for (const list of byProject.values()) {
+        for (const command of list) {
+          const key = command.name.toLowerCase();
+          if (!merged.has(key)) merged.set(key, command);
+        }
+      }
+    }
+    if (known !== undefined) {
+      for (const [key, command] of known) {
+        if (!merged.has(key)) merged.set(key, command);
+      }
+    }
+    return [...merged.values()];
+  }
+
   clearObservedState(instanceId: ProviderInstanceId): void {
     this.#observedByInstance.delete(instanceId);
+    this.#observedProjectCommandsByInstance.delete(instanceId);
+    this.#knownCommandsByInstance.delete(instanceId);
     this.#verifiedToolModelsByInstance.delete(instanceId);
+  }
+
+  #rememberKnownCommands(
+    instanceId: ProviderInstanceId,
+    commands: ReadonlyArray<ProviderSlashCommand> | undefined,
+  ): void {
+    if (commands === undefined || commands.length === 0) return;
+    let known = this.#knownCommandsByInstance.get(instanceId);
+    if (known === undefined) {
+      known = new Map();
+      this.#knownCommandsByInstance.set(instanceId, known);
+    }
+    for (const command of commands) {
+      const key = command.name.toLowerCase();
+      known.delete(key);
+      known.set(key, command);
+      if (known.size > MAX_KNOWN_COMMANDS_PER_INSTANCE) {
+        const oldest = known.keys().next();
+        if (!oldest.done) known.delete(oldest.value);
+      }
+    }
   }
 
   #storeObservedState(
@@ -284,6 +401,7 @@ export class ProviderRuntimeRegistry {
     const stored: ProviderObservedState =
       verified === undefined ? effective : { ...effective, verifiedToolModelIds: verified };
     this.#observedByInstance.set(stored.instanceId, stored);
+    this.#rememberKnownCommands(stored.instanceId, stored.commands);
     return stored;
   }
 

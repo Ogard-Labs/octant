@@ -1396,11 +1396,23 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     threadId: thread?.id ?? props.threadId,
     ...(providerFamily === undefined ? {} : { providerFamily }),
   });
+  const providerMentions = useThreadProviderMentions(props.providerGroups, {
+    kind: "thread",
+    mode: THREAD_ROUTE.folder,
+    threadId: String(props.threadId),
+    projectId: thread?.projectId,
+    providerInstanceId: thread?.providerInstanceId,
+    executionPolicy:
+      thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
+  });
   const slash = useComposerSlashCommands({
     textarea: () => textareaRef.current,
     draft: composerDraft.text,
     onDraftChange: (next, caret) => composerDraft.setDraft(next, caret),
+    onResolveExtensionReference: extensionDraft.resolveReference,
     provider: composerProviderCommands(props.providerGroups, thread?.providerInstanceId),
+    providerMentions,
+    serverReach,
   });
   const [loaded, setLoaded] = useState<WorkLoadedTurns>(
     () =>
@@ -2269,15 +2281,6 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       },
     }),
   };
-  const providerMentions = useThreadProviderMentions(props.providerGroups, {
-    kind: "thread",
-    mode: THREAD_ROUTE.folder,
-    threadId: String(props.threadId),
-    projectId: thread?.projectId,
-    providerInstanceId: thread?.providerInstanceId,
-    executionPolicy:
-      thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
-  });
   const atMenu = useComposerAtMenu({
     agentScope:
       serverFolderProject !== undefined
@@ -2302,6 +2305,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     trimmed.length > 0 &&
     !creating &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !completionLocked &&
     canSubmitFollowUpState(followUpRoute) &&
     projectId !== undefined &&

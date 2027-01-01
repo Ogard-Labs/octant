@@ -27,7 +27,7 @@ code are never taken, and it is not named.
 | Confirmations  | The system alert on iOS and Material 3 dialog on Android: Remove computer, the Full access warning, a waiting message that may have been sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `src/hosts/RemoveHostPanel.tsx`, `src/inbox/thread/ThreadLevelPanel.tsx`                                                                                                             |
 | Controls       | Native segmented control on iOS (`UISegmentedControl`) and Material 3 `SingleChoiceSegmentedButtonRow` on Android; filters are words in one line, with no capsule, on both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `src/ui/SegmentedControl.ios.tsx`, `SegmentedControl.android.tsx`, `FilterWord.tsx`, `FilterChips.tsx`                                                                               |
 | Rows           | Swipe actions for settle, wake and pin, with the way back, and a full swipe that does the outermost one; Material ripple and 48dp touch targets on Android                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `src/inbox/ThreadRowSwipe.native.tsx`, `src/ui/NativeChrome.tsx`                                                                                                                     |
-| Icons          | SF Symbols on iOS through one name table, and Ionicons on Android and wherever the table names no symbol. A state is its mark of nine dots, drawn as the desktop draws it, with the desktop's word beside it; the word takes the mark's colour only where something waits for the person or failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/ui/symbols.ts`, `Icon.ios.tsx`, `Icon.tsx`, `statusPresentation.ts`                                                                                                             |
+| Icons          | SF Symbols on iOS through one name table, and Ionicons on Android and wherever the table names no symbol. A state is its mark of nine dots, drawn as the desktop draws it, with the desktop's word beside it; the word takes the mark's colour where something waits for the person or failed, and on a thread's row while it works. A file has its type's mark in its own hue, and a provider its logo in its owner's colour, as on the desktop. A type whose desktop drawing carries a notice the app does not ship takes the icon family's nearest                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `src/ui/symbols.ts`, `Icon.ios.tsx`, `Icon.tsx`, `statusPresentation.ts`, `FileMark.tsx`, `ProviderMark.tsx`                                                                         |
 | Haptics        | On send, success, failure and selection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `src/ui/haptics.native.ts`                                                                                                                                                           |
 | Composer       | Liquid Glass where the system has it, riding the keyboard; hardware Return-to-send and Shift-Return newline, `/` provider commands, `@` file mentions, read-only `#` tracker mentions, explicit clipboard image paste, camera/library/file attach, voice, and offline queue; the controls stand under the text when its hint would not fit beside them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `src/ui/ComposerSurface.ios.tsx`, `FloatingComposer.tsx`, `FileMentionSuggestions.tsx`, `TrackerMentionSuggestions.tsx`, `NativeKeyboardScope.native.tsx`, `KeyboardRoom.native.tsx` |
 | Ask cards      | One neutral card above the composer (`DESIGN.md#cards-above-the-composer`): a solid fill with no frame, what it asks for after the mark of what waits, flat wells, and the answers on a bar under one hairline. The way out comes first in words alone; the answer that lets the work go on comes last in `askFill` / `askInk`. Used for folder and checkout approvals, Browser prompts, questionnaires, waiting Playbook steps, proposed workers and Thread Plans                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `src/surfaces/AskCard.tsx`, `src/surfaces/WaitingAsks.tsx`, `src/surfaces/CodeApprovalCards.tsx`, `src/surfaces/WorkRequestCards.tsx`, `src/surfaces/InlineThreadPlan.tsx`           |
@@ -46,14 +46,25 @@ maintainer's device acceptance pass.
 
 ## Layering (do not invert)
 
-1. **Tokens** — use the desktop's `workspaceSurfaces` from
-   `@octant/theme/contrast` for the page, sidebar, selection, cards,
-   decisions, popups and opaque composer. Draw navigation, selected controls,
-   primary actions and work in progress in ink. Ember says that something
-   waits for the person and nothing else. Colour gives links the theme's own
-   hue where it has one; Mono keeps them in ink.
-   `colors.edge` is the line round a field, a button or a row: it draws only
-   when the system asks for more contrast, and a fill sets them off otherwise.
+1. **Tokens** — a theme as the desktop paints it, from `@octant/theme`
+   (`paintTheme` in `tokens.ts`): the page, sidebar, cards, composer, popups,
+   inks and states are the desktop's own values, and `theme.test.ts` holds
+   every preset to them. Mix a colour here only for what the window does not
+   have ([Design tokens](../../../docs/design/design-tokens.md#theme-roles-and-painted-roles)).
+   Draw navigation, selected controls and primary actions in ink. Work in
+   progress has the desktop's calm blue (`colors.progress`). Ember says that
+   something waits for the person and nothing else. Colour gives links the
+   theme's own hue where it has one; Mono keeps them in ink.
+   `colors.field` is what a person types in. `colors.edge` is the line round a
+   field, a button or a row: it draws only when the system asks for more
+   contrast, and a fill sets them off otherwise.
+   A component that is a whole sheet calls `useTheme("sheet")`, and what has a
+   ground of its own over the page stands in `OwnGround`, so neither takes a
+   landscape's tones.
+   Code, a diff and a terminal take their colours from the same theme
+   (`colors.code*`, `diffColors.ts`, `useTerminalColors`). A Home Screen widget
+   has no theme to read, so its sources carry the default one's, and
+   `widgetColours.test.ts` holds them to it.
    Keep text and status marks readable on a selected row.
    The row a wide list is showing takes the desktop's wash of the strong ink
    (`openRowColors`) wherever that stands off the list more than the theme's
@@ -88,10 +99,14 @@ maintainer's device acceptance pass.
    Needs you is in ember), then threads, then Computers. A phone lists the
    threads that need the person first and goes on under Recent. Beside the sidebar, which holds
    every thread, the Overview lists only the ones that need the person.
-4. **Surfaces** — the desktop workspace by default. A background and glass or
-   flat panels are Appearance choices, drawn behind content only and never in
-   bars, the tab bar, sheets, menus or alerts. In a wide window one background
-   runs behind the sidebar and the stage alike (`ShellGround`), and it stays
+4. **Surfaces** — the desktop's landscape by default. A page's own background
+   is its tones (`sheetGround`), and the picture stands where nothing is
+   written (`src/navigation/pageScenery.tsx`): give a list that fills a page
+   `PageScroll` or `useListScenery`, and a stage with nothing open
+   `EmptyStage`. Another background and glass or flat panels are Appearance
+   choices. All of it is drawn behind content only and never in bars, the tab
+   bar, sheets, menus or alerts. In a wide window any other background runs
+   behind the sidebar and the stage alike (`ShellGround`), and it stays
    mounted when the window turns narrow, so a thread and its draft do too.
 5. **Conversation-first thread** — bare prose replies, a person's message in
    the control fill, reasoning and tool calls as compact rows, plain glyph
@@ -163,18 +178,21 @@ message-part dialect. App shells (React web vs Expo) stay separate.
 
 ```text
 design-system/
-  tokens.ts / materials.ts / theme.tsx / themeAtmospheres.ts
+  tokens.ts / materials.ts / theme.tsx / pageGrounds.ts / themeAtmospheres.ts
+  landscape.ts / dotPicture.ts
   ScreenCanvas.tsx / PrintedGround.tsx / groundPrint.ts / groundPictures.ts
   groundLegibility.ts
   GlassSurface.tsx / GlassCard.tsx / GlassChip.tsx
 src/navigation/
   places.ts / PlaceTabs.native.tsx / RootNavigator.tsx / ScreenHeader.tsx / NewButton.tsx
+  pageScenery.tsx / sceneryPlan.ts / scene.tsx
 src/ui/
   BottomSheet.tsx / sheetsClosing.ts / MessageMenu.ios.tsx / SegmentedControl.ios.tsx
   MessageBubble.tsx / MessageActions.tsx / MessageBlocks.tsx
   ReasoningPart.tsx / ToolActivity.tsx / ThreadWorkShelf.tsx
   FloatingComposer.tsx / ComposerSurface.ios.tsx / CountTile.tsx / NativeChrome.tsx
   StateDots.tsx / dotMarks.ts / DotMeter.tsx / GroupHeading.tsx / ToolButton.tsx
+  FileMark.tsx / ProviderMark.tsx / FootCard.tsx
   symbols.ts / haptics.native.ts / messageDocument.ts
 ```
 
@@ -191,11 +209,13 @@ Settings, in the order the page has them:
 - **Colours** can follow one pairing. Use its built-in or custom preset and
   accent for the phone's scheme. Keep the phone's own colours as the fallback.
 - **Accent:** Colour (default) / Mono when using this phone's colours
-- **Background:** Plain, the workspace (default), a pattern in the theme's
-  colours, a bundled picture (Soft glow, Graphite, Sunset, Signal or
-  Atmosphere), or the person's photo
-- **Effect:** Off, Pixelate, Dither, Halftone, Scanlines or ASCII, with their
-  size and tones
+- **Background:** one of the desktop's six landscapes (Ridges by default),
+  Plain or the person's photo; and under More backgrounds a pattern in the
+  theme's colours or a bundled picture (Soft glow, Graphite, Sunset, Signal or
+  Atmosphere)
+- **Dots**, for a landscape: Fine, Medium (default) or Coarse
+- **Effect**, for the others: Off, Pixelate, Dither, Halftone, Scanlines or
+  ASCII, with their size and tones
 - **Light and dark:** System (default) / Light / Dark
 - **Surfaces:** Glass or Flat panels over a background
 
@@ -205,8 +225,14 @@ the phone until they remove or replace it.
 
 ### Reading over a background
 
-Contrast is held by how a background is drawn, not checked afterwards
-(`groundLegibility.ts`). `stageLit` and `sidebarLit` are the lightest ground
+Under a landscape the page has the tones the picture gives it out of focus
+(`landscapeSheet` in `landscape.ts`), as strong as the quietest ink allows. Fills
+are then mixed past the tone nearest the ink, and every ink is chosen to read at
+4.5:1 on all of it (`pageGrounds.ts`). `landscape.test.ts` runs every theme over
+every landscape.
+
+For the other backgrounds contrast is held by how one is drawn, not checked
+afterwards (`groundLegibility.ts`). `stageLit` and `sidebarLit` are the lightest ground
 (darkest in light mode) a background may leave behind words, and the token
 resolver gives text, status marks and links 4.5:1 on both. The shader holds
 each pixel of a pattern, or of anything drawn with an effect, inside that

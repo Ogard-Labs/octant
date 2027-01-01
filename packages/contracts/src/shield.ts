@@ -122,8 +122,8 @@ export type ShieldTagRecordedPayload = typeof ShieldTagRecordedPayload.Type;
  * where the person turned the Project's Agents may merge switch off) is
  * refused and recorded as refused. A provider runtime reports its
  * command only as it starts, so Octant records what it saw and flags a
- * line it could not stop. `unreadable` means the target hid behind an
- * expansion.
+ * line it could not stop. `unreadable` means the command does not show the
+ * target: it hid behind an expansion, or a number or an address stands for it.
  */
 export const SHIELD_FORGE_CHANGES_AGGREGATE = "shield-forge-changes";
 export const SHIELD_FORGE_CHANGE_EVENT_NAMES = {

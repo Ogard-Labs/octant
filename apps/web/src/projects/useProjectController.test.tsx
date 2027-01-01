@@ -728,7 +728,7 @@ describe("useProjectController", () => {
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("lets a checkout Project turn agents' comments off and their default-branch pushes on as versioned commands, and sends nothing for a no-op", async () => {
+  it("lets a checkout Project turn agents' comments off and their default-branch and own-branch pushes on as versioned commands, and sends nothing for a no-op", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -739,6 +739,7 @@ describe("useProjectController", () => {
     await act(async () => {
       await result.current.setCodeAgentPullRequestComments(codeId, "disabled");
       await result.current.setCodeAgentDefaultBranchPush(codeId, "enabled");
+      await result.current.setCodeAgentOwnBranchReplace(codeId, "enabled");
     });
     expect(server.api.executeProject).toHaveBeenCalledWith({
       kind: "change-code-project-agent-pull-request-comments",
@@ -752,6 +753,12 @@ describe("useProjectController", () => {
       expectedVersion: 1,
       agentDefaultBranchPush: "enabled",
     });
+    expect(server.api.executeProject).toHaveBeenCalledWith({
+      kind: "change-code-project-agent-own-branch-replace",
+      projectId: codeId,
+      expectedVersion: 1,
+      agentOwnBranchReplace: "enabled",
+    });
 
     vi.mocked(server.api.executeProject).mockClear();
     let refused: boolean | undefined;
@@ -759,7 +766,9 @@ describe("useProjectController", () => {
     let alreadyCommenting: boolean | undefined;
     await act(async () => {
       refused = await result.current.setCodeAgentPullRequestComments(folderlessThreadId, "enabled");
-      alreadyDisabled = await result.current.setCodeAgentDefaultBranchPush(codeId, "disabled");
+      alreadyDisabled =
+        (await result.current.setCodeAgentDefaultBranchPush(codeId, "disabled")) &&
+        (await result.current.setCodeAgentOwnBranchReplace(codeId, "disabled"));
       // A Project that never set the switch already lets agents comment.
       alreadyCommenting = await result.current.setCodeAgentPullRequestComments(codeId, "enabled");
     });

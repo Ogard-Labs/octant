@@ -438,7 +438,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
           color: colors.textPrimary,
           borderWidth: 1,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           borderRadius: mobileRadii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.sm,

@@ -268,7 +268,7 @@ function AcceptCode(props: { readonly code: string }) {
       StyleSheet.create({
         well: {
           alignItems: "center",
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
           borderColor: colors.edge,
           borderRadius: radii.lg,
           borderWidth: StyleSheet.hairlineWidth,

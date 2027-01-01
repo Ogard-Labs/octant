@@ -1343,14 +1343,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
   const startsInBackground = props.startsInBackground === true;
   const textareaRef = useRef<ComposerInputElement>(null);
-  // A folderless draft is a first-message composer like Work's and Code's, so it
-  // offers the same host command list.
-  const slash = useComposerSlashCommands({
-    draft: prompt,
-    onDraftChange: setPrompt,
-    textarea: () => textareaRef.current,
-    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
-  });
   const draftProviderFamily = providerFamilyForThread(
     props.providerGroups,
     props.selectedProviderInstanceId,
@@ -1360,6 +1352,20 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     mode: THREAD_ROUTE.text,
     projectId: null,
     ...(draftProviderFamily === undefined ? {} : { providerFamily: draftProviderFamily }),
+  });
+  const providerMentions = composerProviderMentions(
+    props.providerGroups,
+    props.selectedProviderInstanceId,
+  );
+  // A folderless draft is a first-message composer like Work's and Code's, so it
+  // offers the same host command list.
+  const slash = useComposerSlashCommands({
+    draft: prompt,
+    onDraftChange: setPrompt,
+    textarea: () => textareaRef.current,
+    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    onResolveExtensionReference: extensionDraft.resolveReference,
   });
   const failure = useDismissibleMessage(props.errorMessage);
   const stayStarts = useDraftStayStarts({
@@ -1372,7 +1378,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const atMenu = useComposerAtMenu({
     agentScope: { mode: THREAD_ROUTE.text, projectId: selectedProjectId },
     modelGroups: props.providerGroups,
-    provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
+    provider: providerMentions,
     draft: prompt,
     onDraftChange: setPrompt,
     textarea: () => textareaRef.current,
@@ -1394,7 +1400,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
   const canSubmit =
-    !stayStarts.reserving && trimmed.length > 0 && !props.creating && !atMenu.resolving;
+    !stayStarts.reserving &&
+    trimmed.length > 0 &&
+    !props.creating &&
+    !atMenu.resolving &&
+    !slash.resolving;
   const images = useFolderComposerImages();
   const storageTarget = {
     groups: props.providerGroups,
@@ -1418,7 +1428,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     prompt,
     textarea: textareaRef,
     setPrompt,
-    busy: props.creating === true || atMenu.resolving,
+    busy: props.creating === true || atMenu.resolving || slash.resolving,
     extensions: {
       current: extensionDraft.stagedReceipts,
       change: extensionDraft.restore,

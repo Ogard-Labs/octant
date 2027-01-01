@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasGitlabQuickActionLine } from "./gitlabQuickActions";
+import { gitlabQuickActionsIn, hasGitlabQuickActionLine } from "./gitlabQuickActions";
 
 describe("GitLab quick-action lines", () => {
   it("finds a line GitLab would run as a quick action, wherever it sits in the text", () => {
@@ -37,6 +37,21 @@ describe("GitLab quick-action lines", () => {
       "a/b\nc/d",
     ]) {
       expect(hasGitlabQuickActionLine(text), JSON.stringify(text)).toBe(false);
+    }
+  });
+
+  it("tells /rebase, which rewrites the branch, from a line that may merge", () => {
+    for (const [text, rebases, others] of [
+      ["/rebase", true, false],
+      ["/Rebase now", true, false],
+      ["x\r\n/rebase", true, false],
+      ["/merge", false, true],
+      ["/rebased", false, true],
+      ["/rebase-me", false, true],
+      ["/rebase\n/merge", true, true],
+      ["see /rebase", false, false],
+    ] as const) {
+      expect(gitlabQuickActionsIn(text), JSON.stringify(text)).toEqual({ rebases, others });
     }
   });
 });

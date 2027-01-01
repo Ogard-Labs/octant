@@ -659,28 +659,36 @@ approval card's own words, with the approving answer last. A row whose thread
 waits says that it needs the person and keeps its height, so a thread that
 starts or stops waiting moves no other row. A host that does not say what kind
 of request waits is an older one, and its request is read as a permission. The
-row's right-click menu and its overflow menu lead with Allow once and Deny,
-which is how the keyboard reaches them, and what is asked is part of the row's
-accessible name. A thread the window shows is the focused thread or one in
-another pane while the workspace is on screen. A page that covers the workspace,
-such as Board, the Inbox or Settings, keeps the panes behind it open but shows
-none of them, so their rows offer answers. The answers appear only when the host
-lists exactly one request for that thread and the host says it approves one tool
-call (`approves: "tool-call"`): not an approval to enter or leave Plan, which
-changes the level the thread's later turns run at and, leaving Plan, accepts a
-plan only the thread's card shows; not an approval from a host that does not say
-what it approves; not a question, a decision or a secret; not a subagent's or
-the agent's own approval (which the thread finds rather than answers elsewhere);
-and not a Browser site ask, whose site the card has no room to name. Otherwise,
-and in a window with no pending-request reader, the card offers Open thread
-alone. Allow once and Deny send the same answer command the thread's approval
-card and Home's Needs you card send, through the clients the thread view already
-holds; Allow once never remembers the answer for the Project, which stays on the
-card. The host re-checks the answer, and a refusal is one quiet line under the
-buttons until the host stops listing the request; an answer given from a menu
-has no such line, so a refusal there opens the thread. The rows list from the
-window's own pending-request read, the one that counts the threads a subagent or
-the agent itself holds waiting, which re-reads on Work, Code and tool-approval
+row's right-click menu and its overflow menu lead with Allow once and Deny, or
+with Open thread and Deny where the card has no Allow once, which is how the
+keyboard reaches them, and what is asked is part of the row's accessible name. A
+thread the window shows is the focused thread or one in another pane while the
+workspace is on screen. A page that covers the workspace, such as Board, the
+Inbox or Settings, keeps the panes behind it open but shows none of them, so
+their rows offer answers. The answers appear only when the host lists exactly
+one request for that thread and the host says it approves one tool call
+(`approves: "tool-call"`): not an approval to enter or leave Plan, which changes
+the level the thread's later turns run at and, leaving Plan, accepts a plan only
+the thread's card shows; not an approval from a host that does not say what it
+approves; not a question, a decision or a secret; not a subagent's or the
+agent's own approval (which the thread finds rather than answers elsewhere); and
+not a Browser site ask, whose site the card has no room to name. Otherwise, and
+in a window with no pending-request reader, the card offers Open thread alone.
+Allow once is offered only when the card says the whole ask (maintainer
+decision, 2027-01-01), because an answer covers what the person was shown: one
+line of at most 120 characters that names a tool Octant knows and its call, by
+the same rule as the [command
+palette](start-screen.md#needs-you-across-surfaces), which lists what that
+leaves out. Those words wrap and are never cut. Any other approval is cut after
+three lines and offers Open thread and Deny, which grants nothing. Allow once
+and Deny send the same answer command the thread's approval card and Home's
+Needs you card send, through the clients the thread view already holds; Allow
+once never remembers the answer for the Project, which stays on the card. The
+host re-checks the answer, and a refusal is one quiet line under the buttons
+until the host stops listing the request; an answer given from a menu has no
+such line, so a refusal there opens the thread. The rows list from the window's
+own pending-request read, the one that counts the threads a subagent or the
+agent itself holds waiting, which re-reads on Work, Code and tool-approval
 changes; the sidebar does not follow those changes alongside it. The sidebar
 adds a read only for Chat navigation, which the window's read leaves out because
 a streaming reply moves it on every delta, and only while a waiting row the
@@ -3873,11 +3881,13 @@ threads.
 
 With grouping on, each repository has a menu of its own. GitLab has the settings
 above. The GitHub menu holds **Auto-refresh**, **Agents may merge**, **Agents
-may push to the default branch**, **Agents may comment on pull requests** and
-Refresh. **Agents may comment on pull requests** is on until turned off
+may push to the default branch**, **Agents may replace their own branch**,
+**Agents may comment on pull requests** and Refresh. **Agents may comment on pull requests** is on until turned off
 (maintainer decision, 2026-12-07). **Agents may push to the default branch** is
 off until turned on: an agent's `create` from a named head can push to the
-default branch (maintainer decision, 2026-11-12). With grouping off those
+default branch (maintainer decision, 2026-11-12). **Agents may replace their own
+branch** is off until turned on, and covers an agent's `force-push` of a branch
+its own thread put on the remote (maintainer decision, 2027-01-01). With grouping off those
 switches are in the page's **Repository settings** menu, one group per connected
 repository, because they act on a Project and must stay one step from the list;
 they are never in Filter, which only narrows what is shown. The permission is
@@ -3885,7 +3895,7 @@ readable without opening a menu: where Agents may merge is on, the page says so
 and names those repositories, with grouping on or off. Auto-refresh is not an
 authority and shows only in the menu. The server still owns every one of these
 settings, refuses a device that may not set them, and enforces the merge,
-comment and default-branch choices at the act. The page counts Projects on
+comment, default-branch and own-branch choices at the act. The page counts Projects on
 neither supported forge and names them on request. A connected Project never
 refreshed is named (flat) or keeps its group with the empty sentence (grouped).
 While grouped, every connected repository keeps its header and menu even when a

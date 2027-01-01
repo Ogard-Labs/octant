@@ -6,6 +6,7 @@ import { MOBILE_COPY } from "../copy";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { waitingBubble } from "../inbox/thread/waitingBubble";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { FileMark } from "../ui/FileMark";
 import { Icon } from "../ui/Icon";
 import { useWhileHere } from "../ui/useWhileHere";
 import type { OutboxApi } from "./OutboxContext";
@@ -217,11 +218,7 @@ function WaitingFiles(props: {
             backgroundColor: colors.control,
           }}
         >
-          <Icon
-            color={colors.textSecondary}
-            name={file.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
-            size={14}
-          />
+          <FileMark mediaType={file.mediaType} path={file.displayName} size={14} />
           <Text
             numberOfLines={1}
             style={{

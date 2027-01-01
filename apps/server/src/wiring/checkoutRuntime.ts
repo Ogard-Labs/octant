@@ -69,6 +69,7 @@ import {
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { rememberModelBinding } from "../browser/browserAppManagedTools";
 import {
+  ownBranchIsShared,
   projectForgeChoicesFor,
   standingMergeAllowanceFor,
 } from "../checkout/standingMergeAllowance";
@@ -3732,7 +3733,16 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         },
         standingMergeAllowance,
         projectForgeChoices: (thread) =>
-          projectForgeChoicesFor(persistence.readProject(thread.projectId)),
+          projectForgeChoicesFor(persistence.readProject(thread.projectId), () =>
+            ownBranchIsShared({
+              thread,
+              checkoutKind: persistence.readCodeCheckout(thread.checkoutId)?.kind,
+              threads: persistence.readThreadsWithCheckout(),
+              runtimeWorks: persistence
+                .readCheckoutRuntimeWorks(thread.id)
+                .map((entry) => entry.work),
+            }),
+          ),
         // The switch service wakes threads through this runtime, so it is
         // built after it; a watch asked for before then is unavailable.
         pullRequestWatch: {

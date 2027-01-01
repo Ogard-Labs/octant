@@ -421,14 +421,18 @@ describe("createImageAgentTools", () => {
     );
   });
 
-  it("asks again instead of switching models when the remembered model is no longer available", async () => {
-    const { ask, forget, set } = tools([imageProfile()], [], [], {
-      remembered: { profileInstanceId: compatibleId, modelId: "recraftv3" as never },
-    });
-    await call(set, { prompt: "a red cube" });
-    expect(forget).toHaveBeenCalledOnce();
-    expect(ask).toHaveBeenCalledOnce();
-  });
+  it.each([false, true])(
+    "asks again instead of switching models when the remembered model is no longer available, Full access %s",
+    async (fullAccess) => {
+      const { ask, forget, set } = tools([imageProfile()], [], [], {
+        fullAccess,
+        remembered: { profileInstanceId: compatibleId, modelId: "recraftv3" as never },
+      });
+      await call(set, { prompt: "a red cube" });
+      expect(forget).toHaveBeenCalledOnce();
+      expect(ask).toHaveBeenCalledOnce();
+    },
+  );
 
   it("generates without asking at Full access when exactly one image profile is ready", async () => {
     const { ask, enqueue, set } = tools([imageProfile()], [], [], { fullAccess: true });

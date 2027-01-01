@@ -308,7 +308,7 @@ describe("a row state's ink", () => {
         finished: colors.success,
         "in-review": colors.forgeMuted,
         approved: colors.forgeOpen,
-        working: colors.textSecondary,
+        working: colors.progress,
         sending: colors.textTertiary,
         idle: colors.textTertiary,
         settled: colors.textTertiary,

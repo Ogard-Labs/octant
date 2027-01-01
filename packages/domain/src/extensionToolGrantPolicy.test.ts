@@ -16,7 +16,7 @@ function facts(overrides: Partial<ExtensionToolGrantFacts> = {}): ExtensionToolG
   return {
     inProject: true,
     hostOwnedTurn: false,
-    pairedDeviceTurn: false,
+    restrictedDeviceTurn: false,
     planTurn: false,
     fullAccessTurn: false,
     threadTainted: false,
@@ -139,6 +139,16 @@ describe("remembered MCP tool approval", () => {
     });
   });
 
+  it("uses a connection's standing Allow at Full access for the person, and not for a device held to less", () => {
+    const allowed = { connectorAccess: "allow", fullAccessTurn: true, grant: undefined } as const;
+    expect(decideExtensionToolGrant(facts(allowed))).toEqual({ kind: "covered" });
+    expect(decideExtensionToolGrant(facts({ ...allowed, restrictedDeviceTurn: true }))).toEqual({
+      kind: "ask",
+      reason: "connector-ask",
+      answerCovers: "call",
+    });
+  });
+
   it("runs a tool the catalog marks ask-every-call unasked at Full access", () => {
     expect(
       decideExtensionToolGrant(
@@ -155,7 +165,7 @@ describe("remembered MCP tool approval", () => {
     ).toEqual({ kind: "covered" });
   });
 
-  it("runs a tool unasked at Full access on a host-owned or paired-device turn", () => {
+  it("runs a tool unasked at Full access on a host-owned or restricted-device turn", () => {
     expect(
       decideExtensionToolGrant(
         facts({ fullAccessTurn: true, hostOwnedTurn: true, grant: undefined }),
@@ -163,7 +173,7 @@ describe("remembered MCP tool approval", () => {
     ).toEqual({ kind: "covered" });
     expect(
       decideExtensionToolGrant(
-        facts({ fullAccessTurn: true, pairedDeviceTurn: true, grant: undefined }),
+        facts({ fullAccessTurn: true, restrictedDeviceTurn: true, grant: undefined }),
       ),
     ).toEqual({ kind: "covered" });
   });
@@ -203,11 +213,13 @@ describe("remembered MCP tool approval", () => {
     });
   });
 
-  it("lets a paired device's turn use a grant but never offers to remember its prompt", () => {
-    expect(decideExtensionToolGrant(facts({ pairedDeviceTurn: true }))).toEqual({
+  it("lets a restricted device's turn use a grant but never offers to remember its prompt", () => {
+    expect(decideExtensionToolGrant(facts({ restrictedDeviceTurn: true }))).toEqual({
       kind: "covered",
     });
-    expect(decideExtensionToolGrant(facts({ pairedDeviceTurn: true, grant: undefined }))).toEqual({
+    expect(
+      decideExtensionToolGrant(facts({ restrictedDeviceTurn: true, grant: undefined })),
+    ).toEqual({
       kind: "ask",
       reason: "not-granted",
       answerCovers: "call",
@@ -365,7 +377,7 @@ describe("remembered MCP tool approval", () => {
   });
 
   it("approves a host-owned or paired-device turn's prompt on a marked thread for that call alone", () => {
-    for (const turn of [{ hostOwnedTurn: true }, { pairedDeviceTurn: true }]) {
+    for (const turn of [{ hostOwnedTurn: true }, { restrictedDeviceTurn: true }]) {
       expect(decideExtensionToolGrant(facts({ threadTainted: true, ...turn }))).toEqual({
         kind: "ask",
         reason: "network-tool-on-tainted-thread",

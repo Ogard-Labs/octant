@@ -9,7 +9,11 @@ import { LibraryMediaView } from "./LibraryMediaView";
 import { exportLibraryImage } from "./libraryImageExport";
 
 const { platform, share, cleanup, pickDirectory, showViewer } = vi.hoisted(() => ({
-  platform: { OS: "ios", nativeViewer: true },
+  platform: {
+    OS: "ios",
+    nativeViewer: true,
+    select: (choices: Record<string, unknown>) => choices["ios"] ?? choices["default"],
+  },
   share: vi.fn(),
   cleanup: vi.fn(),
   pickDirectory: vi.fn(),

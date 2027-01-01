@@ -4,6 +4,8 @@ import {
   agentMentionFromChoice,
   atMentionTail,
   formatAgentMention,
+  formatAgentMentionAccountMeta,
+  formatAgentMentionProviderRowMeta,
   insertAgentMention,
   type AgentMention,
   type AgentMentionMatch,
@@ -143,7 +145,8 @@ export function useComposerAgents(input: {
       });
     }
     if (catalog !== undefined) {
-      for (const choice of agentMentionChoices(catalog, word)) {
+      const limit = word === "" ? 12 : 48;
+      for (const choice of agentMentionChoices(catalog, word, limit)) {
         if (choice.kind === "computer") {
           rows.push({
             id: `computer:${choice.memberId}`,
@@ -157,7 +160,9 @@ export function useComposerAgents(input: {
           rows.push({
             id: `${choice.kind}:${choice.providerInstanceId}/${isModel ? choice.modelId : ""}`,
             title: isModel ? choice.modelName : choice.providerName,
-            meta: isModel ? choice.providerName : "Provider",
+            meta: isModel
+              ? formatAgentMentionAccountMeta(choice)
+              : formatAgentMentionProviderRowMeta(choice),
             icon: "model",
             provider: { driverKind: choice.driverKind, name: choice.providerName },
             choose: () => {

@@ -584,7 +584,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: mobileTypography.body.fontSize,
         },

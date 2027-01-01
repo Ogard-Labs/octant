@@ -874,6 +874,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     !serverCheckout &&
     checkoutThreadClient?.queryProjectPullRequestSwitches !== undefined &&
     checkoutThreadClient.setProjectPullRequestAutoFix !== undefined;
+  const providerMentions = useThreadProviderMentions(props.providerGroups, {
+    kind: "thread",
+    mode: THREAD_ROUTE.checkout,
+    threadId: String(props.threadId),
+    projectId: view?.thread.projectId,
+    providerInstanceId: view?.thread.providerInstanceId,
+    executionPolicy: view?.thread.executionPolicy,
+  });
   const slash = useComposerSlashCommands({
     threadCommands: canBabysit
       ? [
@@ -895,7 +903,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       setDraft(next);
       props.controller.setPendingDraft?.(next);
     },
+    onResolveExtensionReference: extensionDraft.resolveReference,
     provider: composerProviderCommands(props.providerGroups, view?.thread.providerInstanceId),
+    providerMentions,
+    serverReach,
   });
   const activeThreadKeyRef = useRef(String(props.threadId));
   activeThreadKeyRef.current = String(props.threadId);
@@ -1207,14 +1218,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const pathMentionListId = `code-path-mentions-${String(props.threadId)}`;
   const pathMentionOpen = pathMentions.open && !mention.open;
-  const providerMentions = useThreadProviderMentions(props.providerGroups, {
-    kind: "thread",
-    mode: THREAD_ROUTE.checkout,
-    threadId: String(props.threadId),
-    projectId: view?.thread.projectId,
-    providerInstanceId: view?.thread.providerInstanceId,
-    executionPolicy: view?.thread.executionPolicy,
-  });
   const atMenu = useComposerAtMenu({
     agentScope: serverCheckout
       ? undefined
@@ -1740,6 +1743,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     trimmed.length > 0 &&
     !attachments.busy &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !queuePreparing &&
     canSubmitFollowUpState(followUpRoute);
   // The account must allow Claude artifacts for the thread to choose them; a

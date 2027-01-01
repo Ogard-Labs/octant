@@ -101,7 +101,7 @@ function mediaDate(value: string) {
  */
 export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
   const { visible, onClose, transport, threadScope, actsAsHostPerson, watchingOnly, stale } = props;
-  const { colors } = useTheme();
+  const { colors } = useTheme(props.embedded === true ? "page" : "sheet");
   const [tab, setTab] = useState<ScopeTab>(threadScope === undefined ? "library" : "thread");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -375,6 +375,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           </View>
         )}
         <ArtifactScroll
+          library
           testID="mobile-artifact-library-list"
           contentInsetAdjustmentBehavior={headerSearch ? "automatic" : "never"}
           keyboardDismissMode="on-drag"
@@ -415,7 +416,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       {
                         flex: 1,
                         minWidth: 0,
-                        backgroundColor: colors.surface,
+                        backgroundColor: colors.field,
                         color: colors.textPrimary,
                         borderColor: colors.edge,
                       },
@@ -492,7 +493,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       styles.input,
                       {
                         color: colors.textPrimary,
-                        backgroundColor: colors.instrumentWell,
+                        backgroundColor: colors.field,
                         borderColor: colors.edge,
                       },
                     ]}
@@ -510,7 +511,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       styles.input,
                       {
                         color: colors.textPrimary,
-                        backgroundColor: colors.instrumentWell,
+                        backgroundColor: colors.field,
                         borderColor: colors.edge,
                       },
                     ]}

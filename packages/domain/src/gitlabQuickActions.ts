@@ -14,3 +14,19 @@
 export function hasGitlabQuickActionLine(text: string): boolean {
   return /^\/[A-Za-z]/m.test(text.replaceAll("\r", ""));
 }
+
+/**
+ * What a text's quick-action lines ask GitLab for: `/rebase` rewrites the merge
+ * request's source branch, and any other line may merge. GitLab reads a
+ * command's name without regard to case, ended by a space or the line's end.
+ */
+export function gitlabQuickActionsIn(text: string): {
+  readonly rebases: boolean;
+  readonly others: boolean;
+} {
+  const lines = text.replaceAll("\r", "");
+  return {
+    rebases: /^\/rebase(?=\s|$)/im.test(lines),
+    others: /^\/(?!rebase(?:\s|$))[A-Za-z]/im.test(lines),
+  };
+}

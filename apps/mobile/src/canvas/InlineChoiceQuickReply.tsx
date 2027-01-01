@@ -303,7 +303,7 @@ function InlineThreadChoiceCard(props: {
                     styles.chip,
                     {
                       borderColor: colors.edge,
-                      backgroundColor: colors.surfaceElevatedSolid,
+                      backgroundColor: colors.control,
                       opacity: 0.7,
                     },
                   ]}
@@ -370,7 +370,7 @@ function InlineThreadChoiceCard(props: {
                       styles.chip,
                       {
                         borderColor: active ? colors.accent : colors.edge,
-                        backgroundColor: active ? colors.selection : colors.surfaceElevatedSolid,
+                        backgroundColor: active ? colors.selection : colors.control,
                         opacity: busy || sentSummary !== undefined ? 0.6 : 1,
                       },
                     ]}
@@ -405,9 +405,7 @@ function InlineThreadChoiceCard(props: {
                     styles.chip,
                     {
                       borderColor: draft.custom ? colors.accent : colors.edge,
-                      backgroundColor: draft.custom
-                        ? colors.selection
-                        : colors.surfaceElevatedSolid,
+                      backgroundColor: draft.custom ? colors.selection : colors.control,
                       opacity: busy || sentSummary !== undefined ? 0.6 : 1,
                     },
                   ]}
@@ -438,7 +436,7 @@ function InlineThreadChoiceCard(props: {
                   {
                     color: colors.textPrimary,
                     borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
+                    backgroundColor: colors.field,
                   },
                 ]}
                 testID={`mobile-inline-choice-custom-${String(block.blockId)}-${question.id}`}
@@ -849,7 +847,7 @@ function SavedDecisionFormCard(props: {
                   {
                     color: colors.textPrimary,
                     borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
+                    backgroundColor: colors.field,
                   },
                 ]}
                 testID={`mobile-canvas-choice-custom-${question.id}`}
@@ -877,7 +875,7 @@ function SavedDecisionFormCard(props: {
                   {
                     color: colors.textPrimary,
                     borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
+                    backgroundColor: colors.field,
                   },
                 ]}
                 testID={`mobile-canvas-choice-note-${question.id}`}

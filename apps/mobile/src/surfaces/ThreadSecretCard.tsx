@@ -265,7 +265,7 @@ function SecretCard(
               </View>
             )}
             {chosen === undefined ? (
-              <View style={[styles.row, { backgroundColor: colors.instrumentWell }]}>
+              <View style={[styles.row, { backgroundColor: colors.field }]}>
                 <TextInput
                   accessibilityLabel={field.label}
                   autoCapitalize="none"

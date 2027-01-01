@@ -50,24 +50,32 @@ Draft edits and ordinary image attachments survive validation and refusal.
 Unknown `@` text stays ordinary text. The same picker offers
 [models, provider profiles and linked computers](thread-view.md#choosing-a-subagent-model-in-a-prompt)
 for helpers alongside the available files. On desktop and web it also lists
-the effective snapshot's available skills,
 effective MCP servers and connectors the person added (a disabled or
-untrusted item is absent), then the thread's provider's own skills and plugins
-its runtime listed on the observation (`mentions`; Codex's account skills and
-installed plugins) and, for a local Work or Code thread whose launch loads
-Project skills (`nativeSetup.skills === true`), the thread's folder skills
-labelled **Project** beside them (with zero Project or greyed rows when
-Project skills are off), labelled as the provider's, plus the thread's files in Work
-and Code. Choosing an Octant row makes a structured selection chip that the
-host re-resolves at send; choosing a provider's row writes the runtime's own
-reference (`$name`, `@name`), which its driver resolves against its own listing
-at send ([Provider runtimes: Codex](runtime-codex.md)). Neither
-installs, trusts, enables, or elevates anything. `/` lists Octant's
-commands and, beside them, the thread's provider's own slash commands,
-labelled as the provider's (maintainer principle, 2026-11-14: a workflow
-that works in the provider's own app works in Octant); `$skill` stays a
-typed alias. A bare `/` shows the thread's own commands, then these, and
-nothing that leads elsewhere until the query names it
+untrusted item is absent), plus the thread's provider's installed plugins its
+runtime listed on the observation (`mentions` with `kind: "plugin"`, such as
+Codex's installed plugins), and the thread's files in Work and Code. Choosing
+an Octant connector or server row makes a structured selection chip that the
+host re-resolves at send; choosing a provider's plugin row writes the runtime's
+own `@name` reference, which its driver resolves against its own listing at
+send ([Provider runtimes: Codex](runtime-codex.md)). Skills are listed under
+`/` and `$`, not `@`. Neither installs, trusts, enables, or elevates anything.
+`/` lists the thread's own commands, Octant's artifact commands, **Skills**
+(Octant's effective skills plus the thread's provider's own skills from its
+account and, for a local Work or Code thread whose launch loads Project skills
+under `nativeSetup`, the thread's folder skills labelled **Project** beside
+them, with duplicate entries from the active provider's own skill folder
+deduplicated and zero Project or greyed rows when Project skills are off), the
+thread's provider's own slash commands labelled as the provider's (omitting
+artifact commands and slash-invoked skills already shown under **Skills**;
+maintainer principle, 2026-11-14: a workflow that works in the provider's own
+app works in Octant), and saved prompts. `$` at any word boundary opens the
+**Skills** list alone when at least one skill matches (so prose such as `$50`
+stays ordinary text). Choosing an Octant skill makes a structured selection
+chip that the host re-resolves at send; choosing a provider's skill writes the
+runtime's own reference (`$name` for Codex, `/name` for Claude Code), which its
+driver resolves at send. A bare `/` shows the thread's own commands, artifacts,
+skills, provider commands and saved prompts, and nothing that leads elsewhere
+until the query names it
 ([Thread view: Composer behavior](thread-view.md#composer-behavior)).
 Octant's own `/doc`, `/sheet`, `/deck`, and `/design` stand
 under **Artifacts** in every composer (Chat, Work, Code, and a first-turn
@@ -103,8 +111,18 @@ Leaving this as ordinary text." where the rows were, the palette's words for
 the same state followed by what happens to the draft. A runtime reports its commands on the provider's observation
 (`commands`): Claude Code's initialization list and its `commands_changed`
 push, an ACP agent's `available_commands_update`, and OpenCode 2's
-`GET /api/command`, read at the probe and replaced whenever a session reports
-a change (OpenCode's when a Work or Code session starts or resumes). Choosing one writes `/name `
+`GET /api/command`, read at the probe and updated whenever a session reports
+a change. Work and Code session command updates (Claude Code, OpenCode 2, and
+ACP) are recorded scoped per `(instanceId, projectRoot)` rather than overwriting
+the account's global `commands`, so opening one Project never leaks its slash
+commands into Chat or into another Project; opening `/` or `$` in a Work or
+Code thread reads that thread's scoped mentions and commands (falling back to
+the account's observed commands). Claude Code also discovers account
+`<configDir>/{skills,commands}` during its probe before any turn and, when
+both `nativeSetup.skills` and `nativeSetup.projectCode` are on, discovers the
+trusted Project's `.claude/{skills,commands}` (non-executing, symlink-safe,
+respecting `user-invocable: false`) with `invocation: "/"`. Choosing a slash
+command writes `/name `
 into the draft, and the message goes to the runtime as its prompt, as the
 provider's own app sends it; it runs as a command when it leads the
 runtime's message, which holds whenever the turn carries no other context

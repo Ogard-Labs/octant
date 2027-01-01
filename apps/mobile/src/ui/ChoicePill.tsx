@@ -38,7 +38,8 @@ export interface ChoicePillProps<Id extends string> {
   readonly testID: string;
 }
 
-const PILL_HEIGHT = 34;
+/** How tall a chip draws. Its press reaches the full target around it. */
+export const PILL_HEIGHT = 34;
 const PILL_SLOP = (MIN_TAP_TARGET - PILL_HEIGHT) / 2;
 
 /** A control that names its choice; pressing it offers the others. */

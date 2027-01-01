@@ -324,7 +324,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
         },
         actions: {
           flexDirection: "row",

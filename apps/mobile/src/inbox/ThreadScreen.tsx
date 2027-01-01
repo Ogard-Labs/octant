@@ -20,6 +20,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -60,6 +61,7 @@ import {
 import { Option, Schema } from "effect";
 import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
+import { FootGround, type FootSize } from "../navigation/pageScenery";
 import { StageHeaderBar, UnderBarFade, type StageBarControls } from "../navigation/StageHeaderBar";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
 import { messageTiming } from "@octant/client-runtime/thread-queue-rules";
@@ -2751,6 +2753,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Reserve their expanded height inside the list so folding them never moves
   // the turn being read.
   const [typing, setTyping] = useState(false);
+  const [foot, setFoot] = useState<FootSize>({ width: 0, height: 0 });
+  const [messageBox, setMessageBox] = useState(0);
   const reading = props.stageBar !== undefined && (awayFromEnd || typing || answering) && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const barHeight = props.stageBar === undefined ? 0 : stageBarTopInset + STAGE_BAR_HEIGHT;
@@ -2822,8 +2826,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
           marginHorizontal: mobileSpacing.md,
           marginBottom: mobileSpacing.xs,
         },
-        // The transcript passes behind the foot while the keyboard is up.
-        footGround: { backgroundColor: colors.canvas },
         toolsOffNote: {
           gap: mobileSpacing.xs,
           paddingHorizontal: mobileSpacing.md,
@@ -3134,7 +3136,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
     customImageUri: appearance?.preferences.customImageUri,
     increasedContrast,
   });
-  const footGround = hasGroundPicture ? null : styles.footGround;
 
   const standaloneInspector =
     usesInspectorColumn && inspectorHost === undefined && panesOpen && inspectorPanel !== null;
@@ -3527,22 +3528,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
     senderThreads,
     style: styles.scroll,
   };
-  // On the stage the floating bar brings its own. A picture shows through the
+  // On the stage the floating bar brings its own. A photo shows through the
   // phone's clear bar, where a fade in the page's colour would be a band.
   const topFade =
-    props.stageBar === undefined && !fullView && picture === "plain" ? (
+    props.stageBar === undefined && !fullView && !hasGroundPicture ? (
       <UnderBarFade top={0} />
     ) : null;
   const offersJump = awayFromEnd && !fullView && !earlierCheckoutPage;
+  const measureFoot = (event: LayoutChangeEvent) => setFoot(event.nativeEvent.layout);
   // The fade and the button ride on the keyboard with the foot they stand over.
   const jumpToLatest =
     fullView || finder.open ? null : (
       <View pointerEvents="box-none" style={styles.jumpPlace}>
-        {picture === "plain" ? (
+        {hasGroundPicture ? null : (
           <KeyboardRoom leaves={insets.bottom} style={styles.footFade}>
-            <TranscriptFootFade underJump={offersJump} />
+            <TranscriptFootFade foot={foot} underJump={offersJump} />
           </KeyboardRoom>
-        ) : null}
+        )}
         {offersJump ? (
           <KeyboardRoom leaves={insets.bottom}>
             <JumpToLatest onPress={latest} />
@@ -3552,7 +3554,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     );
   // Outside the transcript, which opens at its newest turn.
   const notices = (
-    <View style={[styles.composerColumn, footGround]}>
+    <View style={styles.composerColumn}>
       {errorShown === undefined ? null : (
         <ResumeBar
           icon="alert-circle-outline"
@@ -3638,13 +3640,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
       keepsOpen={draftKeptOpen}
       sendHeld={fromMemory || !sendOpen}
       sendLabel={unreached ? MOBILE_COPY.outboxSend : undefined}
-      solidPage={
-        !hasActiveGroundPicture({
-          picture,
-          customImageUri: appearance?.preferences.customImageUri,
-          increasedContrast,
-        })
-      }
       focusRequest={composerFocusRequest}
       agents={fromMemory ? undefined : agents}
       queueSummary={queueSummary}
@@ -3658,6 +3653,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       providerDirectory={models.providerDirectory}
       onInsertsChange={setInserting}
       footerHint={fromMemory ? heldAccess?.reason : accessReason}
+      onHeight={setMessageBox}
       inputLabel={MOBILE_COPY.composerField}
       placeholder={
         selected.sideChat !== undefined && shownFolderlessThread?.turns.length === 0
@@ -3680,6 +3676,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }
       sending={turnControl.pending}
       slashCommands={attachmentModel?.commands}
+      slashMentions={attachmentModel?.mentions}
       slashProviderLabel={attachmentModel?.detail}
       testID="mobile-thread-composer"
       typedScope={typedScope}
@@ -3784,7 +3781,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {topFade}
             {jumpToLatest}
           </ReadAloudStage>
-          <KeyboardRoom key="foot" leaves={insets.bottom}>
+          <KeyboardRoom key="foot" leaves={insets.bottom} onLayout={measureFoot}>
+            <FootGround box={messageBox} foot={foot} />
             {notices}
             {finder.bar}
             <View
@@ -4454,12 +4452,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </ReadAloudStage>
 
         {/* Everything at the foot rides on the keyboard together. */}
-        <KeyboardRoom key="foot" leaves={insets.bottom}>
+        <KeyboardRoom key="foot" leaves={insets.bottom} onLayout={measureFoot}>
+          <FootGround box={messageBox} foot={foot} />
           {notices}
           {/* Hide the message controls while writing an answer without losing a draft. */}
-          <View
-            style={[styles.composerColumn, footGround, answering ? styles.hiddenComposer : null]}
-          >
+          <View style={[styles.composerColumn, answering ? styles.hiddenComposer : null]}>
             <ComposerAttachments
               attachments={pendingAttachments}
               missing={{

@@ -1,5 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import { ScrollView } from "react-native";
+import { PageFootContext } from "../navigation/pageFoot";
+import { useListScenery } from "../navigation/pageScenery";
 import { usePageScroll } from "../navigation/pageScroll";
 
 /**
@@ -12,21 +14,33 @@ import { usePageScroll } from "../navigation/pageScroll";
  * they stay, since they also bring a page back from its end when the keyboard
  * closes.
  */
-export function KeyboardScroll({ onScroll, ...props }: ComponentProps<typeof ScrollView>) {
+export function KeyboardScroll({
+  children,
+  onScroll,
+  ...props
+}: ComponentProps<typeof ScrollView>) {
   const [atTop, setAtTop] = useState(true);
   const notePage = usePageScroll(onScroll ?? undefined);
+  const landscape = useListScenery(props);
   return (
-    <ScrollView
-      automaticallyAdjustKeyboardInsets
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={32}
-      scrollToOverflowEnabled={atTop}
-      {...props}
-      onScroll={(event) => {
-        setAtTop(event.nativeEvent.contentOffset.y < 0);
-        notePage(event);
-      }}
-    />
+    <>
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        scrollToOverflowEnabled={atTop}
+        {...props}
+        {...landscape?.list}
+        onScroll={(event) => {
+          setAtTop(event.nativeEvent.contentOffset.y < 0);
+          notePage(event);
+        }}
+      >
+        <PageFootContext value={landscape?.foot}>{children}</PageFootContext>
+        {landscape?.mark}
+      </ScrollView>
+      {landscape?.scenery}
+    </>
   );
 }

@@ -110,6 +110,7 @@ import {
   CodeProjectPermissionModeChanged,
   CodeProjectAutoReviewerChanged,
   CodeProjectAgentDefaultBranchPushChanged,
+  CodeProjectAgentOwnBranchReplaceChanged,
   CodeProjectIssueUpdatesChanged,
   CodeProjectAgentMergeChanged,
   CodeProjectDelegatedCodeChanged,
@@ -804,6 +805,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       "project.code-agent-default-branch-push-changed@1",
       1,
       CodeProjectAgentDefaultBranchPushChanged,
+    )
+    .register(
+      "project.code-agent-own-branch-replace-changed@1",
+      1,
+      CodeProjectAgentOwnBranchReplaceChanged,
     )
     .register("project.code-issue-updates-changed@1", 1, CodeProjectIssueUpdatesChanged)
     .register(CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED, 1, CodeProjectPullRequestMergeRecorded)

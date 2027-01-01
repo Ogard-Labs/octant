@@ -599,18 +599,21 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
   const access = permissionMode === undefined ? undefined : threadAccessOf(permissionMode);
   const executionPolicy = access?.executionPolicy;
   const autoApprove = access?.autoApprove === true;
-  const slash = useComposerSlashCommands({
-    textarea: () => textareaRef.current,
-    draft: prompt,
-    onDraftChange: setPrompt,
-    provider: composerProviderCommands(providerGroups, props.selectedProviderInstanceId),
-  });
   const providerMentions = useThreadProviderMentions(providerGroups, {
     kind: "draft",
     mode: THREAD_ROUTE.checkout,
     projectId: isServer ? undefined : props.projectId,
     providerInstanceId: props.selectedProviderInstanceId,
     executionPolicy,
+  });
+  const slash = useComposerSlashCommands({
+    textarea: () => textareaRef.current,
+    draft: prompt,
+    onDraftChange: setPrompt,
+    onResolveExtensionReference: extensionDraft.resolveReference,
+    provider: composerProviderCommands(providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    serverReach,
   });
   const atMenu = useComposerAtMenu({
     agentScope: isServer ? undefined : { mode: THREAD_ROUTE.checkout, projectId: props.projectId },
@@ -821,6 +824,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     !submitting &&
     !stayStarts.reserving &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !worktreeUnavailable &&
     serverRefusal === undefined;
   const stash = useNewTaskComposerStash({
@@ -831,7 +835,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     prompt: draftPrompt,
     textarea: textareaRef,
     setPrompt,
-    busy: props.creating === true || submitting || atMenu.resolving,
+    busy: props.creating === true || submitting || atMenu.resolving || slash.resolving,
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,
@@ -1938,7 +1942,9 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
                       hosts={props.hosts ?? []}
                       selectedHostId={props.selectedHostId}
                       onSelectHost={props.onSelectHost}
-                      busy={props.creating === true || submitting || atMenu.resolving}
+                      busy={
+                        props.creating === true || submitting || atMenu.resolving || slash.resolving
+                      }
                       hasLocalContext={
                         stash.draft.files.length > 0 || stash.draft.context.length > 0
                       }

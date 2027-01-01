@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { resolveTerminalColorProjection } from "@octant/theme";
 import { fonts, radii, space, typography, useTheme } from "../../design-system";
+import { useTerminalColors } from "../../design-system/theme";
 import { hapticSelect } from "../ui/haptics";
 import { ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
@@ -15,13 +15,10 @@ import { TEXT_SIZE_COPY } from "./textSizeCopy";
  * shows a line of its own kind at the size it has now.
  */
 export function TextSizeSection() {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const { preferences, setGeneral } = useAppearance();
   const terminal = TERMINAL_FONT_SIZE * useTextScale("terminal");
-  const { palette } = useMemo(
-    () => resolveTerminalColorProjection({ mode: scheme, tokens: {} }),
-    [scheme],
-  );
+  const { palette } = useTerminalColors();
   const code = {
     fontFamily: fonts.mono,
     fontSize: typography.detail.fontSize,

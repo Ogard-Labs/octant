@@ -4,6 +4,8 @@ import {
   agentMentionChoices,
   agentMentionFromChoice,
   agentMentionProjects,
+  formatAgentMentionAccountMeta,
+  formatAgentMentionProviderRowMeta,
   maskAgentMentions,
   findAgentMentions,
   formatAgentMention,
@@ -172,5 +174,76 @@ describe("searching the agent menu", () => {
       { kind: "model", modelId: "other" },
     ]);
     expect(agentMentionChoices({ ...catalog, targets }, "provider")).toHaveLength(1);
+  });
+
+  it("formats provider and profile names clearly and matches provider display names", () => {
+    expect(
+      formatAgentMentionAccountMeta({ providerName: "Claude Code", driverKind: "claude" }),
+    ).toBe("Claude Code");
+    expect(formatAgentMentionAccountMeta({ providerName: "Claude", driverKind: "claude" })).toBe(
+      "Claude Code",
+    );
+    expect(formatAgentMentionAccountMeta({ providerName: "Work", driverKind: "claude" })).toBe(
+      "Claude Code · Work",
+    );
+    expect(
+      formatAgentMentionAccountMeta({ providerName: "Claude Gmail", driverKind: "claude" }),
+    ).toBe("Claude Code · Claude Gmail");
+    expect(
+      formatAgentMentionAccountMeta({
+        providerName: "Claude Code · a1b2c3",
+        driverKind: "claude",
+      }),
+    ).toBe("Claude Code · a1b2c3");
+    expect(
+      formatAgentMentionProviderRowMeta({ providerName: "Claude Code", driverKind: "claude" }),
+    ).toBe("Provider");
+    expect(
+      formatAgentMentionProviderRowMeta({ providerName: "Claude", driverKind: "claude" }),
+    ).toBe("Provider");
+    expect(formatAgentMentionProviderRowMeta({ providerName: "Work", driverKind: "claude" })).toBe(
+      "Claude Code · Provider",
+    );
+
+    const copilotCatalog: AgentMentionCatalog = {
+      computers: [],
+      projects: [],
+      targets: [
+        {
+          providerInstanceId,
+          displayName: "Work",
+          driverKind: "copilot",
+          modelIds: ["gpt-5"],
+          models: [{ id: "gpt-5", label: "GPT-5" }],
+        },
+      ],
+    };
+    expect(agentMentionChoices(copilotCatalog, "github")[0]).toMatchObject({
+      kind: "provider",
+      providerName: "Work",
+      driverName: "GitHub Copilot",
+    });
+  });
+
+  it("returns more than twelve matches when multiple accounts share models", () => {
+    const multiTargets = Array.from({ length: 6 }, (_, index) => ({
+      providerInstanceId: `80000000-0000-4000-8000-00000000000${index + 1}`,
+      displayName: `Claude ${index + 1}`,
+      driverKind: "claude",
+      modelIds: ["opus-5.6", "opus-5.5", "sonnet-5.6"],
+      models: [
+        { id: "opus-5.6", label: "Claude Opus 5.6" },
+        { id: "opus-5.5", label: "Claude Opus 5.5" },
+        { id: "sonnet-5.6", label: "Claude Sonnet 5.6" },
+      ],
+    }));
+    expect(
+      agentMentionChoices({ computers: [], projects: [], targets: multiTargets }, "opus"),
+    ).toHaveLength(12);
+    expect(
+      agentMentionChoices({ computers: [], projects: [], targets: multiTargets }, "claude").filter(
+        (choice) => choice.kind === "model",
+      ),
+    ).toHaveLength(18);
   });
 });

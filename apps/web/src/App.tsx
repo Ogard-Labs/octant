@@ -8783,6 +8783,7 @@ function LaunchedShell(
     setCodeAgentMerge: projectController.setCodeAgentMerge,
     setCodeAgentPullRequestComments: projectController.setCodeAgentPullRequestComments,
     setCodeAgentDefaultBranchPush: projectController.setCodeAgentDefaultBranchPush,
+    setCodeAgentOwnBranchReplace: projectController.setCodeAgentOwnBranchReplace,
     setCodeIssueUpdates: projectController.setCodeIssueUpdates,
     setCodePullRequestsOpen,
     setDockSidecarsByThread,

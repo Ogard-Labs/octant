@@ -62,7 +62,7 @@ export interface ScreenCanvasProps {
  *   never competes with a busy background.
  */
 export function ScreenCanvas(props: ScreenCanvasProps) {
-  const { colors, scheme, increasedContrast, reduceTransparency } = useTheme();
+  const { colors, increasedContrast, reduceTransparency, topTone } = useTheme();
   const hasRootGround = useContext(RootGroundContext);
   const picture = props.picture ?? "plain";
   const veilMode = props.veil ?? "stage";
@@ -72,14 +72,13 @@ export function ScreenCanvas(props: ScreenCanvasProps) {
     increasedContrast,
   });
   const inherited = props.root !== true && hasRootGround && veilMode === "none";
+  // A landscape is drawn by the pages (`pageScenery.tsx`). Here is only what
+  // stands over them, in the tone they begin in.
+  const paint = !active ? topTone : inherited ? "transparent" : colors.canvas;
 
   return (
     <View
-      style={[
-        styles.root,
-        { backgroundColor: inherited && active ? "transparent" : colors.canvas },
-        props.style,
-      ]}
+      style={[styles.root, { backgroundColor: paint }, props.style]}
       testID={props.testID ?? "mobile-screen-canvas"}
     >
       {active && !inherited ? (

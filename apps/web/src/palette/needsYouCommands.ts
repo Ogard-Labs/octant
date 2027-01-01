@@ -2,13 +2,12 @@ import type {
   ThreadPendingRequest,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { toolKind } from "@octant/domain/tool-kinds";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import type { workflowQuestionCommands } from "./workflowQuestionCommands";
 import { commandThreadDetail, type CommandThread } from "./buildOctantCommands";
 import {
+  approvedInRow,
   approvedOnlyInThread,
   childRequestHeadline,
   isChildPendingRequest,
@@ -63,35 +62,8 @@ export interface NeedsYouWorkflowQuestions {
   readonly commands: typeof workflowQuestionCommands;
 }
 
-/** The longest ask a row says whole. A longer one is shortened, and only its thread allows it. */
+/** The longest ask a row says whole. A longer one is shortened, and gets no Approve here. */
 const MAX_TEXT_CHARACTERS = 64;
-
-/** What the host writes before a call it names: the tool, and whether the call leaves the sandbox. */
-const NAMED_CALL = /^(File change|\S+)(?: outside the sandbox)? · \S/;
-
-/**
- * What the host writes where it left part of a call out: a hidden path, address
- * or secret, a cut, files it did not list, or one name for several files.
- */
-const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\)/;
-
-/**
- * Whether a row may allow this approval: its one line says the whole call. A
- * sentence or an agent's own title does not, since the Code card may then read
- * the call from the turn. Nor does a connector's tool, whose text leaves out
- * what it is called with, a file in Work, which is named without its folder, or
- * a line the host left part of the call out of.
- */
-function approvedInRow(request: ThreadPendingRequest): boolean {
-  if (request.kind !== "approval" || approvedOnlyInThread(request)) return false;
-  const { text } = request;
-  const tool = NAMED_CALL.exec(text)?.[1];
-  if (tool === undefined) return false;
-  const kind = toolKind(tool);
-  if (kind === "other" || kind === "mcp") return false;
-  if (request.mode === THREAD_ROUTE.folder && (kind === "read" || kind === "edit")) return false;
-  return !LEFT_OUT.test(text) && shorten(text) === text;
-}
 
 /**
  * One row per waiting thread, oldest wait first, plus a Deny command for each
@@ -146,7 +118,9 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
         first.threadTitle,
         ...requests.flatMap((request) => (request.kind === "decision" ? [request.text] : [])),
         // An approval with no Approve command is found by that word on its thread's row.
-        ...(requests.some((request) => request.kind === "approval" && !approvedInRow(request))
+        ...(requests.some(
+          (request) => request.kind === "approval" && !approvedInRow(request, MAX_TEXT_CHARACTERS),
+        )
           ? ["approve"]
           : []),
       ],
@@ -202,7 +176,10 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       // agent's own approval: its card shows the plan and the level it sets.
       if (request.kind !== "approval" || approvedOnlyInThread(request)) continue;
       const detail = `${project} · ${shorten(request.text)}`;
-      const decisions: ReadonlyArray<"approved" | "denied"> = approvedInRow(request)
+      const decisions: ReadonlyArray<"approved" | "denied"> = approvedInRow(
+        request,
+        MAX_TEXT_CHARACTERS,
+      )
         ? ["approved", "denied"]
         : ["denied"];
       for (const decision of decisions) {

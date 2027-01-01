@@ -287,11 +287,7 @@ export function PullRequestRow(props: {
   );
 
   return (
-    <ThreadRowSwipe
-      leading={leadingSwipe}
-      surfaceColor={inset ? colors.sidebar : undefined}
-      trailing={trailingSwipe}
-    >
+    <ThreadRowSwipe inset={inset} leading={leadingSwipe} trailing={trailingSwipe}>
       {rowContent}
     </ThreadRowSwipe>
   );
