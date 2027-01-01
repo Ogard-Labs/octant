@@ -3999,6 +3999,7 @@ function LaunchedShell(
     client: checkoutThreadClient,
     navigationRefreshMs: 0,
     changeRevision: machineChanges.navigation[THREAD_ROUTE.checkout],
+    followUpRevision: machineChanges.threadFollowUps,
     readCursorStore: checkoutThreadReadCursorStore,
     readSync: threadReadSync,
   });

@@ -166,6 +166,18 @@ describe("a window's request to a paired computer", () => {
     expect(answer).toMatchObject({ status: "answered", httpStatus: 200 });
   });
 
+  it("forwards the batched open follow-ups read for a paired computer", async () => {
+    const { answer, sent } = await ask({
+      origin: ORIGIN,
+      method: "GET",
+      path: "/api/code/follow-ups",
+    });
+
+    expect(sent).toHaveBeenCalledOnce();
+    expect(sent.mock.calls[0]?.[0]).toBe(`${ORIGIN}/api/code/follow-ups`);
+    expect(answer).toMatchObject({ status: "answered", httpStatus: 200 });
+  });
+
   it("passes the selected computer's desktop frame back as image bytes", async () => {
     const body = new Uint8Array([137, 80, 78, 71]);
     const { answer, sent } = await ask(
@@ -492,6 +504,7 @@ describe("a window's request to a paired computer", () => {
         "DELETE /api/chat/attachments/:id",
         "GET /api/code/bootstrap",
         "GET /api/code/navigation",
+        "GET /api/code/follow-ups",
         "GET /api/video/jobs",
         "POST /api/video/clip",
         "GET /api/video/clip",

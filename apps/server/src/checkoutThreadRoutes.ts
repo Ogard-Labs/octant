@@ -168,6 +168,7 @@ import {
   decodeCodeProjectFilePath,
   decodeCheckoutThreadFollowUpUpdated,
   decodeCheckoutThreadFollowUpView,
+  decodeCheckoutThreadOpenFollowUps,
   decodeThreadId,
   type ThreadId,
   type CodeBoardQuery,
@@ -243,6 +244,7 @@ import {
   type CodeRepositoryTestStatus,
   type CheckoutThreadFollowUpUpdated,
   type CheckoutThreadFollowUpView,
+  type CheckoutThreadOpenFollowUps,
   type CheckoutThreadView,
   type WindowId,
   decodeCheckoutArchivedThreads,
@@ -665,6 +667,9 @@ export interface CheckoutThreadRouteService {
     command: CoordinatorFallbackCommand,
     actor: EventActor,
   ) => Promise<CoordinatorFallbackOutcome> | CoordinatorFallbackOutcome;
+  readonly listOpenFollowUps?: (
+    authenticatedWindowId: WindowId,
+  ) => Promise<CheckoutThreadOpenFollowUps> | CheckoutThreadOpenFollowUps;
   readonly readFollowUp?: (
     authenticatedWindowId: WindowId,
     threadId: ThreadId,
@@ -2341,6 +2346,23 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             "cache-control": "no-store",
           });
         }
+        case "follow-ups": {
+          requireMethodAndEmptyQuery(request, url, "GET");
+          if (dependencies.service.listOpenFollowUps === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Follow-up is unavailable." },
+              503,
+              origin,
+            );
+          }
+          return jsonResponse(
+            decodeCheckoutThreadOpenFollowUps(
+              await dependencies.service.listOpenFollowUps(authenticatedWindowId),
+            ),
+            200,
+            origin,
+          );
+        }
         case "follow-up": {
           const threadId = decodePathThreadId(route.threadId);
           if (request.method === "GET") {
@@ -3919,7 +3941,8 @@ type MatchedRoute =
         | "composer-activity"
         | "home-activity"
         | "branches-to-push"
-        | "provider-file-review";
+        | "provider-file-review"
+        | "follow-ups";
     }>
   | Readonly<{ kind: "planner"; projectId: string }>
   | Readonly<{
@@ -4084,6 +4107,7 @@ function readAttachmentIdentity(url: URL): {
 function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/bootstrap") return { kind: "bootstrap" };
   if (pathname === "/api/code/navigation") return { kind: "navigation" };
+  if (pathname === "/api/code/follow-ups") return { kind: "follow-ups" };
   if (pathname === "/api/code/settings") return { kind: "settings" };
   if (pathname === "/api/code/toolchains") return { kind: "toolchains" };
   if (pathname === "/api/code/archived") return { kind: "archived" };

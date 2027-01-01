@@ -17,10 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { documentIsVisible } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
-import { pairedComputerRefreshOwner } from "./pairedComputerRefresh";
-
-/** Often enough that a thread started elsewhere shows up while the person looks, rarely enough for a paired session. */
-const REFRESH_MS = 15_000;
+import { pairedComputerRefreshOwner, PAIRED_SIDEBAR_REFRESH_MS } from "./pairedComputerRefresh";
 
 export interface PairedReadFailure {
   readonly hostId: string;
@@ -200,7 +197,7 @@ export function usePairedComputerReads(input: {
     };
     const subscription = pairedComputerRefreshOwner(transports).subscribe(
       {
-        intervalMs: REFRESH_MS,
+        intervalMs: PAIRED_SIDEBAR_REFRESH_MS,
         order: 0,
         onRefreshStarted: () => onRefreshStarted.current?.(),
         sync: ({ tick, retryHostId }) => sync(tick, retryHostId),

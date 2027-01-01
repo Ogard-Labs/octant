@@ -2,6 +2,10 @@ import type { HostFederationTransports } from "@octant/client-runtime/host-feder
 import { documentIsVisible } from "../polling/documentVisibility";
 import { pairedComputerNavigation, type PairedNavigation } from "./pairedComputerNavigation";
 
+/** Often enough that a thread started elsewhere shows up while the person looks. */
+export const PAIRED_SIDEBAR_REFRESH_MS = 15_000;
+export const PAIRED_TODO_REFRESH_MS = 30_000;
+
 export interface PairedRefreshSubscriber {
   /** Cadence in milliseconds for this consumer's passive visible refreshes. */
   readonly intervalMs: number;

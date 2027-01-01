@@ -32,11 +32,13 @@ import {
   decodeCodePlannerWorkProposal,
   decodeCheckoutThreadActivity,
   decodeProjectId,
+  type AggregateVersion,
   type CodePlannerDesignation,
   type CodePlannerProposalId,
   type CodePlannerWorkProposal,
   type CheckoutThreadActivity,
   type CheckoutThreadFollowUp,
+  type CheckoutThreadFollowUpView,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileId,
@@ -504,6 +506,42 @@ export function readOpenCodeFollowUpThreadIds(
     }
   }
   return waiting;
+}
+
+/**
+ * Read every currently open checkout follow-up in one indexed query
+ * (`checkout_follow_up_open_idx`) together with its authoritative aggregate
+ * version. Callers filter to visible non-archived threads before answering.
+ */
+export function readOpenCheckoutThreadFollowUpViews(
+  connection: SqliteConnection,
+): ReadonlyArray<CheckoutThreadFollowUpView> {
+  const rows = connection
+    .prepare(
+      `SELECT
+         p.schema_version,
+         p.follow_up_json,
+         COALESCE(h.aggregate_version, p.aggregate_version) AS aggregate_version
+       FROM checkout_follow_up_projection p
+       LEFT JOIN aggregate_heads h
+         ON h.stream = ? AND h.aggregate_id = p.thread_id
+       WHERE p.state = 'open'
+       ORDER BY p.thread_id ASC`,
+    )
+    .all(CODE_FOLLOW_UP_AGGREGATE_TYPE) as ReadonlyArray<{
+    readonly schema_version: number;
+    readonly follow_up_json: string;
+    readonly aggregate_version: number;
+  }>;
+  return rows.map((row) => {
+    assertCheckoutThreadProjectionSchema(row.schema_version);
+    const followUp = decodeCheckoutThreadFollowUp(JSON.parse(row.follow_up_json));
+    return {
+      threadId: followUp.threadId,
+      followUpVersion: row.aggregate_version as AggregateVersion,
+      followUp,
+    };
+  });
 }
 
 export function readCodeFollowUpAggregateVersion(
