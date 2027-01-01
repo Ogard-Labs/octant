@@ -59,8 +59,16 @@ export function isAllowedOnePasswordApiUrl(rawUrl: string): boolean {
   return isAllowedOnePasswordHost(url.hostname);
 }
 
+function stripTrailingDots(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 0x2e) {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export function isAllowedOnePasswordHost(rawHost: string): boolean {
-  const host = rawHost.trim().toLowerCase().replace(/\.+$/, "");
+  const host = stripTrailingDots(rawHost.trim().toLowerCase());
   if (host.length === 0 || host.length > 128) return false;
   if (!/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(host) || host.includes("..")) return false;
   return ALLOWED_HOST_SUFFIXES.some(
@@ -136,10 +144,10 @@ function extractSignInHost(signInAddress: string): string | undefined {
     if (!isAllowedOnePasswordApiUrl(trimmed)) return undefined;
     const url = new URL(trimmed);
     if (url.pathname !== "/" && url.pathname !== "") return undefined;
-    return url.hostname.toLowerCase().replace(/\.+$/, "");
+    return stripTrailingDots(url.hostname.toLowerCase());
   }
   if (!isAllowedOnePasswordHost(trimmed)) return undefined;
-  return trimmed.toLowerCase().replace(/\.+$/, "");
+  return stripTrailingDots(trimmed.toLowerCase());
 }
 
 const HELPER_ALLOWED_ENV_KEYS = new Set([

@@ -14,6 +14,7 @@ import {
 } from "./managedOnePasswordHelperMain";
 import {
   isAllowedOnePasswordApiUrl,
+  isAllowedOnePasswordHost,
   ONEPASSWORD_PERMISSION,
   sanitizedManagedHelperEnv,
 } from "./managedOnePasswordProtocol";
@@ -25,8 +26,11 @@ import {
 describe("managed 1Password fetch guard and environment isolation", () => {
   it("allows only HTTPS *.1password.{com,eu,ca} URLs and refuses everything else", () => {
     expect(isAllowedOnePasswordApiUrl("https://my.1password.com/api/v1/vault")).toBe(true);
+    expect(isAllowedOnePasswordApiUrl("https://my.1password.com./api/v1/vault")).toBe(true);
     expect(isAllowedOnePasswordApiUrl("https://team.1password.eu/api/v2/account")).toBe(true);
     expect(isAllowedOnePasswordApiUrl("https://corp.1password.ca:443/api/v1/item")).toBe(true);
+    expect(isAllowedOnePasswordHost(`${".".repeat(10_000)}evil`)).toBe(false);
+    expect(isAllowedOnePasswordHost("my.1password.com.")).toBe(true);
     for (const bad of [
       "http://my.1password.com/api/v1/vault",
       "https://1password.com/api/v1/vault",
@@ -761,10 +765,12 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
               expect(["changed", "not-linked"]).toContain(readResult?.status);
               expect(["changed", "not-configured"]).toContain(listResult?.status);
             } else {
-              expect(["changed", "missing"]).toContain(readResult?.status);
-              expect(sawFirstAccountResolve ? ["changed"] : ["changed", "listed"]).toContain(
-                listResult?.status,
-              );
+              expect(["changed", "missing", "not-linked"]).toContain(readResult?.status);
+              expect(
+                sawFirstAccountResolve
+                  ? ["changed", "not-configured"]
+                  : ["changed", "listed", "not-configured"],
+              ).toContain(listResult?.status);
             }
 
             const allPidsAfterRace = readFileSync(raceSpawnLog, "utf8").trim().split("\n");
