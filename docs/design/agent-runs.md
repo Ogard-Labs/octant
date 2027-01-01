@@ -82,9 +82,10 @@ and cancellation are authorized per window: the window's own workspace must
 currently hold the parent thread on the matching Project, so the center lists
 only the runs of threads the window has open. Home asks for the list of the
 whole computer instead (`scope=host` on `GET /api/agent-runs/center`): the runs
-of every active thread in an active Project, for the host's own person alone. It
-lists and nothing more. A run is still read, steered and cancelled only where
-its thread is open. Admission (`admitAgentRunControlRequest`) prepares the child's workspace
+of every thread in an active Project or with No Project, for the host's own
+person alone. An archived thread counts, since archiving it stops none of its
+runs. The list opens threads and does nothing more: a run is still read, steered
+and cancelled only where its thread is open. Admission (`admitAgentRunControlRequest`) prepares the child's workspace
 on the server: Chat a research-only virtual workspace, Work the current
 confined Project root and binding revision, and Code an isolated managed
 worktree that is confirmed before admission. No client supplies a path, a

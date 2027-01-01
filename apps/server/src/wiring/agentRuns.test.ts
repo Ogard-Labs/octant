@@ -28,13 +28,20 @@ function authority(input: {
   readonly workspace?: WindowReach;
   readonly toolsOff?: true;
   readonly projectLifecycle?: "active" | "archived";
+  readonly threadLifecycle?: "active" | "archived";
 }) {
   return createAgentRunRouteAuthority({
     persistence: {
       connection: { prepare: () => ({ get: () => undefined }) },
       readThread: (id: unknown) => {
         if (id === ids.chat) return { id, toolsOff: input.toolsOff };
-        if (id === ids.code) return { id, projectId: ids.project, checkoutId: "checkout" };
+        if (id === ids.code)
+          return {
+            id,
+            projectId: ids.project,
+            checkoutId: "checkout",
+            lifecycle: input.threadLifecycle ?? "active",
+          };
         return undefined;
       },
       readProject: (projectId: unknown) =>
@@ -180,6 +187,10 @@ describe("AgentRun route authority", () => {
       false,
     );
 
+    // Archiving a thread stops none of its runs, so what still runs is told of.
+    expect(authority({ threadLifecycle: "archived" }).hostPersonReachesRun(run as never)).toBe(
+      true,
+    );
     expect(authority({ projectLifecycle: "archived" }).hostPersonReachesRun(run as never)).toBe(
       false,
     );

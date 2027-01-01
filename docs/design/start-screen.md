@@ -912,7 +912,9 @@ Turns, runs and questions found in replies are counted for every Project on the
 computer, as the merged, closed and released counts are, and for the threads
 with No Project. The same numbers stand in every window. Each repository
 connected to an active Code Project is read once for each GitHub count, four at
-a time, and its answer serves every window for a minute.
+a time, and its answer serves every window for a minute. When GitHub says it was
+asked too often, no more of them are asked for a minute: what was read is
+counted and said to be partial. Refresh asks again.
 
 The strip holds today's turns ("9 turns today, 1 failed"), then four counts over
 the chosen period: **pull requests merged**, **issues closed**, **releases

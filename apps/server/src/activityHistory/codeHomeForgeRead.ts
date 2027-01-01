@@ -109,6 +109,10 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
   // Rows are cached per host sign-in, never per window: two windows that
   // read different Projects share the rows of a repository both read.
   const cache = new Map<string, CachedRepositoryRead>();
+  // When each host sign-in was last told it had asked too often. Asking about
+  // one repository after another then only keeps the limit up, so for the minute
+  // rows last it is not asked about any.
+  const limitedAtMs = new Map<string, number>();
   // The sign-ins each window's last read stood on. A window's own binding
   // changing ends its snapshots; it never ends another window's read.
   const bindingByWindow = new Map<string, string>();
@@ -207,6 +211,13 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
   }): Promise<CodeHomeActivityForgeResult> => {
     const signal = input.signal ?? new AbortController().signal;
     const admitted = () => input.admission === undefined || input.admission();
+    const startedAtMs = ports.now();
+    /** A refresh the person asked for waits out no earlier limit, only one met since it began. */
+    const limitHolds = (signIn: string): boolean => {
+      const limitedAt = limitedAtMs.get(signIn);
+      if (limitedAt === undefined) return false;
+      return input.refresh ? limitedAt >= startedAtMs : ports.now() - limitedAt < CACHE_TTL_MS;
+    };
     // The slot lookup comes before any account observation, so a disabled
     // integration never reaches its own credentials for this read.
     const source = ports.source();
@@ -254,6 +265,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     const account = binding.key;
     if (cacheSource !== source) {
       cache.clear();
+      limitedAtMs.clear();
       cacheSource = source;
       bindingByWindow.clear();
     }
@@ -343,20 +355,27 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       if (observed === undefined) {
         let result: IntegrationActivityObservation;
         try {
-          const answer =
-            asked.get(cacheKey) ??
-            source.readRepository({
-              ...(host === "github.com" ? {} : { host }),
-              owner: repository.repositoryOwner,
-              name: repository.repositoryName,
-              card: input.card,
-              since,
-              until,
-              account: readAs,
-              signal,
-            });
-          asked.set(cacheKey, answer);
-          result = await answer;
+          if (limitHolds(accessAccount)) {
+            result = { status: "unavailable", reason: "rate-limited" };
+          } else {
+            const answer =
+              asked.get(cacheKey) ??
+              source.readRepository({
+                ...(host === "github.com" ? {} : { host }),
+                owner: repository.repositoryOwner,
+                name: repository.repositoryName,
+                card: input.card,
+                since,
+                until,
+                account: readAs,
+                signal,
+              });
+            asked.set(cacheKey, answer);
+            result = await answer;
+            if (result.status === "unavailable" && result.reason === "rate-limited") {
+              limitedAtMs.set(accessAccount, ports.now());
+            }
+          }
         } catch {
           // A rejecting source read is a transient failure like any adapter
           // refusal: it falls back to cached rows when they are still

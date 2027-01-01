@@ -1,5 +1,8 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
-import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import {
+  AgentRunClientFailure,
+  type AgentRunClient,
+} from "@octant/client-runtime/agent-run-client";
 import type { AgentRunCenterSummary } from "@octant/contracts";
 import type { HomeSections } from "@octant/contracts/shell";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -281,6 +284,29 @@ describe("Working on Home", () => {
       limit: 50,
       scope: "host",
     });
+  });
+
+  it("asks an older host, which does not know the whole computer's list, for the window's", async () => {
+    const reader = {
+      center: vi.fn(async (query: { readonly scope?: "host" }) => {
+        if (query.scope !== undefined)
+          throw new AgentRunClientFailure("invalid", "AgentRun center query is invalid.");
+        return { items: [] };
+      }),
+    } as unknown as AgentRunClient;
+    const asked = { status: "active", mode: "all", limit: 50 };
+    const { rerenderSection } = renderSection(
+      "working-now",
+      working({ agentRunClient: reader, runRevision: 0 }),
+    );
+    await waitFor(() => expect(reader.center).toHaveBeenCalledTimes(2));
+    expect(reader.center).toHaveBeenNthCalledWith(1, { ...asked, scope: "host" });
+    expect(reader.center).toHaveBeenNthCalledWith(2, asked);
+
+    // The host is known now, so each later read is one request.
+    rerenderSection(working({ agentRunClient: reader, runRevision: 1 }));
+    await waitFor(() => expect(reader.center).toHaveBeenCalledTimes(3));
+    expect(reader.center).toHaveBeenLastCalledWith(asked);
   });
 
   it("keeps listing threads when the agent run read is refused", async () => {

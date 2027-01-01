@@ -1,5 +1,8 @@
-import type { AgentRunCenterSummary } from "@octant/contracts";
-import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import type { AgentRunCenterResponse, AgentRunCenterSummary } from "@octant/contracts";
+import {
+  AgentRunClientFailure,
+  type AgentRunClient,
+} from "@octant/client-runtime/agent-run-client";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { useEffect, useState } from "react";
 
@@ -24,6 +27,27 @@ interface SharedActiveRunRead {
 
 const sharedReads = new WeakMap<AgentRunClient, SharedActiveRunRead>();
 
+/** The clients whose host is older than the whole computer's list, until the window is loaded again. */
+const windowListOnly = new WeakSet<AgentRunClient>();
+
+/**
+ * The runs in progress on the whole computer. A host older than this window
+ * refuses the word that asks for them, and lists those of the threads the
+ * window has open, as it did before.
+ */
+async function readActiveRuns(client: AgentRunClient): Promise<AgentRunCenterResponse> {
+  const asked = { status: "active", mode: "all", limit: ACTIVE_RUN_LIMIT } as const;
+  if (windowListOnly.has(client)) return client.center(asked);
+  try {
+    return await client.center({ ...asked, scope: "host" });
+  } catch (error) {
+    if (!(error instanceof AgentRunClientFailure) || error.code !== "invalid") throw error;
+    const answer = await client.center(asked);
+    windowListOnly.add(client);
+    return answer;
+  }
+}
+
 function sharedReadFor(client: AgentRunClient): SharedActiveRunRead {
   const existing = sharedReads.get(client);
   if (existing !== undefined) return existing;
@@ -42,8 +66,7 @@ function sharedReadFor(client: AgentRunClient): SharedActiveRunRead {
 function runSharedRead(client: AgentRunClient, read: SharedActiveRunRead): void {
   read.inFlight = true;
   read.pending = false;
-  client
-    .center({ status: "active", mode: "all", limit: ACTIVE_RUN_LIMIT, scope: "host" })
+  readActiveRuns(client)
     .then(
       (response) => {
         if (read.closed) return;
