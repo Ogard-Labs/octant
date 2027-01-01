@@ -834,7 +834,7 @@ describe("GitLab merge requests on the Pull requests views", () => {
 
   it("finds a Project on GitLab once glab answers, though its first lookup got no answer", async () => {
     const lists = { opened, refreshed: refreshAllWithGitlab };
-    for (const then of ["drawn", "opened", "refreshed"] as const) {
+    for (const then of ["drawn", "opened", "refreshed", "pressed"] as const) {
       let seconds = 0;
       let answers = false;
       const { service, remoteRepository } = fixture({
@@ -844,6 +844,11 @@ describe("GitLab merge requests on the Pull requests views", () => {
       });
       const connected = async (at: number, list: typeof then = "drawn") => {
         seconds = at;
+        if (list === "pressed") {
+          return (
+            (await service.gitlabRepository(windowId, gitlabProject, "fresh", signal)) !== undefined
+          );
+        }
         const { projects } =
           list === "drawn"
             ? await service.query(windowId, withGitlab)
@@ -856,13 +861,32 @@ describe("GitLab merge requests on the Pull requests views", () => {
       expect(await connected(31)).toBe(false);
       answers = true;
       // A list that is only drawn asks a glab that never answers less and less often. One
-      // that is read asks it at once.
+      // that is read, or an action a person presses, asks it at once.
       if (then === "drawn") expect(await connected(90)).toBe(false);
       expect(remoteRepository).toHaveBeenCalledTimes(2);
       expect(await connected(then === "drawn" ? 91 : 32, then), then).toBe(true);
       // Once its address is known, no list that is only drawn waits for glab again.
       expect(await connected(10_000)).toBe(true);
       expect(remoteRepository).toHaveBeenCalledTimes(3);
+    }
+  });
+
+  it("keeps what one lookup found when another that began before it gets no answer", async () => {
+    const first = Promise.withResolvers<GitlabRemoteRepository>();
+    const { service, remoteRepository } = fixture({
+      remoteRepository: async () =>
+        remoteRepository.mock.calls.length === 1
+          ? first.promise
+          : resolvedAt("gitlab.com", "acme/platform/app"),
+    });
+    const drawn = service.query(windowId, withGitlab);
+    await vi.waitFor(() => expect(remoteRepository).toHaveBeenCalledOnce());
+    await service.refresh(windowId, opened, signal);
+    first.resolve({ status: "unanswered" });
+    for (const { projects } of [await drawn, await service.query(windowId, withGitlab)]) {
+      expect(projects).toContainEqual(
+        expect.objectContaining({ kind: "connected", projectId: gitlabProject }),
+      );
     }
   });
 

@@ -1924,11 +1924,16 @@ function actionResultFrom(result: unknown, notFound: ActionRefusal): ForgePullRe
       }
     }
     case "unavailable":
-      return result.reason === "signed-out"
-        ? { status: "unavailable", reason: "unauthenticated" }
-        : result.reason === "forbidden"
-          ? { status: "refused", reason: "failed" }
-          : ACTION_UNAVAILABLE;
+      switch (result.reason) {
+        case "signed-out":
+          return { status: "unavailable", reason: "unauthenticated" };
+        case "timeout":
+          return { status: "unavailable", reason: "disconnected" };
+        case "forbidden":
+          return { status: "refused", reason: "failed" };
+        default:
+          return ACTION_UNAVAILABLE;
+      }
     default:
       return ACTION_UNAVAILABLE;
   }

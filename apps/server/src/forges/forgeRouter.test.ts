@@ -1311,6 +1311,25 @@ describe("forge router, GitLab writes", () => {
     });
   }
 
+  it("says that GitLab was not reached when its sign-in or the action ran out of time", async () => {
+    const comment = vi.fn<NonNullable<ForgeAdapter["comment"]>>(async () => ({
+      status: "unavailable",
+      reason: "timeout",
+    }));
+    const adapter = pluginAdapter({ capabilities: ["comment"], comment });
+    for (const signIn of [
+      async () => ({ status: "refused", reason: "timeout" }) as const,
+      signedInAt("https://gitlab.example", ""),
+    ]) {
+      const router = routerOver(adapter, { signIn });
+      await expect(router.forgeWrites.comment({ ...target, body: "Hi" }, signal)).resolves.toEqual({
+        status: "unavailable",
+        reason: "disconnected",
+      });
+    }
+    expect(comment).toHaveBeenCalledOnce();
+  });
+
   it("refuses a write the adapter does not declare even when the adapter has the method, before reading the sign-in", async () => {
     const fetch = vi.fn(async () => new Response("{}"));
     const signIn = vi.fn(signedInAt("https://gitlab.example", ""));

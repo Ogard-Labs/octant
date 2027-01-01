@@ -480,6 +480,8 @@ interface Refused {
   readonly status: "refused";
   readonly connection: GitlabHostConnection;
   readonly retryAfterSeconds?: number;
+  /** glab gave no answer in time, so the host may well be signed in to. */
+  readonly timedOut?: true;
 }
 
 type Prepared = Ready | Refused;
@@ -584,12 +586,10 @@ export class GitlabSignIn {
           retryAfterSeconds: prepared.retryAfterSeconds,
         };
       }
-      const { connection } = prepared;
-      if (connection.state !== "signed-out") return { status: "refused", reason: "failed" };
-      // A glab that ran out of time has not said that nobody is signed in.
+      if (prepared.timedOut) return { status: "refused", reason: "timeout" };
       return {
         status: "refused",
-        reason: connection.reason === "timeout" ? "timeout" : "signed-out",
+        reason: prepared.connection.state === "signed-out" ? "signed-out" : "failed",
       };
     }
     return { status: "signed-in", credential: this.#credential(prepared, path, signal) };
@@ -681,9 +681,12 @@ export class GitlabSignIn {
       case "job-token":
         return this.#unconnected(host, "job-token");
       case "timeout":
-        return recognised
-          ? this.#refusedSignedOut(host, "timeout")
-          : this.#unconnected(undefined, "unknown-host");
+        return {
+          ...(recognised
+            ? this.#refusedSignedOut(host, "timeout")
+            : this.#unconnected(undefined, "unknown-host")),
+          timedOut: true,
+        };
       case "failed":
         return recognised
           ? this.#refusedSignedOut(host, "no-login")

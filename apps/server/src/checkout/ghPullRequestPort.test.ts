@@ -1564,6 +1564,24 @@ describe("GhPullRequestPort active list", () => {
       ),
     ).resolves.toEqual({ status: "disconnected" });
   });
+
+  it("knows gh is signed out from its refused login, and from having no login at all", async () => {
+    for (const result of [
+      { exitCode: 1, stdout: "", stderr: "HTTP 401: Bad credentials" },
+      {
+        exitCode: 4,
+        stdout: "",
+        stderr: "To get started with GitHub CLI, please run:  gh auth login",
+      },
+    ]) {
+      await expect(
+        fixture([result]).port.listActive(
+          { host: "github.com", owner: "octant", name: "octant", limit: 10 },
+          new AbortController().signal,
+        ),
+      ).resolves.toEqual({ status: "unauthorized" });
+    }
+  });
 });
 
 describe("GhPullRequestPort issue closure", () => {

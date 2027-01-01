@@ -435,8 +435,9 @@ export class CodeProjectPullRequestService {
   #freshness: CodeProjectPullRequestFreshness = { status: "empty" };
   readonly #detailFreshness = new Map<string, CodeProjectPullRequestFreshness>();
   readonly #backgroundRefresh = new Map<string, CodeProjectPullRequestBackgroundRefreshState>();
-  /** The streak of each repository whose last list read failed; only an opened list waits it out. */
-  readonly #readBackoff = new Map<string, CacheBackoff>();
+  /** Streaks of repositories whose last list read failed; only an opened list waits them out. */
+  readonly #githubWaits = new Map<string, CacheBackoff>();
+  readonly #gitlabWaits = new Map<string, CacheBackoff>();
   /** Remotes GitHub did not say are one repository, and when an unasked read may ask again. */
   readonly #unmatchedRemotes = new Map<
     ProjectId,
@@ -724,18 +725,17 @@ export class CodeProjectPullRequestService {
     if (profile) this.#projectLogins.set(projectId, profile);
     else this.#projectLogins.delete(projectId);
     this.#revokedProjects.delete(projectId);
-    this.#forgetFreshness(projectId);
-    for (const key of this.#readBackoff.keys()) {
-      if (key.startsWith(projectId + ":")) this.#readBackoff.delete(key);
-    }
-    this.#unmatchedRemotes.delete(projectId);
-    this.#dropProjectReads(projectId);
+    this.#forgetProject(projectId);
   }
 
-  /** Nothing is held of the Project any more, so its last read must not stand in for the next. */
-  #forgetFreshness(projectId: ProjectId): void {
-    for (const key of this.#projectFreshness.keys()) {
-      if (key.startsWith(projectId + ":")) this.#projectFreshness.delete(key);
+  /** Keeps nothing GitHub said of the Project, nor anything that would hold its next read back. */
+  #forgetProject(projectId: ProjectId): void {
+    this.#dropProjectReads(projectId);
+    this.#unmatchedRemotes.delete(projectId);
+    for (const kept of [this.#projectFreshness, this.#githubWaits]) {
+      for (const key of kept.keys()) {
+        if (key.startsWith(projectId + ":")) kept.delete(key);
+      }
     }
   }
 
@@ -794,22 +794,42 @@ export class CodeProjectPullRequestService {
   #revokeHost(host: string): void {
     if (this.#revokedHosts.has(host)) return;
     this.#revokedHosts.add(host);
-    // What the file brought back of a Project whose host nobody has read since the
-    // start may be this host's too, and no later sign-out would find it.
-    const held = (this.#cache?.rows ?? []).map(({ projectId }) => projectId);
-    for (const id of new Set([...this.#hostByProject.keys(), ...held])) {
+    // What is held of a Project whose host nobody has read since the start may be
+    // this host's too, and no later sign-out would find it.
+    for (const id of new Set([...this.#hostByProject.keys(), ...this.#heldProjects()])) {
       if ((this.#hostByProject.get(id) ?? host) !== host || this.#projectLogins.has(id)) continue;
-      this.#dropProjectReads(id);
-      this.#forgetFreshness(id);
+      this.#forgetProject(id);
     }
+  }
+
+  /** The Projects a pull request is held of, from a list or from its own page. */
+  #heldProjects(): ReadonlySet<ProjectId> {
+    const held = [...(this.#cache?.rows ?? []), ...this.#detailCache.values()];
+    return new Set(held.map(({ projectId }) => projectId));
+  }
+
+  /**
+   * A Project whose remotes name no host `gh` signs in to any more, as when an
+   * Enterprise host is signed out, is on GitHub no longer. No list would say so,
+   * because a Project without a repository is not read.
+   */
+  #forgetProjectsOffGithub(projects: ReadonlyArray<CodeProjectPullRequestConnection>): void {
+    const held = this.#heldProjects();
+    const left = projects.filter(
+      (project) =>
+        held.has(project.projectId) &&
+        !this.#hostByProject.has(project.projectId) &&
+        !this.#unreadable.has(project),
+    );
+    for (const { projectId } of left) this.#forgetProject(projectId);
+    if (left.length > 0) this.#persistSnapshot();
   }
 
   #signedOut(project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>): void {
     const ownLogin = this.#projectLogins.has(project.projectId);
     if (ownLogin) {
       this.#revokedProjects.add(project.projectId);
-      this.#dropProjectReads(project.projectId);
-      this.#forgetFreshness(project.projectId);
+      this.#forgetProject(project.projectId);
     } else {
       this.#revokeHost(this.repositoryHost(project.projectId));
     }
@@ -823,6 +843,8 @@ export class CodeProjectPullRequestService {
     this.#cache = undefined;
     this.#cutProjects = new Set();
     this.#projectFreshness.clear();
+    this.#githubWaits.clear();
+    this.#unmatchedRemotes.clear();
     this.#navigationSnapshots.clear();
     this.#detailCache.clear();
     this.#detailFreshness.clear();
@@ -1904,40 +1926,40 @@ export class CodeProjectPullRequestService {
     const overlay = await gitlab.refresh(
       await this.#gitlabCandidates(windowId, projects),
       (candidate, last) => {
-        if (onlyDue && !this.#dueWhenOpened(keyOf(candidate), last)) return false;
+        if (onlyDue && !this.#dueWhenOpened(this.#gitlabWaits.get(keyOf(candidate)), last)) {
+          return false;
+        }
         read.push(candidate);
         return true;
       },
       signal,
     );
     for (const candidate of read) {
-      // A Project that is signed out of GitLab, or has no repository there, was
-      // not read: once it is connected nothing may hold it back.
-      const freshness = overlay.freshness.get(String(candidate.projectId));
-      if (freshness === undefined) continue;
-      const answered = freshness.status !== "stale";
-      if (answered || !signal.aborted) this.#paceRead(keyOf(candidate), answered);
+      // A Project that is signed out of GitLab, or has no repository there, has no
+      // freshness: once it is connected nothing may hold it back.
+      const answered = overlay.freshness.get(String(candidate.projectId))?.status !== "stale";
+      if (answered || !signal.aborted) {
+        this.#paceRead(this.#gitlabWaits, keyOf(candidate), answered);
+      }
     }
     return overlay;
   }
 
-  /** `key` names the repository that was read for a Project. */
-  #dueWhenOpened(key: string, freshness: CodeProjectPullRequestFreshness | undefined): boolean {
+  #dueWhenOpened(
+    backoff: CacheBackoff | undefined,
+    freshness: CodeProjectPullRequestFreshness | undefined,
+  ): boolean {
     return pullRequestReadDueWhenOpened({
       freshness: freshness ?? {},
-      backoff: this.#readBackoff.get(key),
+      backoff,
       nowMs: Date.parse(this.#clock()),
     });
   }
 
-  #paceRead(key: string, answered: boolean): void {
-    if (answered) this.#readBackoff.delete(key);
-    else {
-      this.#readBackoff.set(
-        key,
-        extendCacheBackoff(this.#readBackoff.get(key), Date.parse(this.#clock())),
-      );
-    }
+  /** `key` names the repository that was read for a Project. */
+  #paceRead(waits: Map<string, CacheBackoff>, key: string, answered: boolean): void {
+    if (answered) waits.delete(key);
+    else waits.set(key, extendCacheBackoff(waits.get(key), Date.parse(this.#clock())));
   }
 
   /**
@@ -2216,6 +2238,7 @@ export class CodeProjectPullRequestService {
     // Which Projects are on GitHub depends on the hosts gh signs in to.
     await this.#admittedHostsRead?.();
     const projects = await this.#resolveProjects(windowId, { forgeLookup: "when-due", signal });
+    this.#forgetProjectsOffGithub(projects);
     // No sign-out can tell whose a Project is whose host nobody has read since the
     // start, so that one is not held.
     const unreadable = new Set(
@@ -2237,7 +2260,10 @@ export class CodeProjectPullRequestService {
       (project): project is Extract<CodeProjectPullRequestConnection, { kind: "connected" }> =>
         project.kind === "connected" &&
         (options.onlyDue !== true ||
-          this.#dueWhenOpened(projectFreshnessKey(project), this.#projectFreshnessFor(project))),
+          this.#dueWhenOpened(
+            this.#githubWaits.get(projectFreshnessKey(project)),
+            this.#projectFreshnessFor(project),
+          )),
     );
     // Decided at this read's turn in the queue: a list opened while another
     // opening was still reading finds nothing left to ask for.
@@ -2311,7 +2337,9 @@ export class CodeProjectPullRequestService {
     for (const { repository, listed } of listedResults) {
       // Signed out is an answer too: once signed in, nothing may hold the Project back.
       const answered = listed.status === "ok" || listed.status === "unauthorized";
-      if (answered || !signal.aborted) this.#paceRead(projectFreshnessKey(repository), answered);
+      if (answered || !signal.aborted) {
+        this.#paceRead(this.#githubWaits, projectFreshnessKey(repository), answered);
+      }
     }
 
     // Apply every confirmed sign-out before returning the first ordinary
