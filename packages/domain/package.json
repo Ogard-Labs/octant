@@ -53,6 +53,7 @@
     "./saved-note-policy": "./src/savedNotePolicy.ts",
     "./todo-policy": "./src/todoPolicy.ts",
     "./octant-instructions-policy": "./src/octantInstructionsPolicy.ts",
+    "./octant-harness-policy": "./src/octantHarnessPolicy.ts",
     "./review-flows-policy": "./src/reviewFlowsPolicy.ts",
     "./model-role-names": "./src/modelRoleNames.ts",
     "./thread-helper-model-policy": "./src/threadHelperModelPolicy.ts",

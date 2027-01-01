@@ -162,6 +162,7 @@ const STANDING_CONTEXT_KINDS: ReadonlySet<ProviderContextBlock["kind"]> = new Se
   "person-instructions",
   "project-instructions",
   "orchestration-instructions",
+  "harness-instructions",
   "review-flows",
   "person-memory",
   "project-memory",

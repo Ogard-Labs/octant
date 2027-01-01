@@ -216,8 +216,17 @@ export interface OfferedProviderModels {
   readonly displayName?: string | undefined;
   readonly driverKind?: string | undefined;
   readonly enabled?: boolean | undefined;
+  /** Why the provider runs no threads now though it is on, in words for whoever named it. */
+  readonly threadsRefused?: string | undefined;
   readonly ready: boolean;
   readonly modelIds: ReadonlyArray<string>;
+}
+
+/** Why a listed provider starts no thread now, or undefined when nothing keeps it back. */
+function offeredProviderRefusal(entry: OfferedProviderModels): string | undefined {
+  return entry.enabled === false
+    ? `Provider "${entry.displayName ?? entry.providerInstanceId}" is disabled on this host.`
+    : entry.threadsRefused;
 }
 
 /**
@@ -288,12 +297,8 @@ export function launchModelPair(input: {
         message: `No provider "${providerInstanceId}" is set up on this host; name one it lists.`,
       };
     }
-    if (resolved.enabled === false) {
-      return {
-        status: "refused",
-        message: `Provider "${resolved.displayName ?? resolved.providerInstanceId}" is disabled on this host.`,
-      };
-    }
+    const off = offeredProviderRefusal(resolved);
+    if (off !== undefined) return { status: "refused", message: off };
     // A provider still listing nothing (its models not yet read) says nothing against the pair.
     if (resolved.modelIds.length > 0 && !resolved.modelIds.includes(modelId)) {
       return {
@@ -311,12 +316,8 @@ export function launchModelPair(input: {
         message: `Multiple providers match "${providerInstanceId}"; name its exact providerInstanceId.`,
       };
     }
-    if (resolved?.enabled === false) {
-      return {
-        status: "refused",
-        message: `Provider "${resolved.displayName ?? resolved.providerInstanceId}" is disabled on this host.`,
-      };
-    }
+    const off = resolved === undefined ? undefined : offeredProviderRefusal(resolved);
+    if (off !== undefined) return { status: "refused", message: off };
     const targetId = resolved?.providerInstanceId ?? providerInstanceId;
     const own =
       fallback !== undefined &&
@@ -335,7 +336,7 @@ export function launchModelPair(input: {
   }
   if (modelId === undefined) return { status: "unnamed" };
   const named = modelId;
-  const activeOffered = offered.filter((entry) => entry.enabled !== false);
+  const activeOffered = offered.filter((entry) => offeredProviderRefusal(entry) === undefined);
   const pool = activeOffered.some((entry) => entry.modelIds.includes(named))
     ? activeOffered
     : offered;

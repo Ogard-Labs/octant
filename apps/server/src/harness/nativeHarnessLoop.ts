@@ -2256,6 +2256,7 @@ function personWrittenInstructions(block: ProviderContextBlock): boolean {
     block.kind === "person-instructions" ||
     block.kind === "project-instructions" ||
     block.kind === "orchestration-instructions" ||
+    block.kind === "harness-instructions" ||
     block.kind === "review-flows"
   );
 }

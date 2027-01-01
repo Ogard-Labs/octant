@@ -53,6 +53,7 @@ import {
   validateWorkspace,
   workspaceWelcomeTitle,
 } from "./shellPolicy";
+import { defaultOctantHarnessSettings } from "./octantHarnessPolicy";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-000000000001"),
@@ -419,6 +420,22 @@ describe("shell settings policy", () => {
     expect(
       replaceShellSettings(kept, { ...older, mobileThreadViews: reset }).mobileThreadViews,
     ).toEqual(reset);
+  });
+
+  it("keeps Octant Harness as it is when an older client saves settings without it", () => {
+    const octantHarness = { ...defaultOctantHarnessSettings(true), requestTries: 8 };
+    const current = { ...defaultShellSettings(), octantHarness };
+    const older = { ...defaultShellSettings(), showThreadStats: false };
+
+    expect(replaceShellSettings(current, older)).toMatchObject({
+      octantHarness,
+      showThreadStats: false,
+    });
+    const off = defaultOctantHarnessSettings(false);
+    expect(replaceShellSettings(current, { ...older, octantHarness: off }).octantHarness).toEqual(
+      off,
+    );
+    expect(defaultShellSettings().octantHarness).toBeUndefined();
   });
 
   it("remembers a Browser upload or download for its site, folder and profile, and for no other profile", () => {

@@ -781,6 +781,38 @@ describe("model picker policy", () => {
       expect(groups[0]!.hiddenCurrent).toBeUndefined();
     });
 
+    it("leaves endpoints out while Octant Harness is off, and says so on a thread already on one", () => {
+      const endpoint = openAiInstance({
+        id: "00000000-0000-4000-8000-000000000101",
+        displayName: "Gateway",
+      });
+      const codex = codexInstance("00000000-0000-4000-8000-000000000102", "Codex");
+      const models = [model({ id: "m", displayName: "M" })];
+      const observedByInstance = new Map([
+        [
+          endpoint.id,
+          { ...observed(endpoint.id, models), threadsOff: "octant-harness-off" as const },
+        ],
+        [codex.id, observed(codex.id, models)],
+      ]);
+      const off = { instances: [endpoint, codex], observedByInstance };
+
+      expect(buildModelPickerGroups(input(off)).map((group) => group.instance.id)).toEqual([
+        codex.id,
+      ]);
+      const held = buildModelPickerGroups(
+        input({
+          ...off,
+          currentSelection: {
+            providerInstanceId: endpoint.id,
+            modelId: decodeProviderModelId("m"),
+          },
+        }),
+      ).find((group) => group.instance.id === endpoint.id);
+      expect(held?.sections).toEqual([]);
+      expect(held?.unavailableCurrent?.unavailableReason).toMatch(/Octant Harness is off/);
+    });
+
     it("retains the current selection when its provider is disabled", () => {
       const disabled = openAiInstance({
         id: "00000000-0000-4000-8000-000000000101",

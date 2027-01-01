@@ -18,6 +18,7 @@ export const INSTRUCTION_CONTEXT_SECTIONS = [
   "person-instructions",
   "project-instructions",
   "orchestration-instructions",
+  "harness-instructions",
   "review-flows",
   "extension-instructions",
   "octant-tools",

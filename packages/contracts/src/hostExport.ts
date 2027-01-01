@@ -14,6 +14,7 @@ import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ThreadRoute } from "./threadRoute";
 import {
+  HarnessInstructionsText,
   OrchestrationInstructionsText,
   PersonInstructionsText,
   ProjectInstructionsText,
@@ -137,6 +138,8 @@ export const HostExportInstructions = Schema.Struct({
   yours: PersonInstructionsText,
   /** The orchestration text for coordinator threads. Absent in older cuts. */
   orchestration: Schema.optional(OrchestrationInstructionsText),
+  /** The text for Octant Harness alone. Absent in older cuts. */
+  harness: Schema.optional(HarnessInstructionsText),
 });
 export type HostExportInstructions = typeof HostExportInstructions.Type;
 

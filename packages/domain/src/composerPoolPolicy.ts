@@ -16,6 +16,7 @@ import {
   resolveMultiModelRoute,
   type MultiModelCandidateRuntimeFacts,
 } from "./multiModelPoolPolicy";
+import { reportedProviderRunsThreads } from "./octantHarnessPolicy";
 
 /**
  * Composer-facing projection of the Settings-defined agent-eligible default
@@ -245,7 +246,7 @@ function candidateFacts(
     projectAllowed: true,
     profileAllowed: true,
     supportedCapabilities: [],
-    authorityAllowed: instance.enabled,
+    authorityAllowed: reportedProviderRunsThreads(instance, observed),
   };
 }
 

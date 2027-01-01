@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { addTurnToSessionMetrics, addTurnUsage } from "./turnMetricsPolicy";
 import {
   costOfTurns,
+  estimateTurnCostUsd,
   formatCacheHit,
   ledgerUsageCost,
   formatCostUsd,
@@ -353,6 +354,33 @@ describe("ledger cost", () => {
   it("leaves usage unpriced when the model has no price and the provider reported none", () => {
     expect(
       ledgerUsageCost("some-local-model", { inputTokens: 5, outputTokens: 5 }),
+    ).toBeUndefined();
+  });
+});
+
+describe("a price the person typed", () => {
+  const usage = { inputTokens: 1_000_000, outputTokens: 100_000, cacheReadInputTokens: 800_000 };
+
+  it("prices a model Octant's own list does not know", () => {
+    expect(estimateTurnCostUsd("some-local-model", usage)).toBeUndefined();
+    // 0.2M ordinary at $1, 0.8M cached at $0.10, 0.1M out at $4.
+    expect(
+      estimateTurnCostUsd("some-local-model", usage, { input: 1, cachedInput: 0.1, output: 4 }),
+    ).toBeCloseTo(0.68, 6);
+  });
+
+  it("wins over Octant's own list, and prices cached input as ordinary input when none was given", () => {
+    expect(estimateTurnCostUsd("gpt-5.6-luna", usage, { input: 1, output: 4 })).toBeCloseTo(1.4, 6);
+    expect(estimateTurnCostUsd("gpt-5.6-luna", usage, { input: 0, output: 0 })).toBe(0);
+  });
+
+  it("stays absent when the counts do not add up", () => {
+    expect(
+      estimateTurnCostUsd(
+        "m",
+        { inputTokens: 10, outputTokens: 1, cacheReadInputTokens: 20 },
+        { input: 1, output: 1 },
+      ),
     ).toBeUndefined();
   });
 });

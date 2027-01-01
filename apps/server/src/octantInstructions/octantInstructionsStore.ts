@@ -7,6 +7,9 @@ import {
   type EventActor,
 } from "@octant/contracts";
 import {
+  HARNESS_INSTRUCTIONS_AGGREGATE_TYPE,
+  HARNESS_INSTRUCTIONS_CHANGED,
+  HarnessInstructionsChanged,
   ORCHESTRATION_INSTRUCTIONS_AGGREGATE_TYPE,
   ORCHESTRATION_INSTRUCTIONS_CHANGED,
   OrchestrationInstructionsChanged,
@@ -16,9 +19,11 @@ import {
   PROJECT_INSTRUCTIONS_CHANGED,
   PersonInstructionsChanged,
   ProjectInstructionsChanged,
+  decodeHarnessInstructionsChanged,
   decodeOrchestrationInstructionsChanged,
   decodePersonInstructionsChanged,
   decodeProjectInstructionsChanged,
+  type HarnessInstructionsView,
   type OctantInstructionsCommand,
   type OctantInstructionsRefusalReason,
   type OctantInstructionsResult,
@@ -26,6 +31,7 @@ import {
   type ProjectInstructionsView,
 } from "@octant/contracts/octant-instructions";
 import {
+  harnessInstructionsBlockText,
   orchestrationInstructionsBlockText,
   personInstructionsBlockText,
   projectInstructionsBlockText,
@@ -44,6 +50,8 @@ const decodeEventId = Schema.decodeUnknownSync(EventId);
 const PERSON_INSTRUCTIONS_AGGREGATE_ID = "00000000-0000-4000-8000-0000000000e2";
 /** The one orchestration record on this host. */
 const ORCHESTRATION_INSTRUCTIONS_AGGREGATE_ID = "00000000-0000-4000-8000-0000000000e3";
+/** The one record of the text for Octant Harness alone on this host. */
+const HARNESS_INSTRUCTIONS_AGGREGATE_ID = "00000000-0000-4000-8000-0000000000e4";
 
 /**
  * The key every copy of the person's instructions carries, so a session that
@@ -52,6 +60,7 @@ const ORCHESTRATION_INSTRUCTIONS_AGGREGATE_ID = "00000000-0000-4000-8000-0000000
  */
 export const PERSON_INSTRUCTIONS_CONTEXT_KEY = "octant-person-instructions";
 export const ORCHESTRATION_INSTRUCTIONS_CONTEXT_KEY = "octant-orchestration-instructions";
+export const HARNESS_INSTRUCTIONS_CONTEXT_KEY = "octant-harness-instructions";
 
 /** A Project's key names the Project, so moving between Projects is a withdrawal, not a revision. */
 export function projectInstructionsContextKey(projectId: string): string {
@@ -65,7 +74,11 @@ type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
  * context category, so the inspector names it the same way in every mode.
  */
 export interface OctantInstructionsBlock {
-  readonly kind: "person-instructions" | "project-instructions" | "orchestration-instructions";
+  readonly kind:
+    | "person-instructions"
+    | "harness-instructions"
+    | "project-instructions"
+    | "orchestration-instructions";
   readonly key: string;
   readonly text: string;
 }
@@ -74,6 +87,7 @@ export function registerOctantInstructionsEvents(registry: EventRegistry): Event
   return registry
     .register(PERSON_INSTRUCTIONS_CHANGED, 1, PersonInstructionsChanged)
     .register(ORCHESTRATION_INSTRUCTIONS_CHANGED, 1, OrchestrationInstructionsChanged)
+    .register(HARNESS_INSTRUCTIONS_CHANGED, 1, HarnessInstructionsChanged)
     .register(PROJECT_INSTRUCTIONS_CHANGED, 1, ProjectInstructionsChanged);
 }
 
@@ -126,6 +140,7 @@ interface InstructionsRecord {
 type InstructionsEvent =
   | { readonly kind: "person"; readonly instructions: string }
   | { readonly kind: "orchestration"; readonly instructions: string }
+  | { readonly kind: "harness"; readonly instructions: string }
   | { readonly kind: "project"; readonly projectId: string; readonly instructions: string };
 
 /**
@@ -141,6 +156,7 @@ export class OctantInstructionsStore {
   readonly #projectExists: (projectId: string) => boolean;
   readonly #person: InstructionsRecord = { instructions: "", version: 0 };
   readonly #orchestration: InstructionsRecord = { instructions: "", version: 0 };
+  readonly #harness: InstructionsRecord = { instructions: "", version: 0 };
   readonly #projects = new Map<string, InstructionsRecord>();
 
   constructor(options: {
@@ -168,6 +184,16 @@ export class OctantInstructionsStore {
     };
   }
 
+  /** The text for Octant Harness alone. */
+  harnessView(canChange: boolean): HarnessInstructionsView {
+    return {
+      kind: "harness-instructions",
+      instructions: this.#harness.instructions,
+      version: this.#harness.version,
+      canChange,
+    };
+  }
+
   /** One Project's instructions, or a refusal when the Project is not on this host. */
   projectView(projectId: string, canChange: boolean): OctantInstructionsResult {
     if (!this.#projectExists(projectId)) return refusedOctantInstructions("project-not-found");
@@ -180,6 +206,9 @@ export class OctantInstructionsStore {
   ): OctantInstructionsResult {
     if (command.kind === "read-project-instructions") {
       return this.projectView(String(command.projectId), actsAsPerson(author));
+    }
+    if (command.kind === "read-harness-instructions") {
+      return this.harnessView(actsAsPerson(author));
     }
     if (!actsAsPerson(author)) return refusedOctantInstructions("not-the-person");
     const actor = author.actor;
@@ -216,6 +245,22 @@ export class OctantInstructionsStore {
       );
       this.#orchestration.instructions = payload.orchestration;
       return this.view(true);
+    }
+    if (command.kind === "change-harness-instructions") {
+      if (command.expectedVersion !== this.#harness.version) {
+        return refusedOctantInstructions("stale-version");
+      }
+      const payload = decodeHarnessInstructionsChanged({ instructions: command.instructions });
+      this.#append(
+        HARNESS_INSTRUCTIONS_AGGREGATE_TYPE,
+        HARNESS_INSTRUCTIONS_AGGREGATE_ID,
+        this.#harness,
+        HARNESS_INSTRUCTIONS_CHANGED,
+        payload,
+        actor,
+      );
+      this.#harness.instructions = payload.instructions;
+      return this.harnessView(true);
     }
     const projectId = String(command.projectId);
     if (!this.#projectExists(projectId)) return refusedOctantInstructions("project-not-found");
@@ -259,8 +304,9 @@ export class OctantInstructionsStore {
 
   /**
    * The standing blocks a turn receives, in their order: the person's own
-   * instructions, then its Project's, then orchestration for a thread that
-   * reads as a coordinator (its Project's designated planner included). Every
+   * instructions, then the ones for Octant Harness when it runs the turn, then
+   * the turn's Project's, then orchestration for a thread that reads as a
+   * coordinator (its Project's designated planner included). Every
    * turn gets them, including the turns Octant starts itself, because they
    * are the rules the person wrote for all work here.
    */
@@ -268,6 +314,8 @@ export class OctantInstructionsStore {
     scope: {
       readonly projectId?: string | undefined;
       readonly orchestrates?: boolean;
+      /** Octant Harness runs the turn, so the text meant for it alone goes along. */
+      readonly harness?: boolean;
     } = {},
   ): ReadonlyArray<OctantInstructionsBlock> {
     const blocks: OctantInstructionsBlock[] = [];
@@ -277,6 +325,15 @@ export class OctantInstructionsStore {
         kind: "person-instructions",
         key: PERSON_INSTRUCTIONS_CONTEXT_KEY,
         text: person,
+      });
+    }
+    const harness =
+      scope.harness === true ? harnessInstructionsBlockText(this.#harness.instructions) : undefined;
+    if (harness !== undefined) {
+      blocks.push({
+        kind: "harness-instructions",
+        key: HARNESS_INSTRUCTIONS_CONTEXT_KEY,
+        text: harness,
       });
     }
     const project =
@@ -353,6 +410,7 @@ export class OctantInstructionsStore {
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       PERSON_INSTRUCTIONS_AGGREGATE_TYPE,
       ORCHESTRATION_INSTRUCTIONS_AGGREGATE_TYPE,
+      HARNESS_INSTRUCTIONS_AGGREGATE_TYPE,
       PROJECT_INSTRUCTIONS_AGGREGATE_TYPE,
     ])) {
       const event = decodeEvent(envelope.eventName, envelope.payload);
@@ -362,7 +420,9 @@ export class OctantInstructionsStore {
           ? this.#person
           : event.kind === "orchestration"
             ? this.#orchestration
-            : this.#project(event.projectId);
+            : event.kind === "harness"
+              ? this.#harness
+              : this.#project(event.projectId);
       record.version = envelope.aggregateVersion;
       record.instructions = event.instructions;
     }
@@ -377,6 +437,12 @@ function decodeEvent(eventName: string, payload: unknown): InstructionsEvent | u
     return {
       kind: "orchestration",
       instructions: decodeOrchestrationInstructionsChanged(payload).orchestration,
+    };
+  }
+  if (eventName === HARNESS_INSTRUCTIONS_CHANGED) {
+    return {
+      kind: "harness",
+      instructions: decodeHarnessInstructionsChanged(payload).instructions,
     };
   }
   if (eventName === PROJECT_INSTRUCTIONS_CHANGED) {

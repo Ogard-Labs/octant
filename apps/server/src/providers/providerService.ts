@@ -277,6 +277,11 @@ export interface ProviderServiceOptions {
   readonly runCliUpdate?: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   /** Installs a missing Claude Code or Codex; absent, nothing installs. */
   readonly cliInstaller?: ProviderCliInstaller;
+  /**
+   * Whether Octant Harness keeps this account from running threads now, for
+   * the report a client reads. Absent, nothing is withheld.
+   */
+  readonly harnessWithholds?: (driverKind: ProviderDriverKind) => boolean;
   /** Newest published release of an npm-distributed CLI; undefined when unknown. */
   readonly latestNpmVersion?: (packageName: string) => Promise<string | undefined>;
   /** Read-only host fact used to refuse enabling a missing local CLI. */
@@ -341,6 +346,7 @@ export class ProviderService implements ProviderServiceApi {
   readonly #latestNpmVersion: (packageName: string) => Promise<string | undefined>;
   readonly #isProviderExecutableAvailable: (instance: ProviderInstance) => boolean;
   readonly #acpAgentInstall: ProviderServiceOptions["acpAgentInstall"];
+  readonly #harnessWithholds: (driverKind: ProviderDriverKind) => boolean;
 
   constructor(options: ProviderServiceOptions) {
     this.#persistence = options.persistence;
@@ -386,6 +392,7 @@ export class ProviderService implements ProviderServiceApi {
     this.#latestNpmVersion = options.latestNpmVersion ?? (async () => undefined);
     this.#isProviderExecutableAvailable = options.isProviderExecutableAvailable ?? (() => true);
     this.#acpAgentInstall = options.acpAgentInstall;
+    this.#harnessWithholds = options.harnessWithholds ?? (() => false);
   }
 
   /**
@@ -1335,6 +1342,19 @@ export class ProviderService implements ProviderServiceApi {
             });
           }
 
+          if (command.kind === "set-provider-model-price") {
+            return decodeProviderRegistryCommandResult({
+              kind: "provider-model-updated",
+              snapshot: this.#updateCatalogModel(
+                current.id,
+                command.modelId,
+                updatedAt,
+                ({ priceOverride: _cleared, ...model }) =>
+                  command.price === undefined ? model : { ...model, priceOverride: command.price },
+              ),
+            });
+          }
+
           if (command.kind === "set-provider-model-data-tags") {
             if (this.#persistence.readProviderCatalog === undefined) {
               throw this.#unavailable();
@@ -2124,9 +2144,12 @@ export class ProviderService implements ProviderServiceApi {
     driverKind: ProviderDriverKind,
     observed: ProviderObservedState,
   ): ProviderObservedState {
-    const reported = withRuntimeIntegration(driverKind, observed);
     const checks = this.#toolChecks.get(String(observed.instanceId));
-    return checks === undefined ? reported : { ...reported, toolChecks: [...checks.values()] };
+    return {
+      ...withRuntimeIntegration(driverKind, observed),
+      ...(checks === undefined ? {} : { toolChecks: [...checks.values()] }),
+      ...(this.#harnessWithholds(driverKind) ? { threadsOff: "octant-harness-off" as const } : {}),
+    };
   }
 
   async #verifyModelTools(

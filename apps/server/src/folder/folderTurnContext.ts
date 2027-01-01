@@ -118,6 +118,7 @@ export function planFolderTurnContext(input: {
         "person-instructions": "Your instructions",
         "project-instructions": "Project instructions",
         "orchestration-instructions": "Orchestration",
+        "harness-instructions": "Octant Harness instructions",
         "person-memory": "Person memory",
         "project-memory": "Project memory",
       }[contribution.category],

@@ -662,6 +662,69 @@ describe("ProviderService", () => {
     ).toBeUndefined();
   });
 
+  it("reports that an account runs no threads while Octant Harness is off, and nothing once it is on", async () => {
+    let on = false;
+    const asked: string[] = [];
+    const fixture = serviceFixture({
+      instances: [provider()],
+      harnessWithholds: (driverKind) => {
+        asked.push(driverKind);
+        return !on;
+      },
+    });
+    const probed = await fixture.service.probe(windowId, instanceId);
+    expect(probed).toMatchObject({ readiness: "ready", threadsOff: "octant-harness-off" });
+    expect((await fixture.service.bootstrap(windowId)).observedStates).toMatchObject([
+      { instanceId, threadsOff: "octant-harness-off" },
+    ]);
+    // The account is ready and keeps its models: a feature that only borrows
+    // it reads the same observation.
+    expect(fixture.runtime.observedState(instanceId)?.threadsOff).toBeUndefined();
+    expect(new Set(asked)).toEqual(new Set(["opencode"]));
+
+    on = true;
+    expect(
+      (await fixture.service.bootstrap(windowId)).observedStates[0]?.threadsOff,
+    ).toBeUndefined();
+  });
+
+  it("keeps a person's price with the model across a probe and lets clearing it return to the built-in list", async () => {
+    const fixture = serviceFixture({
+      instances: [provider()],
+      withCatalogPersistence: true,
+      initialCatalog: persistedCatalog(),
+    });
+    await fixture.service.probe(windowId, instanceId);
+    const price = { input: 0.5, output: 2, cachedInput: 0.05 };
+
+    await expect(
+      fixture.service.execute(windowId, {
+        kind: "set-provider-model-price",
+        instanceId,
+        expectedVersion: 1,
+        modelId: "model-1",
+        price,
+      }),
+    ).resolves.toMatchObject({
+      kind: "provider-model-updated",
+      snapshot: { models: [{ id: "model-1", priceOverride: price }] },
+    });
+    // The provider's own answer names no price, so a probe must not drop it.
+    await fixture.service.probe(windowId, instanceId);
+    expect(fixture.runtime.observedState(instanceId)?.models[0]?.priceOverride).toEqual(price);
+
+    await fixture.service.execute(windowId, {
+      kind: "set-provider-model-price",
+      instanceId,
+      expectedVersion: 1,
+      modelId: "model-1",
+    });
+    expect(
+      (fixture.catalogs()[0] as ProviderCatalogSnapshot).models[0]?.priceOverride,
+    ).toBeUndefined();
+    expect(fixture.runtime.observedState(instanceId)?.models[0]?.priceOverride).toBeUndefined();
+  });
+
   it("keeps what a request taught about a model's window past a restart", async () => {
     const fixture = serviceFixture({
       instances: [provider()],
@@ -6387,6 +6450,7 @@ function serviceFixture(
     readonly isProviderExecutableAvailable?: (instance: ProviderInstance) => boolean;
     readonly runCliUpdate?: ProviderServiceOptions["runCliUpdate"];
     readonly latestNpmVersion?: ProviderServiceOptions["latestNpmVersion"];
+    readonly harnessWithholds?: ProviderServiceOptions["harnessWithholds"];
     /** Accounts whose journal already holds a rename event. */
     readonly renamedInstanceIds?: ReadonlyArray<string>;
   } = {},
@@ -6490,6 +6554,9 @@ function serviceFixture(
       ...(options.latestNpmVersion === undefined
         ? {}
         : { latestNpmVersion: options.latestNpmVersion }),
+      ...(options.harnessWithholds === undefined
+        ? {}
+        : { harnessWithholds: options.harnessWithholds }),
       uuid: () => crypto.randomUUID(),
       clock: () => now,
     }),

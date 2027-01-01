@@ -85,6 +85,7 @@ export const ContextEntryCategory = Schema.Literals([
   "person-instructions",
   "project-instructions",
   "orchestration-instructions",
+  "harness-instructions",
   "review-flows",
   "person-memory",
   "project-memory",

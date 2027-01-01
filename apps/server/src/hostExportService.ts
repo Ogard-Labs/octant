@@ -10,6 +10,7 @@ import {
 import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts/events";
 import type { HostId } from "@octant/contracts/host";
 import {
+  HARNESS_INSTRUCTIONS_MAX_CHARACTERS,
   ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
   PERSON_INSTRUCTIONS_MAX_CHARACTERS,
   PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
@@ -257,6 +258,14 @@ export class HostExportService {
               orchestration: redactHostSecrets(instructions.orchestration).slice(
                 0,
                 ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
+              ),
+            }),
+        ...(instructions.harness === undefined
+          ? {}
+          : {
+              harness: redactHostSecrets(instructions.harness).slice(
+                0,
+                HARNESS_INSTRUCTIONS_MAX_CHARACTERS,
               ),
             }),
       };

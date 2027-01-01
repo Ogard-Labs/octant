@@ -91,6 +91,17 @@ import {
   MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
   MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
   MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
+  DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES,
+  DEFAULT_HARNESS_COMMAND_SECONDS,
+  DEFAULT_HARNESS_MODEL_SILENCE_SECONDS,
+  DEFAULT_HARNESS_REQUEST_TRIES,
+  MAX_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  MAX_HARNESS_COMMAND_SECONDS_SETTING,
+  MAX_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+  MAX_HARNESS_REQUEST_TRIES_SETTING,
+  MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  MIN_HARNESS_COMMAND_SECONDS_SETTING,
+  MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
 } from "./octantLimits";
 import {
   DEFAULT_RUNTIME_TURNS_PER_TURN,
@@ -1070,6 +1081,17 @@ export {
   MAX_WORKFLOW_SCRIPT_SECONDS_SETTING,
   MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
   MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
+  DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES,
+  DEFAULT_HARNESS_COMMAND_SECONDS,
+  DEFAULT_HARNESS_MODEL_SILENCE_SECONDS,
+  DEFAULT_HARNESS_REQUEST_TRIES,
+  MAX_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  MAX_HARNESS_COMMAND_SECONDS_SETTING,
+  MAX_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+  MAX_HARNESS_REQUEST_TRIES_SETTING,
+  MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  MIN_HARNESS_COMMAND_SECONDS_SETTING,
+  MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
 };
 
 /**
@@ -1262,6 +1284,56 @@ export type AccountCompactionRules = typeof AccountCompactionRules.Type;
 export const USAGE_HISTORY_DRIVERS = ["codex", "claude", "opencode", "pi", "oh-my-pi"] as const;
 export const UsageHistoryDriver = Schema.Literals(USAGE_HISTORY_DRIVERS);
 export type UsageHistoryDriver = typeof UsageHistoryDriver.Type;
+
+/**
+ * Octant Harness on this host: whether the agent Octant runs itself may run
+ * threads, and the limits it keeps. Each limit's default is the value it had
+ * before it became a setting.
+ */
+export const OctantHarnessSettings = Schema.Struct({
+  /**
+   * Whether Octant Harness may run threads and agents. Off keeps every
+   * endpoint, key and thread, and a feature that borrows an endpoint without
+   * the harness (speech, pictures, a title or a summary) keeps working.
+   */
+  enabled: Schema.Boolean,
+  /** Seconds a model may send nothing before its request is given up. */
+  modelSilenceSeconds: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({
+        minimum: MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+        maximum: MAX_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+      }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_HARNESS_MODEL_SILENCE_SECONDS)),
+  ),
+  /** Times one request is sent while its endpoint is busy, the first included. */
+  requestTries: Schema.Int.pipe(
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_HARNESS_REQUEST_TRIES_SETTING })),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_HARNESS_REQUEST_TRIES)),
+  ),
+  /** Seconds a command runs when the model names no time of its own. */
+  commandSeconds: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({
+        minimum: MIN_HARNESS_COMMAND_SECONDS_SETTING,
+        maximum: MAX_HARNESS_COMMAND_SECONDS_SETTING,
+      }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_HARNESS_COMMAND_SECONDS)),
+  ),
+  /** Kilobytes of a command's output the model reads, counted from its end. */
+  commandOutputKilobytes: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({
+        minimum: MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+        maximum: MAX_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+      }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES)),
+  ),
+});
+export type OctantHarnessSettings = typeof OctantHarnessSettings.Type;
 
 export const ShellSettings = Schema.Struct({
   textThreadsEnabled: Schema.Boolean,
@@ -1751,6 +1823,13 @@ export const ShellSettings = Schema.Struct({
    * Cancel and the commands that answer its pause.
    */
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
+  /**
+   * Octant Harness and its limits. A host settles it once, at its first start
+   * with this setting: on where an endpoint was already set up, off everywhere
+   * else. Absent only from a host older than the setting, where the harness
+   * always ran.
+   */
+  octantHarness: Schema.optional(OctantHarnessSettings),
   /** Root workflow runs that may be live at once; further ones queue. */
   workflowRunsActiveLimit: Schema.Int.pipe(
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_WORKFLOW_RUNS_ACTIVE_SETTING })),

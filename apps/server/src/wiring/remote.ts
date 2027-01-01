@@ -3118,6 +3118,7 @@ export function wireRemote(deps: RemoteDependencies) {
       instructions: () => ({
         yours: octantInstructions.view(true).instructions,
         orchestration: octantInstructions.view(true).orchestration,
+        harness: octantInstructions.harnessView(true).instructions,
       }),
       projectInstructions: () =>
         octantInstructions.projectInstructions().map((entry) => ({

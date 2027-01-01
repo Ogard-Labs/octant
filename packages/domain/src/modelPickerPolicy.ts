@@ -27,6 +27,7 @@ import {
   resolveCapabilitySupport,
 } from "./modelCatalogPolicy";
 import { amazonBedrockRuntimeHost } from "./cloudIamSignIn";
+import { OCTANT_HARNESS_OFF_MESSAGE, reportedProviderRunsThreads } from "./octantHarnessPolicy";
 import {
   isMediaProfileDriverKind,
   isNativeHarnessDriverKind,
@@ -227,8 +228,8 @@ export interface PickerSection {
 
 /**
  * Who runs the agent loop for a group's models. Endpoint providers run under
- * Octant's own harness and are shown together as one "Octant" provider; a
- * coding CLI brings its own loop and stands on its own.
+ * Octant Harness and are shown together as that one provider; a coding CLI
+ * brings its own loop and stands on its own.
  */
 export type PickerRuntime = "octant-harness" | "provider";
 
@@ -409,7 +410,10 @@ export function buildModelPickerGroups(input: ModelPickerInput): ReadonlyArray<P
       maybeAppendUnavailableCurrent(groups, instance, input, observed);
       continue;
     }
-    if (!instance.enabled || !readyReadiness.has(observed.readiness)) {
+    if (
+      !reportedProviderRunsThreads(instance, observed) ||
+      !readyReadiness.has(observed.readiness)
+    ) {
       maybeAppendUnavailableCurrent(groups, instance, input, observed);
       continue;
     }
@@ -595,7 +599,10 @@ function unavailableCurrentModel(
       model: existing,
       badges: modelBadges(existing, driverKind, verifiedToolModelIds),
       toolCapable: hasWorkToolAuthority(driverKind, existing, verifiedToolModelIds),
-      unavailableReason: "This selection is not available from the provider right now.",
+      unavailableReason:
+        observed?.threadsOff === undefined
+          ? "This selection is not available from the provider right now."
+          : OCTANT_HARNESS_OFF_MESSAGE,
       ...(catalog === undefined ? {} : { catalog }),
     };
   }

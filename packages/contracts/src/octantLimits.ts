@@ -113,3 +113,31 @@ export const DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN = 25;
 export const MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING = 1_000;
 export const DEFAULT_WORKFLOW_SCRIPT_SECONDS = 30;
 export const MAX_WORKFLOW_SCRIPT_SECONDS_SETTING = 600;
+
+/**
+ * Octant Harness's own limits (docs/design/native-harness.md, Settings). How
+ * long a model may send nothing before its request is given up, in seconds: a
+ * local model that loads slowly needs longer, and the top stays finite so a
+ * dead connection always ends.
+ */
+export const DEFAULT_HARNESS_MODEL_SILENCE_SECONDS = 120;
+export const MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING = 30;
+export const MAX_HARNESS_MODEL_SILENCE_SECONDS_SETTING = 1_800;
+/** How many times one request is sent while its endpoint is busy or unreachable, the first included. */
+export const DEFAULT_HARNESS_REQUEST_TRIES = 5;
+export const MAX_HARNESS_REQUEST_TRIES_SETTING = 10;
+/**
+ * How long a command runs when the model names no time of its own, in seconds.
+ * The top is the longest time the model may ask for itself.
+ */
+export const DEFAULT_HARNESS_COMMAND_SECONDS = 120;
+export const MIN_HARNESS_COMMAND_SECONDS_SETTING = 10;
+export const MAX_HARNESS_COMMAND_SECONDS_SETTING = 600;
+/**
+ * How much of a command's output the model reads, in kilobytes, counted from
+ * its end. The top leaves room for the encoding a tool result adds: a result
+ * over 64 KB is cut to a preview of its start instead.
+ */
+export const DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES = 32;
+export const MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING = 4;
+export const MAX_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING = 48;

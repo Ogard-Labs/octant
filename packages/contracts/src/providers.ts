@@ -1866,6 +1866,25 @@ const ProviderModelConfiguration = Schema.Struct({
   ),
 });
 
+/** The most a price may be: a mistyped figure past it is refused rather than billed against. */
+export const MAX_MODEL_PRICE_USD_PER_MILLION = 10_000;
+const UsdPerMillionTokens = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: MAX_MODEL_PRICE_USD_PER_MILLION }),
+);
+
+/**
+ * What a person says a model costs, in US dollars per million tokens. Octant
+ * uses it to estimate a turn whose endpoint reported no cost of its own; it
+ * never changes what the endpoint bills.
+ */
+export const ProviderModelPrice = Schema.Struct({
+  input: UsdPerMillionTokens,
+  output: UsdPerMillionTokens,
+  /** Input read from the endpoint's cache. Absent prices it as ordinary input, which can only overstate. */
+  cachedInput: Schema.optional(UsdPerMillionTokens),
+});
+export type ProviderModelPrice = typeof ProviderModelPrice.Type;
+
 const ProviderModelFields = {
   id: ProviderModelId,
   displayName: NonEmptyTrimmedString,
@@ -1889,6 +1908,12 @@ const ProviderModelFields = {
    * every automatic source; absent means the window is resolved automatically.
    */
   contextWindowOverride: Schema.optional(PositiveInt),
+  /**
+   * The price a person typed into the model's details. It wins over Octant's
+   * own price list; absent means the list decides, and a model in neither has
+   * no price.
+   */
+  priceOverride: Schema.optional(ProviderModelPrice),
   /**
    * The longest window the model was trained for, when its runtime names it
    * apart from the window it reports for use. A runtime that never loads more
@@ -2150,6 +2175,7 @@ export const ProviderContextBlock = Schema.Struct({
     "person-instructions",
     "project-instructions",
     "orchestration-instructions",
+    "harness-instructions",
     "review-flows",
     "person-memory",
     "project-memory",
@@ -2601,6 +2627,14 @@ export const ProviderObservedState = Schema.Struct({
    * never sets it. Absent for image profiles, which run no turns.
    */
   integration: Schema.optional(ProviderRuntimeIntegration),
+  /**
+   * Attached by the server when it reports a runtime to a client; a driver
+   * never sets it. Present when this account may run no thread or agent on
+   * this host although it is on and ready: Octant Harness, which runs it, is
+   * off here. Speech, pictures, titles and summaries that borrow the endpoint
+   * are not threads and go on.
+   */
+  threadsOff: Schema.optional(Schema.Literal("octant-harness-off")),
   message: Schema.optional(NonEmptyTrimmedString),
   reason: Schema.optional(ProviderRefusalReason),
   /**

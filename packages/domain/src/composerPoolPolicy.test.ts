@@ -225,6 +225,18 @@ describe("buildComposerPoolModel", () => {
     expect(model.candidates[0]?.unavailableReason).toBe(poolRejectionLabel("provider-not-ready"));
   });
 
+  it("offers no endpoint while Octant Harness is off on that computer", () => {
+    const model = buildComposerPoolModel({
+      snapshot: snapshot({ observedStates: [observation({ threadsOff: "octant-harness-off" })] }),
+      hostId,
+      mode: "chat",
+      current,
+    });
+    expect(model.kind).toBe("ready");
+    if (model.kind !== "ready") return;
+    expect(model.candidates.map((candidate) => candidate.selectable)).toEqual([false, false]);
+  });
+
   it("flags candidates from another vendor as requiring the explicit mixed-vendor opt-in", () => {
     const anthropic = {
       ...instance(),

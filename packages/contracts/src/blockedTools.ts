@@ -7,7 +7,8 @@ import { McpPlanServerName } from "./mcpPlanReadOnly";
  * The providers whose tools a person may block in Settings › Permissions ›
  * Blocked tools: each one has a way to keep a named tool from its runtime at
  * every level (Claude Code's `disallowedTools`, OpenCode's permission deny,
- * Codex's own configuration, Pi and Oh My Pi's tool lists and Octant's approval bridge).
+ * Codex's own configuration, Pi and Oh My Pi's tool lists and Octant's approval
+ * bridge, and Octant Harness's own loop, which offers only what is left).
  * A provider with no such way is not offered, rather than listed and left
  * unenforced.
  */
@@ -17,6 +18,7 @@ export const BlockableToolProvider = Schema.Literals([
   "opencode",
   "pi",
   "oh-my-pi",
+  "octant-harness",
 ]);
 export type BlockableToolProvider = typeof BlockableToolProvider.Type;
 
