@@ -228,7 +228,7 @@ describe("which endpoints Voice can use", () => {
         transcriptionChoices([openAi, disabledOpenAi, chatGptPlan, mistral], []).map(
           (choice) => `${choice.modelId} on ${choice.instanceName}`,
         ),
-      ).toEqual(["gpt-transcribe on OpenAI", "voxtral-mini-latest on Mistral"]);
+      ).toEqual(["gpt-transcribe on OpenAI", "voxtral-mini-transcribe-3-0 on Mistral"]);
 
       // A custom/private compatible host reusing the same model IDs still suggests them.
       expect(
