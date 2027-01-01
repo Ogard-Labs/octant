@@ -10,6 +10,7 @@ import { homeRowProject } from "../../homeListModel";
 import { threadListId } from "../../homeListRows";
 import type { HomeRow, HomeWidgetReading } from "../reading";
 import type { WorkingNowThread } from "../../workingNow";
+import { ofBoard } from "./rows";
 import type { HomeReadSources } from "./sources";
 import { boardEntryRowId } from "./threads";
 
@@ -61,6 +62,7 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
           threadRowShortAge(updatedAt, now) ?? "",
         ],
         ...(updatedAt === undefined ? {} : { at: updatedAt }),
+        ...(entry === undefined ? {} : ofBoard(board)),
         wholeAge: true,
         onOpen: open,
         quietControls: true,

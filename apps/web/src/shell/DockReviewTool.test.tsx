@@ -9,6 +9,10 @@ import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { DockReviewTool } from "./DockReviewTool";
 import { chooseReviewView, reviewViewIsOn } from "../checkout/reviewMenuTestHelpers";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const DIFF = [
   "diff --git a/src/index.ts b/src/index.ts",
   "--- a/src/index.ts",

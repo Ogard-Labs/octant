@@ -239,7 +239,7 @@ A gateway, Azure AI Foundry, Ollama, a sign-in endpoint, and the Chat
 Completions protocol keep `nativeWebResearch` as `unsupported`: a gateway may
 pass the tool through, but Octant cannot tell which search vendor runs the
 query or under which terms. The probe reports `supported` on the two origins
-above and Architecture's capability table records it once built.
+above, as [Provider capabilities](provider-capabilities.md) records.
 
 **One search per request.** The request caps the provider's built-in search at
 one call: Anthropic's `max_uses: 1`, and the Responses `max_tool_calls: 1`,

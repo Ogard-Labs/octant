@@ -3787,7 +3787,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               })}
           {...approvalAsk(
             // A description that already names its tool is not headed with it again.
-            request.detail.description.startsWith(`${request.detail.action} `)
+            request.detail.description
+              .toLowerCase()
+              .startsWith(`${request.detail.action.toLowerCase()} `)
               ? request.detail.description
               : `${request.detail.action}: ${request.detail.description}`,
             request.detail.answers,

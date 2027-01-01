@@ -137,6 +137,8 @@ export interface GitlabOverlay {
   readonly connections: ReadonlyMap<string, CodeProjectPullRequestConnection>;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly freshness: ReadonlyMap<string, CodeProjectPullRequestFreshness>;
+  /** Projects whose last list GitLab did not give. Being signed out is an answer. */
+  readonly failed: ReadonlySet<string>;
   /** Whether a Project listed in `rows` had more open merge requests than it shows. */
   readonly truncated: boolean;
 }
@@ -178,10 +180,7 @@ interface ListedProject {
   readonly freshness: CodeProjectPullRequestFreshness;
   /** GitLab had more open merge requests than `rows` holds. */
   readonly truncated: boolean;
-  /**
-   * The last list found glab's login gone on a host GitLab's name vouches
-   * for, so the Project shows the sign-in line rather than a refusal.
-   */
+  /** The last read found glab's login gone. */
   readonly signedOut: boolean;
 }
 
@@ -190,10 +189,20 @@ interface HeldDetail {
   readonly freshness: CodeProjectPullRequestFreshness;
 }
 
+const UNREAD: HeldDetail = { freshness: { status: "empty" } };
+
 /** A read that may land after a later one, which it then must not replace. */
 interface Started {
   readonly key: string;
+  readonly projectId: string;
   readonly sequence: number;
+}
+
+/** What is known of a Project's list before it is read again. */
+interface GitlabLastListed {
+  /** No login of glab's reached it, which only asking again can tell has changed. */
+  readonly withoutLogin: boolean;
+  readonly freshness?: CodeProjectPullRequestFreshness;
 }
 
 export interface GitlabRefreshedProject {
@@ -233,6 +242,10 @@ export class GitlabProjectMergeRequests {
    * first could otherwise replace a newer answer with an older one.
    */
   readonly #committed = new Map<string, number>();
+  /** The last read started when a Project was forgotten: no answer of one up to it is kept. */
+  readonly #forgotten = new Map<string, number>();
+  /** The last started of each Project's reads that GitLab answered, so that a login was there. */
+  readonly #answered = new Map<string, number>();
   #started = 0;
   /**
    * The last read started when a merge request's own page found it merged or
@@ -294,10 +307,7 @@ export class GitlabProjectMergeRequests {
    */
   async refresh(
     candidates: ReadonlyArray<GitlabProjectCandidate>,
-    selects: (
-      candidate: GitlabProjectCandidate,
-      last: CodeProjectPullRequestFreshness | undefined,
-    ) => boolean,
+    selects: (candidate: GitlabProjectCandidate, last: GitlabLastListed | undefined) => boolean,
     signal: AbortSignal,
   ): Promise<GitlabOverlay> {
     const selected = new Set(
@@ -328,14 +338,14 @@ export class GitlabProjectMergeRequests {
   }
 
   /** How a Project's list last came, while its remotes name the GitLab project it was read from. */
-  #lastListed(candidate: GitlabProjectCandidate): CodeProjectPullRequestFreshness | undefined {
+  #lastListed(candidate: GitlabProjectCandidate): GitlabLastListed | undefined {
     const key = String(candidate.projectId);
     const held = this.#resolutions.get(key);
+    if (held?.remotes !== uniqueUrls(candidate.remotes).join("\n")) return undefined;
+    if (held.resolution.kind !== "resolved") return { withoutLogin: true };
     const listed = this.#listed.get(key);
-    return held?.remotes === uniqueUrls(candidate.remotes).join("\n") &&
-      held.resolution.kind === "resolved" &&
-      listed?.repository === repositoryKey(held.resolution)
-      ? listed.freshness
+    return listed?.repository === repositoryKey(held.resolution)
+      ? { withoutLogin: listed.signedOut, freshness: listed.freshness }
       : undefined;
   }
 
@@ -507,9 +517,7 @@ export class GitlabProjectMergeRequests {
     const repository = authorizedRepository(resolution, target);
     if (repository === undefined || resolution.kind !== "resolved") return { status: "refused" };
     const held = this.#details.get(detailKey(candidate.projectId, repository, target.number));
-    return held === undefined
-      ? { status: "read", freshness: { status: "empty" }, linkedThreads: [] }
-      : this.#detail(candidate, resolution, target.number, held);
+    return this.#detail(candidate, resolution, target.number, held ?? UNREAD);
   }
 
   /** Reads one merge request's detail from GitLab, at the Project's own address and path. */
@@ -522,7 +530,7 @@ export class GitlabProjectMergeRequests {
     const repository = authorizedRepository(resolution, target);
     if (repository === undefined || resolution.kind !== "resolved") return { status: "refused" };
     const key = detailKey(candidate.projectId, repository, target.number);
-    const started = this.#start(`detail:${key}`);
+    const started = this.#start(candidate.projectId, `detail:${key}`);
     const split = splitPath(resolution.path);
     const observed = await this.#reads
       .observeReviewByIdentity(
@@ -536,10 +544,12 @@ export class GitlabProjectMergeRequests {
         signal,
       )
       .catch((): ForgePullRequestReviewResult => ({ status: "unavailable" }));
+    // As with a list, a window that went away is no answer of GitLab's. Nor may this
+    // one replace a later read of the same merge request that landed first.
+    if ((signal.aborted && observed.status !== "observed") || !this.#commits(started))
+      return this.#detail(candidate, resolution, target.number, this.#details.get(key) ?? UNREAD);
+    if (observed.status === "unauthorized") this.#signedOut(started, resolution);
     const previous = this.#details.get(key);
-    // A later read of the same merge request landed first: it is the newer answer.
-    if (!this.#commits(started) && previous !== undefined)
-      return this.#detail(candidate, resolution, target.number, previous);
     const now = decodeUtcTimestamp(this.#clock());
     // A read with sections GitLab did not answer still opens: the router
     // names them in `staleSections` (a cut diff leaves `files` stale), and the
@@ -556,6 +566,7 @@ export class GitlabProjectMergeRequests {
       this.#details.set(key, held);
       return this.#detail(candidate, resolution, target.number, held);
     }
+    this.#answers(started);
     this.#confirmCreates(candidate.projectId, resolution, [observed.pullRequest]);
     const held: HeldDetail = {
       observed,
@@ -711,7 +722,16 @@ export class GitlabProjectMergeRequests {
     }
     const answer = await this.#resolveRemotes(urls, signal);
     if (answer !== undefined) {
+      const before = this.#resolutions.get(key)?.resolution;
       this.#resolutions.set(key, { atMs: nowMs, remotes, resolution: answer });
+      // What was read on another host stays behind: no read here would find its login gone.
+      if (
+        answer.kind !== "resolved" ||
+        before?.kind !== "resolved" ||
+        String(before.host) !== String(answer.host)
+      ) {
+        this.#forget(key);
+      }
       return answer;
     }
     const known = rememberedOf();
@@ -758,20 +778,58 @@ export class GitlabProjectMergeRequests {
   }
 
   /** Marks a read's start; `#commits` later says whether its answer may be kept. */
-  #start(key: string): Started {
+  #start(projectId: ProjectId, key: string): Started {
     this.#started += 1;
-    return { key, sequence: this.#started };
+    return { key, projectId: String(projectId), sequence: this.#started };
   }
 
   /**
    * Whether a finished read's answer may replace what is held: no read that
-   * started after it has landed first. A read that may records its order.
+   * started after it has landed first, and its Project was not forgotten since.
+   * A read that may records its order.
    */
   #commits(started: Started): boolean {
-    const latest = this.#committed.get(started.key);
-    if (latest !== undefined && latest > started.sequence) return false;
+    const latest = this.#committed.get(started.key) ?? 0;
+    const forgotten = this.#forgotten.get(started.projectId) ?? 0;
+    if (latest > started.sequence || forgotten >= started.sequence) return false;
     this.#committed.set(started.key, started.sequence);
     return true;
+  }
+
+  /** What was read of a Project is nobody's to see once its login or its repository is gone. */
+  #forget(projectId: string): void {
+    this.#forgotten.set(projectId, this.#started);
+    this.#listed.delete(projectId);
+    for (const key of this.#details.keys()) {
+      if (projectOfDetail(key) === projectId) this.#details.delete(key);
+    }
+  }
+
+  /** Forgets each Project that is on GitLab no longer, which no read would find signed out. */
+  forgetAllBut(onGitlab: ReadonlySet<string>): void {
+    for (const key of [...this.#listed.keys(), ...[...this.#details.keys()].map(projectOfDetail)]) {
+      if (!onGitlab.has(key)) this.#forget(key);
+    }
+  }
+
+  #answers({ projectId, sequence }: Started): void {
+    this.#answered.set(projectId, Math.max(sequence, this.#answered.get(projectId) ?? 0));
+  }
+
+  /**
+   * A read found glab's login gone, which takes what was read with it. Where GitLab
+   * has answered one that started later, the person has signed in again since.
+   */
+  #signedOut({ projectId, sequence }: Started, repository: GitlabProjectRepository): void {
+    if ((this.#answered.get(projectId) ?? 0) > sequence) return;
+    this.#forget(projectId);
+    this.#listed.set(projectId, {
+      repository: repositoryKey(repository),
+      rows: [],
+      freshness: staleFreshness("disconnected", undefined, undefined),
+      truncated: false,
+      signedOut: true,
+    });
   }
 
   async #list(
@@ -780,7 +838,7 @@ export class GitlabProjectMergeRequests {
     signal: AbortSignal,
   ): Promise<GitlabRefreshedProject | undefined> {
     const key = String(candidate.projectId);
-    const started = this.#start(`list:${key}`);
+    const started = this.#start(candidate.projectId, `list:${key}`);
     const repository = repositoryKey(resolution);
     const split = splitPath(resolution.path);
     const listed: ForgeActivePullRequestListResult = await this.#reads
@@ -798,31 +856,25 @@ export class GitlabProjectMergeRequests {
     // GitLab's, so what is held stands as it was.
     if (signal.aborted && listed.status !== "ok") return;
     if (!this.#commits(started)) return;
+    if (listed.status === "unauthorized" && listed.signedOut === true) {
+      this.#signedOut(started, resolution);
+      return;
+    }
     const previous = this.#listed.get(key);
     const kept = previous?.repository === repository ? previous : undefined;
     if (listed.status !== "ok") {
-      // glab's login is gone: a host GitLab's name vouches for is offered the
-      // sign-in line, as a Project resolved signed out is. A forbidden read,
-      // or any other host, stays a refusal.
-      const signedOut =
-        listed.status === "unauthorized" &&
-        listed.signedOut === true &&
-        isRecognisedGitlabHost(String(resolution.host));
       const retryAfter =
         listed.status === "rate-limited" ? retryAfterTimestamp(listed, this.#clock) : undefined;
       this.#listed.set(key, {
         repository,
-        rows: signedOut ? [] : (kept?.rows ?? []),
-        freshness: staleFreshness(
-          staleReasonOf(listed),
-          signedOut ? undefined : kept?.freshness,
-          retryAfter,
-        ),
-        truncated: !signedOut && kept?.truncated === true,
-        signedOut,
+        rows: kept?.rows ?? [],
+        freshness: staleFreshness(staleReasonOf(listed), kept?.freshness, retryAfter),
+        truncated: kept?.truncated === true,
+        signedOut: false,
       });
       return;
     }
+    this.#answers(started);
     const observed = listed.rows.slice(0, LIST_LIMIT);
     this.#confirmCreates(candidate.projectId, resolution, observed);
     const rows = observed.flatMap((row) => {
@@ -856,6 +908,7 @@ export class GitlabProjectMergeRequests {
   ): GitlabOverlay {
     const connections = new Map<string, CodeProjectPullRequestConnection>();
     const freshness = new Map<string, CodeProjectPullRequestFreshness>();
+    const failed = new Set<string>();
     const rows: CodeProjectPullRequestRow[] = [];
     let truncated = false;
     for (const { candidate, resolution } of resolved) {
@@ -866,7 +919,12 @@ export class GitlabProjectMergeRequests {
         resolution.kind === "resolved" && listed?.repository === repositoryKey(resolution)
           ? listed
           : undefined;
-      if (resolution.kind === "signed-out" || current?.signedOut === true) {
+      // A host GitLab's name does not vouch for may be a look-alike: it is never
+      // offered the sign-in line, and its Project reads as one that refuses.
+      if (
+        resolution.kind === "signed-out" ||
+        (current?.signedOut === true && isRecognisedGitlabHost(String(resolution.host)))
+      ) {
         connections.set(key, {
           kind: "unconnected",
           projectId: candidate.projectId,
@@ -890,6 +948,7 @@ export class GitlabProjectMergeRequests {
         continue;
       }
       freshness.set(key, current.freshness);
+      if (current.freshness.status === "stale" && !current.signedOut) failed.add(key);
       const links = this.#linkedThreads(
         candidate.projectId,
         resolution,
@@ -899,7 +958,7 @@ export class GitlabProjectMergeRequests {
         rows.push({ ...row, linkedThreads: links.get(row.number) ?? [] });
       truncated ||= current.truncated;
     }
-    return { connections, rows, freshness, truncated };
+    return { connections, rows, freshness, failed, truncated };
   }
 }
 
@@ -956,6 +1015,10 @@ function mergeRequestKey(repository: string, number: number): string {
 
 function detailKey(projectId: ProjectId, repository: string, number: number): string {
   return `${String(projectId)}:${mergeRequestKey(repository, number)}`;
+}
+
+function projectOfDetail(key: string): string {
+  return key.slice(0, key.indexOf(":"));
 }
 
 /**

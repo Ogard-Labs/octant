@@ -3417,6 +3417,13 @@ describe("FolderWorkspace", () => {
       call: "git push",
     },
     {
+      action: "file change",
+      asks: "File change · notes.md",
+      heading: "Deny this request",
+      question: "Change this file?",
+      call: "notes.md",
+    },
+    {
       action: "Edit",
       asks: "Edit · notes.md",
       heading: "Deny this request",

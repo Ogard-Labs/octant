@@ -1283,7 +1283,7 @@ export interface CheckoutThreadServiceOptions {
   readonly evidence?: {
     readonly put: (
       content: string,
-      metadata?: { readonly truncated?: boolean },
+      metadata?: { readonly truncated?: boolean; readonly sentFor?: ThreadId },
     ) => CodeEvidenceReference;
     readonly read?: (reference: CodeEvidenceReference) => string | undefined;
   };
@@ -7128,7 +7128,10 @@ export class CheckoutThreadService {
       throw this.#failure("invalid", "Code evidence cannot be empty.");
     }
     try {
-      return this.#evidence?.put(text) ?? decodeCodeEvidenceReference(this.#content.put(bytes));
+      return (
+        this.#evidence?.put(text, { sentFor: thread.id }) ??
+        decodeCodeEvidenceReference(this.#content.put(bytes))
+      );
     } catch (error) {
       throw this.#failure(
         error instanceof CodeContentStoreError && error.code === "capacity"

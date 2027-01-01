@@ -1129,9 +1129,9 @@ where a coordinator and its workers appear.
   read, review dialog, and one-decision-at-a-time guard. The review starts on
   the requested provider, model, and level and offers no mode above that level.
   A paired browser's Code workspace and the phone's Code thread screen show the
-  same cards and decide them as a window does (maintainer decision, 2026-11-12;
-  not built yet: today they are read-only there, with "Approve at a window on
-  this computer" and no decision).
+  same cards and decide them as a window does (maintainer decision, 2026-11-12).
+  A device that does not act as the host's person reads them only, with "Approve
+  at a window on this computer".
 - **Needs you.** A worker's row in Needs you and the Inbox is marked as a
   worker's and names its coordinator, from the window's thread list. Requests
   are never hidden by Show workers.
@@ -2513,10 +2513,11 @@ Work edits apply only to existing ordinary files, including files in an
 approved extra folder. Saved artifact versions, attachments, PDFs and
 images retain their viewers and external handoffs. Text source is
 loaded in full through an independently authorized source route; preview chunks
-may be normalized or truncated and are never editable source. A local window
-may manually save inside the current Work Project at its existing access level;
-this human action grants no agent write, shell or Code authority. Plan refuses
-editing. The source route is not admitted for paired-device principals.
+may be normalized or truncated and are never editable source. A local window, or
+a device the host's own person paired (maintainer decision, 2026-11-12), may
+manually save inside the current Work Project at its existing access level; this
+human action grants no agent write, shell or Code authority. Plan refuses
+editing. The source route refuses every other device.
 
 Work source editing accepts regular, single-link UTF-8 files up to 5 MiB,
 preserves BOM and line endings, and rejects binary or invalid text. The host
@@ -3638,13 +3639,18 @@ own time is kept to. The same wait holds for asking which of two GitHub remotes
 a Project follows, except for a pull request's own page, and for asking a `glab`
 that gave no answer whose address a remote is, where a list is only drawn. The
 wait belongs to the repository that was read and the login it was read with: a
-Project pointed at another one, or given another login, is read at once. So is
-one that had no repository or was signed out once it is connected, and one that
-was archived once it is back. Being signed out is an answer, and a window that
-closes before the answer comes is no failure, so neither makes a Project wait.
-Pull requests a list has read as merged or closed are not read again. Refresh
-waits for none of this. Nothing is asked while GitHub cannot be read and a
-listed Project is on GitHub, because the refusal would empty the list.
+Project pointed at another one, also one of the same name on another host, or
+given another login, is read at once. So is one that had no repository or was
+signed out once it is connected, one that was archived once it is back, and one
+whose own Refresh has worked. Should it fail once more, the wait starts at 30
+seconds again. Being signed out is an answer, and a window that closes before the
+answer comes is no failure, so neither makes a Project wait.
+Pull requests a list has read as merged or closed are not read again. One that
+only its own page has read so is read once more with the next list, also after a
+restart, so that every Project on its repository records what it closed. A read
+that gets no answer leaves them merged or closed. Refresh waits for none of this.
+Nothing is asked while GitHub cannot be read and a listed Project is on GitHub,
+because the refusal would empty the list.
 
 Any other window asks on its first visit only (maintainer decision, 2026-11-29).
 When the Pull requests page opens there with GitHub connected and its
@@ -3660,11 +3666,16 @@ sign in. A Project whose folder gives no answer is out of the list meanwhile, an
 its rows are back with the folder as far as the others left them room. Until its
 host has been read once after a start, they go with the next read GitHub answers,
 and with any sign-out unless the Project has a login of its own, because nobody
-can tell whose they are. A sign-out takes the Project's rows, its last read and
-its wait, also where the host is an Enterprise one `gh` signs in to no longer. A
-pull request merged here, or found merged or closed when its own page reads it,
-leaves the list at once in every Project on its repository, and stays out after a
-restart.
+can tell whose they are. A sign-out takes the Project's rows, its pull requests'
+own pages, its last read and its wait, on GitLab as on GitHub, also where the host
+is an Enterprise one `gh` signs in to no longer and where the Project has left the
+list meanwhile. A Project that moves to another host or forge keeps none of them
+either: no sign-out on the old one would find them. The list kept for after a
+restart does not name its host, so one that moved while Octant was closed shows its
+old rows until it is read. One that moves during a refresh makes that refresh come
+to nothing, and the next one reads it. A pull request merged here, or found merged
+or closed when its own page reads it, leaves the list at once in every Project on
+its repository, and stays out after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:
@@ -4134,7 +4145,8 @@ content before it exists, and journals the framed read-only history on that
 thread ([details](host-reads-and-commands.md#terminal-sessions)). Its first
 admitted turn reads this snapshot once. The receipt and UI distinguish that new
 session from native adoption. Native adoption is a separate path: an empty
-Code thread on Claude Code continues a session of the same account and folder
+Work or Code thread, on a provider that lists sessions of its own, continues a
+session of the same account and folder
 from its own row ([Thread view: Sessions started outside
 Octant](thread-view.md#sessions-started-outside-octant)), because the driver
 lists only sessions stored under that account's configuration folder for the
@@ -4142,8 +4154,7 @@ thread's folder and refuses one another Octant thread already resumes. This
 tab never adopts natively: a folder, filename or current provider login here
 is not proof of the account that created an external session, so it offers
 only the labeled text handoff, and it never resumes an unverified native
-session or clones its writer. Native adoption for Work threads and for Codex
-is not built yet. Nothing is uploaded or written back to the command-line
+session or clones its writer. Nothing is uploaded or written back to the command-line
 tool's files.
 
 ## Context and usage
@@ -4714,9 +4725,9 @@ without delaying transcript frames or dropping the final navigation refresh.
 
 **Human file editing.** Work previews of ordinary UTF-8 text and Markdown use
 the shared embedded editor and a Project-confined source read/save route for
-a local window or a paired device (maintainer decision, 2026-11-12; not built yet:
-today the route is local-window only). Full source, physical identity and revision are checked
-independently of preview chunks; no agent or remote write authority is added.
+a local window or a device the host's own person paired (maintainer decision,
+2026-11-12). Full source, physical identity and revision are checked
+independently of preview chunks; no agent write authority is added.
 Draft recovery remains on the client. Code keeps its authoritative file-helper
 save path for text. [Workspace: File editing](#file-editing) owns
 source restrictions, recovery, conflict comparison, reviewed workspace

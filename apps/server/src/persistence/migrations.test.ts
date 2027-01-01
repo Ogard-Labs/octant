@@ -257,6 +257,7 @@ describe("applyMigrations", () => {
         "bundled_plugin_switch_projection",
         "checkout_activity_projection",
         "checkout_evidence_content_store",
+        "checkout_evidence_thread_store",
         "checkout_file_projection",
         "checkout_follow_up_projection",
         "checkout_home_activity_fact",

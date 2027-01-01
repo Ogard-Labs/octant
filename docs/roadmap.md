@@ -31,7 +31,7 @@ Core built foundation:
   disposable Linux desktops, Server Projects over SSH (including Boat.dev cloud
   machines with wake-on-open), confined LSP language services and DAP debugger
   (`launch` and `attach`), iOS Simulator (`describe-ui` and tap-by-element) and
-  Android emulator panes, Canvas and self-hosted public links, Home custom
+  Android emulator panes, Canvas and its public links, Home custom
   widgets, rendered file previews and clickable citations, and Navigator as the
   lead bot.
 - **[Direct computer links](design/hub-and-spokes.md#direct-computer-links)**
@@ -47,18 +47,19 @@ Core built foundation:
 
 ## Cleanup after the interface refresh
 
-Recheck the refreshed shell before extracting components. Preserve the locked
-composer, focus behavior and documented keyboard shortcuts.
+Recheck the refreshed shell before extracting components. Preserve the
+composer's behavior, focus and documented keyboard shortcuts.
 
 1. Exercise opening and closing every page over a draft, a thread and a split
    pane, including Archive and the libraries. Confirm that the drawer closes,
    covered panes leave keyboard navigation and the correct dock returns.
    Check the shared page selection against Home's launch and focus behavior.
-2. Exercise the thread pane actions and draft session across mode switches,
-   delayed saves, reopened drafts and restored windows. Recheck the [shared attention counts and paired reads](design/decision-inbox.md#finding-a-decision)
+2. Exercise the thread pane actions and draft session in threads with and
+   without a folder, and across delayed saves, reopened drafts and restored
+   windows. Recheck the [shared attention counts and paired reads](design/decision-inbox.md#finding-a-decision)
    against the refreshed panes. Keep the Inbox and run monitors live. Confirm
    that a covered pane releases optional work as well as a hidden window does.
-3. Verify [turn ownership](design/thread-lifecycle.md#modes-chat-work-and-code)
+3. Verify [turn ownership](design/thread-lifecycle.md#starting-and-stopping-turns)
    across queue dispatch, Stop and retried checkout commands during live
    sessions. Retire compatibility fields only after old journals and
    paired clients have a verified upgrade path.
@@ -120,4 +121,4 @@ change:
   pre-suggestion, multi-repo submodule commits/rewinds, deferred board
   stack/host badges, a separate Chat background-task origin marker, non-driver
   package admission through the provider-driver flow, and Octant-managed
-  provider subscription sign-in flows.**
+  Claude subscription sign-in.**

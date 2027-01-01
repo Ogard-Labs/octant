@@ -33,6 +33,8 @@ export interface WorkingNowRow {
    * an agent run supplied.
    */
   readonly stepKind?: "tool" | "status";
+  /** The line is what the host's board said when it was last read. */
+  readonly stepOfBoard?: boolean;
   /**
    * When the work began: a turn's start as the host reports it, or an agent
    * run's creation. A thread whose host reports neither says when it last
@@ -173,6 +175,9 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
       project: homeRowProject(thread.projectId, input.projectNames),
       ...(step === undefined ? {} : { step }),
       ...(live === undefined ? {} : { stepKind: live.kind }),
+      ...(step !== undefined && (step === facts?.step || step === facts?.planProgress)
+        ? { stepOfBoard: true }
+        : {}),
       ...(thread.turnStartedAt === undefined ? {} : { startedAt: thread.turnStartedAt }),
       ...(activeAt === undefined ? {} : { activeAt }),
       ...(provider === undefined ? {} : { provider }),

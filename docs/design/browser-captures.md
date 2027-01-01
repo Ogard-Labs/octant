@@ -171,8 +171,9 @@ the Browser pane
   archived thread shows its captures and takes no new one.
 - The product route classifier forwards all three under its `/api/browser/`
   prefix, so a device the host's own person paired reaches them. Its Chat,
-  Work and Code threads list the captures and answer the Browser prompts; the
-  live Browser pane is not offered over the session.
+  Work and Code threads list the captures and answer the Browser prompts, and
+  the device shows the page, takes it over and hands it back ([A paired device
+  holds the page](browser-agent-tool.md#a-paired-device-holds-the-page)).
 
 ## Canvas design assets
 

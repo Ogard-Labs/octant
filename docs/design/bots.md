@@ -177,10 +177,10 @@ exposing a partially created home in ordinary Project or thread lists.
   Browser sign-in today (`sign-in-needs-a-person`). FR-20 asks for unattended
   use; D-9 limits it to logins the person allowed for that bot (accepted,
   S6).
-- **Conflict: phone approvals.** The phone cannot answer approvals today
-  (Architecture: Mobile). S6 asks for bots in the phone app with cards
-  answered there; D-13 opens approvals to paired devices for bot
-  conversations only, and the Mobile section is updated in slice 8.
+- **Settled: phone approvals.** S6 asks for bots in the phone app with cards
+  answered there. Bot conversations are Work threads, and the phone answers
+  every Work request a window can
+  ([Approval policies](approvals.md#approval-policies)).
 
 - **Settled: Full access never prompts.** Architecture says nothing prompts
   at Full access outside a closed list. FR-24 (S6) makes paying and sending
@@ -190,10 +190,11 @@ exposing a partially created home in ordinary Project or thread lists.
 - **Conflict: Browser and Computer first asks.** Site approvals and the
   first-action ask per app apply at every level today. In a bot's own
   desktop, which holds nothing of the host's, D-16 waives both (S7).
-- **Conflict: routine targets and levels.** File-arrival and
-  integration-event routines accept only `new-thread`, and Full access
-  routines need an opt-in. D-18 lets bot routines use every Work trigger and
-  run at the bot's level.
+- **Settled: routine targets and levels.** An interval, weekly, file or event
+  routine in Work may send each run into one continuing thread, and it runs at
+  the level it was given, Full access included (maintainer decisions,
+  2026-12-07; [Routines](routines.md#routines-and-the-automation-center)), as
+  D-18 asks for a bot's routines.
 - **Plan in bot conversations.** Bot conversations are Work threads, and
   Work threads take the Plan level (maintainer decision, 2026-11-16), so a
   bot conversation's Plan follows the Work Plan rules in the other
@@ -723,9 +724,9 @@ every time (NFR-10).
 Context: S3 and S7 ask for parity; Q-8 asked whether bot-to-bot requests need
 the person.
 Choice: a bot may message another bot on its host by name without asking the
-person, under the existing agent messaging and wake limits (at most six
-agent-started turns an hour per recipient, at most three rounds of agents
-answering each other). A room is a shared conversation with one owner at a
+person, under the existing agent messaging and wake limits
+([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+A room is a shared conversation with one owner at a
 time; a hand-off is a message. Each bot keeps its own level and tools.
 Consequences: a bot's request never grants the recipient more than its own
 level; the person sees every bot-to-bot message.
@@ -801,23 +802,21 @@ D-9, D-11 to D-14. Q-8 is answered by D-22 and Q-9 by D-17 (S7).
 
 ### Codebase deltas
 
-| Where code and this design differ                                                                                                                         | Ruling                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Navigator is a hidden Chat thread with only `open-conversation`, shown with the Chat thread workspace in the stage, or as a tab in a thread's side panel. | Code migrates in slice 1 (D-2).                                                       |
-| Zen's assistant tools are contributed to Chat threads only (`contributeFolderlessTools` in `apps/server/src/wiring/zen.ts`).                              | Code migrates in slice 1: contributed to the Navigator Work conversation too.         |
-| Work Projects are bound to a folder a person picks.                                                                                                       | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).               |
-| Routines' `same-thread` target is one-shot only.                                                                                                          | Code migrates in slice 3 (D-3).                                                       |
-| Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network.                       | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.          |
-| Browser profiles are Private, Project and Personal Electron partitions.                                                                                   | Slice 5 adds a Bot profile that lives in the bot's volume.                            |
-| Routine and subagent turns refuse sign-in (`sign-in-needs-a-person`); 1Password fill needs a person per use.                                              | Slice 6 adds per-login grants (D-8, D-9).                                             |
-| The remote web shell does not serve the desktop sidebar or rail.                                                                                          | Slice 7 serves the rail bots and the list.                                            |
-| The phone cannot answer approvals.                                                                                                                        | Slices 7 and 8 let paired devices answer bot cards (D-13); threads keep today's rule. |
-| Full access never prompts (Architecture, Guardrail levels).                                                                                               | Already exception 5 of the Full access rule (D-20).                                   |
-| Browser site approvals and the per-app first-action ask apply at every level.                                                                             | Slice 5 waives both inside a bot's own desktop (D-16).                                |
-| The Browser's attended login fill asks per use.                                                                                                           | Slice 6: a bot's given login fills without asking on its sites (D-15).                |
-| Routine targets limit file-arrival and integration-event triggers; Full access routines need an opt-in.                                                   | Slice 3 (D-18).                                                                       |
-| The Work mode can be turned off, which hides Work.                                                                                                        | Slice 1 exempts bot homes (D-19).                                                     |
-| `DesktopDaemonPort` speaks gRPC-Web to one socket with small bounds.                                                                                      | Slice 4 adds an engine port (D-23).                                                   |
+| Where code and this design differ                                                                                                                         | Ruling                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Navigator is a hidden Chat thread with only `open-conversation`, shown with the Chat thread workspace in the stage, or as a tab in a thread's side panel. | Code migrates in slice 1 (D-2).                                               |
+| Zen's assistant tools are contributed to Chat threads only (`contributeFolderlessTools` in `apps/server/src/wiring/zen.ts`).                              | Code migrates in slice 1: contributed to the Navigator Work conversation too. |
+| Work Projects are bound to a folder a person picks.                                                                                                       | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).       |
+| Routines send each run to a new thread or to one continuing thread, and have no `bot-conversation` target.                                                | Code migrates in slice 3 (D-3).                                               |
+| Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network.                       | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.  |
+| Browser profiles are Private, Project and Personal Electron partitions.                                                                                   | Slice 5 adds a Bot profile that lives in the bot's volume.                    |
+| Routine and subagent turns refuse sign-in (`sign-in-needs-a-person`); 1Password fill needs a person per use.                                              | Slice 6 adds per-login grants (D-8, D-9).                                     |
+| The remote web shell does not serve the desktop sidebar or rail.                                                                                          | Slice 7 serves the rail bots and the list.                                    |
+| Full access never prompts (Architecture, Guardrail levels).                                                                                               | Already exception 5 of the Full access rule (D-20).                           |
+| Browser site approvals and the per-app first-action ask apply at every level.                                                                             | Slice 5 waives both inside a bot's own desktop (D-16).                        |
+| The Browser's attended login fill asks per use.                                                                                                           | Slice 6: a bot's given login fills without asking on its sites (D-15).        |
+| The Work mode can be turned off, which hides Work.                                                                                                        | Slice 1 exempts bot homes (D-19).                                             |
+| `DesktopDaemonPort` speaks gRPC-Web to one socket with small bounds.                                                                                      | Slice 4 adds an engine port (D-23).                                           |
 
 ### Change log
 

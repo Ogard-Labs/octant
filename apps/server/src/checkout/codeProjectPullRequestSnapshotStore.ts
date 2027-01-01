@@ -35,6 +35,8 @@ export interface StoredCodeProjectPullRequestSnapshot {
     readonly key: string;
     readonly freshness: PullRequestFreshness;
   }>;
+  /** Keys of the rows only a pull request's own page has read as merged or closed. */
+  readonly settledByPage?: ReadonlyArray<string>;
 }
 
 /** Private, bounded cache for GitHub observations; polling never enters the journal. */
@@ -84,6 +86,7 @@ function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
     "freshness",
     "projectFreshness",
     "projectLogins",
+    "settledByPage",
   ]);
   if (Object.keys(value).some((key) => !allowed.has(key))) {
     throw new Error("Invalid pull-request snapshot.");
@@ -119,6 +122,14 @@ function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
   if (new Set(projectFreshness.map((entry) => entry.key)).size !== projectFreshness.length) {
     throw new Error("Invalid pull-request snapshot.");
   }
+  const settledByPage = value.settledByPage ?? [];
+  if (
+    !Array.isArray(settledByPage) ||
+    settledByPage.length > value.rows.length ||
+    !settledByPage.every((key) => typeof key === "string")
+  ) {
+    throw new Error("Invalid pull-request snapshot.");
+  }
   return {
     rows: value.rows.map((row) => decodeCodeProjectPullRequestRow(row)),
     lastSuccessfulRefreshAt: decodeTimestamp(value.lastSuccessfulRefreshAt),
@@ -127,6 +138,7 @@ function decodeSnapshot(value: unknown): StoredCodeProjectPullRequestSnapshot {
     freshness: decodeFreshness(value.freshness),
     projectLogins,
     projectFreshness,
+    ...(settledByPage.length === 0 ? {} : { settledByPage }),
   };
 }
 

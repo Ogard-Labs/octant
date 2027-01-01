@@ -334,6 +334,20 @@
   font-size: var(--oct-text-xs);
 }
 
+/* Enter on this row allows what its detail says, so the detail stands on lines
+   of its own and is never cut. */
+.command-palette__result[data-whole-detail] {
+  padding-block: var(--oct-space-1);
+}
+.command-palette__result[data-whole-detail] .command-palette__result-copy {
+  grid-template-columns: minmax(0, 1fr);
+}
+.command-palette__result[data-whole-detail] .command-palette__result-detail {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* A thread's age, where a command has its keys. */
 .command-palette__age {
   flex: none;

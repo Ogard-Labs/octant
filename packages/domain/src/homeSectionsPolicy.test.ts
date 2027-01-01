@@ -15,6 +15,7 @@ import {
   dropHomeSection,
   dropHomeSectionAtEnd,
   hideHomeSection,
+  homeLineLeavesRoomAfter,
   homeSectionLines,
   moveHomeSection,
   resetHomeSections,
@@ -320,6 +321,8 @@ describe("dropping a section on another", () => {
     ["a quarter of it", "a:h b:q c:h", "c", "b", "end", "after: a:h b:q c:q"],
     ["no wider than it was", "a:h b:f c:q", "c", "a", "end", "after: a:h c:q / b:f"],
     ["nor from the side column", "a:h | c", "c", "a", "start", "before: c:q a:h"],
+    ["the room a line leaves", "a:q b:f c:h", "c", "a", "room", "after: a:q c:h / b:f"],
+    ["the same for a full line", "a:h b:f", "b", "a", "room", "after: a:h b:h"],
   ] as const)("%s", (_, from, id, onto, part, result) => {
     expect(drop(from, id, onto, part)).toBe(result);
   });
@@ -330,6 +333,23 @@ describe("dropping a section on another", () => {
     expect(drop(quarters, "x", "a", "start")).toBe("before: x:q a:q b:q c:q / d:q");
     // After the last one is another line, so there it takes that one's place.
     expect(drop(quarters, "x", "d", "end")).toBe("place: a:q b:q c:q x:q / d:q");
+  });
+
+  it("shares nobody's room in the room a line leaves, also where the lines close up and fill it", () => {
+    // Without b, c moves up beside a, and there is no room after it any more.
+    expect(drop("a:h b:h c:h", "b", "c", "room")).toBe("place: a:h c:h / b:h");
+    expect(drop("a:h b:h c:h", "b", "c", "end")).toBe("after: a:h c:q b:q");
+  });
+
+  it("finds the room after the last one on a line, as the page draws it", () => {
+    const roomAfter = (from: string, narrowest: HomeNarrowestWidth = "quarter") =>
+      arranged(from)
+        .map(({ id }) => id)
+        .filter((id) => homeLineLeavesRoomAfter(arranged(from), id, narrowest));
+    expect(roomAfter("a:f b:h c:q d:h e:h f:q | s")).toEqual(["c", "f"]);
+    // Two quarters are drawn as two halves there, and fill the line.
+    expect(roomAfter("a:q b:q c:q", "half")).toEqual(["c"]);
+    expect(roomAfter("a:q b:q c:q", "full")).toEqual([]);
   });
 
   it("takes its place from the side it came from where it cannot stand beside, as on the middle", () => {
@@ -429,7 +449,7 @@ describe("dropping a section on another", () => {
         const before = places(sections, narrowest);
         for (const id of ids)
           for (const onto of ids)
-            for (const part of ["start", "middle", "end"] as const) {
+            for (const part of ["start", "middle", "end", "room"] as const) {
               const result = dropHomeSection(sections, id, { id: onto, part }, narrowest);
               if (result === undefined) continue;
               const { at, by } = result.mark;

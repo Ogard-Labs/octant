@@ -2587,7 +2587,8 @@ the Tasks dock tool while the thread shows a task list, or while its tab is
 retained, so the side panel's + can offer it; nothing opens it for the person
 (maintainer decision, 2026-11-24). A Chat thread also admits a read-only Files
 dock tab only when the person opens a file a reply cited; the `+` launcher never
-offers an empty Files tab in Chat. A Chat thread's side panel shows for its
+offers an empty Files tab in Chat. Navigator and a pull request the person opened
+are dock tools there too. A Chat thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
 panel's + is the only way to its tools. Chat has no bottom panel. A Chat artifact opens
 as a content tab beside the thread (**Open artifact**). Work and Code both keep Browser in the dock. Use
