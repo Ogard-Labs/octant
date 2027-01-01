@@ -14,6 +14,7 @@ import {
   type VoiceSettings,
 } from "@octant/contracts";
 import {
+  HUGGING_FACE_INFERENCE_SCOPE,
   isElevenLabsApiBaseUrl,
   isHuggingFaceOAuthGrantSufficientForSpeech,
   isHuggingFaceRouterBaseUrl,
@@ -35,8 +36,10 @@ import {
   subscriptionDescriptorIdOf,
   transcriptionPromptOf,
 } from "@octant/domain";
+import type { SubscriptionOAuthHost } from "@octant/provider-sdk/subscription-oauth";
 import { makeElevenLabsSpeechAdapter } from "./elevenLabsSpeechAdapter";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
+import { inspectDirectEndpointCredential } from "../providers/directEndpointSubscriptionOAuth";
 import {
   cancelResponseBody,
   classifyCompatibleHttpFailure,
@@ -141,6 +144,8 @@ export interface SpeechAdapterOptions {
   readonly now?: () => number;
   /** Verified scopes held by an OAuth grant (e.g. Hugging Face `inference-api`). */
   readonly grantedOAuthScopes?: ReadonlyArray<string>;
+  /** Host OAuth token broker for subscription-oauth pointers (e.g. Hugging Face PKCE). */
+  readonly subscriptionOAuthHost?: SubscriptionOAuthHost;
 }
 
 // A 10 MB clip can take a while to transcribe; the chat default of ten
@@ -192,43 +197,122 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
     });
   }
   const now = options.now ?? Date.now;
-  const huggingFaceGrantProblem = (): string | undefined => {
+  const resolveExecutionCredential = async (): Promise<
+    | { readonly ok: true; readonly credentialResolver: ProviderCredentialResolver | undefined }
+    | { readonly ok: false; readonly failure: ProviderFailure }
+  > => {
+    const authProblem = openAiSpeechAuthenticationProblem(options.instance);
+    if (authProblem !== undefined) {
+      return { ok: false, failure: { category: "unsupported", message: authProblem } };
+    }
     const descriptorId = subscriptionDescriptorIdOf(options.instance.configuration);
     if (descriptorId === "huggingface") {
-      const check = isHuggingFaceOAuthGrantSufficientForSpeech({
-        descriptorId,
-        baseUrl: options.instance.configuration.baseUrl,
-        grantedScopes: options.grantedOAuthScopes ?? [],
-      });
-      return check.ok ? undefined : check.reason;
+      if (options.grantedOAuthScopes !== undefined) {
+        const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+          descriptorId,
+          baseUrl: options.instance.configuration.baseUrl,
+          grantedScopes: options.grantedOAuthScopes,
+        });
+        if (!check.ok) {
+          return { ok: false, failure: { category: "unsupported", message: check.reason } };
+        }
+      }
+      if (
+        options.subscriptionOAuthHost !== undefined &&
+        options.credentialResolver !== undefined &&
+        options.instance.configuration.authentication === "bearer"
+      ) {
+        const gate = await inspectDirectEndpointCredential({
+          authentication: "bearer",
+          expectedDescriptorId: "huggingface",
+          credentialResolver: options.credentialResolver,
+          instanceId: String(options.instance.id),
+          host: options.subscriptionOAuthHost,
+          now,
+          baseUrl: options.instance.configuration.baseUrl,
+        });
+        if (gate.kind === "report") {
+          return {
+            ok: false,
+            failure: {
+              category:
+                gate.readiness === "unauthenticated"
+                  ? "unauthenticated"
+                  : gate.readiness === "incompatible"
+                    ? "unsupported"
+                    : "unavailable",
+              message: gate.message,
+            },
+          };
+        }
+        if (gate.kind === "oauth") {
+          const scopes =
+            options.grantedOAuthScopes ??
+            gate.grantedScopes ??
+            (gate.subscriptionUsageGranted === true ? [HUGGING_FACE_INFERENCE_SCOPE] : []);
+          const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+            descriptorId: gate.credential.descriptorId,
+            baseUrl: options.instance.configuration.baseUrl,
+            grantedScopes: scopes,
+          });
+          if (!check.ok) {
+            return { ok: false, failure: { category: "unsupported", message: check.reason } };
+          }
+          return {
+            ok: true,
+            credentialResolver: {
+              has: async () => true,
+              resolve: () => gate.resolve(),
+            },
+          };
+        }
+      }
+      if (options.grantedOAuthScopes === undefined) {
+        const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+          descriptorId,
+          baseUrl: options.instance.configuration.baseUrl,
+          grantedScopes: [],
+        });
+        if (!check.ok) {
+          return { ok: false, failure: { category: "unsupported", message: check.reason } };
+        }
+      }
+      return { ok: true, credentialResolver: options.credentialResolver };
     }
     if (
       isHuggingFaceRouterBaseUrl(options.instance.configuration.baseUrl) &&
       options.instance.configuration.authentication !== "bearer"
     ) {
-      return "Hugging Face Inference Router speech requires Sign in with Hugging Face or a Hugging Face API token.";
+      return {
+        ok: false,
+        failure: {
+          category: "unsupported",
+          message:
+            "Hugging Face Inference Router speech requires Sign in with Hugging Face or a Hugging Face API token.",
+        },
+      };
     }
-    return undefined;
+    return { ok: true, credentialResolver: options.credentialResolver };
   };
-  const endpoint = (limits: CompatibleHttpLimits) =>
+  const endpoint = (
+    limits: CompatibleHttpLimits,
+    resolver: ProviderCredentialResolver | undefined,
+  ) =>
     makeOpenAiCompatibleEndpoint({
       instanceId: String(options.instance.id),
       configuration: options.instance.configuration,
-      ...(options.credentialResolver === undefined
-        ? {}
-        : { credentialResolver: options.credentialResolver }),
+      ...(resolver === undefined ? {} : { credentialResolver: resolver }),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       limits: { ...limits, ...options.limits },
     });
 
   return {
     transcribe: async (request) => {
-      const authProblem =
-        openAiSpeechAuthenticationProblem(options.instance) ?? huggingFaceGrantProblem();
-      if (authProblem !== undefined) {
+      const credential = await resolveExecutionCredential();
+      if (!credential.ok) {
         return {
           status: "failed",
-          providerFailure: { category: "unsupported", message: authProblem },
+          providerFailure: credential.failure,
         };
       }
       if (
@@ -296,7 +380,7 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
           `recording.${AUDIO_FILE_EXTENSIONS[request.mediaType]}`,
         );
         const response = await performCompatibleRequest(
-          endpoint(TRANSCRIPTION_LIMITS),
+          endpoint(TRANSCRIPTION_LIMITS, credential.credentialResolver),
           "audio/transcriptions",
           {
             method: "POST",
@@ -326,12 +410,11 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
     },
 
     synthesize: async (request) => {
-      const authProblem =
-        openAiSpeechAuthenticationProblem(options.instance) ?? huggingFaceGrantProblem();
-      if (authProblem !== undefined) {
+      const credential = await resolveExecutionCredential();
+      if (!credential.ok) {
         return {
           status: "failed",
-          providerFailure: { category: "unsupported", message: authProblem },
+          providerFailure: credential.failure,
         };
       }
       if (
@@ -368,7 +451,10 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
         // its own reading of the reply.
         const mistral = isMistralHost(options.instance.configuration.baseUrl);
         const response = await performCompatibleRequest(
-          endpoint(mistral ? BASE64_ENCODED_SYNTHESIS_LIMITS : SYNTHESIS_LIMITS),
+          endpoint(
+            mistral ? BASE64_ENCODED_SYNTHESIS_LIMITS : SYNTHESIS_LIMITS,
+            credential.credentialResolver,
+          ),
           "audio/speech",
           {
             method: "POST",

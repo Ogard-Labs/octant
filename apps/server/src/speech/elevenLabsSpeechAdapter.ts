@@ -30,6 +30,85 @@ const AUDIO_FILE_EXTENSIONS: Readonly<Record<SpeechAudioMediaType, string>> = {
   "audio/flac": "flac",
 };
 
+const WAV_HEADER_BYTES = 44;
+
+/**
+ * Wraps raw 44.1 kHz mono 16-bit signed little-endian PCM (ElevenLabs
+ * `pcm_44100`) in a standard 44-byte RIFF/WAVE header so browsers and native
+ * audio players decode it cleanly as `audio/wav`.
+ */
+export function wrapPcm16MonoAsWav(pcm: Uint8Array, sampleRate = 44_100): Uint8Array {
+  const wav = new Uint8Array(WAV_HEADER_BYTES + pcm.byteLength);
+  const view = new DataView(wav.buffer);
+  const writeAscii = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) wav[offset + i] = text.charCodeAt(i);
+  };
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + pcm.byteLength, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true); // PCM fmt chunk length
+  view.setUint16(20, 1, true); // AudioFormat = 1 (PCM)
+  view.setUint16(22, 1, true); // NumChannels = 1 (mono)
+  view.setUint32(24, sampleRate, true); // SampleRate
+  view.setUint32(28, sampleRate * 2, true); // ByteRate = SampleRate * Channels * BitsPerSample/8
+  view.setUint16(32, 2, true); // BlockAlign = Channels * BitsPerSample/8
+  view.setUint16(34, 16, true); // BitsPerSample
+  writeAscii(36, "data");
+  view.setUint32(40, pcm.byteLength, true);
+  wav.set(pcm, WAV_HEADER_BYTES);
+  return wav;
+}
+
+async function readBoundedResponseBytes(
+  response: Response,
+  maxBytes: number,
+): Promise<
+  | { readonly ok: true; readonly bytes: Uint8Array }
+  | { readonly ok: false; readonly reason: "empty" | "too-large" }
+> {
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null) {
+    const numeric = Number(declaredLength);
+    if (Number.isFinite(numeric) && numeric > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      return { ok: false, reason: "too-large" };
+    }
+  }
+  if (response.body === null) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength === 0) return { ok: false, reason: "empty" };
+    if (bytes.byteLength > maxBytes) return { ok: false, reason: "too-large" };
+    return { ok: true, bytes };
+  }
+  const reader = response.body.getReader();
+  const chunks: Array<Uint8Array> = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value === undefined || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, reason: "too-large" };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (total === 0) return { ok: false, reason: "empty" };
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: combined };
+}
+
 const ELEVENLABS_OUTPUT_FORMATS: Readonly<Record<SpeechSynthesisFormat, string>> = {
   mp3: "mp3_44100_128",
   opus: "opus_48000_64",
@@ -264,25 +343,36 @@ export function makeElevenLabsSpeechAdapter(
             },
           };
         }
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.byteLength === 0 || bytes.byteLength > SPEECH_SYNTHESIS_MAX_AUDIO_BYTES) {
+        const maxRawBytes =
+          request.format === "wav"
+            ? SPEECH_SYNTHESIS_MAX_AUDIO_BYTES - WAV_HEADER_BYTES
+            : SPEECH_SYNTHESIS_MAX_AUDIO_BYTES;
+        const readResult = await readBoundedResponseBytes(response, maxRawBytes);
+        if (!readResult.ok) {
           return {
             status: "failed",
             providerFailure: {
               category: "protocol",
               message:
-                bytes.byteLength === 0
+                readResult.reason === "empty"
                   ? "ElevenLabs returned no audio."
                   : "ElevenLabs audio exceeded the configured size limit.",
             },
           };
         }
+        const bytes =
+          request.format === "wav"
+            ? wrapPcm16MonoAsWav(readResult.bytes, 44_100)
+            : readResult.bytes;
         return {
           status: "completed",
           bytes,
-          mediaType: declared.startsWith("audio/")
-            ? declared
-            : SPEECH_SYNTHESIS_FORMAT_MEDIA_TYPES[request.format],
+          mediaType:
+            request.format === "wav"
+              ? "audio/wav"
+              : declared.startsWith("audio/")
+                ? declared
+                : SPEECH_SYNTHESIS_FORMAT_MEDIA_TYPES[request.format],
         };
       } catch (error) {
         if (request.signal?.aborted) {

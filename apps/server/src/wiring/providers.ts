@@ -3608,6 +3608,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
+      subscriptionOAuth,
       discoveryRoutes,
       extensionActivationService,
       extensionApiService,

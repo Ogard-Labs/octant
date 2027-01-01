@@ -21,6 +21,7 @@ import {
   analyzeTranscriptionDictionary,
   applyTranscriptionLanguages,
   effectiveTranscriptionLanguages,
+  isElevenLabsApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
   isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
@@ -90,6 +91,18 @@ const SPEECH_SETTINGS: ReadonlySet<string> = new Set([
 export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const instances = props.providerSnapshot?.instances ?? [];
   const observedStates = props.providerSnapshot?.observedStates ?? [];
+  const speech = useSpeechCapability();
+  const codexSignedIn = instances.some((instance) => {
+    if (instance.driverKind !== "codex" || !instance.enabled) return false;
+    const observed = observedStates.find(
+      (state) => String(state.instanceId) === String(instance.id),
+    );
+    return (
+      observed?.readiness === "ready" ||
+      observed?.credentialStatus === "stored" ||
+      observed?.accountAuthentication !== undefined
+    );
+  });
   const eligible = listSpeechEligibleInstances(instances);
   const choices = transcriptionChoices(instances, observedStates);
   const hasOpenAiInstance = instances.some((instance) => isOpenAiApiSpeechEndpoint(instance));
@@ -453,6 +466,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
         <SettingsSection title="Guided voice setup">
           <div className="setgroup">
             <VoiceSetupGuide
+              codexSignedIn={codexSignedIn}
               instances={instances}
               localEngine={local.status}
               onApplySettings={(next) => apply(next)}
@@ -462,6 +476,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 ? {}
                 : { onOpenModelEndpoints: props.onOpenModelEndpoints })}
               settings={props.settings}
+              speechClient={speech.client}
             />
           </div>
         </SettingsSection>
@@ -1144,15 +1159,52 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
   const [typedModelId, setTypedModelId] = useState(
     props.current?.modelId === undefined ? "" : String(props.current.modelId),
   );
+  const speech = useSpeechCapability();
+  const [discoveredVoices, setDiscoveredVoices] = useState<
+    ReadonlyArray<{ readonly id: string; readonly label: string }>
+  >([]);
+  const currentVoice =
+    props.direction === "synthesis" && props.current?.voice !== undefined
+      ? String(props.current.voice)
+      : "";
+  const [typedVoiceId, setTypedVoiceId] = useState(currentVoice);
   useEffect(() => {
     if (props.open) {
       setSelectedProviderId(initialProviderId);
       setTypedModelId(props.current?.modelId === undefined ? "" : String(props.current.modelId));
+      setTypedVoiceId(currentVoice);
     }
-  }, [props.open, initialProviderId, props.current?.modelId]);
+  }, [props.open, initialProviderId, props.current?.modelId, currentVoice]);
   const selectedInstance = props.instances.find(
     (instance) => String(instance.id) === selectedProviderId,
   );
+  const selectedIsElevenLabs =
+    props.direction === "synthesis" &&
+    selectedInstance !== undefined &&
+    selectedInstance.driverKind === "openai-compatible" &&
+    isElevenLabsApiBaseUrl(selectedInstance.configuration.baseUrl);
+  useEffect(() => {
+    if (!props.open || !selectedIsElevenLabs || speech.client?.listProviderVoices === undefined) {
+      setDiscoveredVoices([]);
+      return;
+    }
+    const controller = new AbortController();
+    void speech.client.listProviderVoices(selectedProviderId, controller.signal).then(
+      (entries) => {
+        if (controller.signal.aborted) return;
+        setDiscoveredVoices(
+          entries.map((entry) => ({
+            id: entry.id,
+            label: `${entry.name} (${entry.language}, ${entry.accent})`,
+          })),
+        );
+      },
+      () => {
+        if (!controller.signal.aborted) setDiscoveredVoices([]);
+      },
+    );
+    return () => controller.abort();
+  }, [props.open, selectedIsElevenLabs, selectedProviderId, speech.client]);
   const selectedIsOpenAi =
     selectedInstance !== undefined && isOpenAiApiSpeechEndpoint(selectedInstance);
   const modelPresets =
@@ -1330,17 +1382,41 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
       {props.direction === "synthesis" ? (
         <OctantField>
           <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
-          <OctantInput
-            aria-label="Voice"
-            className="window-no-drag"
-            defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
-            {...invalid("voice")}
-            id={`${fieldId}-voice`}
-            name="voice"
-            onChange={() => clear("voice")}
-            placeholder={SPEECH_SYNTHESIS_VOICE_PRESETS[0]}
-            spellCheck={false}
-          />
+          {discoveredVoices.length > 0 ? (
+            <OctantSelectField
+              aria-label="Voice"
+              className="settings-view__select window-no-drag"
+              id={`${fieldId}-voice`}
+              name="voice"
+              onValueChange={(value) => {
+                setTypedVoiceId(value);
+                clear("voice");
+              }}
+              options={discoveredVoices}
+              value={
+                discoveredVoices.some((entry) => entry.id === typedVoiceId)
+                  ? typedVoiceId
+                  : (discoveredVoices[0]?.id ?? "")
+              }
+            />
+          ) : (
+            <OctantInput
+              aria-label="Voice"
+              className="window-no-drag"
+              defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
+              {...invalid("voice")}
+              id={`${fieldId}-voice`}
+              name="voice"
+              onChange={(event) => {
+                setTypedVoiceId(event.currentTarget.value);
+                clear("voice");
+              }}
+              placeholder={
+                selectedIsElevenLabs ? "ElevenLabs voice ID" : SPEECH_SYNTHESIS_VOICE_PRESETS[0]
+              }
+              spellCheck={false}
+            />
+          )}
           {fieldError("voice")}
         </OctantField>
       ) : null}

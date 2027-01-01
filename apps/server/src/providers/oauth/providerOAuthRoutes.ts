@@ -37,11 +37,22 @@ import { dispatchDirectorySignIn, isDirectorySignIn } from "./providerDirectoryS
 const METHODS = "POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 
+/**
+ * Reads an optional registered public native PKCE client ID for Sign in with
+ * Hugging Face from the host environment. Absent unless explicitly configured.
+ */
+export function configuredHuggingFaceClientId(): string | undefined {
+  const raw = process.env.OCTANT_HUGGINGFACE_OAUTH_CLIENT_ID?.trim();
+  return raw !== undefined && raw.length > 0 ? raw : undefined;
+}
+
 export interface ProviderOAuthRouteDependencies {
   readonly service: HostOAuthService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly credentials?: ProviderCredentialStore;
   readonly offers?: readonly SubscriptionOAuthOffer[];
+  /** Optional registered public PKCE client ID for Sign in with Hugging Face. */
+  readonly huggingFaceClientId?: string | undefined;
   /**
    * An Amazon Bedrock instance's cloud sign-in, for its status and Sign out
    * only; undefined when the server started without a credential broker.
@@ -114,7 +125,11 @@ export type ProviderOAuthView =
   | { readonly kind: "refused"; readonly reason: string };
 
 export function createProviderOAuthRouteHandler(dependencies: ProviderOAuthRouteDependencies) {
-  const offers = dependencies.offers ?? subscriptionOAuthOffers();
+  const offers =
+    dependencies.offers ??
+    subscriptionOAuthOffers({
+      huggingFaceClientId: dependencies.huggingFaceClientId ?? configuredHuggingFaceClientId(),
+    });
   const now = dependencies.now ?? Date.now;
   const bodyLimit = dependencies.maxRequestBodySize ?? 16_384;
   // Settings can unmount while the browser owns consent. Keep the public

@@ -25,6 +25,14 @@ export interface SpeechSynthesisAudio {
   readonly mediaType: string;
 }
 
+export interface SpeechProviderVoiceEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly language: string;
+  readonly accent: string;
+  readonly requiresSampleConfirmation: boolean;
+}
+
 export interface SpeechTranscriptionStreamHandle {
   readonly sessionId: string;
   readonly route: "local" | "cloud";
@@ -65,6 +73,11 @@ export interface SpeechClient {
   }): Promise<LiveVoiceSessionStartResponse>;
   /** Ends a previously opened live voice session on the host. */
   closeLiveVoiceSession?(sessionId: string): Promise<void>;
+  /** Lists voices available on a connected speech provider without generating billable audio. */
+  listProviderVoices?(
+    providerInstanceId: string,
+    signal?: AbortSignal,
+  ): Promise<ReadonlyArray<SpeechProviderVoiceEntry>>;
 }
 
 /**
@@ -303,6 +316,53 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
         method: "DELETE",
         headers,
       });
+    },
+    async listProviderVoices(providerInstanceId, signal) {
+      const response = await send(
+        options,
+        `/api/speech/voices?${new URLSearchParams({ providerInstanceId }).toString()}`,
+        {
+          method: "GET",
+          headers,
+          ...(signal === undefined ? {} : { signal }),
+        },
+      );
+      return decodeOrFail(
+        response,
+        (payload): ReadonlyArray<SpeechProviderVoiceEntry> => {
+          if (typeof payload !== "object" || payload === null) {
+            throw new Error("Invalid voices payload");
+          }
+          const raw = (payload as { readonly voices?: unknown }).voices;
+          if (!Array.isArray(raw)) throw new Error("Missing voices array");
+          const entries: SpeechProviderVoiceEntry[] = [];
+          for (const item of raw) {
+            if (
+              typeof item === "object" &&
+              item !== null &&
+              typeof (item as { readonly id?: unknown }).id === "string" &&
+              typeof (item as { readonly name?: unknown }).name === "string"
+            ) {
+              const entry = item as {
+                readonly id: string;
+                readonly name: string;
+                readonly language?: unknown;
+                readonly accent?: unknown;
+                readonly requiresSampleConfirmation?: unknown;
+              };
+              entries.push({
+                id: entry.id,
+                name: entry.name,
+                language: typeof entry.language === "string" ? entry.language : "multilingual",
+                accent: typeof entry.accent === "string" ? entry.accent : "neutral",
+                requiresSampleConfirmation: entry.requiresSampleConfirmation !== false,
+              });
+            }
+          }
+          return entries;
+        },
+        signal,
+      );
     },
     async synthesize(input) {
       const response = await send(options, "/api/speech/synthesis", {

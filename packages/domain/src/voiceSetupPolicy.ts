@@ -557,7 +557,7 @@ export function voiceSetupPathsOf(input: {
         billingConsentRequired: true,
         instanceId: instance.id,
         reason: instance.enabled
-          ? "Ready for tested /v1/audio/transcriptions and /v1/audio/speech routes on router.huggingface.co."
+          ? "Configured for /v1/audio/transcriptions and /v1/audio/speech on router.huggingface.co (model availability depends on the selected upstream inference provider)."
           : "Enable this Hugging Face endpoint in Model endpoints to use it for voice.",
       });
       continue;

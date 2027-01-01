@@ -10,6 +10,7 @@ import {
   decodeSpeechSynthesisRequest,
   decodeSpeechTranscript,
   decodeSpeechTranscriptionLanguage,
+  MISTRAL_VOXTRAL_VOICE_PRESETS,
   SPEECH_LOCAL_MAX_PCM_BYTES,
   SPEECH_LOCAL_WAV_HEADER_BYTES,
   SPEECH_STREAM_MAX_FRAME_BYTES,
@@ -27,6 +28,8 @@ import {
 import {
   admitRemoteSynthesis,
   admitRemoteTranscription,
+  isElevenLabsApiBaseUrl,
+  isMistralApiBaseUrl,
   LOCAL_SPEECH_PAIRED_REASON,
   localSpeechProblem,
   PAIRED_READ_ALOUD_REASON,
@@ -42,6 +45,7 @@ import {
   type RemoteSynthesisEntry,
   type SpeechEndpointResolution,
 } from "@octant/domain";
+import type { SubscriptionOAuthHost } from "@octant/provider-sdk/subscription-oauth";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import {
@@ -53,6 +57,7 @@ import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import { createAppleSpeechEngine, type AppleSpeechEngine } from "./appleSpeechEngine";
+import { listElevenLabsVoices } from "./elevenLabsSpeechAdapter";
 import {
   makeOpenAiCompatibleSpeechAdapter,
   transcriptionPreferencesOf,
@@ -74,6 +79,7 @@ const STATUS_PATH = "/api/speech/status";
 const TRANSCRIPTIONS_PATH = "/api/speech/transcriptions";
 const TRANSCRIPTION_STREAMS_PATH = "/api/speech/transcriptions/streams";
 const LIVE_SESSIONS_PATH = "/api/speech/live-sessions";
+const VOICES_PATH = "/api/speech/voices";
 const SYNTHESIS_PATH = "/api/speech/synthesis";
 const LOCAL_ENGINE_PATH = "/api/speech/local-engine";
 // Multipart framing around a maximal clip: boundaries, part headers, model
@@ -91,6 +97,7 @@ export interface SpeechRouteDependencies {
   readonly readStrict: () => boolean;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly credentialResolver?: ProviderCredentialResolver;
+  readonly subscriptionOAuthHost?: SubscriptionOAuthHost;
   readonly fetch?: CompatibleFetch;
   /** Speech to text on this computer; absent where the host was started without it. */
   readonly localEngine?: AppleSpeechEngine;
@@ -213,6 +220,9 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
         ...(dependencies.credentialResolver === undefined
           ? {}
           : { credentialResolver: dependencies.credentialResolver }),
+        ...(dependencies.subscriptionOAuthHost === undefined
+          ? {}
+          : { subscriptionOAuthHost: dependencies.subscriptionOAuthHost }),
         ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
       }));
 
@@ -298,6 +308,59 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
           origin,
         );
       }
+    }
+
+    if (url.pathname === VOICES_PATH && request.method === "GET") {
+      if (pairedDeviceId !== undefined) {
+        return refuse(
+          "Provider voice discovery runs from this computer's windows.",
+          "unsupported",
+          403,
+          origin,
+        );
+      }
+      const instanceId = url.searchParams.get("providerInstanceId")?.trim() ?? "";
+      if (instanceId.length === 0) {
+        return refuse("A providerInstanceId query parameter is required.", "invalid", 400, origin);
+      }
+      const instance = dependencies
+        .listInstances()
+        .find((candidate) => String(candidate.id) === instanceId);
+      if (
+        instance === undefined ||
+        instance.driverKind !== "openai-compatible" ||
+        !instance.enabled
+      ) {
+        return refuse("The requested speech provider is unavailable.", "unavailable", 412, origin);
+      }
+      if (isElevenLabsApiBaseUrl(instance.configuration.baseUrl)) {
+        const listed = await listElevenLabsVoices({
+          instance,
+          credentialResolver: dependencies.credentialResolver,
+          fetch: dependencies.fetch,
+          signal: request.signal,
+        });
+        if (listed.status === "failed") {
+          return providerFailure(listed.providerFailure, origin);
+        }
+        return json({ voices: listed.voices }, 200, origin);
+      }
+      if (isMistralApiBaseUrl(instance.configuration.baseUrl)) {
+        return json(
+          {
+            voices: MISTRAL_VOXTRAL_VOICE_PRESETS.map((preset) => ({
+              id: preset.id,
+              name: preset.label,
+              language: preset.language,
+              accent: "curated",
+              requiresSampleConfirmation: true,
+            })),
+          },
+          200,
+          origin,
+        );
+      }
+      return json({ voices: [] }, 200, origin);
     }
 
     if (url.pathname === TRANSCRIPTIONS_PATH && request.method === "POST") {
@@ -712,6 +775,17 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     if (!local && resolution.status !== "ready") {
       return refuseEndpoint(resolution, VOICE_TRANSCRIPTION_TARGET, origin);
     }
+    if (
+      !local &&
+      pairedDeviceId !== undefined &&
+      resolution.status === "ready" &&
+      isElevenLabsApiBaseUrl(resolution.instance.configuration.baseUrl)
+    ) {
+      return refuseTranscription(
+        "ElevenLabs paired-device transcription stays off until separately verified.",
+        origin,
+      );
+    }
     const bounds = local
       ? {
           body: LOCAL_CLIP_LIMIT + 65_536,
@@ -868,6 +942,19 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     const resolution = resolve(dependencies.readVoiceSettings().synthesis);
     if (resolution.status !== "ready") {
       return refuseEndpoint(resolution, VOICE_SYNTHESIS_TARGET, origin);
+    }
+    if (
+      pairedDeviceId !== undefined &&
+      isElevenLabsApiBaseUrl(resolution.instance.configuration.baseUrl)
+    ) {
+      return refuseEndpoint(
+        {
+          status: "unavailable",
+          reason: "ElevenLabs paired-device read-aloud stays off until separately verified.",
+        },
+        VOICE_SYNTHESIS_TARGET,
+        origin,
+      );
     }
     if (resolution.voice === undefined) {
       return refuseEndpoint(

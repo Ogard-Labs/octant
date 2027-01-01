@@ -1420,4 +1420,197 @@ describe("streaming dictation routes", () => {
     expect(cancelSpy).toHaveBeenCalledTimes(1);
     void currentSettings;
   });
+
+  it("refuses direct paired-device ElevenLabs transcription and synthesis with zero credential or network calls, and lists ElevenLabs voices for local windows", async () => {
+    const elevenLabsId = "00000000-0000-4000-8000-00000000e111";
+    const elevenLabsInstance = decodeProviderInstance({
+      id: elevenLabsId,
+      displayName: "ElevenLabs",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://api.elevenlabs.io/v1",
+        authentication: "bearer",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-30T00:00:00.000Z",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith("/v1/voices")) {
+        return Response.json({
+          voices: [{ voice_id: "v_nord", name: "Nord", labels: { language: "nb", accent: "no" } }],
+        });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    const resolveCred = vi.fn(async () => "el-secret-key");
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => ({
+        transcription: {
+          providerInstanceId: elevenLabsId as never,
+          modelId: "scribe_v2" as never,
+        },
+        synthesis: {
+          providerInstanceId: elevenLabsId as never,
+          modelId: "eleven_multilingual_v2" as never,
+          voice: "v_nord" as never,
+        },
+      }),
+      listInstances: () => [elevenLabsInstance],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: resolveCred },
+      fetch: fetchMock,
+      now: () => nowMs,
+    });
+
+    // Paired transcription is blocked before touching credentials or network.
+    const form = new FormData();
+    form.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const pairedStt = await handler(
+      pairedRequest("/api/speech/transcriptions", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        body: form,
+      }),
+    );
+    expect(pairedStt?.status).toBe(412);
+
+    // Paired synthesis is blocked before touching credentials or network.
+    const pairedTts = await handler(
+      pairedRequest("/api/speech/synthesis", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Blocked from phone." }),
+      }),
+    );
+    expect(pairedTts?.status).toBe(412);
+    expect(resolveCred).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Paired voice listing is forbidden (403).
+    const pairedVoices = await handler(
+      pairedRequest(`/api/speech/voices?providerInstanceId=${elevenLabsId}`, {
+        method: "GET",
+        admittedBy: "host-person",
+        accessLevel: "full",
+      }),
+    );
+    expect(pairedVoices?.status).toBe(403);
+
+    // Local window lists real ElevenLabs voices cleanly.
+    const localVoices = await handler(
+      request(`/api/speech/voices?providerInstanceId=${elevenLabsId}`, {
+        method: "GET",
+      }),
+    );
+    expect(localVoices?.status).toBe(200);
+    expect(await localVoices?.json()).toEqual({
+      voices: [
+        {
+          id: "v_nord",
+          name: "Nord",
+          language: "nb",
+          accent: "no",
+          requiresSampleConfirmation: true,
+        },
+      ],
+    });
+  });
+
+  it("enforces Hugging Face OAuth inference-api scope via subscriptionOAuthHost before sending any request", async () => {
+    const hfId = "00000000-0000-4000-8000-00000000af01";
+    const hfInstance = decodeProviderInstance({
+      id: hfId,
+      displayName: "Hugging Face",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://router.huggingface.co/v1",
+        authentication: "bearer",
+        oauthDescriptorId: "huggingface",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-30T00:00:00.000Z",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    const pointer = JSON.stringify({
+      kind: "subscription-oauth",
+      credentialRef: "11111111-1111-4111-8111-111111111111",
+      descriptorId: "huggingface",
+      accountLabel: "Hugging Face account",
+    });
+    let grantedScopes: ReadonlyArray<string> = ["openid", "profile"];
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const auth = (init?.headers as Record<string, string> | undefined)?.authorization;
+      expect(auth).toBe("Bearer hf-live-access-token");
+      return Response.json({ text: "Hei fra Hugging Face" });
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => ({
+        transcription: {
+          providerInstanceId: hfId as never,
+          modelId: "openai/whisper-large-v3-turbo" as never,
+        },
+      }),
+      listInstances: () => [hfInstance],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => pointer },
+      subscriptionOAuthHost: {
+        refresh: async () => ({ kind: "refreshed" }),
+        access: async () => ({
+          kind: "granted",
+          accessToken: "hf-live-access-token",
+          grantedScopes,
+        }),
+      },
+      fetch: fetchMock,
+      now: () => nowMs,
+    });
+
+    // Identity-only scopes fail closed with zero outbound network call.
+    const form1 = new FormData();
+    form1.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const denied = await handler(
+      request("/api/speech/transcriptions", {
+        method: "POST",
+        body: form1,
+      }),
+    );
+    expect(denied?.status).toBe(501);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Grant with inference-api resolves the short-lived bearer token and succeeds.
+    grantedScopes = ["openid", "profile", "inference-api"];
+    const form2 = new FormData();
+    form2.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const ok = await handler(
+      request("/api/speech/transcriptions", {
+        method: "POST",
+        body: form2,
+      }),
+    );
+    expect(ok?.status).toBe(200);
+    expect(await ok?.json()).toEqual({ text: "Hei fra Hugging Face" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

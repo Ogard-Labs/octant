@@ -85,7 +85,11 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     ProvidersWiring,
-    "credentialResolver" | "imageJobService" | "providerDataDirectory" | "videoJobService"
+    | "credentialResolver"
+    | "imageJobService"
+    | "providerDataDirectory"
+    | "subscriptionOAuth"
+    | "videoJobService"
   > &
   Pick<HarnessWiring, "completeRepoLesson"> &
   Pick<
@@ -235,6 +239,9 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     readStrict: deps.resolveHostStrict,
     windowAuthorityStore,
     ...(credentialResolver === undefined ? {} : { credentialResolver }),
+    ...(deps.subscriptionOAuth === undefined
+      ? {}
+      : { subscriptionOAuthHost: deps.subscriptionOAuth }),
   });
   const imageProfiles = {
     listInstances: () => persistence.readProviderInstances(),

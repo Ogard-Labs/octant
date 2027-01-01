@@ -232,4 +232,72 @@ describe("ElevenLabs native speech adapter", () => {
     );
     expect(finalizeStreamingTranscript(state, "other-thread")).toBe("");
   });
+
+  it("wraps ElevenLabs pcm_44100 WAV synthesis with a playable 44-byte RIFF header and aborts oversized streams incrementally", async () => {
+    const rawPcm = Uint8Array.from([0x10, 0x00, 0x20, 0x00, 0x30, 0x00, 0x40, 0x00]);
+    const wavAdapter = makeElevenLabsSpeechAdapter({
+      instance: makeElevenLabsInstance(),
+      credentialResolver: broker,
+      fetch: vi.fn(
+        async () =>
+          new Response(rawPcm, {
+            status: 200,
+            headers: { "content-type": "application/octet-stream" },
+          }),
+      ),
+    });
+    const wavRes = await wavAdapter.synthesize({
+      text: "Hello WAV",
+      modelId: ProviderModelId.make("eleven_multilingual_v2"),
+      voice: "voice_wav" as never,
+      format: "wav",
+    });
+    expect(wavRes.status).toBe("completed");
+    if (wavRes.status === "completed") {
+      expect(wavRes.mediaType).toBe("audio/wav");
+      expect(wavRes.bytes.byteLength).toBe(44 + rawPcm.byteLength);
+      expect(Buffer.from(wavRes.bytes.subarray(0, 4)).toString("ascii")).toBe("RIFF");
+      expect(Buffer.from(wavRes.bytes.subarray(8, 12)).toString("ascii")).toBe("WAVE");
+      expect(Buffer.from(wavRes.bytes.subarray(36, 40)).toString("ascii")).toBe("data");
+      const view = new DataView(wavRes.bytes.buffer, wavRes.bytes.byteOffset);
+      expect(view.getUint32(24, true)).toBe(44_100);
+      expect(view.getUint32(40, true)).toBe(rawPcm.byteLength);
+    }
+
+    // Stream exceeding SPEECH_SYNTHESIS_MAX_AUDIO_BYTES is cancelled incrementally.
+    let chunksPulled = 0;
+    let cancelled = false;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(4 * 1024 * 1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const boundedAdapter = makeElevenLabsSpeechAdapter({
+      instance: makeElevenLabsInstance(),
+      credentialResolver: broker,
+      fetch: vi.fn(
+        async () =>
+          new Response(hugeStream, {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" },
+          }),
+      ),
+    });
+    const oversized = await boundedAdapter.synthesize({
+      text: "Too large",
+      modelId: ProviderModelId.make("eleven_multilingual_v2"),
+      voice: "voice_big" as never,
+      format: "mp3",
+    });
+    expect(oversized).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "protocol" },
+    });
+    expect(cancelled).toBe(true);
+    expect(chunksPulled).toBeLessThanOrEqual(4);
+  });
 });
