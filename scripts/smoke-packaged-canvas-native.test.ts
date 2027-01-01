@@ -85,6 +85,22 @@ describe("the packaged Canvas tab", () => {
     expect(showsFixtureCanvasTab([heading])).toBe(false);
     expect(showsFixtureCanvasTab([{ text: "v1" }, comments])).toBe(false);
   });
+
+  it("waits for the export receipt to leave even when the toolbar is visible behind it", () => {
+    const tab = [comments, { text: "2 Share" }, heading];
+    const receipt = [
+      { text: "Export" },
+      { text: "Exported. Version 1 • Artifact page • Public link" },
+      { text: "Copy link" },
+      { text: "Done" },
+    ];
+    expect(showsFixtureCanvasTab([...tab, ...receipt])).toBe(false);
+    expect(showsFixtureCanvasTab(tab)).toBe(true);
+  });
+
+  it("waits for the old Share panel to leave before reopening it for a retry", () => {
+    expect(showsFixtureCanvasTab([comments, heading, { text: "Public links" }])).toBe(false);
+  });
 });
 
 describe("the packaged export panel", () => {

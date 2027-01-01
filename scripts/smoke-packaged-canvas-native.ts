@@ -56,13 +56,16 @@ export function publicLinkMenuLabel(
   return options.length === 1 ? options[0]?.text : undefined;
 }
 
-// The inline fixture also shows the signups heading. Only the tab has a Comments
-// control. Its small version picker says nothing here: Vision read "v1" as
-// "y1 v" and "v1vy", and sometimes not at all.
+// Only the tab has a Comments control, but Vision can still read it and the
+// heading through the scrim while the receipt or Share panel blocks input.
+// Vision sometimes misses the small version picker entirely.
 export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: string }>): boolean {
   return (
     rows.some(({ text }) => /\bComments\b/.test(text)) &&
-    rows.some(({ text }) => /Signups this week/i.test(text))
+    rows.some(({ text }) => /Signups this week/i.test(text)) &&
+    !rows.some(({ text }) =>
+      /\b(?:Exported|Copy link|Public links|read-only snapshot)\b/i.test(text),
+    )
   );
 }
 
@@ -969,8 +972,11 @@ const timer = setInterval(() => {
         2,
       ),
     );
-    const showPublicLinks = async (stage: string, closeLabel = "Export", active = true) => {
-      await nativeInput(`${stage}-close-export`, "escape", closeLabel);
+    const showPublicLinks = async (stage: "published" | "updated" | "retry") => {
+      // After an export, close the confirmed receipt using its own button.
+      // Only the offline retry starts in the already open Share panel.
+      if (stage === "retry") await nativeInput("retry-close-share", "escape", "Share");
+      else await nativeInput(`${stage}-close-export`, "click-described", "Done");
       await observeUntil(`${stage}-canvas-tab`, (snapshot) =>
         showsFixtureCanvasTab(snapshot.texts),
       );
@@ -983,7 +989,7 @@ const timer = setInterval(() => {
       // Vision groups these buttons into one, two or three rows. Count each
       // label once across the panel, then click the unique named control.
       await observeUntil(`${stage}-public-links`, (snapshot) => {
-        if (!active) return true;
+        if (stage === "retry") return true;
         const panel = snapshot.texts.map((row) => row.text.trim()).join(" ");
         return [/\bCopy link\b/g, /\bUpdate\b/g, /\bRevoke\b/g].every(
           (label) => panel.match(label)?.length === 1,
@@ -1223,7 +1229,7 @@ const timer = setInterval(() => {
     // real interval, then reopen the real Share panel rather than bypass it.
     for (let second = 0; second < 61 && !controller.signal.aborted; second++) await pause(1000);
     if (controller.signal.aborted) throw Error("The offline retry was interrupted.");
-    await showPublicLinks("retry", "Share", false);
+    await showPublicLinks("retry");
     const publicationSecrets = ownerSecretStore;
     const publicationCredentialRef = publishedCredentialRef;
     await waitForProcessCleanup(
