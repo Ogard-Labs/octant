@@ -30,12 +30,16 @@ export function relativeLuminance(channels: RgbChannels): number {
   );
 }
 
+/** The contrast of two colours whose luminances are known, for one that is read on many. */
+export function luminanceContrast(one: number, other: number): number {
+  return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+}
+
 export function contrastRatio(foreground: string, background: string): number {
-  const foregroundLuminance = relativeLuminance(parseHexColor(foreground));
-  const backgroundLuminance = relativeLuminance(parseHexColor(background));
-  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
-  const darker = Math.min(foregroundLuminance, backgroundLuminance);
-  return (lighter + 0.05) / (darker + 0.05);
+  return luminanceContrast(
+    relativeLuminance(parseHexColor(foreground)),
+    relativeLuminance(parseHexColor(background)),
+  );
 }
 
 export interface OklchColor {
