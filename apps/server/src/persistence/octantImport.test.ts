@@ -1042,6 +1042,52 @@ describe("importing Octant's data into Nightly", () => {
     merged.close();
   });
 
+  it("leaves behind what Octant's own purges left, before Octant has erased it itself", () => {
+    const paths = folders();
+    const octant = openStore(paths.octant);
+    const purged = "0c7a0000-0000-4000-8000-000000000778";
+    createThread(octant, ids.octantOnly, "Still here");
+    append(
+      octant,
+      "thread-retention",
+      THREAD_RETENTION_AGGREGATE_ID,
+      "thread-retention.thread-purged@1",
+      { kind: "thread-purged", mode: "chat", threadId: purged, purgedAt: now },
+    );
+    rawEvent(octant, "thread-work-list", purged, 1, "thread.work-updated@1", {
+      kind: "work-updated",
+      workItem: {
+        id: "0c7a0000-0000-4000-8000-000000000779",
+        threadId: purged,
+        title: "Private to-do",
+        status: "pending",
+        position: 0,
+        origin: "user",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
+    rawEvent(octant, "thread-goal", purged, 1, "thread.goal-updated@1", {
+      goal: { threadId: purged, objective: "Private goal" },
+    });
+    octant.close();
+    openStore(paths.nightly).close();
+
+    imported(runImport(paths));
+
+    expect(titleIn(paths.nightly, ids.octantOnly)).toBe("Still here");
+    const merged = openStore(paths.nightly);
+    expect(
+      merged.connection
+        .prepare(`SELECT stream FROM event_journal WHERE instr(payload_json, ?) > 0`)
+        .all(purged),
+    ).toEqual([]);
+    merged.close();
+    // Octant erases its own at its next start; an import writes nothing there.
+    expect(eventsIn(paths.octant, "thread-goal", purged)).toHaveLength(1);
+  });
+
   it("keeps cloud document bindings with their broker and preserves pending writes on import", () => {
     const paths = folders();
     const scope = {

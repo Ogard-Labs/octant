@@ -4,11 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { decodeThreadId } from "@octant/contracts";
+import { THREAD_RETENTION_EVENT_NAMES } from "@octant/contracts/thread-retention";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { sweepPurgeLeftovers } from "./purgeLeftoverSweep";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
+import {
+  THREAD_RETENTION_AGGREGATE,
+  THREAD_RETENTION_AGGREGATE_ID,
+} from "./threadRetentionProjection";
 
 const directories: Array<string> = [];
 const now = "2026-10-26T12:00:00.000Z";
@@ -182,13 +187,16 @@ function openStore() {
   return { connection, evidence: new CodeEvidenceStore({ connection }) };
 }
 
+/** What a purge records, in the journal alone: its projection may be waiting for a rebuild. */
 function purge(connection: SqliteConnection, threadId: string): void {
-  connection
-    .prepare(
-      `INSERT INTO thread_purge_tombstone (mode, thread_id, project_id, purged_at, last_sequence)
-       VALUES ('code', ?, NULL, ?, 1)`,
-    )
-    .run(threadId, now);
+  insertEvent(
+    connection,
+    THREAD_RETENTION_AGGREGATE,
+    THREAD_RETENTION_AGGREGATE_ID,
+    { kind: "thread-purged", mode: "code", threadId, purgedAt: now },
+    eventsOf(connection, THREAD_RETENTION_AGGREGATE_ID) + 1,
+    THREAD_RETENTION_EVENT_NAMES.threadPurged,
+  );
 }
 
 /** Every record an earlier purge left of a thread, with its rows and its stored text. */
@@ -272,19 +280,21 @@ function insertEvent(
   aggregateId: string,
   payload: unknown,
   version = 1,
+  eventName = "fixture.planted@1",
 ): void {
   connection
     .prepare(
       `INSERT INTO event_journal (
         event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
-      ) VALUES (?, ?, ?, ?, 'fixture.planted@1', 1, ?, 'system', ?, ?, ?, 'local')`,
+      ) VALUES (?, ?, ?, ?, ?, 1, ?, 'system', ?, ?, ?, 'local')`,
     )
     .run(
       randomUUID(),
       stream,
       aggregateId,
       version,
+      eventName,
       randomUUID(),
       actorId,
       now,

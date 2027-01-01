@@ -676,8 +676,19 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // is bounded to one full rebuild per start: damage the rebuild does not
     // clear is not projection-only, and the status check below refuses it.
     let projectionsRebuilt = false;
+    let leftoverRecordsRemoved = 0;
+    const erasePurgeLeftoversOnce = () => {
+      const sweep = sweepPurgeLeftovers(connection);
+      if (sweep.status !== "swept" || sweep.recordsRemoved + sweep.textsRemoved === 0) return;
+      leftoverRecordsRemoved = sweep.recordsRemoved;
+      console.warn(
+        `Octant removed ${sweep.recordsRemoved} record(s) and ${sweep.textsRemoved} Code text(s) that earlier thread purges left behind.`,
+      );
+    };
     const rebuildProjectionsOnce = () => {
       projectionsRebuilt = true;
+      // A rebuild cannot replay what a purge left of a thread that is gone.
+      erasePurgeLeftoversOnce();
       const rebuildHead = journal.headSequence();
       startProgress?.report("rebuilding", 0, rebuildHead);
       rebuildAll({
@@ -735,13 +746,14 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // never erases it, because that would clear the watermark.
     const memoryCompaction = compactSupersededPersonMemory(connection);
     // Whole aggregates leave (an ended page with both of its events, a
-    // superseded cut, digest or mark with its only one), so every row that
+    // superseded cut, digest or mark with its only one, a purged thread's
+    // record before a rebuild above), so every row that
     // stays is the row the scan decoded: their deletion clears the watermark
     // (migration 96) and this start records it again at the head that is left.
     // Checkout compaction cuts single events out of aggregates that stay, so it
     // leaves the clearing.
     const wholeAggregateEventsRemoved =
-      pageCompaction.eventsRemoved + memoryCompaction.eventsRemoved;
+      pageCompaction.eventsRemoved + memoryCompaction.eventsRemoved + leftoverRecordsRemoved;
     const compaction = { eventsRemoved: checkoutCompaction.eventsRemoved };
     const recordedHead = wholeAggregateEventsRemoved === 0 ? scannedHead : journal.headSequence();
     if (
@@ -759,6 +771,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     // they are the same rows the earlier start verified.
     const statusVerifiedThrough =
       compatibility.compatible && compaction.eventsRemoved === 0 ? verifiedThrough : 0;
+    // Before the restart reconciliation, which would add to a purged thread's
+    // runtime work, and before the session sweep, which keeps a session that
+    // such a thread's leftover request still names.
+    erasePurgeLeftoversOnce();
     // Before any service can start a provider session, so no live session
     // can still be waiting to journal its record.
     const sessionSweep = sweepUnrecordedSessionData(connection);
@@ -768,17 +784,6 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     ) {
       console.warn(
         `Octant removed ${sessionSweep.resumeIdentitiesRemoved} Claude resume identit(ies) and ${sessionSweep.transcriptsRemoved} Octant Harness transcript(s) that no thread or child run records.`,
-      );
-    }
-    // Before the restart reconciliation, which would add to a purged thread's
-    // runtime work.
-    const leftoverSweep = sweepPurgeLeftovers(connection);
-    if (
-      leftoverSweep.status === "swept" &&
-      leftoverSweep.recordsRemoved + leftoverSweep.textsRemoved > 0
-    ) {
-      console.warn(
-        `Octant removed ${leftoverSweep.recordsRemoved} record(s) and ${leftoverSweep.textsRemoved} Code text(s) that earlier thread purges left behind.`,
       );
     }
     const checkoutTurnsCutOffByRestart = reconcileCheckoutThreadRestart({

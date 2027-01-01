@@ -59,6 +59,7 @@ import {
   type RebuildResult,
 } from "./persistence/recovery";
 import { ProjectionQuarantined, ProjectionStorageFailed } from "./persistence/projection";
+import { sweepPurgeLeftovers } from "./persistence/purgeLeftoverSweep";
 import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import {
@@ -506,6 +507,11 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
       recoveryInput ??= buildRecoveryInput(activeConnection, clock);
       return recoveryInput;
     };
+    // No rebuild can replay what an earlier purge left of a thread that is gone.
+    const rebuildable = () => {
+      sweepPurgeLeftovers(activeConnection);
+      return recovery();
+    };
 
     // Non-remove handlers stay synchronous and do not cross the credential boundary.
     const credentialPurgeAttempt: CredentialPurgeAttempt = {
@@ -515,9 +521,9 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
     const result = runDatabaseCommand(args, {
       status: () => databaseStatus(recovery()),
       verify: () => verifyDatabase(recovery()),
-      rebuildAll: () => rebuildAll(recovery()),
+      rebuildAll: () => rebuildAll(rebuildable()),
       rebuildProjection: (projectionName) =>
-        rebuildProjectionByName({ ...recovery(), projectionName }),
+        rebuildProjectionByName({ ...rebuildable(), projectionName }),
       backup: () =>
         createStoreBackup({
           connection: activeConnection,

@@ -35,6 +35,7 @@ import {
 } from "./octantImportMerge";
 import { settleOctantInFlightWork } from "./octantImportSettle";
 import { isExcludedOctantEvent } from "./octantImportTables";
+import { sweepPurgeLeftovers } from "./purgeLeftoverSweep";
 import { rebuildAll, verifyDatabase } from "./recovery";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { openReadOnlySqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
@@ -372,6 +373,9 @@ function prepareSnapshot(input: {
     if (snapshot.pragma("integrity_check", { simple: true }) !== "ok") throw fail("snapshot");
     try {
       applyMigrations(snapshot, MIGRATIONS, input.clock);
+      // Octant's own start may not have run it yet. Without it the text of
+      // threads Octant purged would come over with no purge record to follow.
+      sweepPurgeLeftovers(snapshot);
     } catch (error) {
       if (error instanceof DatabaseVersionTooNew) throw refuse("octant-newer");
       throw fail("migrate-snapshot");

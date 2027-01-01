@@ -1,8 +1,10 @@
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_RETENTION_EVENT_NAMES } from "@octant/contracts/thread-retention";
 import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import { collectEvidenceOfThread, deleteEvidenceNoThreadUses } from "./checkoutEvidenceReferences";
 import { forgetKeptRows } from "./keptRows";
 import type { SqliteConnection } from "./sqlitePort";
+import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
 import { eraseAggregates } from "./unrecordedSessionSweep";
 
 export type PurgeLeftoverSweepReport =
@@ -76,8 +78,10 @@ const LEDGER_PAGE_ROWS = 1_000;
  * thread that was not purged stays. A text goes only when something ties it to
  * the purged thread: a record above, or the context ledger a purge keeps for
  * accounting, which names the messages a compaction counted. Other old text
- * stays, though nothing can open it. It runs at startup before any service
- * starts, so no purge or client is at work.
+ * stays, though nothing can open it. It runs before any service starts, so no
+ * purge or client is at work, and before any rebuild of the projections, which
+ * cannot replay a purged thread's to-dos. So it reads who was purged from the
+ * journal, and not from the projection a rebuild may be about to repair.
  */
 export function sweepPurgeLeftovers(connection: SqliteConnection): PurgeLeftoverSweepReport {
   const pending = connection
@@ -124,7 +128,11 @@ function purgedThreads(
   const rows = connection
     .prepare(
       `SELECT purged.thread_id, max(purged.mode = ?) AS checkout
-       FROM thread_purge_tombstone AS purged
+       FROM (
+         SELECT json_extract(payload_json, '$.threadId') AS thread_id,
+                json_extract(payload_json, '$.mode') AS mode
+         FROM event_journal WHERE stream = ? AND event_name = ?
+       ) AS purged
        WHERE NOT EXISTS (
            SELECT 1 FROM event_journal
            WHERE stream IN (SELECT value FROM json_each(?)) AND aggregate_id = purged.thread_id
@@ -136,6 +144,8 @@ function purgedThreads(
     )
     .all(
       THREAD_ROUTE.checkout,
+      THREAD_RETENTION_AGGREGATE,
+      THREAD_RETENTION_EVENT_NAMES.threadPurged,
       JSON.stringify(Object.values(THREAD_STREAM_BY_ROUTE)),
     ) as ReadonlyArray<{ readonly thread_id: string; readonly checkout: number }>;
   return rows.map((row) => ({ threadId: row.thread_id, checkout: row.checkout === 1 }));
