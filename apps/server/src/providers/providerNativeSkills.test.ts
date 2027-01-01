@@ -183,10 +183,29 @@ describe("discoverClaudeNativeSkills", () => {
       join(configDir, "skills", "oversized-header", "SKILL.md"),
       `---\ndescription: ${"x".repeat(70_000)}\nuser-invocable: false\n---\n`,
     );
+    await mkdir(join(configDir, "skills", "hidden-spaced-fence"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "hidden-spaced-fence", "SKILL.md"),
+      "---   \nuser-invocable: false\ndescription: Spaced fence hidden\n--- \n",
+    );
+    await mkdir(join(configDir, "skills", "hidden-non-strict-yaml"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "hidden-non-strict-yaml", "SKILL.md"),
+      "---\nargument-hint: [pr-number] [priority]\nuser-invocable: false # internal\n---\n",
+    );
     await mkdir(join(configDir, "skills", "visible-skill"), { recursive: true });
     await writeFile(
       join(configDir, "skills", "visible-skill", "SKILL.md"),
       "---\nuser-invocable: true # ok\ndescription: Visible\n---\n",
+    );
+    await mkdir(join(configDir, "commands"), { recursive: true });
+    await writeFile(
+      join(configDir, "commands", "fix-issue.md"),
+      "---\nargument-hint: [pr-number] [priority]\ndescription: Fix an issue\n---\n",
+    );
+    await writeFile(
+      join(configDir, "commands", "charts.md"),
+      "---\ndescription: Use this. Triggers on: charts\n---\n",
     );
 
     const mentions = await discoverClaudeNativeSkills({ configDirectory: configDir });
@@ -197,6 +216,32 @@ describe("discoverClaudeNativeSkills", () => {
         invocation: "/",
         description: "Visible",
       },
+      {
+        kind: "skill",
+        name: "charts",
+        invocation: "/",
+        description: "Use this. Triggers on: charts",
+      },
+      {
+        kind: "skill",
+        name: "fix-issue",
+        invocation: "/",
+        description: "Fix an issue",
+      },
     ]);
+  });
+
+  it("bounds directory enumeration across oversized command folders", async () => {
+    const configDir = await makeTempDir();
+    const commandsDir = join(configDir, "commands");
+    await mkdir(commandsDir, { recursive: true });
+    // Create more than the 1,024-entry shared budget of non-markdown junk files.
+    await Promise.all(
+      Array.from({ length: 1_100 }, (_, index) =>
+        writeFile(join(commandsDir, `noise-${String(index).padStart(4, "0")}.txt`), "x"),
+      ),
+    );
+    const mentions = await discoverClaudeNativeSkills({ configDirectory: configDir });
+    expect(mentions).toEqual([]);
   });
 });

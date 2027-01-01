@@ -1567,10 +1567,12 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
 
 During its probe, Claude Code discovers account skills and commands from
 `<configDir>/skills/*/SKILL.md` and `<configDir>/commands/**/*.md`
-(non-executing, size-bounded under a shared entry inspection budget, following
-user-installed account skill links with cycle detection, respecting
-`user-invocable: false` and failing closed on truncated or unparseable
-frontmatter) into the observation's `mentions` with `invocation: "/"`, so
+(non-executing, size-bounded under a shared directory-enumeration budget,
+following user-installed account skill links with cycle detection, respecting
+`user-invocable: false`, falling back to line-level frontmatter parsing when
+non-strict YAML appears such as unquoted `[arg]` hints or colons in
+descriptions, and failing closed on truncated unclosed frontmatter) into the
+observation's `mentions` with `invocation: "/"`, so
 account skills appear under **Skills** in `/` and `$` before a thread's first
 turn (omitted whenever the account or thread disables Claude's skills). In a
 local Work or Code thread or draft, `listMentions` returns account skills when

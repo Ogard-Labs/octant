@@ -17,6 +17,7 @@ import type {
   ProviderInstanceId,
   ProviderMention,
   ProviderSlashCommand,
+  ThreadNativeSetupChoice,
   ThreadNativeSetupRequest,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
@@ -89,31 +90,99 @@ export interface ComposerProviderMentions {
   }>;
 }
 
-function filterInitialProviderMentions(group: PickerGroup): ReadonlyArray<ProviderMention> {
+function filterInitialProviderMentions(
+  group: PickerGroup,
+  threadChoice?: ThreadNativeSetupChoice,
+): ReadonlyArray<ProviderMention> {
   const mentions = group.providerMentions ?? [];
+  if (group.instance.driverKind !== "claude") return mentions;
   const accountNativeSetup =
     "nativeSetup" in group.instance ? group.instance.nativeSetup : undefined;
-  if (group.instance.driverKind === "claude" && accountNativeSetup === false) {
-    return mentions.filter((mention) => mention.kind !== "skill");
+  const allowsSkills =
+    threadChoice === "off" ? false : threadChoice === "on" ? true : accountNativeSetup !== false;
+  return allowsSkills ? mentions : mentions.filter((mention) => mention.kind !== "skill");
+}
+
+function takeWithExactMatchFirst<T>(
+  items: ReadonlyArray<T>,
+  limit: number,
+  isExact: (item: T) => boolean,
+): ReadonlyArray<T> {
+  if (items.length <= limit) return items;
+  const exact: Array<T> = [];
+  const rest: Array<T> = [];
+  for (const item of items) {
+    if (isExact(item)) exact.push(item);
+    else rest.push(item);
   }
-  return mentions;
+  if (exact.length === 0) return items.slice(0, limit);
+  return [...exact, ...rest].slice(0, limit);
 }
 
 /** The selected provider's own skills and plugins, as its picker group carries them. */
 export function composerProviderMentions(
   groups: ReadonlyArray<PickerGroup> | undefined,
   instanceId: ProviderInstanceId | undefined,
+  threadChoice?: ThreadNativeSetupChoice,
 ): ComposerProviderMentions | undefined {
   if (instanceId === undefined) return undefined;
   const group = groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
   if (group === undefined) return undefined;
-  const mentions = filterInitialProviderMentions(group);
+  const mentions = filterInitialProviderMentions(group, threadChoice);
   if (mentions.length === 0) return undefined;
   return {
     label: group.driverLabel,
     mentions,
     ...(group.providerCommands === undefined ? {} : { commands: group.providerCommands }),
   };
+}
+
+/**
+ * The selected provider's skills and plugins for an existing Chat thread,
+ * honoring the thread's own `nativeSetup` override (`on` / `off` / `inherit`)
+ * on top of the account switch.
+ */
+export function useFolderlessProviderMentions(
+  groups: ReadonlyArray<PickerGroup> | undefined,
+  instanceId: ProviderInstanceId | undefined,
+  threadId: string | null | undefined,
+): ComposerProviderMentions | undefined {
+  const services = useThreadNativeSetupServices();
+  const readChoice = services?.read;
+  const revision = services?.revision ?? 0;
+  const group =
+    instanceId === undefined
+      ? undefined
+      : groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
+  const needsChoice =
+    threadId !== undefined &&
+    threadId !== null &&
+    readChoice !== undefined &&
+    group?.instance.driverKind === "claude";
+  const [loaded, setLoaded] = useState<
+    { readonly threadId: string; readonly choice: ThreadNativeSetupChoice } | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (!needsChoice || threadId === undefined || threadId === null || readChoice === undefined) {
+      return;
+    }
+    let cancelled = false;
+    void readChoice(threadId)
+      .then((choice) => {
+        if (!cancelled) setLoaded({ threadId, choice });
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsChoice, readChoice, revision, threadId]);
+
+  const threadChoice =
+    loaded !== undefined && loaded.threadId === threadId ? loaded.choice : undefined;
+  return composerProviderMentions(groups, instanceId, threadChoice);
 }
 
 export type ThreadProviderMentionsTarget =
@@ -394,15 +463,18 @@ export function useComposerAtMenu(input: {
         choose: app.controller.choose,
       });
     }
+    const query = token.query.toLowerCase();
     const resolve = input.onResolveExtensionReference;
     if (resolve !== undefined) {
       // Skills live under `/` and `$`; `@` keeps tools, connectors, and servers.
       const addressable = commands.filter(
         (command) => command.action.kind === "address" && command.group !== "Skills",
       );
-      for (const command of filterOctantCommands(addressable, token.query).slice(
-        0,
+      for (const command of takeWithExactMatchFirst(
+        filterOctantCommands(addressable, token.query),
         MAX_EXTENSION_ROWS,
+        (candidate) =>
+          query.length > 0 && candidate.title.toLowerCase().replace(/^[@$]/, "") === query,
       )) {
         if (command.action.kind !== "address") continue;
         const reference = command.action.reference;
@@ -441,13 +513,14 @@ export function useComposerAtMenu(input: {
         });
       }
     }
-    const query = token.query.toLowerCase();
     const provider = input.provider;
-    for (const mention of providerMentions
-      .filter(
+    for (const mention of takeWithExactMatchFirst(
+      providerMentions.filter(
         (candidate) => candidate.kind === "plugin" && candidate.name.toLowerCase().includes(query),
-      )
-      .slice(0, MAX_EXTENSION_ROWS)) {
+      ),
+      MAX_EXTENSION_ROWS,
+      (candidate) => query.length > 0 && candidate.name.toLowerCase() === query,
+    )) {
       const reference = providerMentionReference(mention);
       const providerLabel = provider?.label ?? "Provider";
       const origin =
@@ -493,32 +566,43 @@ export function useComposerAtMenu(input: {
     }
   }
   // Keep matching models, providers and computers grouped cleanly above files
-  // and tools; an exact filename, connector, or plugin match always wins at
+  // and tools; exact filename, connector, or plugin matches always win at
   // index 0 whether or not any agent matched.
   const query = token?.query.toLowerCase();
-  const exactPathIndex = query
-    ? paths.findIndex(
-        (row) => row.title.toLowerCase() === query || row.id.toLowerCase() === `file:${query}`,
-      )
-    : -1;
-  const exactExtensionIndex = query
-    ? extensions.findIndex((row) => row.title.toLowerCase().replace(/^[@$]/, "") === query)
-    : -1;
-  const promotedPaths = exactPathIndex >= 0 ? paths.splice(exactPathIndex, 1) : [];
-  const promotedExtensions =
-    exactExtensionIndex >= 0 ? extensions.splice(exactExtensionIndex, 1) : [];
+  const isExactPath = (row: AtMenuRow) =>
+    query !== undefined &&
+    query.length > 0 &&
+    (row.title.toLowerCase() === query || row.id.toLowerCase() === `file:${query}`);
+  const isExactExtension = (row: AtMenuRow) =>
+    query !== undefined &&
+    query.length > 0 &&
+    row.title.toLowerCase().replace(/^[@$]/, "") === query;
+  const promotedPaths = paths.filter(isExactPath);
+  const remainingPaths =
+    promotedPaths.length === 0 ? paths : paths.filter((row) => !isExactPath(row));
+  const promotedExtensions = extensions.filter(isExactExtension);
+  const remainingExtensions =
+    promotedExtensions.length === 0
+      ? extensions
+      : extensions.filter((row) => !isExactExtension(row));
   // A bare `@` shows each kind under its heading; typing after `@` keeps
   // matching models, providers and computers grouped together above files and tools.
   const rows: ReadonlyArray<AtMenuRow> =
     agents.rows.length === 0
-      ? [...promotedPaths, ...promotedExtensions, ...paths, ...extensions]
+      ? [...promotedPaths, ...promotedExtensions, ...remainingPaths, ...remainingExtensions]
       : query === ""
         ? [
             ...headed("Agents", agents.rows),
             ...headed("Files", paths),
             ...headed("Tools", extensions),
           ]
-        : [...promotedPaths, ...promotedExtensions, ...agents.rows, ...paths, ...extensions];
+        : [
+            ...promotedPaths,
+            ...promotedExtensions,
+            ...agents.rows,
+            ...remainingPaths,
+            ...remainingExtensions,
+          ];
   const waiting = agents.pending && rows.length === 0 && modelPicker === undefined;
   const open = rows.length > 0 || modelPicker !== undefined || waiting;
   // A late catalog, skill or path result can move a highlighted row. Keep

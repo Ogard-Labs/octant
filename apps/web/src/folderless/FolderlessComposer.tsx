@@ -5,8 +5,8 @@ import type { SentPrompt } from "../composer/sentPrompts";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import {
   ComposerAtTypeahead,
-  composerProviderMentions,
   useComposerAtMenu,
+  useFolderlessProviderMentions,
 } from "../composer/useComposerAtMenu";
 import { archivedComposerInput } from "../composer/archivedThreadNotice";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
@@ -323,9 +323,10 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
     disabled: false,
   });
   const activeMention = mention.activeOptionId;
-  const providerMentions = composerProviderMentions(
+  const providerMentions = useFolderlessProviderMentions(
     props.providerGroups,
     props.selectedProviderInstanceId,
+    props.agentThreadId,
   );
   const slash = useComposerSlashCommands({
     draft: props.draft,

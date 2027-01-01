@@ -290,6 +290,9 @@ export function useComposerSlashCommands(input: {
     | undefined
   >(undefined);
   const loadedForOpenRef = useRef<string | undefined>(undefined);
+  const dismissedRef = useRef<{ readonly draft: string; readonly caret: number } | undefined>(
+    undefined,
+  );
 
   const tokenIsCurrent =
     trigger !== undefined &&
@@ -441,6 +444,14 @@ export function useComposerSlashCommands(input: {
   );
 
   const sync = (draft: string, caret: number | null) => {
+    if (
+      dismissedRef.current !== undefined &&
+      dismissedRef.current.draft === draft &&
+      dismissedRef.current.caret === caret
+    ) {
+      return;
+    }
+    dismissedRef.current = undefined;
     const next = readTrigger(draft, caret);
     if (
       next?.kind === trigger?.kind &&
@@ -466,6 +477,7 @@ export function useComposerSlashCommands(input: {
       input.onResolveExtensionReference !== undefined
     ) {
       const reference = command.action.reference;
+      dismissedRef.current = { draft: removed.draft, caret: removed.caretIndex };
       input.onDraftChange(removed.draft, removed.caretIndex);
       setTrigger(undefined);
       setHighlightedId(undefined);
@@ -499,6 +511,10 @@ export function useComposerSlashCommands(input: {
         caretIndex: removed.caretIndex + reference.length,
       };
     }
+    // Keep the menu closed at this exact `(draft, caret)` so Enter's keyUp
+    // does not immediately reopen `$` when a skill lands right before
+    // punctuation (such as `use $review|, now`).
+    dismissedRef.current = { draft: applied.draft, caret: applied.caretIndex };
     input.onDraftChange(applied.draft, applied.caretIndex);
     setTrigger(undefined);
     setHighlightedId(undefined);

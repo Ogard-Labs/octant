@@ -152,6 +152,7 @@ function isNonFailureReadiness(readiness: ProviderObservedState["readiness"]): b
 }
 
 const MAX_OBSERVED_PROJECT_COMMANDS_PER_INSTANCE = 64;
+const MAX_KNOWN_COMMANDS_PER_INSTANCE = 512;
 
 export class ProviderRuntimeRegistry {
   readonly #receiptDirectory: string | undefined;
@@ -166,6 +167,10 @@ export class ProviderRuntimeRegistry {
   readonly #observedProjectCommandsByInstance = new Map<
     ProviderInstanceId,
     Map<string, ReadonlyArray<ProviderSlashCommand>>
+  >();
+  readonly #knownCommandsByInstance = new Map<
+    ProviderInstanceId,
+    Map<string, ProviderSlashCommand>
   >();
   readonly #verifiedToolModelsByInstance = new Map<
     ProviderInstanceId,
@@ -284,6 +289,7 @@ export class ProviderRuntimeRegistry {
       const oldest = byProject.keys().next();
       if (!oldest.done) byProject.delete(oldest.value);
     }
+    this.#rememberKnownCommands(instanceId, commands);
   }
 
   observedProjectCommands(
@@ -300,16 +306,21 @@ export class ProviderRuntimeRegistry {
   }
 
   /**
-   * Union of account-level and all Project-scoped commands observed for this
-   * instance, used by runtimes (such as OpenCode) to refuse stale or
-   * other-Project slash commands rather than sending them to the model as text.
+   * Union of account-level, active Project-scoped, and previously advertised
+   * commands for this instance, used by runtimes (such as OpenCode) to refuse
+   * removed or other-Project slash commands rather than sending them as text.
    */
   observedAllCommands(
     instanceId: ProviderInstanceId,
   ): ReadonlyArray<ProviderSlashCommand> | undefined {
     const account = this.#observedByInstance.get(instanceId)?.commands;
     const byProject = this.#observedProjectCommandsByInstance.get(instanceId);
-    if (account === undefined && (byProject === undefined || byProject.size === 0)) {
+    const known = this.#knownCommandsByInstance.get(instanceId);
+    if (
+      account === undefined &&
+      (byProject === undefined || byProject.size === 0) &&
+      (known === undefined || known.size === 0)
+    ) {
       return undefined;
     }
     const merged = new Map<string, ProviderSlashCommand>();
@@ -322,13 +333,40 @@ export class ProviderRuntimeRegistry {
         }
       }
     }
+    if (known !== undefined) {
+      for (const [key, command] of known) {
+        if (!merged.has(key)) merged.set(key, command);
+      }
+    }
     return [...merged.values()];
   }
 
   clearObservedState(instanceId: ProviderInstanceId): void {
     this.#observedByInstance.delete(instanceId);
     this.#observedProjectCommandsByInstance.delete(instanceId);
+    this.#knownCommandsByInstance.delete(instanceId);
     this.#verifiedToolModelsByInstance.delete(instanceId);
+  }
+
+  #rememberKnownCommands(
+    instanceId: ProviderInstanceId,
+    commands: ReadonlyArray<ProviderSlashCommand> | undefined,
+  ): void {
+    if (commands === undefined || commands.length === 0) return;
+    let known = this.#knownCommandsByInstance.get(instanceId);
+    if (known === undefined) {
+      known = new Map();
+      this.#knownCommandsByInstance.set(instanceId, known);
+    }
+    for (const command of commands) {
+      const key = command.name.toLowerCase();
+      known.delete(key);
+      known.set(key, command);
+      if (known.size > MAX_KNOWN_COMMANDS_PER_INSTANCE) {
+        const oldest = known.keys().next();
+        if (!oldest.done) known.delete(oldest.value);
+      }
+    }
   }
 
   #storeObservedState(
@@ -351,6 +389,7 @@ export class ProviderRuntimeRegistry {
     const stored: ProviderObservedState =
       verified === undefined ? effective : { ...effective, verifiedToolModelIds: verified };
     this.#observedByInstance.set(stored.instanceId, stored);
+    this.#rememberKnownCommands(stored.instanceId, stored.commands);
     return stored;
   }
 

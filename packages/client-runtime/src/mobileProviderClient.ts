@@ -97,6 +97,13 @@ export function normalizeMobileModelOptions(
         (candidate.readiness === "ready" || candidate.readiness === "degraded"),
     );
     if (observation === undefined) continue;
+    const accountDisablesClaudeSkills =
+      instance.driverKind === "claude" &&
+      "nativeSetup" in instance &&
+      instance.nativeSetup === false;
+    const mentions = accountDisablesClaudeSkills
+      ? observation.mentions?.filter((mention) => mention.kind !== "skill")
+      : observation.mentions;
     for (const model of observation.models) {
       options.push({
         id: encodeMobileModelOptionId(String(instance.id), String(model.id)),
@@ -111,9 +118,7 @@ export function normalizeMobileModelOptions(
         ...(observation.commands === undefined || observation.commands.length === 0
           ? {}
           : { commands: observation.commands }),
-        ...(observation.mentions === undefined || observation.mentions.length === 0
-          ? {}
-          : { mentions: observation.mentions }),
+        ...(mentions === undefined || mentions.length === 0 ? {} : { mentions }),
       });
     }
   }

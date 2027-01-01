@@ -17,6 +17,7 @@ import { chooseFromPlus } from "../composer/plusMenuTestSupport";
 import { registerNextWaitingOpener } from "../shell/nextWaitingNavigation";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
+import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupContext";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import {
   fakeSpeechClient,
@@ -954,15 +955,18 @@ const CHAT_PROVIDER = decodeProviderInstanceId("84000000-0000-4000-8000-00000000
  */
 function SlashHarness(props: {
   readonly commands: ReadonlyArray<OctantCommand>;
+  readonly agentThreadId?: string | null;
   readonly onDraftChange?: (draft: string, caretIndex?: number) => void;
   readonly onCaretIndexChange?: (caretIndex: number) => void;
   readonly onResolveExtensionReference?: (draft: string) => Promise<boolean>;
+  readonly onSend?: (draft: string) => Promise<boolean>;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
 }) {
   const [draft, setDraft] = useState("");
   return (
     <OctantCommandProvider commands={props.commands}>
       <FolderlessComposer
+        agentThreadId={props.agentThreadId ?? null}
         draft={draft}
         isSending={false}
         model={{ options: [{ id: "model-a", label: "Model A" }], value: "model-a" }}
@@ -977,7 +981,7 @@ function SlashHarness(props: {
         onModelChange={vi.fn()}
         onProviderChange={vi.fn()}
         onResearchChange={vi.fn()}
-        onSend={vi.fn(async () => true)}
+        onSend={props.onSend ?? vi.fn(async () => true)}
         provider={{ options: [{ id: "provider-a", label: "Provider A" }], value: "provider-a" }}
         research={{ backend: { kind: "disabled" }, enabled: false, routing: "automatic" }}
         {...(props.onResolveExtensionReference === undefined
@@ -1142,5 +1146,84 @@ describe("FolderlessComposer slash commands", () => {
     await user.click(within(skillList).getByRole("option", { name: /Writing review/ }));
     expect(onResolveExtensionReference).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText("Message")).toHaveValue("Check this with ");
+  });
+
+  it("keeps $ closed after picking a skill before punctuation so the next Enter sends", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    const providerGroups: ReadonlyArray<PickerGroup> = [
+      {
+        driverLabel: "Codex",
+        instance: { id: CHAT_PROVIDER, displayName: "Codex", driverKind: "codex" },
+        providerMentions: [{ kind: "skill", name: "review", description: "Review code" }],
+      },
+    ] as never;
+    render(<SlashHarness commands={[]} onSend={onSend} providerGroups={providerGroups} />);
+
+    const draft = screen.getByLabelText<HTMLTextAreaElement>("Message");
+    await user.type(draft, "use $rev, now");
+    draft.setSelectionRange(8, 8); // caret between "$rev" and ", now"
+    fireEvent.keyUp(draft, { key: "ArrowLeft" });
+    await screen.findByRole("listbox", { name: "Skills you can use" });
+
+    // Enter picks `$review`; its keyUp must not immediately reopen the `$` menu before `,`.
+    await user.keyboard("{Enter}");
+    expect(draft).toHaveValue("use $review, now");
+    expect(screen.queryByRole("listbox", { name: "Skills you can use" })).not.toBeInTheDocument();
+    expect(onSend).not.toHaveBeenCalled();
+
+    // A second Enter sends the message instead of picking `$review` again.
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("use $review, now"));
+  });
+
+  it("honors a Chat thread's own native-setup override when listing Claude skills", async () => {
+    const user = userEvent.setup();
+    const threadId = "84000000-0000-4000-8000-000000000099";
+    const claudeGroup = (nativeSetup: boolean): ReadonlyArray<PickerGroup> =>
+      [
+        {
+          driverLabel: "Claude Code",
+          instance: { id: CHAT_PROVIDER, displayName: "Claude", driverKind: "claude", nativeSetup },
+          providerMentions: [
+            { kind: "skill", name: "ship", invocation: "/", description: "Ship release" },
+          ],
+        },
+      ] as never;
+
+    // 1. Account enabled, thread explicitly set to `off`: Claude skill is hidden.
+    const offServices = {
+      instances: [{ id: CHAT_PROVIDER, driverKind: "claude" as const, displayName: "Claude" }],
+      read: vi.fn(async () => "off" as const),
+      change: vi.fn(async () => "off" as const),
+      revision: 0,
+    };
+    const rendered = render(
+      <ThreadNativeSetupProvider services={offServices}>
+        <SlashHarness agentThreadId={threadId} commands={[]} providerGroups={claudeGroup(true)} />
+      </ThreadNativeSetupProvider>,
+    );
+    await waitFor(() => expect(offServices.read).toHaveBeenCalledWith(threadId));
+    const draft = screen.getByLabelText("Message");
+    await user.type(draft, "$sh");
+    expect(screen.queryByRole("option", { name: /\/ship/ })).not.toBeInTheDocument();
+    rendered.unmount();
+
+    // 2. Account disabled, thread explicitly set to `on`: Claude skill is offered.
+    const onServices = {
+      instances: [{ id: CHAT_PROVIDER, driverKind: "claude" as const, displayName: "Claude" }],
+      read: vi.fn(async () => "on" as const),
+      change: vi.fn(async () => "on" as const),
+      revision: 0,
+    };
+    render(
+      <ThreadNativeSetupProvider services={onServices}>
+        <SlashHarness agentThreadId={threadId} commands={[]} providerGroups={claudeGroup(false)} />
+      </ThreadNativeSetupProvider>,
+    );
+    await waitFor(() => expect(onServices.read).toHaveBeenCalledWith(threadId));
+    const draft2 = screen.getByLabelText("Message");
+    await user.type(draft2, "$sh");
+    expect(await screen.findByRole("option", { name: /\/ship/ })).toBeInTheDocument();
   });
 });

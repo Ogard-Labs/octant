@@ -1575,4 +1575,31 @@ describe("@model in the composer", () => {
     expect(rowsWithAgents.some((row) => row?.includes("Docs Studio"))).toBe(true);
     expect(rowsWithAgents.some((row) => row?.includes("Docs Team"))).toBe(true);
   });
+
+  it("promotes an exact plugin or connector match even when more than twelve partial matches precede it", async () => {
+    const user = userEvent.setup();
+    const partialPlugins = Array.from({ length: 14 }, (_, index) => ({
+      kind: "plugin" as const,
+      name: `aa-${String(index).padStart(2, "0")}-review`,
+      description: `Partial plugin ${index}`,
+    }));
+    const mentions = {
+      label: "Codex",
+      mentions: [
+        ...partialPlugins,
+        { kind: "plugin" as const, name: "review", description: "Exact review plugin" },
+      ],
+      scopeKey: "code:thread-many-plugins:on",
+    };
+
+    render(
+      <OctantCommandProvider commands={[]}>
+        <Harness resolve={vi.fn(async () => true)} mentions={mentions} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@review");
+    const rows = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rows[0]).toContain("@reviewCodex's own plugin · Exact review plugin");
+  });
 });

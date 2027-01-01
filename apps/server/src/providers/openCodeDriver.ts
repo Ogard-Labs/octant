@@ -2641,7 +2641,7 @@ function makeConnection(
     let runtimeInvalidated = false;
     let explicitlyStopped = false;
     let client: OpenCodeClientPort | undefined;
-    let lastSessionCommands: ReadonlyArray<ProviderSlashCommand> | undefined;
+    const rememberedSessionCommands = new Map<string, ProviderSlashCommand>();
     /**
      * A Work or Code session opens at its Project root, so when it loaded
      * Project config its list is kept scoped to that Project root rather than
@@ -2653,7 +2653,15 @@ function makeConnection(
       return Effect.promise(() =>
         list().then(
           (commands) => {
-            lastSessionCommands = commands;
+            for (const command of commands) {
+              const key = command.name.toLowerCase();
+              rememberedSessionCommands.delete(key);
+              rememberedSessionCommands.set(key, command);
+              if (rememberedSessionCommands.size > 512) {
+                const oldest = rememberedSessionCommands.keys().next();
+                if (!oldest.done) rememberedSessionCommands.delete(oldest.value);
+              }
+            }
             if (runtimeProjectConfig) {
               options.runtimeRegistry.setObservedProjectCommands(
                 options.instanceId,
@@ -4299,7 +4307,7 @@ function makeConnection(
                 // lists here, is refused rather than sent to the model as text.
                 const knownCommands = [
                   ...(options.runtimeRegistry.observedAllCommands(options.instanceId) ?? []),
-                  ...(lastSessionCommands ?? []),
+                  ...rememberedSessionCommands.values(),
                 ];
                 const commandRefusal =
                   command === undefined && runCommand !== undefined

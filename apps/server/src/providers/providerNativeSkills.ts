@@ -1,5 +1,5 @@
 import { constants as fsConstants } from "node:fs";
-import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
+import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { MAX_PROVIDER_MENTIONS, type ProviderMention } from "@octant/contracts";
 import { parse as parseYaml } from "yaml";
@@ -148,21 +148,10 @@ async function scanSkillPackages(input: {
   readonly scope?: "project";
   readonly budget: ScanBudget;
 }): Promise<ReadonlyArray<ProviderMention>> {
-  let entries: ReadonlyArray<import("node:fs").Dirent>;
-  try {
-    entries = await readdir(input.rootDir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
+  const entries = await readBoundedDirectory(input.rootDir, input.budget);
   const mentions: Array<ProviderMention> = [];
-  for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-    if (
-      mentions.length >= MAX_PROVIDER_MENTIONS ||
-      input.budget.inspected >= MAX_INSPECTED_ENTRIES
-    ) {
-      break;
-    }
-    input.budget.inspected += 1;
+  for (const entry of entries) {
+    if (mentions.length >= MAX_PROVIDER_MENTIONS) break;
     if (entry.name.startsWith(".")) continue;
     const packagePath = join(input.rootDir, entry.name);
     const packageReal =
@@ -203,20 +192,9 @@ async function scanCommandFiles(input: {
     ) {
       return;
     }
-    let entries: ReadonlyArray<import("node:fs").Dirent>;
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (
-        mentions.length >= MAX_PROVIDER_MENTIONS ||
-        input.budget.inspected >= MAX_INSPECTED_ENTRIES
-      ) {
-        break;
-      }
-      input.budget.inspected += 1;
+    const entries = await readBoundedDirectory(directory, input.budget);
+    for (const entry of entries) {
+      if (mentions.length >= MAX_PROVIDER_MENTIONS) break;
       if (entry.name.startsWith(".")) continue;
       const fullPath = join(directory, entry.name);
       const isDirCandidate =
@@ -259,11 +237,41 @@ async function scanCommandFiles(input: {
   return mentions;
 }
 
+async function readBoundedDirectory(
+  directory: string,
+  budget: ScanBudget,
+): Promise<ReadonlyArray<import("node:fs").Dirent>> {
+  const remaining = MAX_INSPECTED_ENTRIES - budget.inspected;
+  if (remaining <= 0) return [];
+  let dir: import("node:fs").Dir;
+  try {
+    dir = await opendir(directory);
+  } catch {
+    return [];
+  }
+  const entries: Array<import("node:fs").Dirent> = [];
+  try {
+    while (entries.length < remaining) {
+      const entry = await dir.read();
+      if (entry === null) break;
+      budget.inspected += 1;
+      entries.push(entry);
+    }
+  } catch {
+    // Keep entries read before the error.
+  } finally {
+    await dir.close().catch(() => undefined);
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  return entries;
+}
+
 function parseFrontmatter(content: string): ParsedSkillFrontmatter {
   const normalized = content.replace(/\r\n/g, "\n");
-  if (!normalized.startsWith("---\n")) return {};
-  const rest = normalized.slice(4);
-  const closingMatch = /(?:^|\n)---(?:\n|$)/.exec(rest);
+  const openMatch = /^---[ \t]*\n/.exec(normalized);
+  if (openMatch === null) return {};
+  const rest = normalized.slice(openMatch[0].length);
+  const closingMatch = /(?:^|\n)---[ \t]*(?:\n|$)/.exec(rest);
   // Conservative fail-closed handling: if frontmatter opened with `---` but
   // never closed within the 64 KiB read bound, skip the entry rather than
   // exposing a potentially `user-invocable: false` skill via fallback.
@@ -274,10 +282,14 @@ function parseFrontmatter(content: string): ParsedSkillFrontmatter {
   try {
     parsed = parseYaml(block);
   } catch {
-    return { skip: true };
+    // Claude Code skills and commands commonly use non-strict YAML lines such
+    // as `argument-hint: [pr-number] [priority]` or unquoted colons inside
+    // `description:`. Fall back to simple line-by-line parsing so valid skills
+    // still load while still honoring `user-invocable: false`.
+    return parseFrontmatterLines(block);
   }
   if (parsed === null || parsed === undefined) return {};
-  if (typeof parsed !== "object" || Array.isArray(parsed)) return { skip: true };
+  if (typeof parsed !== "object" || Array.isArray(parsed)) return parseFrontmatterLines(block);
 
   let name: string | undefined;
   let description: string | undefined;
@@ -302,6 +314,61 @@ function parseFrontmatter(content: string): ParsedSkillFrontmatter {
     ...(name === undefined ? {} : { name }),
     ...(description === undefined ? {} : { description }),
   };
+}
+
+function parseFrontmatterLines(block: string): ParsedSkillFrontmatter {
+  let name: string | undefined;
+  let description: string | undefined;
+  for (const line of block.split("\n")) {
+    const match = /^([A-Za-z0-9_-]+)[ \t]*:[ \t]*(.*)$/.exec(line);
+    if (match === null) continue;
+    const key = (match[1] ?? "").toLowerCase();
+    const rawValue = match[2] ?? "";
+    if (key === "user-invocable") {
+      if (parseSimpleFrontmatterScalar(rawValue).toLowerCase() === "false") {
+        return { skip: true };
+      }
+    } else if (key === "name") {
+      const value = parseSimpleFrontmatterScalar(rawValue);
+      if (value.length > 0) name = value;
+    } else if (key === "description") {
+      const value = parseSimpleFrontmatterScalar(rawValue).replace(/\s+/gu, " ").trim();
+      if (value.length > 0 && !/^[|>][+-]?$/u.test(value)) {
+        description = value.slice(0, 512);
+      }
+    }
+  }
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(description === undefined ? {} : { description }),
+  };
+}
+
+function parseSimpleFrontmatterScalar(rawValue: string): string {
+  const trimmed = rawValue.trim();
+  if (trimmed.startsWith('"')) {
+    let end = -1;
+    for (let index = 1; index < trimmed.length; index += 1) {
+      if (trimmed[index] === "\\") {
+        index += 1;
+        continue;
+      }
+      if (trimmed[index] === '"') {
+        end = index;
+        break;
+      }
+    }
+    if (end > 0)
+      return trimmed
+        .slice(1, end)
+        .replace(/\\(["\\])/gu, "$1")
+        .trim();
+  }
+  if (trimmed.startsWith("'")) {
+    const end = trimmed.indexOf("'", 1);
+    if (end > 0) return trimmed.slice(1, end).trim();
+  }
+  return trimmed.replace(/(?:^|[ \t])#.*$/u, "").trim();
 }
 
 async function canonicalRealDirectory(
