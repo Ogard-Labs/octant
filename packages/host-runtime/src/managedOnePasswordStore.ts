@@ -439,9 +439,24 @@ export function makeManagedOnePasswordStore(
         return { status: mapTokenStoreWriteError(error) };
       }
       if (isClosed()) {
-        await options.tokenStore.delete(accountId).catch(() => undefined);
+        const deleted = await tryDeleteToken(accountId);
+        if (deleted !== "deleted") {
+          await update((current) => ({
+            state: {
+              version: STATE_VERSION,
+              ...(current.account === undefined ? {} : { account: current.account }),
+              bindings: current.bindings,
+              pendingDeleteAccountIds: mergePendingDeleteIds(current.pendingDeleteAccountIds, [
+                accountId,
+              ]),
+            },
+            value: undefined,
+          })).catch(() => undefined);
+        }
         backend.dispose();
-        return { status: "unavailable" };
+        return {
+          status: deleted === "host-unlock-required" ? "host-unlock-required" : "unavailable",
+        };
       }
 
       const nextAccount: StoredManagedAccount = {
@@ -470,7 +485,20 @@ export function makeManagedOnePasswordStore(
               : [],
           ).filter((id) => id !== accountId);
           if (pending.length >= MAX_PENDING_DELETE_ACCOUNT_IDS) {
-            return { state: current, value: { kind: "pending-full" } };
+            // Durably record the unactivated token ID so if immediate deletion
+            // fails (e.g. locked store during concurrent replaces), remove()
+            // will still find and delete it rather than stranding a secret.
+            return {
+              state: {
+                version: STATE_VERSION,
+                ...(current.account === undefined ? {} : { account: current.account }),
+                bindings: current.bindings,
+                pendingDeleteAccountIds: mergePendingDeleteIds(current.pendingDeleteAccountIds, [
+                  accountId,
+                ]),
+              },
+              value: { kind: "pending-full" },
+            };
           }
           generation += 1;
           // Replacing the managed account drops old bindings tied to the prior account.
@@ -492,9 +520,14 @@ export function makeManagedOnePasswordStore(
         return { status: "unavailable" };
       }
       if (updateOutcome.kind === "pending-full") {
-        await options.tokenStore.delete(accountId).catch(() => undefined);
+        const deleted = await tryDeleteToken(accountId);
+        if (deleted === "deleted") {
+          await pruneDeletedPendingIds(new Set([accountId])).catch(() => undefined);
+        }
         backend.dispose();
-        return { status: "unavailable" };
+        return {
+          status: deleted === "host-unlock-required" ? "host-unlock-required" : "unavailable",
+        };
       }
       const idsToDelete = updateOutcome.pending;
 

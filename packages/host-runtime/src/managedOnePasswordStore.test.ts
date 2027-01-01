@@ -627,6 +627,65 @@ describe("managed 1Password store and broker routes", () => {
     expect((await cappedStore.remove()).status).toBe("removed");
     expect(bulkTokens.size).toBe(0);
     expect((await cappedStore.status()).pendingDeletion).toBeUndefined();
+
+    // Concurrent replaces near the cleanup cap never strand an unactivated token
+    // when rollback deletion fails: every stored token ID is retained and deleted on remove().
+    blockDeletes = true;
+    const concurrentStore = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(
+        mkdtempSync(join(tmpdir(), "octant-managed-concurrent-cap-")),
+      ),
+      tokenStore: bulkStore,
+      backend,
+    });
+    for (let attempt = 1; attempt <= 15; attempt += 1) {
+      const outcome = await concurrentStore.configure({
+        displayName: `Sequential ${attempt}`,
+        token: makeServiceAccountToken(),
+        ownerConfirmedReadOnlyScope: true,
+      });
+      expect(outcome.status).toBe("configured");
+    }
+    const [raceA, raceB] = await Promise.all([
+      concurrentStore.configure({
+        displayName: "Concurrent A",
+        token: makeServiceAccountToken(),
+        ownerConfirmedReadOnlyScope: true,
+      }),
+      concurrentStore.configure({
+        displayName: "Concurrent B",
+        token: makeServiceAccountToken(),
+        ownerConfirmedReadOnlyScope: true,
+      }),
+    ]);
+    expect([raceA.status, raceB.status].sort()).toEqual(["configured", "host-unlock-required"]);
+
+    blockDeletes = false;
+    expect((await concurrentStore.remove()).status).toBe("removed");
+    expect(bulkTokens.size).toBe(0);
+    expect((await concurrentStore.status()).pendingDeletion).toBeUndefined();
+
+    // 20 simultaneous configures with blocked deletes never lose any stored token ID.
+    blockDeletes = true;
+    const stormStore = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(mkdtempSync(join(tmpdir(), "octant-managed-storm-"))),
+      tokenStore: bulkStore,
+      backend,
+    });
+    await Promise.all(
+      Array.from({ length: 20 }, (_, index) =>
+        stormStore.configure({
+          displayName: `Storm ${index + 1}`,
+          token: makeServiceAccountToken(),
+          ownerConfirmedReadOnlyScope: true,
+        }),
+      ),
+    );
+    expect(bulkTokens.size).toBeGreaterThan(0);
+    blockDeletes = false;
+    expect((await stormStore.remove()).status).toBe("removed");
+    expect(bulkTokens.size).toBe(0);
+    expect((await stormStore.status()).pendingDeletion).toBeUndefined();
   });
 
   it("enforces the 16-binding limit matching CredentialRequestCard and surfaces invalid-token separately from locked", async () => {
