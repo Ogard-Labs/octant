@@ -97,6 +97,27 @@
   overflow-y: auto;
 }
 
+.voice-call-panel__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+.voice-call-panel__source-button {
+  max-width: 100%;
+}
+
+.voice-call-panel__source-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-call-panel__source-action {
+  color: var(--oct-muted);
+}
+
 .voice-call-panel__caption-row {
   display: flex;
   gap: var(--oct-space-2);

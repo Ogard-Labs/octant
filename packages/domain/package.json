@@ -287,7 +287,8 @@
     "./read-aloud-policy": "./src/readAloudPolicy.ts",
     "./streaming-dictation-policy": "./src/streamingDictationPolicy.ts",
     "./voice-setup-policy": "./src/voiceSetupPolicy.ts",
-    "./voice-call-policy": "./src/voiceCallPolicy.ts"
+    "./voice-call-policy": "./src/voiceCallPolicy.ts",
+    "./coordinator-voice-policy": "./src/coordinatorVoicePolicy.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

@@ -225,6 +225,28 @@ export function VoiceCallPanel() {
             </div>
           )}
 
+          {call.briefingSources.length === 0 ? null : (
+            <div aria-label="Briefing sources" className="voice-call-panel__sources">
+              {call.briefingSources.map((source) => (
+                <OctantButton
+                  className="voice-call-panel__source-button"
+                  key={source.id}
+                  onClick={source.onInspect}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <span className="voice-call-panel__source-label">
+                    {source.projectName}: {source.label} ({source.freshnessLabel})
+                  </span>
+                  <span className="voice-call-panel__source-action">
+                    {source.needsCardAction ? "Show approval" : "Inspect"}
+                  </span>
+                </OctantButton>
+              ))}
+            </div>
+          )}
+
           {call.captions.length === 0 ? null : (
             <div aria-label="Call captions" className="voice-call-panel__captions">
               {call.captions.slice(-4).map((caption) => (

@@ -24,6 +24,16 @@ export interface VoiceCallPendingUtterance {
   readonly scopeChanged: boolean;
 }
 
+export interface VoiceCallBriefingSource {
+  readonly id: string;
+  readonly label: string;
+  readonly projectName: string;
+  readonly freshnessLabel: string;
+  readonly needsCardAction: boolean;
+  readonly evidenceKey: string;
+  readonly onInspect: () => void;
+}
+
 export interface VoiceCallConsentInfo {
   readonly audioDestination: string;
   readonly transcriptRecipient: string;
@@ -58,6 +68,7 @@ export interface ActiveVoiceCall {
   readonly startedAtMs: number;
   readonly captions: ReadonlyArray<VoiceCallCaption>;
   readonly pendingUtterance: VoiceCallPendingUtterance | undefined;
+  readonly briefingSources: ReadonlyArray<VoiceCallBriefingSource>;
   readonly statusNote: string | undefined;
   readonly pendingApprovals: number;
   readonly canReturn: boolean;
@@ -85,6 +96,11 @@ export interface VoiceCallContextValue {
   readonly confirmPendingUtterance: () => Promise<void>;
   readonly dismissPendingUtterance: () => void;
   readonly pushAgentUpdate: (text: string, turnId?: string) => void;
+  readonly pushBriefing: (input: {
+    readonly spokenText: string;
+    readonly evidenceKeys: ReadonlyArray<string>;
+    readonly sources: ReadonlyArray<VoiceCallBriefingSource>;
+  }) => boolean;
   readonly setNeedsYou: (pendingApprovals: number, reason?: string) => void;
 }
 
@@ -111,6 +127,7 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
   >(undefined);
   const returnRef = useRef<(() => void) | undefined>(undefined);
   const submittedIdsRef = useRef(new Set<string>());
+  const announcedBriefingKeysRef = useRef(new Set<string>());
   const lastSpokenRef = useRef<string>("");
   const activeCallRef = useRef<ActiveVoiceCall | undefined>(undefined);
   activeCallRef.current = activeCall;
@@ -120,6 +137,7 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
       readAloud?.silenceForTakeover();
       submitRef.current = undefined;
       returnRef.current = undefined;
+      announcedBriefingKeysRef.current.clear();
       lastSpokenRef.current = "";
       setActiveCall((current) => {
         if (current === undefined) return undefined;
@@ -148,6 +166,7 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
     (input: StartVoiceCallInput) => {
       readAloud?.silenceForTakeover();
       submittedIdsRef.current.clear();
+      announcedBriefingKeysRef.current.clear();
       lastSpokenRef.current = "";
       submitRef.current = input.onSubmitUtterance;
       returnRef.current = input.onReturn;
@@ -165,6 +184,7 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
         startedAtMs: Date.now(),
         captions: [],
         pendingUtterance: undefined,
+        briefingSources: [],
         statusNote: undefined,
         pendingApprovals: 0,
         canReturn: input.onReturn !== undefined,
@@ -393,6 +413,50 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
     );
   }, []);
 
+  const pushBriefing = useCallback(
+    (input: {
+      readonly spokenText: string;
+      readonly evidenceKeys: ReadonlyArray<string>;
+      readonly sources: ReadonlyArray<VoiceCallBriefingSource>;
+    }): boolean => {
+      const current = activeCallRef.current;
+      if (current === undefined || current.consentPending) return false;
+      const unseen = input.evidenceKeys.filter((key) => !announcedBriefingKeysRef.current.has(key));
+      if (unseen.length === 0) {
+        setActiveCall((prev) =>
+          prev === undefined ? undefined : { ...prev, briefingSources: input.sources },
+        );
+        return false;
+      }
+      for (const key of unseen) announcedBriefingKeysRef.current.add(key);
+      const clean = input.spokenText.trim();
+      if (clean.length > 0) lastSpokenRef.current = clean;
+      setActiveCall((prev) =>
+        prev === undefined || prev.consentPending
+          ? prev
+          : {
+              ...prev,
+              state: clean.length > 0 ? "speaking" : prev.state,
+              briefingSources: input.sources,
+              captions:
+                clean.length === 0
+                  ? prev.captions
+                  : [
+                      ...prev.captions.slice(-24),
+                      {
+                        id: makeId("brief"),
+                        speaker: "agent",
+                        text: clean,
+                        timestampMs: Date.now(),
+                      },
+                    ],
+            },
+      );
+      return true;
+    },
+    [],
+  );
+
   const setNeedsYou = useCallback((pendingApprovals: number, reason?: string) => {
     setActiveCall((current) => {
       if (current === undefined || current.consentPending) return current;
@@ -426,6 +490,7 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
       confirmPendingUtterance,
       dismissPendingUtterance,
       pushAgentUpdate,
+      pushBriefing,
       setNeedsYou,
     }),
     [
@@ -445,6 +510,7 @@ export function VoiceCallProvider(props: { readonly children: ReactNode }) {
       confirmPendingUtterance,
       dismissPendingUtterance,
       pushAgentUpdate,
+      pushBriefing,
       setNeedsYou,
     ],
   );

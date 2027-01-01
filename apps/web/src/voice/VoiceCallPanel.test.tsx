@@ -14,6 +14,7 @@ afterEach(() => {
 function CallHarness(props: {
   readonly onSubmit: (id: string, text: string) => void;
   readonly onReturn: () => void;
+  readonly onInspectApproval?: () => void;
   readonly backend?: "turn-by-turn" | "gpt-live";
 }) {
   const call = useVoiceCall()!;
@@ -75,6 +76,28 @@ function CallHarness(props: {
       </button>
       <button onClick={() => call.setNeedsYou(1, "Waiting for approval card.")} type="button">
         Show approval
+      </button>
+      <button
+        onClick={() =>
+          call.pushBriefing({
+            spokenText: "Across 2 Projects: 1 decision waiting on screen.",
+            evidenceKeys: ["ev-oct-1", "ev-atlas-2"],
+            sources: [
+              {
+                id: "src-1",
+                label: "Build worker",
+                projectName: "Octant",
+                freshnessLabel: "2m ago",
+                needsCardAction: true,
+                evidenceKey: "ev-oct-1",
+                onInspect: () => props.onInspectApproval?.(),
+              },
+            ],
+          })
+        }
+        type="button"
+      >
+        Push briefing
       </button>
       <VoiceCallPanel />
     </div>
@@ -152,5 +175,28 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     });
     expect(screen.getByRole("status")).toHaveTextContent("Muted");
     expect(screen.getByText(/may still meter connected time/i)).toBeVisible();
+  });
+
+  it("renders inspectable multi-Project briefing sources without duplicating announcements or switching the active call target", async () => {
+    const onInspect = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider client={undefined} instances={[]} settings={{}}>
+        <CallHarness onInspectApproval={onInspect} onReturn={vi.fn()} onSubmit={vi.fn()} />
+      </SpeechCapabilityProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Open call" }));
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+
+    await user.click(screen.getByRole("button", { name: "Push briefing" }));
+    await user.click(screen.getByRole("button", { name: "Push briefing" }));
+
+    // Spoken briefing appears once (duplicate evidence keys suppressed).
+    expect(screen.getAllByText(/Across 2 Projects: 1 decision waiting on screen/i)).toHaveLength(1);
+
+    // Clicking the source jumps directly to the approval without changing the active call target.
+    await user.click(screen.getByRole("button", { name: /Octant: Build worker.*Show approval/i }));
+    expect(onInspect).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Fix voice calls" })).toBeVisible();
   });
 });

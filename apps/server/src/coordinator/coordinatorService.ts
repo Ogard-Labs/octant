@@ -148,6 +148,10 @@ import type {
 } from "./coordinatorStagedJournal";
 import type { CoordinatorWakes, OpenCoordinatorWake } from "./coordinatorWakeJournal";
 import { describeWorkerOutcome, workerOutcome, type CoordinatorTurn } from "./workerOutcome";
+import {
+  CoordinatorVoiceBriefingController,
+  type CoordinatorVoiceDispatchPort,
+} from "./coordinatorVoiceBriefing";
 import type { CoordinatorCandidateFacts, WorkerModelRef } from "./coordinatorWorkerFacts";
 
 /** The roster names at most this many workers, most recently changed first. */
@@ -6574,6 +6578,61 @@ export class CoordinatorService {
       coordinator: thread.coordinator === true,
       startedByCoordinator: thread.coordinatorThreadId !== undefined,
       designatedPlanner: this.#isPlanner(thread),
+    });
+  }
+
+  /**
+   * Builds a voice briefing and follow-up controller scoped strictly to this
+   * coordinator's currently authorized, visible linked workers.
+   */
+  createVoiceBriefingController(
+    coordinatorThreadId: string,
+    sendToWorker: CoordinatorVoiceDispatchPort["sendToWorker"],
+  ): CoordinatorVoiceBriefingController {
+    return new CoordinatorVoiceBriefingController({
+      readEvidence: () => {
+        const coordinator = this.#ports.readThread(coordinatorThreadId);
+        if (coordinator === undefined || coordinator.completedAt !== undefined) return [];
+        return this.#openWorkers(coordinator).map((worker) => {
+          const activity = this.#workerActivity(worker);
+          const pending = this.#ports.workerPendingRequests?.(String(worker.id)) ?? [];
+          const hasApproval = pending.some(
+            (item) => item.kind === "permission" || item.kind === "escalation",
+          );
+          const hasQuestion = pending.some((item) => item.kind === "question");
+          const status =
+            worker.completedAt !== undefined
+              ? ("done" as const)
+              : hasApproval
+                ? ("needs-approval" as const)
+                : hasQuestion
+                  ? ("needs-question" as const)
+                  : activity.state === "working"
+                    ? ("running" as const)
+                    : activity.outcome.latestTurnFailed === true
+                      ? ("failed" as const)
+                      : ("completed" as const);
+          const project = this.#ports.readProject(worker.projectId);
+          const updatedAtMs = Date.parse(worker.updatedAt);
+          const safeUpdatedAt = Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now();
+          return {
+            workerId: String(worker.id),
+            workerTitle: worker.title,
+            projectId: String(worker.projectId),
+            projectName: project?.name ?? String(worker.projectId),
+            mode: "checkout" as const,
+            linked: true,
+            grantActive: worker.lifecycle !== "archived",
+            visibleToCaller: true,
+            hostReachable: true,
+            status,
+            summary: pending[0]?.summary ?? describeWorkerOutcome(activity.outcome) ?? status,
+            updatedAtMs: safeUpdatedAt,
+            evidenceKey: `${String(worker.id)}:${status}:${String(safeUpdatedAt)}`,
+          };
+        });
+      },
+      sendToWorker,
     });
   }
 
