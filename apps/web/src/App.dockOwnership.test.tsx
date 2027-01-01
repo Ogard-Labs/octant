@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { resetBrowserCardActivityForTests } from "./threadActivity/browserCardActivity";
+import { loadedBrowserCard } from "./threadActivity/threadBrowserCards.test-support";
 import {
   checkoutShellBootstrap,
   checkoutThreadId,
@@ -384,7 +385,7 @@ describe("dock tool ownership and optional-read suspension", () => {
 
     // The page's card asks for the side panel, which is the thread's in use: the
     // pane is to change first, and the host says no.
-    const card = await within(siblingPane).findByRole("group", { name: "Browser preview" });
+    const card = await loadedBrowserCard(siblingPane);
     await user.click(within(card).getByRole("button", { name: "Open in side panel" }));
     await waitFor(() => expect(refusedCount).toBeGreaterThan(0), { timeout: 5_000 });
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
