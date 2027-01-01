@@ -3748,6 +3748,23 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 164,
+    name: "queue_purge_leftover_sweep",
+    // Purges once left a thread's review comments, notes, goal, plan, to-dos
+    // and requests, and its Code text. Finding them needs a scan SQL cannot
+    // express, so this only queues it; startup runs it once and clears the row
+    // in the same transaction as its erasure. A sweep still queued stays queued.
+    sql: `
+      CREATE TABLE pending_session_sweep_next (
+        sweep TEXT PRIMARY KEY CHECK(sweep IN ('unrecorded-sessions', 'purge-leftovers'))
+      ) STRICT;
+      INSERT INTO pending_session_sweep_next (sweep) SELECT sweep FROM pending_session_sweep;
+      INSERT INTO pending_session_sweep_next (sweep) VALUES ('purge-leftovers');
+      DROP TABLE pending_session_sweep;
+      ALTER TABLE pending_session_sweep_next RENAME TO pending_session_sweep;
+    `,
+  },
+  {
+    version: 165,
     name: "accept_signal_landscape",
     // Changes no table. The theme's application background gains one more scene,
     // Signal as a landscape, that an older build refuses as it did the ones

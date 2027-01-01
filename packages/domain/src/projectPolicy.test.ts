@@ -33,8 +33,10 @@ import {
   changeCodeProjectDesktopRecipe,
   changeWorkProjectDesktopRecipe,
   changeCodeProjectAgentDefaultBranchPush,
+  changeCodeProjectAgentOwnBranchReplace,
   changeCodeProjectAgentMerge,
   codeProjectAgentsMayComment,
+  codeProjectAgentsMayReplaceOwnBranch,
   codeProjectAgentsMayMerge,
   codeProjectAgentsMayUpdateIssues,
   changeCodeProjectDelegatedCode,
@@ -590,6 +592,27 @@ describe("Project creation and lifecycle", () => {
     expect(() => changeCodeProjectAgentDefaultBranchPush(work, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
+  });
+
+  it("lets agents replace their own branch in a checkout Project only once the person chose it", () => {
+    const project = makeProject(ids.code, "0/1", { type: "code" });
+    expect(codeProjectAgentsMayReplaceOwnBranch(undefined)).toBe(false);
+    expect(codeProjectAgentsMayReplaceOwnBranch(project)).toBe(false);
+    const on = changeCodeProjectAgentOwnBranchReplace(project, "enabled", updatedAt);
+    expect(on).toMatchObject({ agentOwnBranchReplace: "enabled", version: 2 });
+    expect(codeProjectAgentsMayReplaceOwnBranch(on)).toBe(true);
+    expect(
+      codeProjectAgentsMayReplaceOwnBranch(
+        changeCodeProjectAgentOwnBranchReplace(on, "disabled", updatedAt),
+      ),
+    ).toBe(false);
+    const work = makeProject(ids.work, "0/1", { type: "work" });
+    for (const change of [
+      () => changeCodeProjectAgentOwnBranchReplace(project, "disabled", updatedAt),
+      () => changeCodeProjectAgentOwnBranchReplace(on, "enabled", updatedAt),
+      () => changeCodeProjectAgentOwnBranchReplace(work, "enabled", updatedAt),
+    ])
+      expect(change).toThrow(ProjectPolicyRejected);
   });
 
   it("lets agents update a checkout Project's linked issues until the person turns it off, keeping the host's own updates off until chosen", () => {

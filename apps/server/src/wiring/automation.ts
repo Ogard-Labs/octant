@@ -29,7 +29,10 @@ import {
   decodeWindowId,
 } from "@octant/contracts";
 import { secretGuardRefusal } from "../process/secretGuard";
-import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
+import {
+  turnArmsWaitUnasked,
+  type TurnsAnsweredElsewhere,
+} from "../automation/turnsAnsweredElsewhere";
 import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
@@ -41,6 +44,7 @@ import {
 } from "../automation/automationAuthorityRevalidation";
 import { randomUUID } from "node:crypto";
 import { Schema } from "effect";
+import { RemoteSessionId } from "@octant/contracts/remote-access";
 import { AutomationFileSources } from "../automation/automationFileSources";
 import {
   prepareAutomationFileDefinition,
@@ -97,7 +101,8 @@ import {
   type FolderThreadAccess,
   type WindowId,
 } from "@octant/contracts";
-import type { ClientPrincipal } from "../clientPrincipal";
+import { createRemoteDevicePrincipal, type ClientPrincipal } from "../clientPrincipal";
+import { REMOTE_AUTHENTICATION_ONLY_CAPABILITY_DIGEST } from "../remote/remoteProtocolService";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
   listRemoteFinishWaitTargets,
@@ -150,7 +155,6 @@ import {
 import { hydrateAutomationProjection } from "../automation/automationProjection";
 import {
   armFinishWaitAsTurn,
-  canArmFinishWaitPrincipal,
   createAutomationRouteHandler,
   type AutomationRouteDependencies,
 } from "../automation/automationRoutes";
@@ -210,6 +214,7 @@ import { webhookSecretCard, type ThreadSecretTurnFacts } from "./threadSecrets";
 import { createHubStateStore } from "../hub/hubStateStore";
 import {
   readDeviceAccessLevel,
+  readDeviceRegistration,
   readDeviceRegistrations,
 } from "../persistence/remoteAccessProjection";
 import { createHostPersonScopes } from "../hostPersonScope";
@@ -257,6 +262,8 @@ import {
   type EventSourceTurn,
 } from "../automation/eventSourceTurn";
 
+const decodeRemoteSessionId = Schema.decodeUnknownSync(RemoteSessionId);
+
 export type AutomationDependencies = {
   readonly workflowEngine?: ScriptedWorkflowEngine | undefined;
   readonly codeRepository?: Pick<ManagedWorktreeRepositoryPort, "observe">;
@@ -266,7 +273,7 @@ export type AutomationDependencies = {
     mode: FolderBoundRoute,
   ) => boolean;
   readonly integrationEventSources: IntegrationEventSourceProvider;
-  /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
+  /** Running turns someone answered from a paired device, and whether that was the host's person. */
   readonly turnsAnsweredElsewhere: Pick<
     TurnsAnsweredElsewhere,
     "answeredElsewhere" | "answeredByAnother"
@@ -2648,44 +2655,62 @@ export function wireAutomation(deps: AutomationDependencies) {
     listFinishWaitTargets,
   };
   const automationRoutes = createAutomationRouteHandler(automationRouteDependencies);
+  // A window here, or a device the person paired at Full access.
+  const hostPersonScopes = createHostPersonScopes({
+    localWindows: () => windowAuthorityStore.listWindowIds(),
+    devices: () => readDeviceRegistrations(persistence.connection),
+    approvedByPerson: deps.personDevices.isPersonDevice,
+    hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
+  });
   // A wait-on-thread an agent sets up outside Strict is armed as its turn's
   // own principal through the same check and command a confirmed card takes.
   // A tool call carries only its scope, so the principal is the local window
-  // that scope names, as its capability authenticates; any other scope (a
-  // paired device's) has no principal here and keeps the card. A window's turn
-  // a paired device has answered or steered keeps the card too: the device's
-  // words may be in the wait, and only the card lets the person confirm them.
+  // that scope names, as its capability authenticates, or the device the person
+  // paired at Full access, as its registration stands now. The wait then names
+  // the device, and revoking or lowering that device stops its run. Any other
+  // scope has no principal here and keeps the card.
   const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined => {
     const authority = automationRouteDependencies.windowAuthorityStore.currentAuthority(windowId);
-    return authority === undefined
+    if (authority !== undefined) {
+      return {
+        kind: "local-window",
+        windowId: String(authority.windowId),
+        capabilityGeneration: authority.generation ?? 0,
+      };
+    }
+    if (!hostPersonScopes.actsAsHostPerson(windowId)) return undefined;
+    const device = readDeviceRegistration(persistence.connection, String(windowId));
+    return device === undefined
       ? undefined
-      : {
-          kind: "local-window",
-          windowId: String(authority.windowId),
-          capabilityGeneration: authority.generation ?? 0,
-        };
+      : createRemoteDevicePrincipal({
+          hostId: device.hostId,
+          deviceId: device.deviceId,
+          credentialGeneration: device.credentialGeneration,
+          origin: device.origin,
+          protocolVersion: device.protocolFloor,
+          capabilityDigest: REMOTE_AUTHENTICATION_ONLY_CAPABILITY_DIGEST,
+          sessionId: decodeRemoteSessionId(randomUUID()),
+          admittedBy: "host-person",
+        });
   };
   // An event source is the person's alone to set up, so an agent's turn sets one
   // up only while that person stands behind the whole turn: a live window or a
   // device they paired at Full access started it, and nobody else answered in it.
   // A message sent into the running turn is the person's too: no other device's
   // is taken (`createPersonSteering`).
-  const eventSourceTurnScopes = createHostPersonScopes({
-    localWindows: () => windowAuthorityStore.listWindowIds(),
-    devices: () => readDeviceRegistrations(persistence.connection),
-    approvedByPerson: deps.personDevices.isPersonDevice,
-    hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
-  });
   const turnSetsUpEventSource = (turn: EventSourceTurn): boolean =>
     turnMaySetUpEventSource(turn, {
-      actsAsHostPerson: eventSourceTurnScopes.actsAsHostPerson,
+      actsAsHostPerson: hostPersonScopes.actsAsHostPerson,
       answeredByAnother: deps.turnsAnsweredElsewhere.answeredByAnother,
     });
   routineProposalService.bindFinishWaitArmer(
     async ({ windowId, ...input }) => {
       const principal = turnPrincipal(windowId);
       if (principal === undefined) {
-        return { status: "not-created", message: "This turn's window is no longer open." };
+        return {
+          status: "not-created",
+          message: "This turn's window or device is no longer connected.",
+        };
       }
       const armed = await armFinishWaitAsTurn(automationRouteDependencies, {
         ...input,
@@ -2702,15 +2727,15 @@ export function wireAutomation(deps: AutomationDependencies) {
                 : "The wait was not set up.",
           };
     },
-    ({ windowId, threadId }) => {
-      if (
-        deps.turnsAnsweredElsewhere.answeredElsewhere(threadId) ||
-        liveTurns.heldToDevice(threadId)
-      )
-        return false;
-      const principal = turnPrincipal(windowId);
-      return principal !== undefined && canArmFinishWaitPrincipal(principal);
-    },
+    ({ windowId, threadId, fullAccess }) =>
+      turnArmsWaitUnasked(
+        { threadId, fullAccess, principal: turnPrincipal(windowId) },
+        {
+          answeredElsewhere: deps.turnsAnsweredElsewhere.answeredElsewhere,
+          answeredByAnother: deps.turnsAnsweredElsewhere.answeredByAnother,
+          heldToDevice: (id) => liveTurns.heldToDevice(id),
+        },
+      ),
   );
   // A routine the person asked a thread for is created at once, paused, as
   // that window's principal through the same draft and command path a

@@ -5954,6 +5954,49 @@ describe("Code project pull-request detail routes", () => {
     expect(executeOperation).toHaveBeenCalledOnce();
   });
 
+  it("takes a branch replacement on the Project's choice only from the person's window or a device paired at Full access", async () => {
+    const executeOperation = vi.fn(async (_windowId, command) => ({
+      kind: "operation-accepted",
+      operationId: command.operationId,
+    }));
+    const route = routeFixture({ executeOperation });
+    const ref = "refs/heads/feature/a";
+    const replace = {
+      kind: "push-git",
+      operationId: "00000000-0000-4000-8000-000000000919",
+      threadId,
+      checkoutId,
+      gitOperationId: "00000000-0000-4000-8000-000000000920",
+      remote: "origin",
+      localRef: ref,
+      remoteRef: ref,
+      expectedHeadOid: "a".repeat(40),
+      expectedStateToken: "b".repeat(64),
+      confirmation: { remote: "origin", refspec: `${ref}:${ref}` },
+      force: { mode: "with-lease", expectedRemoteOid: "c".repeat(40) },
+      authorization: { kind: "standing", allowedBy: "project" },
+    };
+    for (const refusedDevice of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+      { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      const refused = await route(
+        remoteDeviceRequest("/api/code/commands", replace, refusedDevice),
+      );
+      expect(refused?.status).toBe(403);
+    }
+    expect(executeOperation).not.toHaveBeenCalled();
+
+    const paired = remoteDeviceRequest("/api/code/commands", replace, {
+      admittedBy: "host-person",
+    });
+    expect((await route(paired))?.status).toBe(200);
+    expect(executeOperation).toHaveBeenCalledOnce();
+  });
+
   it("serves pull-request actions and action-context to a Full-access device paired by the host's person as that device, and refuses restricted or unproved devices", async () => {
     const actOnProjectPullRequest = vi.fn(async () => ({ status: "done" as const }));
     const context = {

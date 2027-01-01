@@ -143,7 +143,7 @@ mechanisms are:
   | Guarded (Ask first)                      | The person, for anything with effects                                                                                             | On: fresh confirmation after reading outside content; with Strict off, only for the Octant Harness's own tools | Under Strict, Octant's OS confinement plus the provider's; with Strict off, the provider's own where it has one and otherwise none ([matrix](provider-confinement.md#sandbox-and-confinement-matrix)), while the Octant Harness's commands stay in Octant's | Octant's own tool opens and updates pull requests without a card, and asks under Strict; a provider's own command follows the provider's asks; merges unless the person turned the Project's Agents may merge switch off | Ask first in the first-run picker; the fallback where no reviewer can run |
   | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                   | As Guarded                                                                                                     | As Guarded                                                                                                                                                                                                                                                  | As Guarded                                                                                                                                                                                                               | Accept edits in the first-run picker                                      |
   | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](shield.md#octant-shield-1); the person for what it escalates | As Guarded                                                                                                     | As Guarded                                                                                                                                                                                                                                                  | As Guarded, with the reviewer standing in for the person's click                                                                                                                                                         | Auto in the first-run picker, pre-selected                                |
-  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt                                                    | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins                                                                                                             | Opens and updates the pull requests the person asked for, merges unless the person turned Agents may merge off, and force-pushes only as the person asked, or allows on one card                                         | Full access in the first-run picker, never pre-selected                   |
+  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt                                                    | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins                                                                                                             | Opens and updates the pull requests the person asked for, merges unless the person turned Agents may merge off, and force-pushes only as the person asked, or allows on one card or with the Project's own-branch switch | Full access in the first-run picker, never pre-selected                   |
   - **Full access means no sandbox and no prompts,** as in the providers'
     own apps (maintainer decision, 2026-10-31). Per runtime: Claude Code
     runs `permissionMode: "bypassPermissions"`; Codex runs
@@ -172,8 +172,12 @@ mechanisms are:
     2. A force-push and a push to the default branch through Octant's own
        pull-request tool or Octant Harness, and a merge there while the
        Project's "Agents may merge" switch is off. An agent that replaces its
-       own branch after a rebase force-pushes, also with a lease (maintainer
-       decision, 2027-01-01). The switch is on by default,
+       own branch after a rebase force-pushes, also with a lease, and so does
+       one that asks GitHub or GitLab to rebase a branch outside a merge the
+       person allowed (maintainer decisions, 2027-01-01). The Project's
+       "Agents may replace their own branch" switch, off by default, lets
+       Octant's tool replace a branch the thread itself put on the remote
+       with no card ([Pull requests](pull-requests.md)). The merge switch is on by default,
        and with it on an agent merges with no card (maintainer decision,
        2026-12-07). A GitHub or GitLab connector merge follows that switch
        too. Octant's own tool transport refuses the call when the switch
@@ -223,7 +227,7 @@ mechanisms are:
         up what may.
     13. A Codex connector's own question about access to an app
         ([Codex](runtime-codex.md)): the answer can outlast the call, so Full
-        access never gives it. This item and the three after it are a maintainer
+        access never gives it. This item and the four after it are a maintainer
         decision of 2027-01-01.
     14. A connector whose [Agent access](connectors.md#connectors-and-user-added-mcp-servers) the
         person set to **Ask**, and one set to **Allow** when a routine, or
@@ -238,11 +242,17 @@ mechanisms are:
     16. An ask the person turned on themselves, such as **Ask again** for
         pictures and clips, **Ask before using** on a model role, or **Confirm
         automations an agent repeats in its own thread**.
+    17. A picture or clip whose kept provider and model can no longer run,
+        because its profile was turned off or the model was removed: the person
+        named that model, so Octant drops the choice and asks for another
+        instead of picking one. In a turn nobody attends, the call is refused.
 
-    The code still asks in three cases that are not on the list: a connector set
-    to **Allow** in a turn a paired device sent; a wait an agent sets up in a turn
-    that a paired device sent, answered or steered; and a picture or clip whose
-    kept model can no longer run.
+    A connector set to **Allow**, and a wait an agent sets up, ask nothing in a
+    turn that a device the person paired at Full access sent, answered or
+    steered: that device is the person (maintainer decision, 2027-01-01). A
+    device paired below Full access, or one whose approval is not proved, is
+    not. A turn it sent keeps both cards, and a turn it answered keeps the
+    wait's card.
 
     Who is asking is not on the list. A device the host's own person paired
     sets a thread, a Project, or the default to Full access and starts a

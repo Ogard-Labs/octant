@@ -145,6 +145,7 @@ function harness(options: {
   );
   const enqueue = vi.fn(async () => (options.pending === true ? running : finished));
   const stop = vi.fn();
+  const forget = vi.fn();
   const askGenerate = vi.fn(async () => options.answer ?? { status: "cancelled" as const });
   const askSave = vi.fn(async () => ({ status: "video-save" as const }));
   const write = vi.fn(
@@ -191,7 +192,7 @@ function harness(options: {
       askSave,
       remembered: () => options.kept,
       asksAgain: () => options.asksAgain === true,
-      forget: () => undefined,
+      forget,
       fullAccess: () => options.fullAccess === true,
       ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),
       save: { posture: () => options.posture ?? "ask", write },
@@ -209,6 +210,7 @@ function harness(options: {
     quote,
     enqueue,
     stop,
+    forget,
     askGenerate,
     askSave,
     write,
@@ -350,6 +352,17 @@ describe("octant_create_video on the host", () => {
   it("asks again at Full access after the Project drops its video choice", async () => {
     const { call, askGenerate, enqueue } = harness({ fullAccess: true, asksAgain: true });
     await call({ prompt: "A paper boat on a pond" });
+    expect(askGenerate).toHaveBeenCalledOnce();
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("drops a kept model that no longer runs and asks at Full access, instead of picking another", async () => {
+    const { call, askGenerate, enqueue, forget } = harness({
+      fullAccess: true,
+      kept: { profileInstanceId: profileId, modelId: "retired-model" as typeof model.modelId },
+    });
+    await call({ prompt: "A paper boat on a pond" });
+    expect(forget).toHaveBeenCalledOnce();
     expect(askGenerate).toHaveBeenCalledOnce();
     expect(enqueue).not.toHaveBeenCalled();
   });

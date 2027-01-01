@@ -184,7 +184,7 @@ function unrecordedSessionAggregates(
  * exactly as found: repairing them here would hide corruption the verifier
  * must report.
  */
-function eraseAggregates(
+export function eraseAggregates(
   connection: SqliteConnection,
   aggregates: ReadonlyArray<{ readonly aggregateType: string; readonly aggregateId: string }>,
 ): void {

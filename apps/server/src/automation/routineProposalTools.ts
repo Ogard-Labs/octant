@@ -737,6 +737,7 @@ export function createRoutineProposalTools(input: {
           input.proposals.armsFinishWaitUnasked?.({
             windowId: input.windowId,
             threadId: String(input.thread.id),
+            fullAccess: input.readPosture?.() === "full-access",
           }) === true &&
           !routineBeyondTurn() &&
           decideRoutineFromAgent({

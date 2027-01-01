@@ -17,6 +17,7 @@ import {
   type ThreadId,
   type EventActor,
 } from "@octant/contracts";
+import { lostStepCannotBeSettled } from "@octant/domain/checkout-thread-policy";
 import type { Journal } from "../persistence/journal";
 
 export const CHECKOUT_RUNTIME_WORK_UPDATED = "thread.checkout.runtime-work-updated@1";
@@ -123,6 +124,9 @@ export class CheckoutRuntimeWorkRecorder {
    * Settling a record this recorder never opened returns `not-owned`: the work
    * either belongs to a different host process or was never observed starting,
    * and inventing an opening event for it would report work that did not run.
+   *
+   * A step whose answer was lost, and that nothing could settle later, ends
+   * `interrupted` and does not hold the thread, as after a restart.
    */
   settle(input: {
     readonly id: CheckoutRuntimeWorkUnitId;
@@ -130,8 +134,10 @@ export class CheckoutRuntimeWorkRecorder {
     readonly kind: CheckoutRuntimeWorkKind;
     readonly state: CheckoutRuntimeWorkState;
   }): CheckoutRuntimeWorkRecordOutcome {
-    if (!this.#open.has(input.id)) return { status: "not-owned" };
-    return this.#settle(input);
+    const open = this.#open.get(input.id);
+    if (open === undefined) return { status: "not-owned" };
+    const unsettled = input.state === "ambiguous" && lostStepCannotBeSettled(open.remoteStep);
+    return this.#settle(unsettled ? { ...input, state: "interrupted" } : input);
   }
 
   /**
@@ -182,6 +188,7 @@ export class CheckoutRuntimeWorkRecorder {
    * has resolved it. A comment learns its pull request and the prior count of
    * matching comments only after the record opened, and both must be durable
    * before the post, or a crash during the post leaves nothing to settle by.
+   * A push learns only from Git's answer that it made the branch.
    */
   describeRemoteStep(input: {
     readonly id: CheckoutRuntimeWorkUnitId;
@@ -346,6 +353,15 @@ export function checkoutRuntimeWorkPlan(
                 remote: command.remote,
                 remoteRef: command.remoteRef,
                 commitOid: command.expectedHeadOid,
+                ...(command.authorization.kind === "standing" &&
+                command.force?.mode === "with-lease"
+                  ? {
+                      replaced: {
+                        commitOid: command.force.expectedRemoteOid,
+                        allowedBy: command.authorization.allowedBy,
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -444,7 +460,10 @@ export function checkoutRuntimeWorkStateFrom(
     case "pull-request-state":
       switch (result.state) {
         case "unavailable":
-          return "ambiguous";
+          // A code names why Octant or the forge refused, so nothing is left
+          // open. Without one a lost answer cannot be told from a refusal
+          // Octant does not recognise, so the change may be there.
+          return result.failureCode === undefined ? "ambiguous" : "failed";
         case "failed":
           return "failed";
         default:
