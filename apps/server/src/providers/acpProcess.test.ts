@@ -10,6 +10,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -4886,6 +4887,112 @@ process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolV
           }),
         ),
       ).resolves.toMatchObject({ category: "unavailable" });
+
+      // 4) Deleting a cached runtime evicts the cache entry and re-unpacks.
+      rmSync(join(isolatedHome, "runtime"), { recursive: true, force: true });
+      expect(existsSync(join(isolatedHome, "runtime", hash, "node", "bin", "node"))).toBe(false);
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: hop0,
+          profileHome: isolatedHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: true,
+        }),
+      );
+      expect(existsSync(join(isolatedHome, "runtime", hash, "node", "bin", "node"))).toBe(true);
     },
+    15_000,
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "rejects failed upgrade unpacks even with an older verified runtime on disk and retries uncached attempts",
+    async () => {
+      const target = fixture(grok);
+      const downloadsDir = join(target.canonicalRoot, "upgrade-downloads");
+      mkdirSync(downloadsDir, { recursive: true });
+      const upgradeHome = join(target.canonicalRoot, "upgrade-isolated", ".grok");
+      const oldHashDir = join(upgradeHome, "runtime", "b".repeat(64));
+      const oldNode = join(oldHashDir, "node", "bin", "node");
+      mkdirSync(dirname(oldNode), { recursive: true });
+      writeFileSync(oldNode, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const oldTime = new Date(Date.now() - 60_000);
+      utimesSync(oldNode, oldTime, oldTime);
+      utimesSync(oldHashDir, oldTime, oldTime);
+
+      const upgradeCrashBinary = join(downloadsDir, "upgrade-crash-grok");
+      writeFileSync(
+        upgradeCrashBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "crash-attempts.txt"), "x");
+process.exit(71);
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          failureOf(
+            ensureGrokRuntimeUnpacked({
+              binaryPath: upgradeCrashBinary,
+              profileHome: upgradeHome,
+              inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+              createProfileHome: false,
+            }),
+          ),
+        ).resolves.toMatchObject({ category: "unavailable" });
+      }
+      expect(readFileSync(join(upgradeHome, "crash-attempts.txt"), "utf8")).toBe("xx");
+
+      const upgradeTimeoutBinary = join(downloadsDir, "upgrade-timeout-grok");
+      writeFileSync(
+        upgradeTimeoutBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "timeout-attempts.txt"), "x");
+setTimeout(() => {}, 10_000);
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          failureOf(
+            ensureGrokRuntimeUnpacked({
+              binaryPath: upgradeTimeoutBinary,
+              profileHome: upgradeHome,
+              inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+              createProfileHome: false,
+              timeoutMs: 800,
+            }),
+          ),
+        ).resolves.toMatchObject({ category: "unavailable" });
+      }
+      expect(readFileSync(join(upgradeHome, "timeout-attempts.txt"), "utf8")).toBe("xx");
+
+      const upgradeReuseBinary = join(downloadsDir, "upgrade-reuse-grok");
+      writeFileSync(
+        upgradeReuseBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "reuse-attempts.txt"), "x");
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await Effect.runPromise(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: upgradeReuseBinary,
+            profileHome: upgradeHome,
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: false,
+          }),
+        );
+      }
+      expect(readFileSync(join(upgradeHome, "reuse-attempts.txt"), "utf8")).toBe("x");
+    },
+    15_000,
   );
 });

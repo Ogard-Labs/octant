@@ -344,8 +344,10 @@ function bundledNodeDaemonSeatbeltRules(
   return rules;
 }
 
-function needsGrokRuntimePreUnpack(binaryPath: string, profileHome: string): boolean {
-  const verified = discoverVerifiedGrokRuntimeNodes(profileHome);
+function needsGrokRuntimePreUnpack(
+  binaryPath: string,
+  verified: ReadonlyArray<VerifiedGrokRuntimeNode>,
+): boolean {
   if (verified.length === 0) return true;
   try {
     const binaryMtime = statSync(realpathSync(binaryPath)).mtimeMs;
@@ -379,11 +381,15 @@ export function ensureGrokRuntimeUnpacked(input: {
         mkdirSync(canonicalHome, { recursive: true, mode: 0o700 });
       }
       if (!existsSync(canonicalHome)) return;
-      if (!needsGrokRuntimePreUnpack(input.binaryPath, canonicalHome)) return;
+      const verifiedBefore = discoverVerifiedGrokRuntimeNodes(canonicalHome);
+      if (!needsGrokRuntimePreUnpack(input.binaryPath, verifiedBefore)) return;
       const realBinary = realpathSync(input.binaryPath);
       const binaryStat = statSync(realBinary);
       const cacheKey = `${realBinary}:${String(binaryStat.mtimeMs)}:${String(binaryStat.size)}:${canonicalHome}`;
-      if (unpackedGrokRuntimes.has(cacheKey)) return;
+      if (unpackedGrokRuntimes.has(cacheKey)) {
+        if (verifiedBefore.length > 0) return;
+        unpackedGrokRuntimes.delete(cacheKey);
+      }
 
       const binaryChainDirs = symlinkChainDirectories(input.binaryPath);
       const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-grok-unpack-")));
@@ -410,7 +416,6 @@ export function ensureGrokRuntimeUnpacked(input: {
         const outcome = await new Promise<{
           readonly answeredInitialize: boolean;
           readonly spawnError: boolean;
-          readonly exitCode: number | null;
         }>((resolveUnpack) => {
           const child = spawn(launch.command, [...launch.args], {
             cwd: scratch,
@@ -435,15 +440,12 @@ export function ensureGrokRuntimeUnpacked(input: {
           let settled = false;
           let answeredInitialize = false;
           let spawnError = false;
-          let exitCode: number | null = null;
           let buffer = "";
           const finish = () => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
-            void terminator().finally(() =>
-              resolveUnpack({ answeredInitialize, spawnError, exitCode }),
-            );
+            void terminator().finally(() => resolveUnpack({ answeredInitialize, spawnError }));
           };
           const timer = setTimeout(finish, input.timeoutMs ?? GROK_RUNTIME_UNPACK_TIMEOUT_MS);
           timer.unref?.();
@@ -458,8 +460,7 @@ export function ensureGrokRuntimeUnpacked(input: {
             spawnError = true;
             finish();
           });
-          child.once("exit", (code) => {
-            exitCode = code;
+          child.once("exit", () => {
             finish();
           });
           try {
@@ -476,12 +477,13 @@ export function ensureGrokRuntimeUnpacked(input: {
             finish();
           }
         });
+        if (outcome.spawnError || !outcome.answeredInitialize) {
+          throw new Error("Grok Build runtime unpack failed before completing initialize.");
+        }
         const unpackedNodes = discoverVerifiedGrokRuntimeNodes(canonicalHome);
         if (unpackedNodes.length === 0) {
           throw new Error(
-            outcome.answeredInitialize
-              ? "Grok Build runtime unpack finished without producing a verified Node runtime."
-              : "Grok Build runtime unpack failed before completing initialize.",
+            "Grok Build runtime unpack finished without producing a verified Node runtime.",
           );
         }
         unpackedGrokRuntimes.add(cacheKey);
