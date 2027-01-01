@@ -11,7 +11,7 @@ export { useNewTodoShortcut } from "./useNewTodoShortcut";
 
 /**
  * New to-do over whatever page is in front: the same quick add line as the
- * To-dos page, closed once the to-do is on the list.
+ * Notebook page, closed once the to-do is on the list.
  */
 export function TodoQuickAddDialog(props: {
   readonly open: boolean;
@@ -20,7 +20,7 @@ export function TodoQuickAddDialog(props: {
   readonly onClose: () => void;
   /** This host's own id, which names its Projects. */
   readonly thisHostId?: StableHostId;
-  /** When the list host cannot be reached, hold the draft locally like the To-dos page does. */
+  /** When the list host cannot be reached, hold the draft locally like the Notebook page does. */
   readonly readOnly?: boolean;
   readonly listKey?: string;
 }) {

@@ -25,7 +25,7 @@ const WORDS: HostListWords = {
   unavailable: "To-dos are not available.",
 };
 
-/** The person's to-do list on this host, shared by the sidebar badge and the To-dos page. */
+/** The person's to-do list on this host, shared by the sidebar badge and the Notebook page. */
 export function useTodoList(
   client: TodoClient | undefined,
   /** The host's to-do change count; a new value reads the list again. */

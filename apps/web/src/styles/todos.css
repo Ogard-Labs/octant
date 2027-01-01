@@ -569,6 +569,13 @@
   margin-inline-start: auto;
 }
 
+/* Where one line cannot hold them all, the switch has the next, under Filter. */
+@container surface-head (width < max(440px, 27.5rem)) {
+  .surface-tools:has(> .todos-page-views) {
+    flex-wrap: wrap;
+  }
+}
+
 .notes-page__reading {
   margin-inline: var(--oct-surface-gutter);
 }
