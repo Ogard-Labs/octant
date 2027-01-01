@@ -152,6 +152,27 @@ describe("TurnActions", () => {
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "voice", setting: "synthesis" });
   });
 
+  it("disables Change voice without calling speak when Settings cannot be opened", () => {
+    const disabledInstance = { ...speechTestInstances()[0]!, enabled: false };
+    const { client, synthesize } = fakeSpeechClient();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={[disabledInstance as never]}
+        settings={speechTestSettings({ synthesis: true })}
+      >
+        <TurnActions copyValue="A spoken reply." latest outcome="completed" />
+      </SpeechCapabilityProvider>,
+    );
+
+    const button = screen.getByRole("button", {
+      name: /Change voice — The chosen provider is disabled/i,
+    });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(synthesize).not.toHaveBeenCalled();
+  });
+
   it("keeps Stop reading clickable and pauses audio if the provider becomes unavailable mid-playback", async () => {
     class FakeAudio {
       static instances: Array<FakeAudio> = [];

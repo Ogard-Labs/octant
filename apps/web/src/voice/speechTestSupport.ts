@@ -10,7 +10,7 @@ export function speechTestInstances(): ReadonlyArray<ProviderInstance> {
   return [
     {
       id: SPEECH_TEST_INSTANCE_ID as never,
-      displayName: "Speech host",
+      displayName: "Speech endpoint",
       enabled: true,
       environmentPolicy: "inherit-host",
       version: 1 as never,
