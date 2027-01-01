@@ -220,6 +220,28 @@ describe("the list beside the open one", () => {
     expect(host.view().notes).toHaveLength(0);
   });
 
+  it("deletes one again that another window's first save brings to the host later", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost();
+    const { title, text: words, projects, tags } = fixtureNote(1);
+    const saving = { id: noteId(1), kind: "note", title, text: words, projects, tags };
+    const changedAt = new Date().toISOString();
+    localStorage.setItem(
+      `octant.notes.unsaved.v1:${listKey}:${noteId(1)}:other`,
+      JSON.stringify({ ...saving, sent: [{ title, text: words }], steps: { other: 1 }, changedAt }),
+    );
+    const { rerender } = render(<Page host={host} />);
+    act(() => screen.getByRole("option", { name: /^Note 1/ }).focus());
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    await waitFor(() => expect(host.change).toHaveBeenCalledTimes(1));
+    const { id: noteIdNow, kind: noteKind, ...added } = saving;
+    host.apply({ kind: "add-saved-note", noteId: noteIdNow, noteKind, ...added });
+    rerender(<Page host={host} revision={1} />);
+    await waitFor(() => expect(host.view().notes).toHaveLength(0));
+    expect(screen.getByText("No notes yet")).toBeVisible();
+  });
+
   it("is searched in titles, texts and tags, and says when nothing matches", async () => {
     const user = userEvent.setup();
     render(

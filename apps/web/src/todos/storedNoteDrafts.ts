@@ -16,6 +16,8 @@ export class StoredNoteDrafts {
   readonly #prefix: string;
   readonly #writer: string;
   readonly #window: NoteWindow;
+  /** The notes this window has words of here, by its own account. */
+  readonly #own = new Set<string>();
 
   constructor(listKey: string, writer: string, window: NoteWindow) {
     this.#prefix = `${NOTE_DRAFTS_STORAGE}${listKey}:`;
@@ -23,15 +25,18 @@ export class StoredNoteDrafts {
     this.#window = window;
   }
 
-  /** Tells what another window puts in its place, and when it takes out one: its own, or this window's. */
+  /**
+   * Tells what another window puts in its place, and when it takes one out. By then
+   * this window's may have gone too, so that is told of every note it has words of.
+   */
   follow(hear: {
     readonly put: (theirs: NoteDraft) => void;
     readonly takenOut: (id: string, own: boolean) => void;
   }): void {
     this.#window.addEventListener("storage", ({ key, newValue }) => {
       if (!key?.startsWith(this.#prefix)) return;
-      const [id = "", writer] = key.slice(this.#prefix.length).split(":");
-      if (newValue === null) return hear.takenOut(id, writer === this.#writer);
+      const [id = ""] = key.slice(this.#prefix.length).split(":");
+      if (newValue === null) return hear.takenOut(id, this.#own.has(id));
       const theirs = draftFrom(newValue);
       // This window may have taken it out again before it hears of it.
       if (theirs !== undefined && (isOver(theirs) || this.#there(key))) hear.put(theirs);
@@ -83,11 +88,13 @@ export class StoredNoteDrafts {
     const older = this.#theirs(draft.id)
       .filter(([, theirs]) => holds(draft, theirs) && (over || !holds(theirs, draft)))
       .map(([key]) => key);
+    if (over) this.#own.delete(draft.id);
     if (over && older.length === 0 && !this.has(draft.id)) return true;
     try {
       const { localStorage } = this.#window;
       try {
         localStorage.setItem(own, JSON.stringify(draft));
+        if (!over) this.#own.add(draft.id);
       } catch (error) {
         if (!over) throw error;
       }
@@ -100,6 +107,7 @@ export class StoredNoteDrafts {
 
   /** All this window wrote is in what another one has, or is over. */
   takeOut(id: string): void {
+    this.#own.delete(id);
     try {
       this.#window.localStorage.removeItem(this.#key(id));
     } catch {

@@ -331,7 +331,8 @@ A to-do may be started again; each start adds a link.
   much to take out before it can be saved.
 - **Saving.** A note or prompt saves by itself: when the person opens another,
   leaves the view or the page or turns to another window, and ten seconds after
-  the last key. One with no title goes by its first line, or by Note or Prompt
+  the last key. Its tags and Projects are saved at once, or with the first words
+  of a new one. One with no title goes by its first line, or by Note or Prompt
   where no line has words, and its text stays whole. A prompt waits for its text
   and says so. An empty one is never saved, and nothing is deleted for being
   emptied: a new one is gone when it is left, and one that was saved, or sent to
@@ -357,10 +358,11 @@ A to-do may be started again; each start adds a link.
   place has the focus as a whole, so what is typed on lands in no other note.
 - **Deleting one** puts the focus on the row beside it, or on New when none is
   left. It waits for a first save still on its way, which would bring the note
-  back. If the list host does not take it, the note is back with what was being
-  written in it, and that is saved. It is opened again only while the focus is
-  where the deletion left it. Otherwise a line over the list names it and says
-  why, and the person writes on where they are.
+  back, and is sent again when another window's comes later. If the list host does
+  not take it, the note is back with what was being written in it, and that is
+  saved. It is opened again only while the focus is where the deletion left it.
+  Otherwise a line over the list names it and says why, and the person writes on
+  where they are.
 - **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
   new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
   and text, in the message box. The draft has no source and the thread no link

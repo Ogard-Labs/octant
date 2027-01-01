@@ -217,23 +217,49 @@ export function NotesView(
   }>();
   const [deleting, setDeleting] = useState<NoteRow>();
 
-  const send = async (id: string, command: SavedNoteCommand): Promise<boolean> => {
-    const outcome = await change(command);
-    // One deleted elsewhere already is as gone as it was asked to be.
-    const gone =
-      command.kind === "delete-saved-note" &&
-      outcome.status === "refused" &&
-      outcome.refusal.reason === "not-found";
-    const message =
-      gone || outcome.status === "saved"
-        ? undefined
-        : outcome.status === "refused"
-          ? outcome.refusal.message
-          : outcome.message;
-    const asked = command.kind === "delete-saved-note" ? "deleted" : "changed";
-    setProblem(message === undefined ? undefined : { id, asked, message });
-    return message === undefined;
-  };
+  const send = useCallback(
+    async (id: string, command: SavedNoteCommand): Promise<boolean> => {
+      const outcome = await change(command);
+      // One deleted elsewhere already is as gone as it was asked to be.
+      const gone =
+        command.kind === "delete-saved-note" &&
+        outcome.status === "refused" &&
+        outcome.refusal.reason === "not-found";
+      const message =
+        gone || outcome.status === "saved"
+          ? undefined
+          : outcome.status === "refused"
+            ? outcome.refusal.message
+            : outcome.message;
+      const asked = command.kind === "delete-saved-note" ? "deleted" : "changed";
+      setProblem(message === undefined ? undefined : { id, asked, message });
+      return message === undefined;
+    },
+    [change],
+  );
+
+  /** Those whose deletion the host has not answered. */
+  const erasing = useRef(new Set<string>());
+  const erase = useCallback(
+    async (id: string): Promise<boolean> => {
+      erasing.current.add(id);
+      const gone = await send(
+        id,
+        decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: id }),
+      );
+      erasing.current.delete(id);
+      if (!gone) setDeleted((ids) => new Set([...ids].filter((each) => each !== id)));
+      return gone;
+    },
+    [send],
+  );
+  // The first save of one can come to the host after its deletion, from another window.
+  useEffect(() => {
+    for (const note of view?.notes ?? []) {
+      const id = String(note.id);
+      if (deleted.has(id) && !erasing.current.has(id)) void erase(id);
+    }
+  }, [deleted, erase, view]);
 
   const choose = useCallback((id: string) => {
     // What is said of this one is read in it, and what was said of another is over.
@@ -302,16 +328,12 @@ export function NotesView(
     const stayed = moveOff(row.id);
     drafts.drop(row.id);
     if (note === undefined && (now === undefined || !mayBeOnHost(now.draft))) return;
+    erasing.current.add(row.id);
     setDeleted((ids) => new Set(ids).add(row.id));
     // A first save still on its way would bring it back if the deletion overtook it.
     if (note === undefined) await drafts.answered(row.id);
-    const gone = await send(
-      row.id,
-      decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: row.id }),
-    );
-    if (gone) return;
+    if (await erase(row.id)) return;
     // Still there: what was being written in it is, too.
-    setDeleted((ids) => new Set([...ids].filter((id) => id !== row.id)));
     if (now !== undefined && !now.kept) drafts.putBack(now);
     // Opened again only if the person waits where the deletion left them.
     if (!stayed()) return;

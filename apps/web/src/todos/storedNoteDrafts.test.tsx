@@ -41,25 +41,44 @@ it("gives the words that were written on top of others, whatever the clock said"
   for (const texts of found(draft("one"), last)) expect(texts).toEqual([last]);
 });
 
-it("hears of words that were taken out again by then only that they are over", () => {
+/** The storage of one window, and another window's entry for the note as it hears of it. */
+function hearing() {
   const { localStorage } = fakeDevice().open();
   const listeners: Array<(event: StorageEvent) => void> = [];
-  const addEventListener = (_type: string, listener: (event: StorageEvent) => void) =>
-    void listeners.push(listener);
-  const heard: string[] = [];
-  new StoredNoteDrafts("list", "here", { localStorage, addEventListener }).follow({
-    put: ({ text }) => heard.push(text),
-    takenOut: () => undefined,
+  const stored = new StoredNoteDrafts("list", "here", {
+    localStorage,
+    addEventListener: (_type, listener) => void listeners.push(listener),
   });
-  for (const each of [draft("one"), draft("start")])
-    for (const listen of listeners)
-      listen(
-        new StorageEvent("storage", {
-          key: `octant.notes.unsaved.v1:list:${each.id}:away`,
-          newValue: JSON.stringify(each),
-        }),
-      );
+  const key = `octant.notes.unsaved.v1:list:${noteId(1)}:away`;
+  const tell = (theirs: NoteDraft | undefined) => {
+    const newValue = theirs === undefined ? null : JSON.stringify(theirs);
+    for (const listen of listeners) listen(new StorageEvent("storage", { key, newValue }));
+  };
+  return { stored, tell };
+}
+
+it("hears of words that were taken out again by then only that they are over", () => {
+  const { stored, tell } = hearing();
+  const heard: string[] = [];
+  stored.follow({ put: ({ text }) => heard.push(text), takenOut: () => undefined });
+  tell(draft("one"));
+  tell(draft("start"));
   expect(heard).toEqual(["start"]);
+});
+
+it("says that its own words may be gone only while it has some", () => {
+  const { stored, tell } = hearing();
+  const heard: boolean[] = [];
+  stored.follow({ put: () => undefined, takenOut: (_id, own) => heard.push(own) });
+  tell(undefined);
+  stored.put(draft("one"));
+  tell(undefined);
+  stored.takeOut(noteId(1));
+  tell(undefined);
+  stored.put(draft("one"));
+  stored.put(draft("start"));
+  tell(undefined);
+  expect(heard).toEqual([false, true, false, false]);
 });
 
 it("gives two copies of the same words as one, with the later base and every try on it", () => {

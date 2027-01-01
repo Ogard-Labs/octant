@@ -14,6 +14,7 @@ import {
   NOTE_HOST,
   noteId,
 } from "./savedNotes.test-fixtures";
+import type { NoteWindow } from "./storedNoteDrafts";
 
 /** Drafts for one list over a host, as the page of one window connects them. */
 function over(
@@ -376,6 +377,7 @@ describe("words the host does not have", () => {
     const { drafts, note, device, elsewhere, rewrite, read } = over();
     drafts.write(noteId(1), { title: "Shopping ", text: "Milk" }, note());
     await drafts.save(noteId(1));
+    await vi.advanceTimersByTimeAsync(60_000);
     // Still there to go on from, and nothing a later window would find unsaved.
     expect(drafts.held().get(noteId(1))).toMatchObject({
       draft: { title: "Shopping " },
@@ -585,6 +587,34 @@ describe("where one belongs, after an answer that was lost", () => {
   );
 });
 
+describe("where a new one belongs", () => {
+  it("is where it was put while its first save was out", async () => {
+    const { drafts, type, holdAnswer, host } = over(fakeNoteHost());
+    const id = drafts.begin("note");
+    type("First", id);
+    const answer = holdAnswer();
+    void drafts.save(id);
+    drafts.place(id, { tags: ["trip"] });
+    await answer();
+    expect(host.view().notes).toMatchObject([{ text: "First", tags: ["trip"] }]);
+  });
+
+  it("is where it was put here, also when its words are kept over another device's", async () => {
+    const { drafts, loseAnswer, rewrite, read, type, elsewhere, host } = over(fakeNoteHost());
+    const id = drafts.begin("note");
+    type("First", id);
+    loseAnswer();
+    await drafts.save(id);
+    drafts.place(id, { tags: ["trip"] });
+    rewrite("From the phone", id);
+    read();
+    expect(elsewhere(id)).toBe("changed");
+    drafts.keepMine(id);
+    await settled();
+    expect(host.view().notes).toMatchObject([{ text: "First", tags: ["trip"] }]);
+  });
+});
+
 describe("two windows on this device", () => {
   /** Both on one list, each told at once what the other writes. */
   function two(host = fakeNoteHost([fixtureNote(1)])) {
@@ -634,6 +664,78 @@ describe("two windows on this device", () => {
     expect(unsaved()).toEqual([true, true]);
     await other.drafts.save(noteId(1));
     expect(other.note().text).toBe("half and whole");
+  });
+
+  it("save a new one that one of them tags after the other could not save it", async () => {
+    const { one, other, device, host } = two(fakeNoteHost());
+    const id = one.drafts.begin("note");
+    one.type("Pack", id);
+    one.drafts.connect(one.change, false);
+    device.tell();
+    other.drafts.place(id, { tags: ["trip"] });
+    device.tell();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(host.view().notes).toMatchObject([{ text: "Pack", tags: ["trip"] }]);
+  });
+
+  it("call no words unsaved that the other writes while a save of one fails", async () => {
+    const { one, other, device } = two();
+    one.type("one");
+    const answer = one.holdAnswer("failed");
+    void one.drafts.save(noteId(1));
+    device.tell();
+    other.type("one and two");
+    device.tell();
+    await answer();
+    expect(one.drafts.held().get(noteId(1))).toMatchObject({
+      draft: { text: "one and two" },
+      unsaved: false,
+    });
+  });
+
+  it("both say so when words one took back come to the host after that", async () => {
+    const { one, other, device, host } = two();
+    one.type("mine");
+    const arrives = Promise.withResolvers<void>();
+    one.change.mockImplementationOnce(async (command) => {
+      await arrives.promise;
+      host.apply(command);
+      return { status: "saved", view: host.view() };
+    });
+    void one.drafts.save(noteId(1));
+    device.tell();
+    other.type("The words of 1");
+    const answer = other.holdAnswer();
+    void other.drafts.save(noteId(1));
+    device.tell();
+    arrives.resolve();
+    await settled();
+    device.tell();
+    await answer();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(host.view().notes).toMatchObject([{ text: "mine" }]);
+    for (const { drafts } of [one, other])
+      expect(drafts.held().get(noteId(1))).toMatchObject({
+        draft: { text: "The words of 1" },
+        unsaved: true,
+      });
+  });
+
+  it("keep what one writes though its place is gone before it hears who took it out", () => {
+    const { localStorage } = fakeDevice().open();
+    const listeners: Array<(event: StorageEvent) => void> = [];
+    const window: NoteWindow = {
+      localStorage,
+      addEventListener: (_type, listener) => void listeners.push(listener),
+    };
+    const { drafts, type } = over(undefined, { open: () => window, tell: () => undefined });
+    type("mine");
+    const key = localStorage.key(0) ?? "";
+    localStorage.removeItem(key);
+    for (const listen of listeners)
+      listen(new StorageEvent("storage", { key: `${key}-other`, newValue: null }));
+    expect(drafts.held().get(noteId(1))?.draft.text).toBe("mine");
+    expect(localStorage.key(0)).toBe(key);
   });
 
   it("call what the other left unsaved after giving way to it with words taken back", async () => {

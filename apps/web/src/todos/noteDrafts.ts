@@ -112,7 +112,6 @@ export class NoteDrafts {
       // The window that wrote it may be in the middle of it.
       const left = Date.now() - Date.parse(draft.changedAt) >= LEFT_MS;
       this.#set(id, this.#asked(foundHere(draft, left)));
-      if (!left) this.#waitFor(id);
     }
   }
 
@@ -174,7 +173,7 @@ export class NoteDrafts {
     if (held === undefined || held.draft.base !== undefined) return false;
     const { draft } = held;
     const placed = mayBeOnHost(draft) ? { placed: { ...draft.placed, ...places } } : {};
-    this.#put({ ...held, draft: this.#changed(draft, { ...places, ...placed }) });
+    this.#put({ ...held, draft: this.#changed(draft, { ...places, ...placed }), written: true });
     return true;
   }
 
@@ -250,7 +249,7 @@ export class NoteDrafts {
       held.elsewhere === "deleted"
         ? // A deleted one never comes back under its own name.
           { ...words, id: crypto.randomUUID(), sent: [] }
-        : this.#changed(note === undefined ? held.draft : onto(held.draft, note), { steps });
+        : this.#changed(note === undefined ? held.draft : this.#onto(held.draft, note), { steps });
     this.#put({ ...settledElsewhere(held), draft, unsaved: false });
     if (draft.id !== id) this.drop(id);
     void this.save(draft.id);
@@ -325,10 +324,13 @@ export class NoteDrafts {
       return this.#match(id, noteIn(view, id));
     }
     const { problem: _problem, ...answered } = now;
-
     if (outcome.status === "saved") return this.#keep(answered, sent, outcome.view);
+
+    // What another window has written on top of it is for that one to save.
+    const own = answered.written || holds(sent, answered.draft);
+    const unsaved = answered.unsaved || own;
     if (outcome.status === "failed") {
-      this.#put({ ...answered, unsaved: true });
+      this.#put({ ...answered, unsaved });
       // A list that came while the save was out may hold it, or other words.
       return this.#match(id);
     }
@@ -337,8 +339,8 @@ export class NoteDrafts {
     this.#put({
       ...answered,
       draft: { ...answered.draft, sent: triesAfter(answered.draft, sent) },
-      unsaved: true,
-      ...(stale ? {} : { problem: message }),
+      unsaved,
+      ...(stale || !own ? {} : { problem: message }),
     });
     if (list !== undefined) this.reconcile(list);
     if (reason === "not-found") return this.#gone(id);
@@ -347,9 +349,9 @@ export class NoteDrafts {
     this.#match(id);
     // They were its own, from a save whose answer was lost. What was written since goes on
     // top, but not what another window is in the middle of.
-    const own = this.#held.get(id);
-    if (!again || own === undefined || own.elsewhere !== undefined) return;
-    if (own.written || holds(sent, own.draft)) await this.#send(own, false);
+    const left = this.#held.get(id);
+    if (!again || left === undefined || left.elsewhere !== undefined) return;
+    if (left.written || holds(sent, left.draft)) await this.#send(left, false);
   }
 
   /** The host took `sent`. What was written since goes on top of it. */
@@ -362,9 +364,8 @@ export class NoteDrafts {
     const { base } = held.draft;
     // Another window has saved more on top of it since.
     if (base !== undefined && base.version > note.version) return this.#put(held);
-    this.#placeAgain(held.draft, note);
     const tries = whole ? [] : triesAfter(held.draft, sent);
-    const draft = onto({ ...held.draft, sent: tries }, note);
+    const draft = this.#onto({ ...held.draft, sent: tries }, note);
     if ((whole || isSaved(draft)) && mayRetitle(draft, note))
       return this.#end({ ...draft, title: note.title, text: note.text });
     this.#put({ ...held, draft, unsaved: !whole && !held.written && held.unsaved });
@@ -385,8 +386,7 @@ export class NoteDrafts {
       const asked = { unsaved: true, elsewhere: "changed" } as const;
       return this.#set(id, { ...settledElsewhere(held), ...asked }, unstored);
     }
-    if (base === undefined) this.#placeAgain(draft, note);
-    const next = onto(draft, note);
+    const next = this.#onto(draft, note);
     if (isSaved(next) && mayRetitle(draft, note))
       return this.#end({ ...next, title: note.title, text: note.text });
     const now = {
@@ -406,9 +406,12 @@ export class NoteDrafts {
     this.#set(id, { ...settledElsewhere(held), ...asked }, held.unstored);
   }
 
-  /** Placed here while its first save was out, or after the answer to it was lost. */
-  #placeAgain({ id: noteId, placed }: NoteDraft, note: HostNote): void {
-    const { projects, tags } = placed ?? {};
+  /**
+   * The draft on the note the host now holds. That is put where this one was put while
+   * its first save was out, or after the answer to it was lost.
+   */
+  #onto(draft: NoteDraft, note: HostNote): NoteDraft {
+    const { id: noteId, placed: { projects, tags } = {} } = draft;
     const keys = (links: ReadonlyArray<TodoProjectLink>) => links.map(projectKey).join("\n");
     if (projects !== undefined && keys(projects) !== keys(note.projects))
       void this.#change?.(
@@ -416,6 +419,7 @@ export class NoteDrafts {
       );
     if (tags !== undefined && tags.join("\n") !== note.tags.join("\n"))
       void this.#change?.(decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags }));
+    return onto(draft, note);
   }
 
   /** What this window now has of it, in storage too. */
@@ -474,7 +478,6 @@ export class NoteDrafts {
     const settled = { ...settledElsewhere(held), unsaved: false };
     this.#set(id, this.#asked(held.elsewhere === "changed" ? settled : held), held.unstored);
     this.#match(id);
-    if (!held.written) this.#waitFor(id);
   }
 
   /** The window that wrote it saves it. If that one is gone or cannot, this one offers to. */
@@ -488,8 +491,8 @@ export class NoteDrafts {
 
   /**
    * Another window of this device wrote, saved or dropped one of the same list.
-   * Hearing of it puts no words of another window in storage, so windows never
-   * answer each other without end.
+   * Its words are put in storage from here only on a later version of the host's,
+   * so windows never answer each other without end.
    */
   readonly #hear = (theirs: NoteDraft): void => {
     const { id, base } = theirs;
@@ -521,6 +524,7 @@ export class NoteDrafts {
   };
 
   #set(id: string, held: Held | undefined, unstored = false): void {
+    const before = this.#held.get(id);
     const next = new Map(this.#held);
     const saving = this.#out.has(id);
     if (held === undefined) next.delete(id);
@@ -528,10 +532,15 @@ export class NoteDrafts {
     this.#held = next;
     // Only what was written here is saved without being asked for, and not past a choice.
     // Once that is made, or a deletion has failed, it is saved like anything just written.
+    // Of other words the page says that they are not saved, once they have rested.
     const open = held !== undefined && !held.kept && held.elsewhere === undefined;
     if (!open) this.#stopTimer(id);
     if (!open || !held.written) this.#again.delete(id);
-    else if (!saving && !this.#timers.has(id)) this.#saveRested(id);
+    const timed = this.#timers.has(id) && before?.written === held?.written;
+    if (open && !saving && !timed) {
+      if (held.written) this.#saveRested(id);
+      else if (!held.unsaved && !isOver(held.draft)) this.#waitFor(id);
+    }
     for (const listener of this.#listeners) listener();
   }
 
