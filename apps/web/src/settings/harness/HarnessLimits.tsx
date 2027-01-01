@@ -1,0 +1,120 @@
+import {
+  DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES,
+  DEFAULT_HARNESS_COMMAND_SECONDS,
+  DEFAULT_HARNESS_MODEL_SILENCE_SECONDS,
+  DEFAULT_HARNESS_REQUEST_TRIES,
+  MAX_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  MAX_HARNESS_COMMAND_SECONDS_SETTING,
+  MAX_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+  MAX_HARNESS_REQUEST_TRIES_SETTING,
+  MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  MIN_HARNESS_COMMAND_SECONDS_SETTING,
+  MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+  type OctantHarnessSettings,
+} from "@octant/contracts/shell";
+import { OctantNumberStepper } from "../../ui/base/OctantNumberStepper";
+import { SettingRow, SettingsSection } from "../primitives";
+
+interface HarnessLimit {
+  readonly key: Exclude<keyof OctantHarnessSettings, "enabled">;
+  readonly id: string;
+  readonly label: string;
+  /** One sentence: what the number counts. */
+  readonly description: string;
+  readonly more: string;
+  readonly suffix?: string;
+  /** The unit in words, for the field's spoken name. */
+  readonly unit?: string;
+  readonly defaultValue: number;
+  readonly min: number;
+  readonly max: number;
+}
+
+const LIMITS: ReadonlyArray<HarnessLimit> = [
+  {
+    key: "modelSilenceSeconds",
+    id: "harness-model-silence",
+    label: "Wait for a silent model",
+    description: "How long a model may send nothing before Octant gives up on the request.",
+    more: "Anything the model sends starts the wait again, so a long answer isn't cut short. A request given up before its answer began is sent again, as many times as you allow below. A model on your own computer may need longer to load.",
+    suffix: "s",
+    unit: "seconds",
+    defaultValue: DEFAULT_HARNESS_MODEL_SILENCE_SECONDS,
+    min: MIN_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+    max: MAX_HARNESS_MODEL_SILENCE_SECONDS_SETTING,
+  },
+  {
+    key: "requestTries",
+    id: "harness-request-tries",
+    label: "Tries when a service is busy",
+    description: "How many times a request is sent before a busy service ends the turn.",
+    more: "The first time counts. Octant waits a little longer before each new try, or as long as the service asks for.",
+    defaultValue: DEFAULT_HARNESS_REQUEST_TRIES,
+    min: 1,
+    max: MAX_HARNESS_REQUEST_TRIES_SETTING,
+  },
+  {
+    key: "commandSeconds",
+    id: "harness-command-seconds",
+    label: "Time for a command",
+    description: "How long a command may run before it is stopped.",
+    more: "The model can name a time of its own for a command, up to ten minutes, which then counts instead. A goal's checks always have ten minutes.",
+    suffix: "s",
+    unit: "seconds",
+    defaultValue: DEFAULT_HARNESS_COMMAND_SECONDS,
+    min: MIN_HARNESS_COMMAND_SECONDS_SETTING,
+    max: MAX_HARNESS_COMMAND_SECONDS_SETTING,
+  },
+  {
+    key: "commandOutputKilobytes",
+    id: "harness-command-output",
+    label: "Command output the model reads",
+    description: "How much of a command's output the model gets, counted from the end.",
+    more: "More output takes more of the context window, and costs more where you pay for what you use.",
+    suffix: "KB",
+    unit: "kilobytes",
+    defaultValue: DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES,
+    min: MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+    max: MAX_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING,
+  },
+];
+
+/** Octant Harness › Limits: what the harness waits for and how much it reads. */
+export function HarnessLimits(props: {
+  readonly settings: OctantHarnessSettings;
+  readonly onChange: (settings: OctantHarnessSettings) => void;
+}) {
+  const { settings, onChange } = props;
+  return (
+    <SettingsSection title="Limits">
+      <div className="setgroup">
+        {LIMITS.map((limit) => (
+          <SettingRow
+            atDefault={settings[limit.key] === limit.defaultValue}
+            defaultValue={
+              limit.suffix === undefined
+                ? String(limit.defaultValue)
+                : `${String(limit.defaultValue)} ${limit.suffix}`
+            }
+            description={limit.description}
+            key={limit.key}
+            label={limit.label}
+            more={limit.more}
+            scope="host"
+            settingId={limit.id}
+          >
+            <OctantNumberStepper
+              field
+              label={limit.unit === undefined ? limit.label : `${limit.label}, in ${limit.unit}`}
+              max={limit.max}
+              min={limit.min}
+              onChange={(value) => onChange({ ...settings, [limit.key]: value })}
+              {...(limit.suffix === undefined ? {} : { suffix: limit.suffix })}
+              value={settings[limit.key]}
+            />
+          </SettingRow>
+        ))}
+      </div>
+    </SettingsSection>
+  );
+}

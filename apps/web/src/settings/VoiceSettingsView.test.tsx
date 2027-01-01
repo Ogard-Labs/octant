@@ -174,7 +174,7 @@ describe("VoiceSettingsView", () => {
     ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Text to speech" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Transcribe with" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
   });
 

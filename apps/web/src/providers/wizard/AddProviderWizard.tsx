@@ -11,13 +11,13 @@ import type { SubscriptionOAuthOffer } from "@octant/contracts/host-oauth";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { OctantAlert } from "../../ui/base/OctantAlert";
+import { OctantBadge } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { Check } from "../../ui/icons";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { normalizeClaudeGatewayBaseUrl } from "@octant/domain";
 import {
   ClaudeAccountAccentPicker,
@@ -59,9 +59,10 @@ import "./add-provider-wizard.css";
 export type EndpointStart = { readonly preset: EndpointPreset } | { readonly kind: EndpointKind };
 
 /**
- * API providers and custom endpoints, offered beside the accounts on the
- * first step. Their own steps (Connect, Models, Verify tools, Agents) run in
- * this dialog, drawn by the host that keeps the endpoint they add.
+ * Octant Harness, offered beside the accounts on the first step, and where its
+ * models come from: API providers and custom endpoints. An endpoint's own steps
+ * (Connect, Models, Verify tools, Agents) run in this dialog, drawn by the host
+ * that keeps the endpoint they add.
  */
 export interface AddProviderEndpoints {
   /** A one-click sign-in (ChatGPT plan, OpenRouter): adds the endpoint and opens its page. */
@@ -75,6 +76,8 @@ export interface AddProviderEndpoints {
   }) => ReactNode;
   /** The flow has added its endpoint, so leaving keeps it: Cancel reads Close. */
   readonly added: boolean;
+  /** Octant Harness is off, and adding an endpoint from here turns it on. */
+  readonly turnsHarnessOn?: boolean;
 }
 
 type EndpointChoice =
@@ -83,8 +86,8 @@ type EndpointChoice =
 
 /**
  * Agent runtimes Octant drives: ACP agents, CLIs, the Agent SDK, and RPC
- * runtimes. Model endpoints Octant calls over HTTP itself are added under
- * Providers & Models › Model endpoints, and image profiles under Image generation.
+ * runtimes. The endpoints Octant calls over HTTP itself belong to Octant
+ * Harness, and image profiles are added under Image generation.
  */
 export const GENERAL_PROVIDER_TYPES: ReadonlyArray<ProviderCreateProviderType> = [
   "opencode",
@@ -125,13 +128,17 @@ export type AddProviderWizardProps = Pick<
     readonly binaryPath: string;
   };
   readonly onClose: () => void;
-  /** Offers API providers and custom endpoints too, so one flow adds every kind. */
+  /** Offers Octant Harness and its endpoints too, so one flow adds every kind. */
   readonly endpoints?: AddProviderEndpoints;
-  /** Opened from Add endpoint: the first step shows the endpoint choices, not the accounts. */
+  /** Opened from Octant Harness's own page: the first step is where its models come from. */
   readonly startOn?: "endpoints";
 };
 
 type FirstStepView = "accounts" | "endpoints";
+
+/** What Octant Harness is, on its card. */
+const OCTANT_HARNESS_CARD_DETAIL =
+  "Octant's own agent, on models you connect: OpenAI, OpenRouter, Azure, Bedrock, Ollama or any compatible address.";
 
 /**
  * One guided way to add a provider account, for every agent runtime. The
@@ -147,11 +154,29 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const [endpointFlow, setEndpointFlow] = useState<EndpointStart>();
   const [endpointStep, setEndpointStep] = useState<AddEndpointStep>("connect");
   const [flowActions, setFlowActions] = useState<HTMLElement | null>(null);
-  // The first step shows one side at a time: every kind at once was one
-  // scroll of about thirty cards (review, 2026-12-18).
+  // The first step asks one thing at a time, which provider and then, for
+  // Octant Harness, where its models come from: every kind at once was one
+  // scroll of about thirty cards.
+  const endpointsOnly = props.endpoints !== undefined && props.startOn === "endpoints";
   const [firstView, setFirstView] = useState<FirstStepView>(
-    props.endpoints !== undefined && props.startOn === "endpoints" ? "endpoints" : "accounts",
+    endpointsOnly ? "endpoints" : "accounts",
   );
+  const [harnessPicked, setHarnessPicked] = useState(false);
+  const firstSection = useRef<HTMLElement>(null);
+  const showFirstView = (view: FirstStepView) => {
+    setFirstView(view);
+    setEndpointChoice(undefined);
+    setProblem(undefined);
+    // The button pressed waits for a new choice or leaves, so focus goes to
+    // the question that took its place: to its answer, or to the first one.
+    requestAnimationFrame(() => {
+      const section = firstSection.current;
+      const answer =
+        section?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+        section?.querySelector<HTMLElement>('[role="radio"]');
+      answer?.focus();
+    });
+  };
   const endpointChoices = useMemo<ReadonlyArray<EndpointChoice>>(
     () =>
       props.endpoints === undefined
@@ -305,8 +330,12 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   };
 
   const next = () => {
+    if (step === "provider" && firstView === "accounts" && harnessPicked) {
+      showFirstView("endpoints");
+      return;
+    }
     if (step === "provider" && firstView === "endpoints" && endpointChoice === undefined) {
-      setProblem("Choose an API provider or an endpoint.");
+      setProblem("Choose where its models come from.");
       return;
     }
     if (step === "provider" && endpointChoice !== undefined && props.endpoints !== undefined) {
@@ -436,7 +465,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (body.current !== null) body.current.scrollTop = 0;
-  }, [step]);
+  }, [step, firstView]);
   const observed = created === undefined ? undefined : props.observedByInstance.get(created.id);
   const probing = created !== undefined && props.probingIds.has(created.id);
   const onCard = step === "provider" && endpointFlow === undefined;
@@ -444,15 +473,20 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
   // A provider card's Add account adds an account to a provider the person
   // already has, so it names that provider; everywhere else the dialog adds a
   // provider.
-  const title = props.preset === undefined ? "Add provider" : `Add ${providerName} account`;
-  // What the shown side of the first step has chosen; Next waits for it and
-  // says so at the footer's leading edge.
-  const chosen = !onCard || (firstView === "accounts" ? picked : endpointChoice !== undefined);
+  const title = endpointsOnly
+    ? "Add endpoint"
+    : props.preset === undefined
+      ? "Add provider"
+      : `Add ${providerName} account`;
+  // What the question on the first step has for an answer; Next waits for it
+  // and says so at the footer's leading edge.
+  const chosen =
+    !onCard || (firstView === "accounts" ? picked || harnessPicked : endpointChoice !== undefined);
   const heldReason = chosen
     ? undefined
     : firstView === "accounts"
       ? "Choose a provider."
-      : "Choose a provider or an endpoint.";
+      : "Choose where its models come from.";
   // One strip for both sides, shown from the start: its five names are true
   // of an account's steps and of an endpoint's, so it never changes with the
   // side or the card chosen; each step's own heading names the side's work.
@@ -480,8 +514,14 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       credentialInput.current.value = "";
     }
     setEndpointChoice(undefined);
+    setHarnessPicked(false);
     setType(card.type);
     setPicked(true);
+    setProblem(undefined);
+  };
+  const chooseHarness = () => {
+    setPicked(false);
+    setHarnessPicked(true);
     setProblem(undefined);
   };
   const chooseEndpoint = (id: string) => {
@@ -527,47 +567,38 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               onBack: () => setEndpointFlow(undefined),
               actions: flowActions,
             })}
-        <section hidden={!onCard}>
-          {/* With the switch there, its two sides say what can be chosen, and
-              a sentence above it would push the list's fold out of view. */}
-          {props.endpoints === undefined ? (
-            <p className="add-provider-wizard__lead">Choose what to add an account for.</p>
+        <section hidden={!onCard} ref={firstSection}>
+          {firstView === "accounts" ? (
+            <>
+              <p className="add-provider-wizard__lead">
+                {props.endpoints === undefined
+                  ? "Choose what to add an account for."
+                  : "Choose what runs the agent."}
+              </p>
+              <AccountChoiceGroups
+                cards={cards}
+                label={props.endpoints === undefined ? "Provider" : "Accounts"}
+                onChoose={chooseAccount}
+                value={picked ? type : ""}
+                {...(props.endpoints === undefined
+                  ? {}
+                  : { harness: { chosen: harnessPicked, onChoose: chooseHarness } })}
+              />
+            </>
           ) : (
-            <OctantToggleGroup<FirstStepView>
-              aria-label="Show"
-              className="add-provider-wizard__view"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected === undefined) return;
-                setFirstView(selected);
-                // Next acts on what the shown side has chosen, and a side
-                // opens with nothing chosen.
-                if (selected === "accounts") setEndpointChoice(undefined);
-                else setPicked(false);
-                setProblem(undefined);
-              }}
-              value={[firstView]}
-            >
-              <OctantToggleGroupItem value="accounts">Accounts</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="endpoints">
-                API providers and endpoints
-              </OctantToggleGroupItem>
-            </OctantToggleGroup>
-          )}
-          {firstView !== "accounts" ? null : (
-            <AccountChoiceGroups
-              cards={cards}
-              label={props.endpoints === undefined ? "Provider" : "Accounts"}
-              onChoose={chooseAccount}
-              value={picked && endpointChoice === undefined ? type : ""}
-            />
-          )}
-          {props.endpoints === undefined || firstView !== "endpoints" ? null : (
-            <EndpointChoiceGroups
-              choices={endpointChoices}
-              onChoose={chooseEndpoint}
-              value={endpointChoice?.id ?? ""}
-            />
+            <>
+              <p className="add-provider-wizard__lead">
+                Where do Octant Harness's models come from?
+              </p>
+              {props.endpoints?.turnsHarnessOn === true ? (
+                <p className="add-provider-wizard__hint">Adding one turns Octant Harness on.</p>
+              ) : null}
+              <EndpointChoiceGroups
+                choices={endpointChoices}
+                onChoose={chooseEndpoint}
+                value={endpointChoice?.id ?? ""}
+              />
+            </>
           )}
         </section>
         <section hidden={step !== "sign-in" || endpointFlow !== undefined}>
@@ -849,7 +880,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
         {/* An API provider's steps draw their own actions into the slot
             below, Back on Connect among them, since each acts on the
             endpoint it adds. */}
-        {endpointFlow !== undefined ? null : step === "provider" || afterCreate ? null : (
+        {endpointFlow !== undefined || afterCreate ? null : step !== "provider" ? (
           <OctantButton
             disabled={creating}
             onClick={() => {
@@ -862,7 +893,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           >
             Back
           </OctantButton>
-        )}
+        ) : firstView === "endpoints" && !endpointsOnly ? (
+          <OctantButton onClick={() => showFirstView("accounts")} type="button" variant="secondary">
+            Back
+          </OctantButton>
+        ) : null}
         {step === "connect" && (probing || observed?.readiness !== "ready") ? (
           <>
             <OctantButton
@@ -910,10 +945,11 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
 }
 
 /**
- * The account cards. Providers the host found come first under their own
+ * The provider cards. Providers the host found come first under their own
  * heading and the rest wait under "More providers", so the list opens on what
  * can run here and the headings say what each card used to repeat; with none
- * found, or all of them, it is one list and each card says it. Being found
+ * found, or all of them, it is one list and each card says it. Octant Harness
+ * is built in, so it is a group of its own over that fold. Being found
  * only orders the list: nothing is chosen for the person, and the fold opens
  * by itself only when the chosen card is in it.
  */
@@ -922,6 +958,7 @@ function AccountChoiceGroups(props: {
   readonly label: string;
   readonly value: string;
   readonly onChoose: (type: string) => void;
+  readonly harness?: { readonly chosen: boolean; readonly onChoose: () => void };
 }) {
   const found = props.cards.filter((card) => card.found);
   const others = props.cards.filter((card) => !card.found);
@@ -955,11 +992,47 @@ function AccountChoiceGroups(props: {
       {entries.map((entry) => card(entry, grouped))}
     </OctantRadioGroup>
   );
-  if (found.length === 0 || others.length === 0) return group(props.label, props.cards, false);
+  const harness =
+    props.harness === undefined ? null : (
+      <>
+        <h3 className="add-provider-wizard__group">Built into Octant</h3>
+        <OctantRadioGroup
+          aria-label="Built into Octant"
+          className="octant-options"
+          onValueChange={props.harness.onChoose}
+          value={props.harness.chosen ? "octant-harness" : ""}
+        >
+          <OctantRadioGroupItem
+            aria-describedby="wizard-card-octant-harness-detail"
+            className="octant-option"
+            value="octant-harness"
+          >
+            <ProviderMark driverKind="octant-harness" name="Octant Harness" />
+            <span className="octant-option__text">
+              <span className="add-provider-wizard__named">
+                Octant Harness <OctantBadge variant="secondary">Experimental</OctantBadge>
+              </span>
+              <span className="octant-option__detail" id="wizard-card-octant-harness-detail">
+                {OCTANT_HARNESS_CARD_DETAIL}
+              </span>
+            </span>
+          </OctantRadioGroupItem>
+        </OctantRadioGroup>
+      </>
+    );
+  if (found.length === 0 || others.length === 0) {
+    return (
+      <>
+        {group(props.label, props.cards, false)}
+        {harness}
+      </>
+    );
+  }
   return (
     <>
       <h3 className="add-provider-wizard__group">Found on this computer</h3>
       {group("Found on this computer", found, true)}
+      {harness}
       <SettingsDisclosure
         className="add-provider-wizard__more"
         defaultOpen={others.some((entry) => entry.type === props.value)}
@@ -973,9 +1046,9 @@ function AccountChoiceGroups(props: {
 }
 
 /**
- * API providers (a one-click sign-in or a named service added with its key)
- * and custom endpoints (any service by its address), as two more groups of
- * the first step's cards.
+ * Where Octant Harness's models come from: API providers (a one-click sign-in
+ * or a named service added with its key) and custom endpoints (any service by
+ * its address).
  */
 function EndpointChoiceGroups(props: {
   readonly choices: ReadonlyArray<EndpointChoice>;

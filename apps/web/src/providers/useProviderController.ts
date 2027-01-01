@@ -36,6 +36,7 @@ import {
   type ProviderInstanceId,
   type ThreadNativeSetupChoice,
   type ProviderModelId,
+  type ProviderModelPrice,
   type ProviderAuthenticationAttempt,
   type ProviderObservedState,
   type ProviderProcessDiagnostic,
@@ -150,10 +151,10 @@ export interface ProviderProbeFailure {
 /**
  * Fold the catalog's user-maintained model facts into a probe observation.
  *
- * Model `dataTags` and a person's context window override live on the
+ * Model `dataTags` and a person's own context window and price live on the
  * catalog, not on a probe result; Project provider policy reads the tags and
- * Settings shows the override. Both the authoritative and the presentation
- * observations carry them so every surface reads the same facts.
+ * Settings shows what the person entered. Both the authoritative and the
+ * presentation observations carry them so every surface reads the same facts.
  */
 function withCatalogModelTags(
   observed: ProviderObservedState,
@@ -165,13 +166,20 @@ function withCatalogModelTags(
     models: observed.models.map((model) => {
       const cataloged = catalogModels.get(String(model.id));
       if (cataloged === undefined) return model;
-      const { contextWindowOverride: _observedOverride, ...rest } = model;
+      const {
+        contextWindowOverride: _observedOverride,
+        priceOverride: _observedPrice,
+        ...rest
+      } = model;
       return {
         ...rest,
         ...(cataloged.dataTags === undefined ? {} : { dataTags: cataloged.dataTags }),
         ...(cataloged.contextWindowOverride === undefined
           ? {}
           : { contextWindowOverride: cataloged.contextWindowOverride }),
+        ...(cataloged.priceOverride === undefined
+          ? {}
+          : { priceOverride: cataloged.priceOverride }),
       };
     }),
   };
@@ -379,6 +387,21 @@ export function useProviderController(options: ProviderControllerOptions) {
       return false;
     }
   }, [client, hostBridge, install]);
+
+  // Reads the registry again without a loading state. What a host setting
+  // outside the registry decides about accounts, such as whether Octant Harness
+  // is on, is part of the answer, so the window that changed it asks again.
+  const refresh = useCallback(async () => {
+    if (client === undefined) return false;
+    await mutationQueue.current;
+    try {
+      const read = await client.bootstrap();
+      if (mounted.current) install(read);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [client, install]);
 
   useEffect(() => {
     mounted.current = true;
@@ -2308,6 +2331,26 @@ export function useProviderController(options: ProviderControllerOptions) {
       }),
     [execute],
   );
+  const setModelPrice = useCallback(
+    (
+      instanceId: ProviderInstanceId,
+      modelId: ProviderModelId,
+      price: ProviderModelPrice | undefined,
+    ) =>
+      execute((current) => {
+        const instance = findProvider(current, instanceId);
+        return instance === undefined
+          ? undefined
+          : {
+              kind: "set-provider-model-price",
+              instanceId,
+              expectedVersion: instance.version,
+              modelId,
+              ...(price === undefined ? {} : { price }),
+            };
+      }),
+    [execute],
+  );
   const remove = useCallback(
     (instanceId: ProviderInstanceId) =>
       queueProviderMutation(mutationQueue, mounted, setBusy, setMessage, async () => {
@@ -2674,6 +2717,7 @@ export function useProviderController(options: ProviderControllerOptions) {
     credentialManagementAvailable: hostBridge !== undefined,
     ...(message === undefined ? {} : { message }),
     retry: load,
+    refresh,
     create,
     createAcpAgent,
     createClaude,
@@ -2715,6 +2759,7 @@ export function useProviderController(options: ProviderControllerOptions) {
     setDataTags,
     setModelDataTags,
     setModelContextWindow,
+    setModelPrice,
     remove,
     providerCredentialStatus,
     clearProviderCredential,

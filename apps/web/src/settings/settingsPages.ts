@@ -52,7 +52,7 @@ export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
   {
     label: "Threads",
     pages: [
-      { label: "Models", icon: Cpu, parts: ["providers", "navigator", "voice"] },
+      { label: "Models", icon: Cpu, parts: ["providers", "harness", "navigator", "voice"] },
       { label: "Threads", icon: MessagesSquare, parts: ["threads", "instructions", "compaction"] },
       { label: "Agents & limits", icon: Network, parts: ["orchestration", "limits"] },
       { label: "Code & worktrees", icon: Worktree, parts: ["worktrees", "editor"] },

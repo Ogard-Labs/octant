@@ -37,6 +37,7 @@ import type { ProviderKeyHost } from "../providers/providerKeyHost";
 import { nativeSetupRowId } from "../providers/ProviderNativeSetupSetting";
 import { useDiscoveryController } from "../providers/useDiscoveryController";
 import { useProviderController } from "../providers/useProviderController";
+import type { EndpointOpening } from "../settings/harness/AddProviderFlow";
 import { SettingsLinkedSetting, SettingsPageScope } from "../settings/primitives";
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
@@ -78,6 +79,9 @@ const LazyRemoteHostOrchestration = lazy(async () => ({
 const LazyRemoteProviderSetup = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteProviderSetup,
 }));
+const LazyRemoteHarnessSettings = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteHarnessSettings,
+}));
 const LazyRemoteHostSyncAndMirror = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostSyncAndMirror,
 }));
@@ -91,6 +95,7 @@ export type HostSettingsSection =
   | "skills"
   | "claude-codex"
   | "providers"
+  | "harness"
   | "threads"
   | "compaction"
   | "orchestration"
@@ -117,6 +122,9 @@ const SECTIONS: ReadonlyArray<{
   { id: "skills", label: "Skills", surface: "extension-install" },
   { id: "claude-codex", label: "Claude and Codex", surface: "extension-install" },
   { id: "providers", label: "Providers", surface: "provider-setup" },
+  // Listed also while it is off: there is no Experimental page here, so this
+  // is where its switch is.
+  { id: "harness", label: "Octant Harness", surface: "provider-setup" },
   { id: "orchestration", label: "Orchestration" },
   { id: "automatic-models", label: "Navigator & background tasks" },
   { id: "threads", label: "Threads" },
@@ -232,7 +240,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
       );
     }
     if (section.id === "sync") return canManageSync;
-    if (section.id === "providers") {
+    if (section.id === "providers" || section.id === "harness") {
       return canAdminister && section.surface !== undefined && props.reachable.has(section.surface);
     }
     return section.surface !== undefined && props.reachable.has(section.surface);
@@ -240,9 +248,15 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
   const [open, setOpenSection] = useState<HostSettingsSection>();
   const linkedFromOutside = useContext(SettingsLinkedSetting);
   const [linkedRow, setLinkedRow] = useState<string>();
+  const [endpointOpening, setEndpointOpening] = useState<EndpointOpening>();
   const setOpen = (section: HostSettingsSection | undefined, row?: string) => {
     setOpenSection(section);
     setLinkedRow(row);
+    setEndpointOpening(undefined);
+  };
+  const openHarness = (opening?: EndpointOpening) => {
+    setOpen("harness");
+    setEndpointOpening(opening);
   };
   if (sections.length === 0) return null;
   const activeOpen = sections.some((section) => section.id === open) ? open : undefined;
@@ -363,6 +377,7 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
         <Suspense fallback={null}>
           <LazyRemoteHostAutomaticModels
             checkoutThreadClient={props.checkoutThreadClient}
+            onOpenModelEndpoints={() => openHarness()}
             onOpenProviders={() => setOpen("providers")}
             port={props.personPort}
             providerClient={props.providerClient}
@@ -402,7 +417,9 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
           />
         </Suspense>
       ) : null}
-      {activeOpen === "providers" && canAdminister && props.personPort !== undefined ? (
+      {(activeOpen === "providers" || activeOpen === "harness") &&
+      canAdminister &&
+      props.personPort !== undefined ? (
         <SecretStoresClientContext.Provider value={undefined}>
           <HostPlatformContext.Provider value={undefined}>
             <HostNetworkNameContext.Provider value={undefined}>
@@ -411,6 +428,9 @@ function ComputerSettingsSections(props: RemoteHostSettingsProps) {
                   <div className="flex min-w-0 flex-col gap-3">
                     <Suspense fallback={null}>
                       <RemoteProviderSettings
+                        endpointOpening={endpointOpening}
+                        onOpenHarness={openHarness}
+                        page={activeOpen}
                         port={props.personPort}
                         providerDeviceSignIn={props.providerDeviceSignIn}
                         client={props.providerClient}
@@ -479,7 +499,14 @@ function RemoteCompaction(props: {
   return <LazyRemotePreferences section="compaction" port={props.port} controller={controller} />;
 }
 
+/**
+ * Providers and Octant Harness of the paired computer. One component keeps
+ * what both read, so going from one to the other reads nothing again.
+ */
 function RemoteProviderSettings(props: {
+  readonly page: "providers" | "harness";
+  readonly endpointOpening: EndpointOpening | undefined;
+  readonly onOpenHarness: (opening?: EndpointOpening) => void;
   readonly port: RemoteProductPort;
   readonly providerDeviceSignIn: RemoteHostSettingsProps["providerDeviceSignIn"];
   readonly client: ProviderClient;
@@ -500,19 +527,22 @@ function RemoteProviderSettings(props: {
     ...(props.discoveryClient === undefined ? {} : { client: props.discoveryClient }),
     afterScan,
   });
-  return (
-    <LazyRemoteProviderSetup
-      port={props.port}
-      providerController={controller}
-      keyHost={keyHost}
-      externalUrlHost={undefined}
-      discoveryController={props.discoveryClient === undefined ? undefined : discovery}
-      providerOAuth={props.providerOAuth}
-      providerDeviceSignIn={props.providerDeviceSignIn ?? null}
-      {...(props.providerCloudSessionClient === undefined
-        ? {}
-        : { providerCloudSessionClient: props.providerCloudSessionClient })}
-    />
+  const shared = {
+    port: props.port,
+    providerController: controller,
+    keyHost,
+    externalUrlHost: undefined,
+    discoveryController: props.discoveryClient === undefined ? undefined : discovery,
+    providerOAuth: props.providerOAuth,
+    providerDeviceSignIn: props.providerDeviceSignIn ?? null,
+    ...(props.providerCloudSessionClient === undefined
+      ? {}
+      : { providerCloudSessionClient: props.providerCloudSessionClient }),
+  };
+  return props.page === "harness" ? (
+    <LazyRemoteHarnessSettings {...shared} opening={props.endpointOpening} />
+  ) : (
+    <LazyRemoteProviderSetup {...shared} onOpenHarness={props.onOpenHarness} />
   );
 }
 

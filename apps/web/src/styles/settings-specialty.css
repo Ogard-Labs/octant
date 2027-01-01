@@ -9,6 +9,8 @@
 .settings-view #settings-computer-use,
 .settings-view .agent-run-settings-panel,
 .settings-view #settings-orchestration,
+.settings-view #settings-harness,
+.settings-view #settings-remote-harness,
 .settings-view .extensions-settings,
 .settings-view .host-settings,
 .settings-view #settings-usage,
@@ -283,12 +285,15 @@
 
 /* Harness routes and jobs are lists; each route gets a line instead of a
    nested tile so the model role stays easy to scan. */
-.settings-view #settings-orchestration .native-harness-panel {
+.settings-view :is(#settings-orchestration, #settings-harness) .native-harness-panel {
   display: grid;
   gap: 0;
 }
 
-.settings-view #settings-orchestration .native-harness-panel > .settings-card-section {
+.settings-view
+  :is(#settings-orchestration, #settings-harness)
+  .native-harness-panel
+  > .settings-card-section {
   gap: 0;
 }
 

@@ -1999,7 +1999,7 @@ function AgentsStep(props: AgentsStepProps) {
   return (
     <>
       <StepHeading
-        detail="Optional. Octant's agent can hand work to these models. Only models verified for tools can take it."
+        detail="Optional. Octant Harness can hand work to these models. Only models verified for tools can take it."
         headingRef={props.headingRef}
       >
         Choose what agents use

@@ -506,6 +506,7 @@ import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
 import { registerNextWaitingOpener } from "./shell/nextWaitingNavigation";
 import { useThreadSequenceShortcuts } from "./shell/useThreadSequenceShortcuts";
+import { harnessPageListed } from "./settings/harness/harnessPage";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
 import {
   useSidePanelToggleShortcut,
@@ -12916,8 +12917,10 @@ function LaunchedShell(
       // Named as the account menu names it.
       { id: "archive", label: "Archive", onOpen: openArchive },
     ],
-    settingsPages: settingsCommandPages((contributedSection) =>
-      isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
+    settingsPages: settingsCommandPages(
+      (contributedSection) =>
+        isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
+      harnessPageListed(controller.settings ?? {}, providerController.instances),
     )
       .filter((section) => section.nativeRequired === undefined)
       .map((section) => ({

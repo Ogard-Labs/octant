@@ -32,6 +32,7 @@ const PROVIDERS = [
   "opencode",
   "pi",
   "oh-my-pi",
+  "octant-harness",
 ] as const satisfies ReadonlyArray<BlockableToolProvider>;
 
 const PRODUCT: Readonly<Record<BlockableToolProvider, string>> = {
@@ -40,6 +41,7 @@ const PRODUCT: Readonly<Record<BlockableToolProvider, string>> = {
   opencode: "OpenCode",
   pi: "Pi",
   "oh-my-pi": "Oh My Pi",
+  "octant-harness": "Octant Harness",
 };
 
 /** An example of each provider's own tool names, shown as the field's placeholder. */
@@ -49,6 +51,7 @@ const EXAMPLE: Readonly<Record<BlockableToolProvider, string>> = {
   opencode: "webfetch",
   pi: "bash",
   "oh-my-pi": "bash",
+  "octant-harness": "bash",
 };
 
 /** What the section says the list does, in the person's words. */
@@ -182,7 +185,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
           )}
           <SettingRow
             description="As the provider names it."
-            more="For a tool from an MCP server, type the server's name, two underscores and the tool's name, such as github__create_issue. Codex can block only shell, view_image, web_search and tools from MCP servers."
+            more="For a tool from an MCP server, type the server's name, two underscores and the tool's name, such as github__create_issue. Codex can block only shell, view_image, web_search and tools from MCP servers. Octant Harness can block only its own tools, which also have switches on its page."
             htmlFor={`${ids}-tool`}
             label="Block a tool"
             scope="host"

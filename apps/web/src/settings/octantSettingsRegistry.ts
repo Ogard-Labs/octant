@@ -541,7 +541,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.providers,
       keywords:
-        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription",
+        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code capabilities octant harness deployment base url api key bearer protocol manual model ids",
       settings: [
         {
           id: settingId("providers-computer"),
@@ -549,20 +549,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords:
             "computer remote devbox switch machine configure providers setup another computer",
-        },
-        {
-          id: settingId("model-endpoints"),
-          label: "Model endpoints",
-          scope: "host",
-          keywords:
-            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
-        },
-        {
-          id: settingId("advisor"),
-          label: "Advisor",
-          scope: "host",
-          keywords:
-            "advisor second model reviews each turn pause the run model endpoint octant harness extra request",
         },
         {
           id: settingId("provider-permission-persistence"),
@@ -699,6 +685,86 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "provider own memory memories remember auto-memory claude code codex account across projects work code plan chat off telemetry self-update",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.harness,
+      keywords:
+        "octant harness experimental agent loop own provider model endpoints endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter base url api key advisor tools limits instructions price",
+      settings: [
+        {
+          id: settingId("harness-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer remote devbox switch machine octant harness endpoints another computer",
+        },
+        {
+          id: settingId("octant-harness-enabled"),
+          label: "Use Octant Harness",
+          scope: "host",
+          keywords: "octant harness use turn on off enable disable switch experimental agent loop",
+        },
+        {
+          id: settingId("model-endpoints"),
+          label: "Endpoints",
+          scope: "host",
+          keywords:
+            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention allow provider cloud sessions remote sandbox execution opt in consent model charges",
+        },
+        {
+          id: settingId("harness-models"),
+          label: "Models",
+          scope: "host",
+          keywords:
+            "models offered shown hidden show hide model picker reads images chat only verify check tools context window tokens size price cost per million input output cached octant harness endpoint",
+        },
+        {
+          id: settingId("advisor"),
+          label: "Advisor",
+          scope: "host",
+          keywords:
+            "advisor second model reviews each turn pause the run model endpoint octant harness extra request",
+        },
+        {
+          id: settingId("harness-instructions"),
+          label: "Instructions for Octant Harness",
+          scope: "host",
+          keywords:
+            "instructions octant harness system prompt rules custom agents.md claude.md how it works answers",
+        },
+        {
+          id: settingId("harness-tools"),
+          label: "Tools",
+          scope: "host",
+          keywords:
+            "tools octant harness allow block off on run commands bash shell change files edit write read web pages fetch search the web ask questions second opinion earlier messages skills diagnostics goal to-do list",
+        },
+        {
+          id: settingId("harness-model-silence"),
+          label: "Wait for a silent model",
+          scope: "host",
+          keywords:
+            "wait silent silence timeout time out model stopped answering slow local load seconds octant harness limit",
+        },
+        {
+          id: settingId("harness-request-tries"),
+          label: "Tries when a service is busy",
+          scope: "host",
+          keywords: "tries retry retries busy overloaded rate limit 429 503 octant harness limit",
+        },
+        {
+          id: settingId("harness-command-seconds"),
+          label: "Time for a command",
+          scope: "host",
+          keywords: "time command timeout bash shell seconds stop octant harness limit",
+        },
+        {
+          id: settingId("harness-command-output"),
+          label: "Command output the model reads",
+          scope: "host",
+          keywords: "command output kilobytes size cut truncate bash shell octant harness limit",
         },
       ],
     },
@@ -1112,7 +1178,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.orchestration,
       keywords:
-        "orchestration coordinators workers planner helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy at once concurrency working minutes playbooks waits waiting stalled silent hung background work automations routines agents set up octant harness review flows flow check checks stage stages",
+        "orchestration coordinators workers planner helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy at once concurrency working minutes playbooks waits waiting stalled silent hung background work automations routines agents set up review flows flow check checks stage stages",
       settings: [
         {
           id: settingId("orchestration-computer"),
@@ -1359,7 +1425,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("auto-compact-octant"),
-          label: "Compact threads on Octant's agent",
+          label: "Compact threads on Octant Harness",
           scope: "host",
           keywords:
             "threads compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
@@ -3181,6 +3247,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Workflows",
           scope: "host",
           keywords: "workflows experimental scripted workflow switch",
+        },
+        {
+          id: settingId("octant-harness"),
+          label: "Octant Harness",
+          scope: "host",
+          keywords:
+            "octant harness experimental agent loop own provider model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter api key base url advisor switch",
         },
         {
           id: settingId("browser-page-tools"),

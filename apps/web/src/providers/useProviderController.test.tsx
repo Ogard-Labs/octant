@@ -348,6 +348,82 @@ describe("useProviderController", () => {
     expect(shownTags()).toEqual([]);
   });
 
+  it("shows the person's price for a model once the host has saved it, and Octant's own after it is cleared", async () => {
+    const catalog = (
+      version: number,
+      price?: { readonly input: number; readonly output: number },
+    ) =>
+      ({
+        ...catalogWithModelTags([]),
+        version,
+        models: catalogWithModelTags([]).models.map((model) => ({
+          ...model,
+          ...(price === undefined ? {} : { priceOverride: price }),
+        })),
+      }) as unknown as ProviderCatalogSnapshot;
+    const api = client(snapshot([provider()], [observation()], [catalogWithModelTags([])]));
+    vi.mocked(api.execute)
+      .mockResolvedValueOnce({
+        kind: "provider-model-updated",
+        snapshot: catalog(2, { input: 0.6, output: 2.5 }),
+      })
+      .mockResolvedValueOnce({ kind: "provider-model-updated", snapshot: catalog(3) });
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const modelId = decodeProviderModelId("model-1");
+    const price = () => result.current.observedByInstance.get(id)?.models[0]?.priceOverride;
+
+    await act(async () => {
+      await result.current.setModelPrice(id, modelId, { input: 0.6, output: 2.5 });
+    });
+    expect(price()).toEqual({ input: 0.6, output: 2.5 });
+    await act(async () => {
+      await result.current.setModelPrice(id, modelId, undefined);
+    });
+    expect(price()).toBeUndefined();
+    expect(vi.mocked(api.execute).mock.calls.map(([command]) => command)).toEqual([
+      {
+        kind: "set-provider-model-price",
+        instanceId: id,
+        expectedVersion: 1,
+        modelId,
+        price: { input: 0.6, output: 2.5 },
+      },
+      { kind: "set-provider-model-price", instanceId: id, expectedVersion: 1, modelId },
+    ]);
+  });
+
+  it("reads the registry again in place, and keeps what it has when the host can't be asked", async () => {
+    const api = client(snapshot([provider()], [observation()]));
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const off = { ...observation(), threadsOff: "octant-harness-off" as const };
+    const answer = deferred<ProviderRegistrySnapshot>();
+    vi.mocked(api.bootstrap).mockImplementationOnce(() => answer.promise);
+
+    let asked!: Promise<boolean>;
+    act(() => {
+      asked = result.current.refresh();
+    });
+    // A page that shows the providers keeps them while it asks.
+    expect(result.current.status).toBe("ready");
+    expect(result.current.instances).toHaveLength(1);
+    await act(async () => {
+      answer.resolve(snapshot([provider()], [off]));
+      await asked;
+    });
+    await expect(asked).resolves.toBe(true);
+    expect(result.current.observedByInstance.get(id)?.threadsOff).toBe("octant-harness-off");
+
+    vi.mocked(api.bootstrap).mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await expect(result.current.refresh()).resolves.toBe(false);
+    });
+    expect(result.current.status).toBe("ready");
+    expect(result.current.message).toBeUndefined();
+    expect(result.current.observedByInstance.get(id)?.threadsOff).toBe("octant-harness-off");
+  });
+
   it("keeps the host's withheld reason when a withheld provider is turned off", async () => {
     const fx = provider({
       displayName: "fx local",

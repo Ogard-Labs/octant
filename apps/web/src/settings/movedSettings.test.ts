@@ -382,7 +382,6 @@ const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "app-background-character-speed": "app-background",
   "app-background-photo-opacity": "app-background-strength",
   "computer-use-permission-actions": "computer-use-setup",
-  "harness-computer": "orchestration-computer",
   "thread-provider-icons": "sidebar-activity-rows",
   "hub-auto-apply": "direct-setup-offers",
   "hub-confirm-new-members": "computers-list",
@@ -436,7 +435,6 @@ describe("a link written for an earlier Settings layout", () => {
       ["background", "appearance"],
       ["chat-work", "instructions"],
       ["code", "threads"],
-      ["harness", "orchestration"],
       ["sync", "remote-access"],
       ["octant-connect", "remote-access"],
     ]);
@@ -465,7 +463,6 @@ describe("a link written for an earlier Settings layout", () => {
   it.each([
     ["access", "permissions", undefined],
     ["profile", "general", undefined],
-    ["harness", "orchestration", undefined],
     ["coordinators", "orchestration", undefined],
     ["background", "appearance", "app-background"],
     ["chat", "threads", "text-default-model"],
@@ -504,7 +501,8 @@ describe("a link written for an earlier Settings layout", () => {
     ["code", "code-language-services", "editor"],
     ["code", "project-view-switcher", "sidebar"],
     ["code", "xcode-build-data", "data"],
-    ["harness", "advisor", "providers"],
+    ["providers", "advisor", "harness"],
+    ["providers", "model-endpoints", "harness"],
     ["harness", "vision-reviewer", "navigator"],
     ["limits", "coordinators-per-project", "orchestration"],
     ["limits", "child-run-wait-limit", "orchestration"],
@@ -589,7 +587,7 @@ describe("a link written for an earlier Settings layout", () => {
     ["host", "save-diagnostics", "diagnostics"],
     ["host", "export-diagnostics", "diagnostics"],
     ["host", "journal-growth", "diagnostics"],
-    // Octant Harness held what every provider uses.
+    // The earlier page named Octant Harness held what every provider uses.
     ["harness", "model-roles", "orchestration"],
     ["harness", "subagent-creation-posture", "orchestration"],
     ["harness", "subagent-working-minutes", "orchestration"],
@@ -615,22 +613,54 @@ describe("a link written for an earlier Settings layout", () => {
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
   });
 
-  it.each([
-    ["harness", "harness-computer"],
-    ["coordinators", "coordinators-computer"],
-  ] as const)(
-    "opens Orchestration for a link to the %s page, and its Computer row",
-    (page, setting) => {
-      expect(currentSettingsLink(decodeSettingsDeepLink({ section: page }))).toEqual({
-        section: "orchestration",
-      });
-      const computer = currentSettingsLink(decodeSettingsDeepLink({ section: page, setting }));
-      expect(computer).toEqual({ section: "orchestration", setting: "orchestration-computer" });
-      expect(resolveDeepLink(octantSettingsRegistry, capabilities, computer)?.settingId).toBe(
-        "orchestration-computer",
+  it("opens Orchestration for a link to the coordinators page, and its Computer row", () => {
+    expect(currentSettingsLink(decodeSettingsDeepLink({ section: "coordinators" }))).toEqual({
+      section: "orchestration",
+    });
+    const computer = currentSettingsLink(
+      decodeSettingsDeepLink({ section: "coordinators", setting: "coordinators-computer" }),
+    );
+    expect(computer).toEqual({ section: "orchestration", setting: "orchestration-computer" });
+    expect(resolveDeepLink(octantSettingsRegistry, capabilities, computer)?.settingId).toBe(
+      "orchestration-computer",
+    );
+  });
+
+  it("leaves a link to Octant Harness, a page of its own again, alone", () => {
+    for (const link of [
+      { section: "harness" },
+      { section: "harness", setting: settingId("harness-computer") },
+      { section: "harness", setting: settingId("model-endpoints") },
+    ] as const) {
+      expect(currentSettingsLink(link)).toBe(link);
+    }
+  });
+
+  // The page stands in the list only while the harness is on or has an
+  // endpoint. A saved link must not open a page the list does not have.
+  it("lands a link to Octant Harness's page on its switch while there is no page", () => {
+    const shown = { workflows: true, harness: false };
+    const itsSwitch = { section: "experimental", setting: "octant-harness" };
+    for (const link of [
+      { section: "harness" },
+      { section: "harness", setting: "harness-tools" },
+      { section: "providers", setting: "model-endpoints" },
+      { section: "providers", setting: "advisor" },
+    ] as const) {
+      const landed = currentSettingsLink(decodeSettingsDeepLink(link), shown);
+      expect(landed).toEqual(itsSwitch);
+      expect(resolveDeepLink(octantSettingsRegistry, capabilities, landed)?.settingId).toBe(
+        "octant-harness",
       );
-    },
-  );
+    }
+    // What the earlier page of that name held is on other pages, harness or not.
+    expect(
+      currentSettingsLink(
+        decodeSettingsDeepLink({ section: "harness", setting: "model-roles" }),
+        shown,
+      ),
+    ).toEqual({ section: "orchestration", setting: "model-roles" });
+  });
 
   it("leaves a link to Notifications, a page of its own again, alone", () => {
     const notifications = { section: "notifications" } as const;

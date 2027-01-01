@@ -595,7 +595,7 @@ export function ProviderCreateForm(
                         />
                       </label>
                       {/* Keyed by type so switching from an OpenAI-compatible form,
-                    which the Model endpoints list opens on, starts Anthropic
+                    which the endpoint list opens on, starts Anthropic
                     at its own API-key default rather than the bearer choice
                     the shared field remembered. */}
                       <HttpCredentialFields

@@ -92,13 +92,15 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
-    expect(screen.getByText("Add the service under Model endpoints first.")).toBeVisible();
+    expect(
+      screen.getByText("Add the service under Octant Harness › Endpoints first."),
+    ).toBeVisible();
     // The way to add the first one is the whole of the empty list.
     expect(screen.queryByText(/No image provider/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add image provider" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add image source" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
   });
 
@@ -190,7 +192,9 @@ describe("ImageGenerationSettingsView", () => {
     );
 
     expect(screen.queryByText(/No image provider is on/)).not.toBeInTheDocument();
-    expect(screen.getByText("Add the service under Model endpoints first.")).toBeVisible();
+    expect(
+      screen.getByText("Add the service under Octant Harness › Endpoints first."),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add image source" })).not.toBeInTheDocument();
   });
 

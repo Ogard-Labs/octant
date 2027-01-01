@@ -23,6 +23,7 @@ import {
   type ModelRolePresentation,
   type RoleFlag,
 } from "./modelRoles";
+import { roleModelGroups } from "./modelRoleOptions";
 import { useModelRoleFacts } from "./useModelRoleFacts";
 import "./model-roles.css";
 
@@ -96,8 +97,9 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
   const readOnly = props.readOnly === true;
   const busy = props.disabled === true;
   const visionOnly = role.id === "vision";
+  const offered = roleModelGroups(role.id, props.groups);
   const groups = visionOnly
-    ? props.groups
+    ? offered
         .map((group) => ({
           ...group,
           sections: group.sections
@@ -110,7 +112,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
             .filter((section) => section.models.length > 0),
         }))
         .filter((group) => group.sections.length > 0)
-    : props.groups;
+    : offered;
 
   const candidateFrom = (selection: {
     readonly providerInstanceId: ProviderInstanceId;

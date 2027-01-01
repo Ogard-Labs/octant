@@ -2,6 +2,8 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { BuiltInBoatCloudMachineRow } from "./BuiltInFeatureSwitches";
+import type { OctantHarnessControl } from "./harness/harnessPage";
+import { HarnessSwitchRow } from "./harness/HarnessSwitchRow";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 import { WorkflowsSwitchRow } from "./WorkflowsSettings";
@@ -11,9 +13,12 @@ export function ExperimentalSettings(props: {
   readonly extensionClient?: ExtensionClient | undefined;
   readonly onOpenWorkflowHistory: (() => void) | undefined;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
+  readonly harness: OctantHarnessControl;
+  /** Opens Octant Harness's own page; absent while Settings doesn't list it. */
+  readonly onOpenHarness: (() => void) | undefined;
   readonly focusedSetting: string | undefined;
 }) {
-  const { focusedSetting } = props;
+  const { focusedSetting, harness } = props;
   return (
     <>
       <SettingsSection title="Workspace">
@@ -38,6 +43,16 @@ export function ExperimentalSettings(props: {
             onSettingsChange={props.onSettingsChange}
             settings={props.settings}
           />
+          {harness.settings === undefined ? null : (
+            <HarnessSwitchRow
+              busy={harness.busy}
+              focused={focusedSetting === settingId("octant-harness")}
+              onChange={harness.onChange}
+              onOpenPage={props.onOpenHarness}
+              place="experimental"
+              settings={harness.settings}
+            />
+          )}
         </div>
       </SettingsSection>
       <SettingsSection title="Browser and cloud">

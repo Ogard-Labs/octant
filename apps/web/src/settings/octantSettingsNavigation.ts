@@ -12,6 +12,7 @@ export const octantSettingsNavigation = {
   sidebar: { id: "sidebar", label: "Sidebar", scope: "app" },
   keybindings: { id: "keybindings", label: "Keybindings", scope: "app" },
   providers: { id: "providers", label: "Providers & Models", scope: "app" },
+  harness: { id: "harness", label: "Octant Harness", scope: "host" },
   navigator: { id: "navigator", label: "Navigator & background tasks", scope: "app" },
   voice: { id: "voice", label: "Voice, images & video", scope: "app" },
   usage: { id: "usage", label: "Usage", scope: "host" },
@@ -68,13 +69,7 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "Threads & files" },
   ],
   instructions: [{ label: "Instructions & replies" }],
-  // Octant Harness held what every provider uses; its settings are here now.
-  orchestration: [
-    { label: "Octant Harness" },
-    { label: "Agents" },
-    { label: "Agents & coordinators" },
-    { label: "Model jobs" },
-  ],
+  orchestration: [{ label: "Agents" }, { label: "Agents & coordinators" }, { label: "Model jobs" }],
   "remote-access": [{ label: "Remote access" }, { label: "Octant Connect" }, { label: "Sync" }],
   "computer-use": [{ label: "Device tools" }],
   integrations: [
@@ -101,18 +96,26 @@ export interface SettingsCommandPage extends Pick<
 /**
  * The Settings pages the command palette offers. A switched-off plugin's page
  * name is not offered, so the palette never names a section that is not there.
+ * Octant Harness has no page until it is on, so its name leads to its switch.
  */
 export function settingsCommandPages(
   isContributedSectionPresent: (contributedSection: string) => boolean,
+  harnessListed: boolean,
 ): ReadonlyArray<SettingsCommandPage> {
-  return Object.values(octantSettingsNavigation).map((page) => ({
-    ...page,
-    alsoFoundAs: (PAGES_TAKEN_IN[page.id] ?? [])
-      .filter(
-        (taken) =>
-          taken.contributedSection === undefined ||
-          isContributedSectionPresent(taken.contributedSection),
-      )
-      .map((taken) => taken.label),
-  }));
+  const { harness } = octantSettingsNavigation;
+  return Object.values(octantSettingsNavigation)
+    .filter((page) => harnessListed || page.id !== harness.id)
+    .map((page) => ({
+      ...page,
+      alsoFoundAs: [
+        ...(PAGES_TAKEN_IN[page.id] ?? [])
+          .filter(
+            (taken) =>
+              taken.contributedSection === undefined ||
+              isContributedSectionPresent(taken.contributedSection),
+          )
+          .map((taken) => taken.label),
+        ...(page.id === "experimental" && !harnessListed ? [harness.label] : []),
+      ],
+    }));
 }

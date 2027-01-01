@@ -609,7 +609,9 @@ export function SettingsCompactRow(props: SettingsCompactRowProps) {
             variant="ghost"
           >
             <ChevronRight aria-hidden="true" className="crow__chevron" size={12} />
-            <span className="crow__name">{props.label}</span>
+            <span className="crow__name" title={props.tooltip}>
+              {props.label}
+            </span>
           </OctantButton>
         )}
         {props.meta === undefined ? null : <span className="crow__meta">{props.meta}</span>}

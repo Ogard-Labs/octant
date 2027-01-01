@@ -141,8 +141,7 @@ export function ProviderCloudSessions(props: {
         <p role="status">Reading cloud-session availability…</p>
       ) : profiles.length === 0 ? (
         <p>
-          Enable a supported endpoint in Settings → Providers & Models → Model endpoints to review a
-          cloud task.
+          Enable a supported endpoint in Settings → Models → Octant Harness to review a cloud task.
         </p>
       ) : (
         <>

@@ -223,7 +223,7 @@
   padding: 12px 0 0;
 }
 
-/* Providers & Models › Model endpoints. Endpoints are rows in one list, each a
+/* Octant Harness › Endpoints. Endpoints are rows in one list, each a
    single link to its detail sub-page; a row that needs you carries its
    sentence and one fix under the link. */
 .endpoint-list {
@@ -766,7 +766,7 @@
 }
 
 .endpoint-connection .provider-card__edit > * + :is(.setrow, .provider-card__edit-actions),
-.endpoint-models > .endpoint-models__list > li + li,
+.endpoint-models__list > li + li,
 .endpoint-data__models > li + li {
   background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
@@ -862,35 +862,73 @@
   padding: var(--oct-space-1) 0;
 }
 
-/* Name, tags, the optional context-window box, then the shown switch: a row
-   of the group, at its height and inset. */
-.endpoint-model {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  min-height: var(--oct-settings-section-row-h);
-  padding: var(--oct-space-2) var(--oct-settings-row-inset);
+/* A model is a compact row. Its name opens its window and price, and what its
+   last tool check found stands under it. In a fold the list starts and ends
+   where the fold's own text does, so its rows take no inset. */
+.setfold__body > .endpoint-models__list .crow > :is(.crow__line, .crow__detail) {
+  padding-inline: 0;
 }
 
-/* The context-window field is a picker's width, the 180px column. */
-.endpoint-model > .provider-model-visibility__context-window {
-  width: var(--oct-settings-control);
-  max-width: 100%;
+.endpoint-models__check {
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
+}
+
+.setfold__body > .endpoint-models__list .endpoint-models__check {
+  padding-inline: 0;
+}
+
+/* Under an endpoint's name its models follow at the distance they keep from
+   one another. */
+.setfold > .setfold__body:has(> .endpoint-models__list) {
+  padding-block-start: 0;
+}
+
+/* The window, then the price's three boxes: one line of fields, each under its
+   own short name, with what the price is for below the three. */
+.model-fields {
+  display: grid;
+  grid-template-columns: var(--oct-settings-control) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--oct-space-3) var(--oct-space-4);
+  padding-block: var(--oct-space-1);
+}
+
+.model-price {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.model-price__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--oct-space-3);
+}
+
+.model-field {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.model-field__label,
+.model-price__note {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.model-price__note {
+  margin: 0;
+}
+
+.model-field > [data-slot="input"] {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
 }
 
 /* A model reads by its name in the row's face; its id is the tooltip. */
 .endpoint-model__id {
   font-size: var(--oct-type-row-label);
   overflow-wrap: anywhere;
-}
-
-.endpoint-model__tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
 }
 
 .endpoint-tag {
@@ -903,6 +941,7 @@
   white-space: nowrap;
 }
 
+.setfold__body > .endpoint-models__list > li + li,
 .endpoint-data__models > li + li {
   background-position: 0 0;
   background-size: 100% 1px;
@@ -949,20 +988,36 @@
     text-align: left;
   }
 
-  .endpoint-model,
   .endpoint-data__models > li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .endpoint-model__tags {
-    grid-column: 1;
-    grid-row: 2;
-    justify-content: flex-start;
+  .model-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .endpoint-model > .provider-model-visibility__context-window {
-    grid-column: 1;
-    grid-row: 3;
+  /* The name and the switch share the first line, and what the row says of the
+     model stands under its name. */
+  .endpoint-models__list .crow__line {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .endpoint-models__list .crow__toggle {
+    max-width: 100%;
+  }
+
+  .endpoint-models__list .crow__control {
+    order: 1;
+  }
+
+  .endpoint-models__list .crow__meta {
+    flex-basis: 100%;
+    order: 2;
+  }
+
+  .endpoint-models__list .crow__toggle ~ .crow__meta {
+    padding-inline-start: var(--oct-space-5);
   }
 
   :is(.endpoint-list, .endpoint-detail, .endpoint-add)
@@ -1616,10 +1671,8 @@
 
 /* Advanced holds whole sections, each a section's step from the next, and the
    catalog last, under a hairline of its own. */
-/* The page's two folds are one list, with the endpoints between them while there
-   is one: with none they share the line. */
-.settings-section-stack:has(.agent-eligible-models)
-  + .settings-beside-providers[hidden]
+/* The page's two folds are one list, so they share the line between them. */
+.settings-section-stack:has(.agent-eligible-models):not([hidden])
   + .settings-beside-providers
   > .provider-advanced {
   margin-top: calc(-1 * var(--oct-settings-section-gap));

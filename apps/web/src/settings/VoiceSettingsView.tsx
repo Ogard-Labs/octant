@@ -116,7 +116,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   type="button"
                   variant="secondary"
                 >
-                  Open Model endpoints
+                  Open Octant Harness
                 </OctantButton>
               ),
             })}

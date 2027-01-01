@@ -29,6 +29,7 @@ import {
   type ProviderModelId,
   type ProviderObservedState,
 } from "@octant/contracts";
+import type { ProviderModelPrice } from "@octant/contracts/providers";
 import { isMediaProfileDriverKind } from "@octant/domain";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
@@ -38,7 +39,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import type { ProviderKeyHost } from "./providerKeyHost";
 import { AddProviderWizard, GENERAL_PROVIDER_TYPES } from "./wizard/AddProviderWizard";
 import { ProviderGlyph } from "./ProviderGlyph";
-import { ProviderSettingsList } from "./ProviderSettingsList";
+import { ProviderSettingsList, type ProviderListHarness } from "./ProviderSettingsList";
 import { isModelEndpointDriverKind } from "./providerSettingsPresentation";
 import type {
   AcpAgentStep,
@@ -78,6 +79,8 @@ export interface ProviderSettingsViewProps {
    * endpoints. Without it, Add provider opens the account steps alone.
    */
   readonly onAddProvider?: () => void;
+  /** Octant Harness among the providers, while it is on or keeps an endpoint. */
+  readonly harness?: ProviderListHarness;
   readonly busy: boolean;
   readonly credentialManagementAvailable: boolean;
   readonly message?: string;
@@ -311,6 +314,12 @@ export interface ProviderSettingsViewProps {
     modelId: ProviderModelId,
     contextWindow: number | undefined,
   ) => Promise<boolean>;
+  /** Sets or, with `undefined`, clears what a model costs, as the person entered it. */
+  readonly onModelPriceChange?: (
+    instanceId: ProviderInstanceId,
+    modelId: ProviderModelId,
+    price: ProviderModelPrice | undefined,
+  ) => Promise<boolean>;
   readonly onRemove: (instanceId: ProviderInstanceId) => Promise<boolean>;
   readonly onProbe: (
     instanceId: ProviderInstanceId,
@@ -417,9 +426,9 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
       Add provider
     </OctantButton>
   );
-  const nothingAdded = props.instances.every((instance) =>
-    isMediaProfileDriverKind(instance.driverKind),
-  );
+  const nothingAdded =
+    props.harness === undefined &&
+    props.instances.every((instance) => isMediaProfileDriverKind(instance.driverKind));
   // The settings shell already renders the pane's title and description;
   // repeating an identity heading here read as three titles in a row, so the
   // pane goes straight to the person's providers, then what the scan found
@@ -473,6 +482,7 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
           }));
         }}
         addAction={addProviderButton("secondary")}
+        {...(props.harness === undefined ? {} : { harness: props.harness })}
         {...(props.scan === undefined ? {} : { scan: props.scan })}
         {...(nothingAdded
           ? {

@@ -71,6 +71,7 @@ import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 const STANDING_REFRESH_INTERVAL_MS = 10_000;
 const PAIRED_DESKTOP_SETTINGS_SECTIONS: ReadonlySet<HostSettingsSection> = new Set([
   "providers",
+  "harness",
   "orchestration",
   "automatic-models",
   "threads",

@@ -7,7 +7,7 @@ import type {
 } from "@octant/domain/provider-catalog-policy";
 
 /**
- * How a catalog state draws: the same tones Model endpoints uses, so a dot's
+ * How a catalog state draws: the same tones the endpoint list uses, so a dot's
  * shape carries the state without colour (filled ready, ring needs you, dashed
  * off, muted not checked, turning checking, diamond failed).
  */

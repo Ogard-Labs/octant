@@ -12,12 +12,6 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsDeepLink>
   profile: { section: "general" },
   access: { section: "permissions" },
   background: { section: "appearance", setting: settingId("app-background") },
-  // Everything on Octant Harness works on every provider, so it left the page
-  // named for the built-in harness (maintainer decision, 2026-12-23), and how
-  // agents and coordinators run is on the page with the roles they use. The
-  // Advisor, the one setting that is the harness's own, sits with the model
-  // endpoints on Providers & Models.
-  harness: { section: "orchestration" },
   coordinators: { section: "orchestration" },
   "octant-connect": { section: "remote-access", setting: settingId("connect-address") },
   sync: { section: "remote-access", setting: settingId("sync-store") },
@@ -51,10 +45,9 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["app-background-photo-opacity", "app-background-strength"],
   // The permission step is part of the guided set-up's own row.
   ["computer-use-permission-actions", "computer-use-setup"],
-  // One selector picks whose settings a page edits; the pages that had these
-  // two are parts of Orchestration.
+  // One selector picks whose settings a page edits; the page that had this
+  // one is part of Orchestration.
   ["coordinators-computer", "orchestration-computer"],
-  ["harness-computer", "orchestration-computer"],
   // Groups of computers with a hub are gone. What a linked computer still
   // offers has its own row; the rest lands on the list of computers.
   ["hub-auto-apply", "direct-setup-offers"],
@@ -91,14 +84,31 @@ const PAGE_OF_UNLISTED_SETTINGS: ReadonlyMap<string, SettingsSectionId> = new Ma
   ["vision-reviewer", "navigator"],
 ]);
 
-/** The link as today's pages answer it, whichever layout it was written for. */
+/** What the window has of the settings that come and go with a feature. */
+export interface SettingsFeaturesShown {
+  readonly workflows: boolean;
+  /** Octant Harness's page, while it is on or the computer keeps an endpoint. */
+  readonly harness: boolean;
+}
+
+/**
+ * The link as today's pages answer it, whichever layout it was written for. A
+ * link to what a switched-off feature takes with it lands on that switch.
+ */
 export function currentSettingsLink(
   link: SettingsDeepLink,
-  workflowsEnabled = true,
+  shown: SettingsFeaturesShown = { workflows: true, harness: true },
 ): SettingsDeepLink {
-  if (!workflowsEnabled && link.section === "limits" && link.setting?.startsWith("workflow-")) {
+  if (!shown.workflows && link.section === "limits" && link.setting?.startsWith("workflow-")) {
     return { section: "experimental", setting: settingId("workflows") };
   }
+  const current = linkToday(link);
+  return !shown.harness && current.section === "harness"
+    ? { section: "experimental", setting: settingId("octant-harness") }
+    : current;
+}
+
+function linkToday(link: SettingsDeepLink): SettingsDeepLink {
   const mergedInto = MERGED_PAGES[link.section];
   if (link.setting === undefined) {
     return mergedInto === undefined ? link : { ...link, ...mergedInto };

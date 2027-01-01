@@ -248,16 +248,16 @@ export function CompactionSettings(props: CompactionSettingsProps) {
         <div className="setgroup">
           <SettingRow
             description="How full a thread may get before Octant sums up the older part."
-            more="This is for threads on a provider listed under Model endpoints, where Octant itself is the agent: one you use with a key, a plan or a cloud sign-in, or a model on your own computer."
+            more="These are threads on a model from one of its endpoints: one you use with a key, a plan or a cloud sign-in, or a model on your own computer."
             focused={focusedSetting === settingId("auto-compact-octant")}
-            label="Compact threads on Octant's agent"
+            label="Compact threads on Octant Harness"
             scope="host"
             settingId="auto-compact-octant"
           >
             <ChoiceSelect
               choices={windowChoices("Never", settings.autoCompactOctantWindowPercent)}
               id="auto-compact-octant"
-              label="Compact threads on Octant's agent"
+              label="Compact threads on Octant Harness"
               onChange={(id) => onSettingsChange({ autoCompactOctantWindowPercent: numberOf(id) })}
               value={idOf(settings.autoCompactOctantWindowPercent)}
             />

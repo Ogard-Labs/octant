@@ -731,6 +731,7 @@ function createLazyOctantInstructionsClient(
   );
   return {
     read: (signal) => load().then((client) => client.read(signal)),
+    readHarness: (signal) => load().then((client) => client.readHarness(signal)),
     readProject: (projectId, signal) =>
       load().then((client) => client.readProject(projectId, signal)),
     change: (command, signal) => load().then((client) => client.change(command, signal)),

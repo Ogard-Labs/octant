@@ -255,8 +255,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-coordinators", narrow: true },
   // The same roles and flows as a paired browser's page draws them.
   { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
-  // The Advisor's row among the model endpoints it belongs to.
-  { id: "settings-advisor", scrollTo: '[data-setting-id="advisor"]' },
+  // Octant Harness's own page: its switch, endpoints, models and Advisor, then
+  // what it is told, what it may use and how long it waits.
+  { id: "settings-harness", narrow: true },
+  { id: "settings-harness-tools", scrollTo: '[data-setting-id="harness-instructions"]' },
+  // Its one row among the providers.
+  { id: "settings-harness-provider" },
   // A Project's own Models opened: the roles it can choose for itself, then
   // whether its threads follow the review flows.
   { id: "project-page-models", narrow: true },
@@ -919,6 +923,30 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
     waitFor: ".octant-instructions-field textarea",
     measureAt: [NARROW],
   },
+  // Octant Harness turned off, on with no endpoint yet, and where a person turns it on.
+  { id: "settings-harness-off", measureAt: [NARROW] },
+  { id: "settings-harness-empty", measureAt: [NARROW] },
+  { id: "settings-harness-provider-off", measureAt: [NARROW] },
+  { id: "settings-harness-experimental", measureAt: [NARROW] },
+  // The form that puts a Project on a server, offering the harness its threads run on.
+  {
+    id: "settings-harness-server-project",
+    open: ".server-projects__bind > summary",
+    waitFor: ".harness-offer",
+    scrollTo: ".server-projects__bind",
+    measureAt: [NARROW],
+  },
+  // What the harness's models look like where they are used: in a thread's picker
+  // while it is on, and in Chat and Model roles while it is off.
+  {
+    id: "thread-model-picker-harness",
+    open: ".composer-model-picker__trigger",
+    measureAt: [NARROW],
+  },
+  { id: "thread-harness-off", measureAt: [NARROW] },
+  { id: "settings-harness-roles-off", measureAt: [NARROW] },
+  // The same page in a browser the computer's own person paired.
+  { id: "remote-harness", measureAt: [NARROW] },
   // The connectors a person can add, which the Settings page's own scene has none of.
   { id: "connector-library", measureAt: [NARROW] },
 ];

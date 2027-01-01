@@ -246,6 +246,9 @@ export function summarizeFirstRunReadiness(
   // is loading or unreachable, no row may claim what the summary says is unknown.
   const registryRead = input.providerStatus === "ready";
   const providers = input.instances
+    // While Octant Harness is off its endpoints answer no message, and the
+    // switch that would change that is in Settings, not here.
+    .filter((instance) => input.observedByInstance.get(instance.id)?.threadsOff === undefined)
     .map((instance) => {
       const installation = resolveInstallation(instance, input.discovery.snapshot);
       const observed = registryRead ? input.observedByInstance.get(instance.id) : undefined;

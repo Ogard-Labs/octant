@@ -59,16 +59,21 @@
   line-height: 1.4;
 }
 
-/* The first step's groups: Found on this computer on the account side, API
-   providers and Custom endpoint on the endpoint side. */
+/* The first step's groups: Found on this computer and Built into Octant, then,
+   for Octant Harness, API providers and Custom endpoint. */
 .add-provider-wizard__group {
   margin: var(--oct-space-1) 0 calc(-1 * var(--oct-space-2));
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
-.add-provider-wizard__view + .add-provider-wizard__group {
-  margin-top: 0;
+
+/* A name with its tag, on one line. */
+.add-provider-wizard__named {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 /* A provider's logo or its two letters, plain and in the name's own ink, on

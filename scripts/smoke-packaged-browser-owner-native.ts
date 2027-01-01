@@ -1078,31 +1078,32 @@ end run`;
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();
-          // Model endpoints are on Models, whose first tab is Providers &
-          // Models. Octant Harness holds the roles and, with no endpoint yet,
-          // only a way there; the route waited on that page for a button it no
-          // longer has.
+          // Octant Harness is off on a new computer. Add provider on Models
+          // offers it beside the other providers, adds its first endpoint and
+          // turns it on.
           await wait("settings-providers", (s) => hasNamedControl(s, "AXButton", "Models"));
           await native("reveal", "Models");
           await native("click", "Models");
-          // The page folds its less common ways in under Advanced, and the
-          // fold is closed until a person opens it.
           await wait(
-            "providers-advanced",
-            (s) => hasNamedControl(s, "AXButton", "Advanced"),
+            "add-provider",
+            (s) => hasNamedControl(s, "AXButton", "Add provider"),
             12_000,
             500,
           );
-          await native("reveal", "Advanced");
-          await native("click", "Advanced");
-          await wait(
-            "add-endpoint",
-            (s) => hasNamedControl(s, "AXButton", "Add endpoint"),
-            12_000,
-            500,
-          );
-          await native("reveal", "Add endpoint");
-          await native("click", "Add endpoint");
+          await native("reveal", "Add provider");
+          await native("click", "Add provider");
+          const providers = await wait("provider-choices", (s) => s.includes("Octant Harness"));
+          // The card's name is its whole text: the name, its badge and what it is.
+          const harness = providers
+            .split("\n")
+            .flatMap((row) => row.split(" | ").slice(1, 3))
+            .find((label) => label.startsWith("Octant Harness"));
+          if (harness === undefined)
+            throw Error("Observed provider choices have no Octant Harness label.");
+          await native("reveal", harness);
+          await native("click", harness);
+          await wait("provider-chosen", endpointNextReady);
+          await native("click", "Next");
           const kindLabel =
             "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.";
           const kinds = await wait("endpoint-kinds", (s) => s.includes("OpenAI-compatible"));
@@ -1113,8 +1114,8 @@ end run`;
           if (kind === undefined) throw Error("Observed endpoint kind has no exact source label.");
           await native("reveal", kind);
           await native("click", kind);
-          // The kind is a card on Add provider's first step; Next starts
-          // its steps once a card is chosen.
+          // The kind is a card on where the harness's models come from; Next
+          // starts its steps once a card is chosen.
           await wait("endpoint-kind-chosen", endpointNextReady);
           await native("click", "Next");
           await wait(

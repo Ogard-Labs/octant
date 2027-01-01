@@ -27,6 +27,8 @@ import { cleanup, render, screen, within, waitFor } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { harnessControl } from "./harness/harness.test-support";
+import type { OctantHarnessControl } from "./harness/harnessPage";
 import { ServerAccess, ServerProjectsSettings } from "./ServerProjectsSettings";
 import { ServerNumbersContext } from "./useServerPicker";
 
@@ -81,6 +83,7 @@ function setup(options: {
   readonly folderProjectId?: ProjectId;
   readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
+  readonly harness?: OctantHarnessControl;
 }) {
   const initial = options.initial ?? { projects: [SITE] };
   const read = vi.fn(async () => options.read?.() ?? initial);
@@ -95,9 +98,10 @@ function setup(options: {
     })),
   };
   const user = userEvent.setup();
-  render(
+  const page = (harness = options.harness) => (
     <ServerProjectsSettings
       client={{ read, command }}
+      harness={harness}
       servers={servers}
       {...(options.terminalClient === undefined ? {} : { terminalClient: options.terminalClient })}
       {...(options.checkoutProjectId === undefined
@@ -110,9 +114,10 @@ function setup(options: {
       {...(options.onOpenServerProject === undefined
         ? {}
         : { onOpenServerProject: options.onOpenServerProject })}
-    />,
+    />
   );
-  return { command, user };
+  const view = render(page());
+  return { command, user, harness: (next: OctantHarnessControl) => view.rerender(page(next)) };
 }
 
 describe("ServerProjectsSettings", () => {
@@ -411,6 +416,51 @@ describe("ServerProjectsSettings", () => {
     expect(document.body.innerHTML).not.toContain(WEB.serverId);
     rerender(pane(false));
     expect(picker).toHaveTextContent("deploy@web-1");
+  });
+
+  describe("its offer of Octant Harness, which a Project's folder threads run on", () => {
+    const openForm = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(
+        await screen.findByText("Use a folder on a server as a Project", {
+          selector: ".setfold__title",
+        }),
+      );
+      return within(
+        await screen.findByRole("form", { name: "Use a folder on a server as a Project" }),
+      );
+    };
+
+    it("turns it on beside the folder, and keeps the switch once it is on", async () => {
+      const off = harnessControl(false);
+      const { user, harness, command } = setup({
+        initial: { projects: [] },
+        harness: off.control,
+      });
+      const form = await openForm(user);
+      const offer = form.getByRole("switch", { name: "Octant Harness" });
+      expect(offer).not.toBeChecked();
+      expect(offer).toHaveAccessibleDescription(/^Off\./);
+      await user.click(offer);
+      expect(off.onChange).toHaveBeenCalledExactlyOnceWith({ ...off.settings, enabled: true });
+
+      harness(harnessControl(true).control);
+      expect(offer).toBeChecked();
+      expect(offer).toHaveAccessibleDescription(
+        "On. You find its endpoints under Models › Octant Harness.",
+      );
+      expect(offer).toHaveFocus();
+      // Nothing is bound by turning it on.
+      expect(command).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["already on", harnessControl(true).control],
+      ["older than its switch", { settings: undefined, busy: false, onChange: () => undefined }],
+    ])("says nothing of it on a computer where it is %s", async (_why, control) => {
+      const { user } = setup({ initial: { projects: [] }, harness: control });
+      const form = await openForm(user);
+      expect(form.queryByRole("switch", { name: "Octant Harness" })).toBeNull();
+    });
   });
 
   it("binds a folder on the chosen server and shows the host's refusal as it arrived", async () => {

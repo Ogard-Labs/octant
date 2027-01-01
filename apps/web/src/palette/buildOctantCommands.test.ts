@@ -368,7 +368,7 @@ describe("the destination, sidebar and dock commands", () => {
   it("finds a Settings page by the command of a page it took in, typed whole or by name", () => {
     const commands = buildOctantCommands(
       sources({
-        settingsPages: settingsCommandPages(() => true).map((page) => ({
+        settingsPages: settingsCommandPages(() => true, true).map((page) => ({
           sectionId: page.id,
           label: page.label,
           alsoFoundAs: page.alsoFoundAs,
@@ -392,7 +392,7 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("settings: chat")[0]).toBe("Threads");
     expect(found("settings: code")[0]).toBe("Threads");
     expect(found("settings: background")[0]).toBe("Appearance");
-    expect(found("settings: octant harness")[0]).toBe("Orchestration");
+    expect(found("settings: octant harness")[0]).toBe("Octant Harness");
     expect(found("settings: model jobs")[0]).toBe("Orchestration");
     expect(found("settings: agents & coordinators")[0]).toBe("Orchestration");
     expect(found("settings: navigator")[0]).toBe("Navigator & background tasks");
@@ -433,12 +433,14 @@ describe("the destination, sidebar and dock commands", () => {
     const pages = (...off: ReadonlyArray<string>) =>
       buildOctantCommands(
         sources({
-          settingsPages: settingsCommandPages((section) => !off.includes(section)).map((page) => ({
-            sectionId: page.id,
-            label: page.label,
-            alsoFoundAs: page.alsoFoundAs,
-            onOpen: vi.fn(),
-          })),
+          settingsPages: settingsCommandPages((section) => !off.includes(section), true).map(
+            (page) => ({
+              sectionId: page.id,
+              label: page.label,
+              alsoFoundAs: page.alsoFoundAs,
+              onOpen: vi.fn(),
+            }),
+          ),
         }),
       );
     const found = (commands: ReadonlyArray<OctantCommand>, query: string) =>
@@ -448,6 +450,24 @@ describe("the destination, sidebar and dock commands", () => {
     // Web search is the host's own, so Integrations is offered with both off.
     expect(found(pages("github", "linear"), "settings: linear")).toEqual([]);
     expect(found(pages("github", "linear"), "integrations")).toEqual(["Integrations"]);
+  });
+
+  it("leads Octant Harness's name to its switch while it has no page", () => {
+    const commands = buildOctantCommands(
+      sources({
+        settingsPages: settingsCommandPages(() => true, false).map((page) => ({
+          sectionId: page.id,
+          label: page.label,
+          alsoFoundAs: page.alsoFoundAs,
+          onOpen: vi.fn(),
+        })),
+      }),
+    );
+    const found = (query: string) =>
+      filterOctantCommands(commands, query).map((command) => command.title);
+    expect(commands.map((command) => command.title)).not.toContain("Octant Harness");
+    expect(found("settings: octant harness")).toEqual(["Experimental"]);
+    expect(found("octant harness")[0]).toBe("Experimental");
   });
 
   it("offers no dock tool when the host cannot open one", () => {

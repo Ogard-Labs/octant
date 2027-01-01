@@ -215,7 +215,18 @@ export type ProviderSettingsListProps = Pick<
   readonly showReorder?: boolean;
   /** Names the provider whose page is open, or undefined back on the list. */
   readonly onDetailChange?: (providerName: string | undefined) => void;
+  /**
+   * Octant Harness among the providers. It is no account in the registry, so
+   * it comes as its row and what the summary counts it as: with the configured
+   * ones while it is on, with the other providers while it is off.
+   */
+  readonly harness?: ProviderListHarness;
 };
+
+export interface ProviderListHarness {
+  readonly standing: "ready" | "needs-setup" | "off";
+  readonly row: ReactNode;
+}
 
 export function ProviderSettingsList(props: ProviderSettingsListProps) {
   const [reordering, setReordering] = useState(false);
@@ -276,6 +287,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
     ],
     [ordered, props.agentEligibleInstances],
   );
+  const harnessStanding = props.harness?.standing;
   const readinessSummary = useMemo(() => {
     let ready = 0;
     let needsSetup = 0;
@@ -296,8 +308,11 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         needsSetup += 1;
       }
     }
+    if (harnessStanding === "ready") ready += 1;
+    else if (harnessStanding === "needs-setup") needsSetup += 1;
+    else if (harnessStanding === "off") off += 1;
     return { ready, needsSetup, off };
-  }, [ordered, presentationObserved, props.updatingIds]);
+  }, [harnessStanding, ordered, presentationObserved, props.updatingIds]);
 
   function move(index: number, direction: -1 | 1) {
     const next = index + direction;
@@ -552,8 +567,15 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
       <SettingsAddRow>{props.addAction}</SettingsAddRow>
     );
 
+  // Its place among the providers is not one a person sorts, and a provider's
+  // own page is about that provider alone.
+  const harness = reordering || detailInstance !== undefined ? undefined : props.harness;
+  const harnessOn = harness === undefined || harness.standing === "off" ? null : harness.row;
+  const harnessOff = harness?.standing === "off" ? harness.row : null;
+  const nothingListed = ordered.length === 0 && props.harness === undefined;
+
   if (props.status !== "ready" && ordered.length === 0) return null;
-  if (ordered.length === 0 && props.setupCard !== undefined) return props.setupCard;
+  if (nothingListed && props.setupCard !== undefined) return props.setupCard;
   return (
     <>
       {/* The pane is already titled "Providers"; this label names the list
@@ -561,7 +583,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           name "Providers". The readiness summary is the label's description. */}
       <SettingsSection
         actions={
-          ordered.length === 0 ||
+          nothingListed ||
           (props.scan === undefined &&
             (props.showReorder === false || ordered.length < 2)) ? undefined : (
             <>
@@ -624,7 +646,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
             Providers
           </OctantButton>
         )}
-        {ordered.length === 0 ? (
+        {nothingListed ? (
           <div className="provlist setgroup">
             <SettingsEmptyRow
               {...(props.addAction === undefined ? {} : { action: props.addAction })}
@@ -640,6 +662,8 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           // list's last row, not a button loose under the card.
           <div className="provlist setgroup">
             {ordered.map((instance, index) => renderProviderRow(instance, index))}
+            {harnessOn}
+            {harnessOff}
             {addRow}
             {createRow}
           </div>
@@ -649,7 +673,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           <>
             {/* One provider's page is about that provider: that no other is on yet
                 belongs to the list. */}
-            {groups.configured.length === 0 ? (
+            {groups.configured.length === 0 && harnessOn === null ? (
               detailInstance !== undefined ? null : (
                 <SettingsEmptyRow
                   {...(props.addAction === undefined ? {} : { action: props.addAction })}
@@ -660,6 +684,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
             ) : (
               <div className="provlist setgroup">
                 {groups.configured.map(({ instance, index }) => renderProviderRow(instance, index))}
+                {harnessOn}
                 {addRow}
               </div>
             )}
@@ -677,21 +702,23 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
                 </div>
               </SettingsSection>
             )}
-            {groups.other.length === 0 ? null : (
+            {groups.other.length === 0 && harnessOff === null ? null : (
               <SettingsSection
                 title="Other providers"
                 {...(otherScanNote === undefined ? {} : { description: otherScanNote })}
               >
                 <div className="provlist setgroup">
                   {groups.other.map(({ instance, index }) => renderProviderRow(instance, index))}
+                  {harnessOff}
                 </div>
               </SettingsSection>
             )}
           </>
         )}
-        {ordered.length === 0 || !showDetectionGroups ? null : createRow}
+        {nothingListed || !showDetectionGroups ? null : createRow}
       </SettingsSection>
-      {ordered.length === 0 ||
+      {(harnessOn === null && ordered.length === 0) ||
+      poolInstances.length === 0 ||
       props.showAgentEligibleModels === false ||
       detailInstance !== undefined ? null : (
         <AgentEligibleModelsControls

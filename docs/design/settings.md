@@ -197,18 +197,18 @@ A page read in one part has that part's name. A page of several has a name of it
 own, and once it is opened its parts stand under it in the list, a step in. Each
 has the name, the link and the search results of a page:
 
-| Page                | Its parts, in order                                                       |
-| ------------------- | ------------------------------------------------------------------------- |
-| General             | General · Experimental                                                    |
-| Appearance          | Appearance · Text · Sidebar                                               |
-| Models              | Providers & Models · Navigator & background tasks · Voice, images & video |
-| Threads             | Threads · Instructions · Compaction                                       |
-| Agents & limits     | Orchestration · Limits                                                    |
-| Code & worktrees    | Worktrees · Editor & terminal                                             |
-| Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex       |
-| Browser & apps      | Browser · Computer use                                                    |
-| Permissions         | Permissions · Password manager                                            |
-| This computer       | This computer · Data & storage · Diagnostics                              |
+| Page                | Its parts, in order                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| General             | General · Experimental                                                                     |
+| Appearance          | Appearance · Text · Sidebar                                                                |
+| Models              | Providers & Models · Octant Harness · Navigator & background tasks · Voice, images & video |
+| Threads             | Threads · Instructions · Compaction                                                        |
+| Agents & limits     | Orchestration · Limits                                                                     |
+| Code & worktrees    | Worktrees · Editor & terminal                                                              |
+| Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex                        |
+| Browser & apps      | Browser · Computer use                                                                     |
+| Permissions         | Permissions · Password manager                                                             |
+| This computer       | This computer · Data & storage · Diagnostics                                               |
 
 The page's own row opens its first part, and a first part with the page's own name
 is that row, so no name stands twice. The open part has the mark and is the title
