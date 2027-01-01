@@ -22,6 +22,8 @@ import {
   listSpeechEligibleInstances,
   LOCAL_SPEECH_PAIRED_REASON,
   localSpeechProblem,
+  MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL,
+  mistralVoxtralRetirementFor,
   OPENAI_TTS_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_DATE_LABEL,
   openAiSpeechAuthenticationProblem,
@@ -40,6 +42,7 @@ import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
 import { useOpenAiTtsRetired, useSpeechCapability } from "../voice/SpeechCapabilityContext";
 import { SystemVoiceSettings } from "../voice/SystemVoiceSettings";
+import { VoiceSetupGuide } from "../voice/VoiceSetupGuide";
 import {
   suggestedSynthesisModelsFor,
   transcriptionChoices,
@@ -91,12 +94,25 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
     instances,
     policyNow,
   );
+  const mistralTranscriptionRetirement = mistralVoxtralRetirementFor(
+    props.settings.transcription,
+    instances,
+    policyNow,
+  );
+  const mistralSynthesisRetirement = mistralVoxtralRetirementFor(
+    props.settings.synthesis,
+    instances,
+    policyNow,
+  );
   const synthesisNeedsChange =
     props.settings.synthesis !== undefined &&
-    (synthesisResolution.status === "unavailable" || synthesisRetirement !== undefined);
+    (synthesisResolution.status === "unavailable" ||
+      synthesisRetirement !== undefined ||
+      mistralSynthesisRetirement !== undefined);
 
   const apply = (next: VoiceSettings) => props.onSettingsChange({ voice: next });
   const [speechOpen, setSpeechOpen] = useState(false);
+  const [setupGuideOpen, setSetupGuideOpen] = useState(false);
   const hasConfiguredEndpoint =
     props.settings.transcription !== undefined || props.settings.synthesis !== undefined;
   const showEndpoints = eligible.length > 0 || hasConfiguredEndpoint;
@@ -108,20 +124,28 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const endpointNeeded = (sentence: string) => (
     <div className="setgroup">
       <SettingsEmptyRow
-        {...(props.onOpenModelEndpoints === undefined
-          ? {}
-          : {
-              action: (
-                <OctantButton
-                  onClick={props.onOpenModelEndpoints}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Open Model endpoints
-                </OctantButton>
-              ),
-            })}
+        action={
+          <div className="voice-settings__test-controls">
+            <OctantButton
+              onClick={() => setSetupGuideOpen(true)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Guided voice setup
+            </OctantButton>
+            {props.onOpenModelEndpoints === undefined ? null : (
+              <OctantButton
+                onClick={props.onOpenModelEndpoints}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Open Model endpoints
+              </OctantButton>
+            )}
+          </div>
+        }
       >
         {sentence}
       </SettingsEmptyRow>
@@ -157,7 +181,19 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
         </>
       ) : (
         <>
-          <SettingsSection title="Speech to text">
+          <SettingsSection
+            actions={
+              <OctantButton
+                onClick={() => setSetupGuideOpen((open) => !open)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {setupGuideOpen ? "Hide guided setup" : "Guided setup"}
+              </OctantButton>
+            }
+            title="Speech to text"
+          >
             <div className="setgroup">
               <SettingRow
                 // The row says what the choice does now in one sentence; how
@@ -242,6 +278,15 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   }}
                 />
               </SettingRow>
+              {mistralTranscriptionRetirement === undefined ? null : (
+                <OctantAlert
+                  layout="row"
+                  tone={mistralTranscriptionRetirement.status === "retired" ? "danger" : "warning"}
+                >
+                  {mistralTranscriptionRetirement.reason} ({MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL}
+                  )
+                </OctantAlert>
+              )}
             </div>
           </SettingsSection>
           {!showEndpoints ? (
@@ -323,6 +368,14 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                       : `OpenAI is retiring ${String(synthesisRetirement.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Octant will not switch voice or billing automatically — choose another speech provider or switch to this computer's voices before it stops.`}
                   </OctantAlert>
                 )}
+                {mistralSynthesisRetirement === undefined ? null : (
+                  <OctantAlert
+                    layout="row"
+                    tone={mistralSynthesisRetirement.status === "retired" ? "danger" : "warning"}
+                  >
+                    {mistralSynthesisRetirement.reason}
+                  </OctantAlert>
+                )}
                 <SystemVoiceSettings
                   preferredLanguage={props.settings.language}
                   usingSystemVoice={props.settings.synthesis === undefined}
@@ -332,6 +385,23 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
           )}
         </>
       )}
+      {setupGuideOpen ? (
+        <SettingsSection title="Guided voice setup">
+          <div className="setgroup">
+            <VoiceSetupGuide
+              instances={instances}
+              localEngine={local.status}
+              onApplySettings={(next) => apply(next)}
+              onClose={() => setSetupGuideOpen(false)}
+              onDownloadLocalModel={local.download}
+              {...(props.onOpenModelEndpoints === undefined
+                ? {}
+                : { onOpenModelEndpoints: props.onOpenModelEndpoints })}
+              settings={props.settings}
+            />
+          </div>
+        </SettingsSection>
+      ) : null}
       <SettingsSection title="Microphone">
         <div className="setgroup">
           <MicrophonePicker

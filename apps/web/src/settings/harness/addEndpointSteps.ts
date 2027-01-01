@@ -175,9 +175,9 @@ export const ENDPOINT_PRESETS: ReadonlyArray<EndpointPreset> = [
     baseUrl: "https://api.mistral.ai/v1",
     protocol: "chat-completions",
     keyPage: { label: "Mistral Studio", url: "https://console.mistral.ai/api-keys" },
-    // Voxtral: transcription over the OpenAI-shaped audio route; speech over
+    // Voxtral 3: transcription over the OpenAI-shaped audio route; speech over
     // Mistral's own dialect (voice_id, base64 reply), which the host speaks.
-    voice: { transcription: "voxtral-mini-latest", speech: "voxtral-mini-tts-2603" },
+    voice: { transcription: "voxtral-mini-transcribe-3-0", speech: "voxtral-mini-tts-3-0" },
   },
   {
     id: "requesty",

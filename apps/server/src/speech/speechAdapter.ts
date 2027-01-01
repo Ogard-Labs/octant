@@ -13,8 +13,12 @@ import {
   type VoiceSettings,
 } from "@octant/contracts";
 import {
+  isMistralApiSpeechEndpoint,
   isOpenAiApiSpeechEndpoint,
   isRetiredOpenAiTtsModelId,
+  isRetiringMistralVoxtral2ModelId,
+  MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS,
+  MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL,
   OPENAI_TTS_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_DATE_LABEL,
   openAiSpeechAuthenticationProblem,
@@ -171,6 +175,19 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
           providerFailure: { category: "unsupported", message: authProblem },
         };
       }
+      if (
+        isMistralApiSpeechEndpoint(options.instance) &&
+        isRetiringMistralVoxtral2ModelId(String(request.modelId)) &&
+        now() >= MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS
+      ) {
+        return {
+          status: "failed",
+          providerFailure: {
+            category: "unsupported",
+            message: `Mistral retired ${String(request.modelId)} on ${MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL}. Switch to voxtral-mini-transcribe-3-0 in Settings › Voice, images & video.`,
+          },
+        };
+      }
       try {
         const form = new FormData();
         form.set("model", String(request.modelId));
@@ -241,6 +258,19 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
           providerFailure: {
             category: "unsupported",
             message: `OpenAI retired ${String(request.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another voice in Settings › Voice, images & video.`,
+          },
+        };
+      }
+      if (
+        isMistralApiSpeechEndpoint(options.instance) &&
+        isRetiringMistralVoxtral2ModelId(String(request.modelId)) &&
+        now() >= MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS
+      ) {
+        return {
+          status: "failed",
+          providerFailure: {
+            category: "unsupported",
+            message: `Mistral retired ${String(request.modelId)} on ${MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL}. Switch to voxtral-mini-tts-3-0 in Settings › Voice, images & video.`,
           },
         };
       }

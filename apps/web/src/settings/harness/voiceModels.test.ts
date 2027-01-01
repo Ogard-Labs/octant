@@ -132,8 +132,8 @@ describe("which endpoints Voice can use", () => {
       expect(presetVoiceHintFor(chatGptPlan)).toBeUndefined();
       expect(presetVoiceHintFor(customHost)).toBeUndefined();
       expect(presetVoiceHintFor(mistral)).toEqual({
-        transcription: "voxtral-mini-latest",
-        speech: "voxtral-mini-tts-2603",
+        transcription: "voxtral-mini-transcribe-3-0",
+        speech: "voxtral-mini-tts-3-0",
       });
 
       // Even when OpenAI's /models response lists retired TTS models or snapshots,
@@ -180,8 +180,8 @@ describe("which endpoints Voice can use", () => {
         "tts-1-hd",
       ]);
 
-      // Working third-party provider (Mistral) retains its speech suggestion.
-      expect(suggestedSynthesisModelsFor(mistral)).toEqual(["voxtral-mini-tts-2603"]);
+      // Working third-party provider (Mistral) retains its Voxtral 3 speech suggestion.
+      expect(suggestedSynthesisModelsFor(mistral)).toEqual(["voxtral-mini-tts-3-0"]);
     }
   });
 });

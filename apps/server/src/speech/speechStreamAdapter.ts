@@ -736,13 +736,21 @@ function translateProviderStreamMessage(
   }
 }
 
+interface WebSocketCtor {
+  new (
+    url: string,
+    options?: { readonly headers?: Readonly<Record<string, string>> },
+  ): SpeechWebSocket;
+}
+
 function defaultWebSocketFactory(
   url: string,
   headers: Readonly<Record<string, string>>,
 ): SpeechWebSocket {
-  const WS = globalThis.WebSocket as unknown as new (
-    url: string,
-    options?: { readonly headers?: Readonly<Record<string, string>> },
-  ) => SpeechWebSocket;
-  return new WS(url, { headers });
+  const ctor: unknown = Reflect.get(globalThis, "WebSocket");
+  if (typeof ctor !== "function") {
+    throw new Error("WebSocket is not available in this runtime.");
+  }
+  const SocketClass = ctor as WebSocketCtor;
+  return new SocketClass(url, { headers });
 }

@@ -19,10 +19,8 @@ export function startPcmFrameCapture(
   onFrame: (pcm: Uint8Array) => void,
 ): (() => void) | undefined {
   const AudioCtx =
-    typeof window !== "undefined"
-      ? (window.AudioContext ??
-        (window as unknown as { readonly webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext)
+    typeof window !== "undefined" && typeof window.AudioContext === "function"
+      ? window.AudioContext
       : undefined;
   if (typeof AudioCtx !== "function") return undefined;
 

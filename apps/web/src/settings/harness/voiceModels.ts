@@ -7,8 +7,10 @@ import {
   type ProviderObservedState,
 } from "@octant/contracts";
 import {
+  isMistralApiSpeechEndpoint,
   isOpenAiApiSpeechEndpoint,
   isRetiredOpenAiTtsModelId,
+  isRetiringMistralVoxtral2ModelId,
   isSpeechEligibleInstance,
   openAiSpeechAuthenticationProblem,
 } from "@octant/domain";
@@ -53,6 +55,7 @@ export function voiceModelsOf(
     return {};
   }
   const excludeRetiredOpenAiSpeech = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
+  const excludeRetiringMistral = instance !== undefined && isMistralApiSpeechEndpoint(instance);
   const ids = (models ?? []).map((model) => String(model.id));
   const pick = (
     hinted: string | undefined,
@@ -64,9 +67,15 @@ export function voiceModelsOf(
     }
     return ids.find((id) => pattern.test(id) && allow(id));
   };
-  const transcription = pick(hint?.transcription, TRANSCRIPTION_ID);
+  const transcription = pick(hint?.transcription, TRANSCRIPTION_ID, (id) =>
+    excludeRetiringMistral ? !isRetiringMistralVoxtral2ModelId(id) : true,
+  );
   const speech = pick(hint?.speech, SPEECH_ID, (id) =>
-    excludeRetiredOpenAiSpeech ? !isRetiredOpenAiTtsModelId(id) : true,
+    excludeRetiredOpenAiSpeech
+      ? !isRetiredOpenAiTtsModelId(id)
+      : excludeRetiringMistral
+        ? !isRetiringMistralVoxtral2ModelId(id)
+        : true,
   );
   return {
     ...(transcription === undefined ? {} : { transcription }),
@@ -115,7 +124,13 @@ export function suggestedSynthesisModelsFor(
     (state) => String(state.instanceId) === String(instance.id),
   );
   const isOpenAi = isOpenAiApiSpeechEndpoint(instance);
-  const allowSpeech = (id: string) => (isOpenAi ? !isRetiredOpenAiTtsModelId(id) : true);
+  const isMistral = isMistralApiSpeechEndpoint(instance);
+  const allowSpeech = (id: string) =>
+    isOpenAi
+      ? !isRetiredOpenAiTtsModelId(id)
+      : isMistral
+        ? !isRetiringMistralVoxtral2ModelId(id)
+        : true;
   const preset = endpointPresetForUrl(instance.configuration.baseUrl);
   const suggestions: Array<string> = [];
   const push = (id: string | undefined) => {

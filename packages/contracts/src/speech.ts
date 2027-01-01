@@ -26,6 +26,16 @@ export const SPEECH_SYNTHESIS_VOICE_PRESETS = [
   "shimmer",
 ] as const;
 
+export const MISTRAL_VOXTRAL_3_TRANSCRIPTION_PRESETS = [
+  "voxtral-mini-transcribe-3-0",
+  "voxtral-mini-transcribe-realtime-3-0",
+] as const;
+export const MISTRAL_VOXTRAL_3_SYNTHESIS_PRESETS = ["voxtral-mini-tts-3-0"] as const;
+export const MISTRAL_VOXTRAL_VOICE_PRESETS = [
+  { id: "voice_3134", name: "Lars", language: "nb-NO", label: "Lars — Norwegian Bokmål" },
+  { id: "voice_en_neutral", name: "Neutral English", language: "en-US", label: "Neutral English" },
+] as const;
+
 export const SPEECH_TRANSCRIPTION_MAX_AUDIO_BYTES = 10_485_760;
 export const SPEECH_TRANSCRIPT_MAX_CHARACTERS = 100_000;
 export const SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS = 4_096;
