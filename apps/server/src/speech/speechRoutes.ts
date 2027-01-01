@@ -23,6 +23,7 @@ import {
   type SpeechStreamEvent,
   type SpeechSynthesisEndpointRef,
   type SpeechTranscriptionLanguage,
+  type VoiceCallTarget,
   type VoiceSettings,
 } from "@octant/contracts";
 import {
@@ -63,7 +64,11 @@ import {
   transcriptionPreferencesOf,
   type SpeechAdapter,
 } from "./speechAdapter";
-import { startLiveVoiceSession, type LiveVoiceSession } from "./liveVoiceSessionAdapter";
+import {
+  startLiveVoiceSession,
+  type LiveVoiceSession,
+  type LiveVoiceSessionEvent,
+} from "./liveVoiceSessionAdapter";
 import {
   startCloudSpeechStream,
   type SpeechStreamSession,
@@ -107,6 +112,23 @@ export interface SpeechRouteDependencies {
   ) => SpeechAdapter;
   /** Test seam: replace the WebSocket constructor for authorized cloud live STT. */
   readonly createWebSocket?: SpeechWebSocketFactory;
+  /**
+   * Authoritative admission check for live voice sessions (verifying window
+   * access, thread existence, Project binding, active lifecycle, and not Done)
+   * BEFORE opening any potentially billable provider WebSocket.
+   */
+  readonly verifyCallTarget?: (input: {
+    readonly principal: ClientPrincipal;
+    readonly target: VoiceCallTarget;
+  }) =>
+    | Promise<
+        | { readonly ok: true }
+        | { readonly ok: false; readonly message: string; readonly status?: number }
+      >
+    | { readonly ok: true }
+    | { readonly ok: false; readonly message: string; readonly status?: number };
+  /** Idle timeout for live voice sessions with no client activity (default 60s). */
+  readonly liveSessionIdleTimeoutMs?: number;
   readonly now?: () => number;
 }
 
@@ -161,11 +183,45 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     sseClose: (() => void) | undefined;
     closed: boolean;
   }
+  interface ManagedLiveSession {
+    readonly sessionId: string;
+    readonly ownerKey: string;
+    readonly session: LiveVoiceSession;
+    readonly bufferedEvents: Array<LiveVoiceSessionEvent>;
+    unsubscribe: () => void;
+    ssePush: ((event: LiveVoiceSessionEvent) => void) | undefined;
+    sseClose: (() => void) | undefined;
+    idleTimer: ReturnType<typeof setTimeout> | undefined;
+    closed: boolean;
+  }
   const activeStreams = new Map<string, ManagedStream>();
-  const activeLiveSessions = new Map<
-    string,
-    { readonly ownerKey: string; readonly session: LiveVoiceSession }
-  >();
+  const activeLiveSessions = new Map<string, ManagedLiveSession>();
+  const liveIdleTimeoutMs = dependencies.liveSessionIdleTimeoutMs ?? 60_000;
+
+  function teardownLiveSession(managed: ManagedLiveSession, endReason?: string): void {
+    if (managed.closed) return;
+    managed.closed = true;
+    if (managed.idleTimer !== undefined) {
+      clearTimeout(managed.idleTimer);
+      managed.idleTimer = undefined;
+    }
+    activeLiveSessions.delete(managed.sessionId);
+    managed.unsubscribe();
+    if (endReason !== undefined) {
+      managed.session.end(endReason);
+    }
+    managed.sseClose?.();
+    managed.sseClose = undefined;
+    managed.ssePush = undefined;
+  }
+
+  function bumpLiveSessionIdle(managed: ManagedLiveSession): void {
+    if (managed.closed) return;
+    if (managed.idleTimer !== undefined) clearTimeout(managed.idleTimer);
+    managed.idleTimer = setTimeout(() => {
+      teardownLiveSession(managed, "Live voice session closed after client inactivity.");
+    }, liveIdleTimeoutMs);
+  }
 
   function principalOwnerKey(principal: ClientPrincipal): string {
     if (principal.kind === "remote-device") return `device:${String(principal.deviceId)}`;
@@ -379,18 +435,8 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return startLiveCallSessionRoute(request, origin, principal, pairedDeviceId);
     }
 
-    if (url.pathname.startsWith(`${LIVE_SESSIONS_PATH}/`) && request.method === "DELETE") {
-      const sessionId = url.pathname.slice(`${LIVE_SESSIONS_PATH}/`.length);
-      const live = activeLiveSessions.get(sessionId);
-      if (live === undefined) {
-        return refuse("Live voice session was not found.", "invalid", 404, origin);
-      }
-      if (live.ownerKey !== principalOwnerKey(principal)) {
-        return refuse("Live voice session belongs to another owner.", "invalid", 403, origin);
-      }
-      activeLiveSessions.delete(sessionId);
-      live.session.end("Ended by client.");
-      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    if (url.pathname.startsWith(`${LIVE_SESSIONS_PATH}/`)) {
+      return handleLiveSessionSubroute(url.pathname, request, origin, principal);
     }
 
     if (url.pathname === SYNTHESIS_PATH && request.method === "POST") {
@@ -431,6 +477,22 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return refuse("Live voice session request is invalid.", "invalid", 400, origin);
     }
 
+    if (activeLiveSessions.size >= 1) {
+      return refuse(
+        "Another live voice session is already active on this host. End it before starting a new one.",
+        "unavailable",
+        409,
+        origin,
+      );
+    }
+
+    if (dependencies.verifyCallTarget !== undefined) {
+      const admitted = await dependencies.verifyCallTarget({ principal, target: body.target });
+      if (!admitted.ok) {
+        return refuse(admitted.message, "unsupported", admitted.status ?? 403, origin);
+      }
+    }
+
     const instance = dependencies
       .listInstances()
       .find((candidate) => String(candidate.id) === String(body.providerInstanceId));
@@ -461,13 +523,31 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return providerFailure(started.providerFailure, origin);
     }
 
-    activeLiveSessions.set(sessionId, {
+    const managed: ManagedLiveSession = {
+      sessionId,
       ownerKey: principalOwnerKey(principal),
       session: started.session,
+      bufferedEvents: [],
+      unsubscribe: () => undefined,
+      ssePush: undefined,
+      sseClose: undefined,
+      idleTimer: undefined,
+      closed: false,
+    };
+    managed.unsubscribe = started.session.subscribe((event) => {
+      if (managed.closed) return;
+      bumpLiveSessionIdle(managed);
+      if (managed.ssePush !== undefined) {
+        managed.ssePush(event);
+      } else if (managed.bufferedEvents.length < 128) {
+        managed.bufferedEvents.push(event);
+      }
+      if (event.kind === "ended") {
+        teardownLiveSession(managed);
+      }
     });
-    started.session.subscribe((event) => {
-      if (event.kind === "ended") activeLiveSessions.delete(sessionId);
-    });
+    activeLiveSessions.set(sessionId, managed);
+    bumpLiveSessionIdle(managed);
 
     return json(
       decodeLiveVoiceSessionStartResponse({
@@ -480,6 +560,116 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       201,
       origin,
     );
+  }
+
+  async function handleLiveSessionSubroute(
+    pathname: string,
+    request: Request,
+    origin: string | null,
+    principal: ClientPrincipal,
+  ): Promise<Response> {
+    const rest = pathname.slice(`${LIVE_SESSIONS_PATH}/`.length);
+    const [sessionId, action, extra] = rest.split("/");
+    if (sessionId === undefined || sessionId.length === 0 || extra !== undefined) {
+      return refuse("Live voice session path is invalid.", "invalid", 404, origin);
+    }
+    const managed = activeLiveSessions.get(sessionId);
+    if (managed === undefined) {
+      return refuse("Live voice session was not found.", "invalid", 404, origin);
+    }
+    if (managed.ownerKey !== principalOwnerKey(principal)) {
+      return refuse("Live voice session belongs to another owner.", "invalid", 403, origin);
+    }
+
+    if (action === undefined && request.method === "DELETE") {
+      teardownLiveSession(managed, "Ended by client.");
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (action === "events" && request.method === "GET") {
+      bumpLiveSessionIdle(managed);
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const push = (event: LiveVoiceSessionEvent) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+            } catch {
+              // Ignore enqueue errors on closed streams.
+            }
+          };
+          for (const queued of managed.bufferedEvents) push(queued);
+          managed.bufferedEvents.length = 0;
+          managed.ssePush = push;
+          managed.sseClose = () => {
+            try {
+              controller.close();
+            } catch {
+              // Already closed.
+            }
+          };
+          if (managed.closed) managed.sseClose();
+        },
+        cancel() {
+          teardownLiveSession(managed, "Live voice event client disconnected.");
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          ...corsHeaders(origin),
+          "content-type": "text/event-stream",
+          "cache-control": "private, max-age=0, no-store",
+        },
+      });
+    }
+
+    if (action === "audio" && request.method === "POST") {
+      bumpLiveSessionIdle(managed);
+      if (exceedsDeclaredLength(request, SPEECH_STREAM_MAX_FRAME_BYTES)) {
+        return refuse("Live audio frame exceeds the maximum frame size.", "invalid", 413, origin);
+      }
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      const accepted = managed.session.sendAudioPcm(bytes);
+      if (!accepted.accepted) {
+        return refuse(
+          accepted.reason ?? "Live audio frame was rejected.",
+          "unavailable",
+          400,
+          origin,
+        );
+      }
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (action === "interrupt" && request.method === "POST") {
+      bumpLiveSessionIdle(managed);
+      managed.session.bargeIn();
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (action === "tool-result" && request.method === "POST") {
+      bumpLiveSessionIdle(managed);
+      const decoded = await readJson(request, 16_384);
+      if (decoded.kind !== "ok" || typeof decoded.value !== "object" || decoded.value === null) {
+        return refuse("Tool result payload must be valid JSON.", "invalid", 400, origin);
+      }
+      const body = decoded.value as {
+        readonly callUtteranceId?: unknown;
+        readonly summary?: unknown;
+      };
+      if (
+        typeof body.callUtteranceId !== "string" ||
+        body.callUtteranceId.trim().length === 0 ||
+        typeof body.summary !== "string"
+      ) {
+        return refuse("Tool result requires callUtteranceId and summary.", "invalid", 400, origin);
+      }
+      managed.session.reportAgentProgress(body.callUtteranceId.trim(), body.summary);
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    return refuse("Live voice session request is invalid.", "invalid", 405, origin);
   }
 
   async function startTranscriptionStream(

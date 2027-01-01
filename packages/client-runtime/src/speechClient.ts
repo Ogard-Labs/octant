@@ -33,6 +33,73 @@ export interface SpeechProviderVoiceEntry {
   readonly requiresSampleConfirmation: boolean;
 }
 
+export type LiveVoiceClientEvent =
+  | {
+      readonly kind: "caption";
+      readonly speaker: "person" | "agent";
+      readonly text: string;
+      readonly final: boolean;
+    }
+  | { readonly kind: "audio-out"; readonly pcmBase64: string; readonly sampleRate: number }
+  | {
+      readonly kind: "delegated-request";
+      readonly request: {
+        readonly callId: string;
+        readonly utteranceId: string;
+        readonly spokenText: string;
+        readonly reformulatedText?: string | undefined;
+        readonly scopeChanged: boolean;
+        readonly requiresReview: boolean;
+      };
+    }
+  | { readonly kind: "barge-in-acknowledged" }
+  | {
+      readonly kind: "ended";
+      readonly reason: string;
+      readonly connectedSeconds: number;
+      readonly mediaUsageKnown: boolean;
+    }
+  | {
+      readonly kind: "failed";
+      readonly failure: { readonly category: string; readonly message: string };
+    };
+
+export interface CoordinatorVoiceBriefingSourceDto {
+  readonly id: string;
+  readonly mode: string;
+  readonly threadId: string;
+  readonly label: string;
+  readonly projectName: string;
+  readonly freshnessLabel: string;
+  readonly needsCardAction: boolean;
+  readonly evidenceKey: string;
+}
+
+export interface CoordinatorVoiceBriefingResult {
+  readonly spokenText: string;
+  readonly evidenceKeys: ReadonlyArray<string>;
+  readonly sources: ReadonlyArray<CoordinatorVoiceBriefingSourceDto>;
+}
+
+export interface CoordinatorVoiceFollowUpResult {
+  readonly status:
+    | "dispatch"
+    | "confirm-dispatch"
+    | "duplicate-ignored"
+    | "unknown-receipt"
+    | "needs-on-screen-card"
+    | "refused";
+  readonly spokenReply: string;
+  readonly receiptId?: string | undefined;
+}
+
+export interface LiveVoiceSessionHandle extends LiveVoiceSessionStartResponse {
+  readonly sendAudio: (pcm: Uint8Array) => Promise<void>;
+  readonly interrupt: () => Promise<void>;
+  readonly reportToolResult: (callUtteranceId: string, summary: string) => Promise<void>;
+  readonly close: () => Promise<void>;
+}
+
 export interface SpeechTranscriptionStreamHandle {
   readonly sessionId: string;
   readonly route: "local" | "cloud";
@@ -69,8 +136,9 @@ export interface SpeechClient {
   /** Opens a host-brokered GPT-Live or Gemini Live session for an explicit call. */
   startLiveVoiceSession?(input: {
     readonly request: LiveVoiceSessionStartRequest;
+    readonly onEvent?: (event: LiveVoiceClientEvent) => void;
     readonly signal?: AbortSignal;
-  }): Promise<LiveVoiceSessionStartResponse>;
+  }): Promise<LiveVoiceSessionHandle>;
   /** Ends a previously opened live voice session on the host. */
   closeLiveVoiceSession?(sessionId: string): Promise<void>;
   /** Lists voices available on a connected speech provider without generating billable audio. */
@@ -78,6 +146,22 @@ export interface SpeechClient {
     providerInstanceId: string,
     signal?: AbortSignal,
   ): Promise<ReadonlyArray<SpeechProviderVoiceEntry>>;
+  /** Reads a live, authority-filtered coordinator voice briefing for a Code or Work coordinator thread. */
+  coordinatorBriefing?(input: {
+    readonly mode: "checkout" | "folder";
+    readonly coordinatorThreadId: string;
+    readonly announcedEvidenceKeys?: ReadonlyArray<string>;
+    readonly signal?: AbortSignal;
+  }): Promise<CoordinatorVoiceBriefingResult>;
+  /** Routes a spoken coordinator follow-up through the server's idempotent coordinator dispatch boundary. */
+  coordinatorFollowUp?(input: {
+    readonly mode: "checkout" | "folder";
+    readonly coordinatorThreadId: string;
+    readonly utteranceId: string;
+    readonly spokenText: string;
+    readonly confirmed?: boolean;
+    readonly signal?: AbortSignal;
+  }): Promise<CoordinatorVoiceFollowUpResult>;
 }
 
 /**
@@ -309,7 +393,90 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
         body: JSON.stringify(input.request),
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       });
-      return decodeOrFail(response, decodeHostAnswer(LiveVoiceSessionStartResponse), input.signal);
+      const started = await decodeOrFail(
+        response,
+        decodeHostAnswer(LiveVoiceSessionStartResponse),
+        input.signal,
+      );
+      const sseAbort = new AbortController();
+      let closed = false;
+      const onExternalAbort = () => sseAbort.abort();
+      input.signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+      const base = `/api/speech/live-sessions/${encodeURIComponent(started.sessionId)}`;
+      if (input.onEvent !== undefined) {
+        const listener = input.onEvent;
+        void readRawSseJson(
+          options,
+          `${base}/events`,
+          headers,
+          sseAbort.signal,
+          (parsed) => {
+            if (!closed && typeof parsed === "object" && parsed !== null && "kind" in parsed) {
+              listener(parsed as LiveVoiceClientEvent);
+            }
+          },
+          (failure) => {
+            if (!closed && !sseAbort.signal.aborted) {
+              listener({
+                kind: "failed",
+                failure: { category: failure.category, message: failure.message },
+              });
+            }
+          },
+        );
+      }
+
+      const cleanup = () => {
+        closed = true;
+        input.signal?.removeEventListener("abort", onExternalAbort);
+        sseAbort.abort();
+      };
+
+      return {
+        ...started,
+        async sendAudio(pcm) {
+          if (closed) return;
+          const res = await send(options, `${base}/audio`, {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/octet-stream" },
+            body: Uint8Array.from(pcm),
+            signal: sseAbort.signal,
+          });
+          if (!res.ok) throw await failureOf(res, sseAbort.signal);
+        },
+        async interrupt() {
+          if (closed) return;
+          const res = await send(options, `${base}/interrupt`, {
+            method: "POST",
+            headers,
+            signal: sseAbort.signal,
+          });
+          if (!res.ok) throw await failureOf(res, sseAbort.signal);
+        },
+        async reportToolResult(callUtteranceId, summary) {
+          if (closed) return;
+          const res = await send(options, `${base}/tool-result`, {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify({ callUtteranceId, summary }),
+            signal: sseAbort.signal,
+          });
+          if (!res.ok) throw await failureOf(res, sseAbort.signal);
+        },
+        async close() {
+          if (closed) return;
+          cleanup();
+          try {
+            await options.fetch(new URL(base, options.baseUrl).toString(), {
+              method: "DELETE",
+              headers,
+            });
+          } catch {
+            // Best-effort close.
+          }
+        },
+      };
     },
     async closeLiveVoiceSession(sessionId) {
       await send(options, `/api/speech/live-sessions/${encodeURIComponent(sessionId)}`, {
@@ -364,6 +531,74 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
         signal,
       );
     },
+    async coordinatorBriefing(input) {
+      const response = await send(options, "/api/speech/coordinator/briefing", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: input.mode,
+          coordinatorThreadId: input.coordinatorThreadId,
+          ...(input.announcedEvidenceKeys === undefined
+            ? {}
+            : { announcedEvidenceKeys: input.announcedEvidenceKeys }),
+        }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      return decodeOrFail(
+        response,
+        (payload): CoordinatorVoiceBriefingResult => {
+          if (typeof payload !== "object" || payload === null) {
+            throw new Error("Invalid coordinator briefing payload");
+          }
+          const data = payload as Partial<CoordinatorVoiceBriefingResult>;
+          if (
+            typeof data.spokenText !== "string" ||
+            !Array.isArray(data.evidenceKeys) ||
+            !Array.isArray(data.sources)
+          ) {
+            throw new Error("Invalid coordinator briefing shape");
+          }
+          return {
+            spokenText: data.spokenText,
+            evidenceKeys: data.evidenceKeys,
+            sources: data.sources,
+          };
+        },
+        input.signal,
+      );
+    },
+    async coordinatorFollowUp(input) {
+      const response = await send(options, "/api/speech/coordinator/follow-up", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: input.mode,
+          coordinatorThreadId: input.coordinatorThreadId,
+          utteranceId: input.utteranceId,
+          spokenText: input.spokenText,
+          ...(input.confirmed === undefined ? {} : { confirmed: input.confirmed }),
+        }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      return decodeOrFail(
+        response,
+        (payload): CoordinatorVoiceFollowUpResult => {
+          if (typeof payload !== "object" || payload === null) {
+            throw new Error("Invalid coordinator follow-up payload");
+          }
+          const data = payload as Partial<CoordinatorVoiceFollowUpResult>;
+          if (typeof data.status !== "string" || typeof data.spokenReply !== "string") {
+            throw new Error("Invalid coordinator follow-up shape");
+          }
+          return {
+            status: data.status as CoordinatorVoiceFollowUpResult["status"],
+            spokenReply: data.spokenReply,
+            ...(typeof data.receiptId === "string" ? { receiptId: data.receiptId } : {}),
+          };
+        },
+        input.signal,
+      );
+    },
     async synthesize(input) {
       const response = await send(options, "/api/speech/synthesis", {
         method: "POST",
@@ -405,6 +640,70 @@ function localEnginePath(language: string | undefined): string {
   return language === undefined
     ? "/api/speech/local-engine"
     : `/api/speech/local-engine?${new URLSearchParams({ language }).toString()}`;
+}
+
+async function readRawSseJson(
+  options: SpeechClientOptions,
+  path: string,
+  headers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+  onJson: (parsed: unknown) => void,
+  onError: (failure: SpeechClientFailure) => void,
+): Promise<void> {
+  try {
+    const response = await options.fetch(new URL(path, options.baseUrl).toString(), {
+      method: "GET",
+      headers,
+      signal,
+    });
+    if (!response.ok) {
+      onError(await failureOf(response, signal));
+      return;
+    }
+    if (response.body === null) {
+      onError(
+        new SpeechClientFailure({
+          message: "Live voice event stream was unavailable.",
+          status: response.status,
+          category: "unavailable",
+        }),
+      );
+      return;
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      for (;;) {
+        const boundary = buffer.indexOf("\n\n");
+        if (boundary === -1) break;
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const dataLines = block
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim());
+        if (dataLines.length === 0) continue;
+        try {
+          onJson(JSON.parse(dataLines.join("\n")) as unknown);
+        } catch {
+          // Ignore keepalive lines.
+        }
+      }
+    }
+  } catch {
+    if (signal.aborted) return;
+    onError(
+      new SpeechClientFailure({
+        message: "Live voice event stream disconnected unexpectedly.",
+        status: 0,
+        category: "unavailable",
+      }),
+    );
+  }
 }
 
 async function readSseEvents(

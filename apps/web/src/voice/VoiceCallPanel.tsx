@@ -1,6 +1,8 @@
+import type { VoiceCallBackendKind } from "@octant/contracts";
 import { useEffect, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ArrowUpRight, ChevronDown, ChevronUp, Mic, Radio, Stop, Volume2, X } from "../ui/icons";
 import { useVoiceCall } from "./VoiceCallContext";
 import "./voice-call-panel.css";
@@ -49,11 +51,18 @@ export function VoiceCallPanel() {
   useEffect(() => {
     if (call === undefined) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Never hijack Escape when another dialog, alertdialog, or menu is open.
+      if (
+        typeof document !== "undefined" &&
+        document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null
+      ) {
+        return;
+      }
       if (call.consentPending) {
         callCtx?.cancelConsent();
-      } else if (!call.collapsed) {
-        callCtx?.toggleCollapsed();
+      } else {
+        callCtx?.endCall("Call ended with Escape.");
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -94,6 +103,17 @@ export function VoiceCallPanel() {
           <p>
             <strong>Billing:</strong> {call.consent.billingDisclosure}
           </p>
+          {call.availableBackends.length > 1 ? (
+            <OctantSelectField
+              aria-label="Voice call backend"
+              onValueChange={(value) => callCtx.selectCallBackend(value as VoiceCallBackendKind)}
+              options={call.availableBackends.map((entry) => ({
+                id: entry.backend,
+                label: entry.label,
+              }))}
+              value={call.backend}
+            />
+          ) : null}
           <p>Your composer draft stays untouched and approvals remain on screen.</p>
         </div>
         <div className="voice-call-panel__controls">
@@ -265,15 +285,39 @@ export function VoiceCallPanel() {
           )}
 
           <div className="voice-call-panel__footer">
-            <OctantButton
-              disabled={call.muted || call.state === "needs-you"}
-              onClick={callCtx.finishTurnNow}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Finish now
-            </OctantButton>
+            {call.holdToTalk ? (
+              <OctantButton
+                disabled={call.muted || call.state === "needs-you"}
+                onPointerCancel={callCtx.endHoldToTalkTurn}
+                onPointerDown={callCtx.beginHoldToTalkTurn}
+                onPointerUp={callCtx.endHoldToTalkTurn}
+                size="sm"
+                type="button"
+                variant={call.holdingToTalk ? "solid" : "secondary"}
+              >
+                {call.holdingToTalk ? "Release to send" : "Press and hold to speak"}
+              </OctantButton>
+            ) : (
+              <OctantButton
+                disabled={call.muted || call.state === "needs-you"}
+                onClick={callCtx.finishTurnNow}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Finish now
+              </OctantButton>
+            )}
+            {call.canRequestBriefing ? (
+              <OctantButton
+                onClick={() => void callCtx.requestCoordinatorBriefing()}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Brief me
+              </OctantButton>
+            ) : null}
             {call.state === "speaking" ? (
               <OctantButton onClick={callCtx.bargeIn} size="sm" type="button" variant="secondary">
                 <Volume2 aria-hidden="true" size={16} />

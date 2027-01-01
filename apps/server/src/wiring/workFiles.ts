@@ -6,6 +6,7 @@ import type { ProjectTerminalService } from "../checkout/projectTerminalService"
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
   decodeThreadId,
+  decodeWindowId,
   IMAGE_LIBRARY_SCOPE_ID,
   type ImageGenerationSaveResult,
   type ProjectId,
@@ -242,6 +243,75 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     ...(deps.subscriptionOAuth === undefined
       ? {}
       : { subscriptionOAuthHost: deps.subscriptionOAuth }),
+    verifyCallTarget: async ({ principal, target }) => {
+      if (principal.kind !== "local-window") {
+        return {
+          ok: false,
+          message: "Live voice sessions require a local desktop window.",
+          status: 403,
+        };
+      }
+      const threadKind =
+        target.mode === THREAD_ROUTE.checkout
+          ? ("thread.checkout" as const)
+          : target.mode === THREAD_ROUTE.folder
+            ? ("thread.folder" as const)
+            : ("thread.text" as const);
+      let threadId: ReturnType<typeof decodeThreadId>;
+      try {
+        threadId = decodeThreadId(target.threadId);
+      } catch {
+        return { ok: false, message: "The requested call thread ID is invalid.", status: 400 };
+      }
+      const canOpen = await windowCanOpenThread(
+        decodeWindowId(principal.windowId),
+        threadKind,
+        String(threadId),
+        principal,
+      );
+      if (!canOpen) {
+        return { ok: false, message: "This window cannot open the requested thread.", status: 403 };
+      }
+      if (target.mode === THREAD_ROUTE.checkout) {
+        const thread = persistence.readThreadWithCheckout(threadId);
+        if (
+          thread === undefined ||
+          thread.lifecycle !== "active" ||
+          thread.completedAt !== undefined
+        ) {
+          return {
+            ok: false,
+            message: "Voice calls require an active thread that is not marked Done.",
+            status: 409,
+          };
+        }
+        return { ok: true };
+      }
+      if (target.mode === THREAD_ROUTE.folder) {
+        const thread = folderThreadProjection.read(threadId);
+        if (
+          thread === undefined ||
+          thread.lifecycle !== "active" ||
+          thread.completedAt !== undefined
+        ) {
+          return {
+            ok: false,
+            message: "Voice calls require an active thread that is not marked Done.",
+            status: 409,
+          };
+        }
+        return { ok: true };
+      }
+      const textView = persistence.readFolderlessThreadView(threadId);
+      if (textView === undefined || textView.thread.lifecycle !== "active") {
+        return {
+          ok: false,
+          message: "Voice calls require an active thread.",
+          status: 409,
+        };
+      }
+      return { ok: true };
+    },
   });
   const imageProfiles = {
     listInstances: () => persistence.readProviderInstances(),

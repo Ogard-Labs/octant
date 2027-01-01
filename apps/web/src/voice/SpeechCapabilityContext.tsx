@@ -244,7 +244,15 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   return (
     <SpeechCapabilityContext.Provider value={value}>
       <ReadAloudProvider>
-        <VoiceCallProvider>{props.children}</VoiceCallProvider>
+        <VoiceCallProvider
+          instances={props.instances}
+          preferredLanguage={value.preferredLanguage}
+          speechClient={value.client}
+          streamingSupported={value.streamingSupported === true}
+          synthesisReady={value.status.synthesis.status === "ready"}
+        >
+          {props.children}
+        </VoiceCallProvider>
       </ReadAloudProvider>
     </SpeechCapabilityContext.Provider>
   );

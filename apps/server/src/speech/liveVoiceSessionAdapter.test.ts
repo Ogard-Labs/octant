@@ -90,6 +90,13 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
     // Malformed odd-length PCM is rejected cleanly.
     expect(started.session.sendAudioPcm(new Uint8Array(5)).accepted).toBe(false);
     expect(started.session.sendAudioPcm(new Uint8Array(640)).accepted).toBe(true);
+    // GPT-Live resamples 16 kHz PCM (640 bytes) to 24 kHz PCM (960 bytes) for OpenAI Realtime.
+    const audioMsg = JSON.parse(socket.sent[1]!) as {
+      readonly type: string;
+      readonly audio: string;
+    };
+    expect(audioMsg.type).toBe("input_audio_buffer.append");
+    expect(Buffer.from(audioMsg.audio, "base64").byteLength).toBe(960);
 
     socket.emit("message", {
       data: JSON.stringify({

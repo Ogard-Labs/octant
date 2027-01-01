@@ -14,7 +14,11 @@ import {
   sanitizeContextForLiveVoiceModel,
 } from "@octant/domain";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
-import type { SpeechWebSocket, SpeechWebSocketFactory } from "./speechStreamAdapter";
+import {
+  resamplePcm16kTo24k,
+  type SpeechWebSocket,
+  type SpeechWebSocketFactory,
+} from "./speechStreamAdapter";
 
 export type LiveVoiceBackend = "gpt-live" | "gemini-live";
 
@@ -109,6 +113,21 @@ export async function startLiveVoiceSession(
     };
   }
 
+  const wsUrl = liveSocketUrlFor(
+    options.backend,
+    options.instance.configuration.baseUrl,
+    String(options.modelId),
+  );
+  if (wsUrl === undefined) {
+    return {
+      status: "failed",
+      providerFailure: {
+        category: "unsupported",
+        message: `${options.backend} requires the official HTTPS provider origin.`,
+      },
+    };
+  }
+
   if (options.credentialResolver === undefined) {
     return {
       status: "failed",
@@ -145,11 +164,6 @@ export async function startLiveVoiceSession(
     recentCommittedSummaries: options.recentCommittedSummaries ?? [],
   });
 
-  const wsUrl = liveSocketUrlFor(
-    options.backend,
-    options.instance.configuration.baseUrl,
-    String(options.modelId),
-  );
   const headers = liveSocketHeadersFor(options.backend, secret);
   const createWebSocket = options.createWebSocket ?? defaultLiveWebSocketFactory;
 
@@ -314,15 +328,25 @@ export async function startLiveVoiceSession(
       ) {
         return { accepted: false, reason: "Malformed PCM audio frame." };
       }
+      const buffered = typeof socket.bufferedAmount === "number" ? socket.bufferedAmount : 0;
+      if (buffered + pcm.byteLength > SPEECH_STREAM_MAX_FRAME_BYTES * 8) {
+        return { accepted: false, reason: "Live audio upload buffer is full." };
+      }
       if (framesSentInBurst >= MAX_BUFFERED_AUDIO_FRAMES) {
         framesSentInBurst = 0;
       }
       framesSentInBurst += 1;
-      const audioBase64 = Buffer.from(pcm).toString("base64");
       try {
         if (options.backend === "gpt-live") {
-          socket.send(JSON.stringify({ type: "input_audio_buffer.append", audio: audioBase64 }));
+          const pcm24k = resamplePcm16kTo24k(pcm);
+          socket.send(
+            JSON.stringify({
+              type: "input_audio_buffer.append",
+              audio: Buffer.from(pcm24k).toString("base64"),
+            }),
+          );
         } else {
+          const audioBase64 = Buffer.from(pcm).toString("base64");
           socket.send(
             JSON.stringify({
               realtimeInput: {
@@ -396,13 +420,27 @@ export async function startLiveVoiceSession(
   return { status: "ready", session };
 }
 
-function liveSocketUrlFor(backend: LiveVoiceBackend, baseUrl: string, modelId: string): string {
-  const parsed = new URL(baseUrl);
-  const protocol = parsed.protocol === "http:" ? "ws:" : "wss:";
-  if (backend === "gpt-live") {
-    return `${protocol}//${parsed.host}/v1/realtime?model=${encodeURIComponent(modelId)}`;
+function liveSocketUrlFor(
+  backend: LiveVoiceBackend,
+  baseUrl: string,
+  modelId: string,
+): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return undefined;
   }
-  return `${protocol}//${parsed.host}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent`;
+  if (parsed.protocol !== "https:") return undefined;
+  if (parsed.username !== "" || parsed.password !== "") return undefined;
+  if (parsed.port !== "" && parsed.port !== "443") return undefined;
+  const host = parsed.hostname.toLowerCase();
+  if (backend === "gpt-live") {
+    if (host !== "api.openai.com") return undefined;
+    return `wss://api.openai.com/v1/realtime?model=${encodeURIComponent(modelId)}`;
+  }
+  if (host !== "generativelanguage.googleapis.com") return undefined;
+  return "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 }
 
 function liveSocketHeadersFor(backend: LiveVoiceBackend, secret: string): Record<string, string> {

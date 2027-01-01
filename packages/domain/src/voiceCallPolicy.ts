@@ -46,10 +46,11 @@ export interface UtteranceAcceptanceDecision {
 const GPT_LIVE_MODEL_PATTERN = /^(?:gpt-live|gpt-realtime(?:-2\.1(?:-mini)?)?)(?:-[a-z0-9._-]+)?$/i;
 const GEMINI_LIVE_MODEL_PATTERN =
   /^(?:gemini-live|gemini-2\.5-flash-native-audio|gemini-2\.0-flash-live)(?:-[a-z0-9._-]+)?$/i;
-const SPOKEN_APPROVAL_WORDS = new Set([
+const SPOKEN_APPROVAL_CORE_WORDS = new Set([
   "yes",
   "yeah",
   "yep",
+  "yup",
   "ja",
   "approve",
   "approved",
@@ -61,37 +62,65 @@ const SPOKEN_APPROVAL_WORDS = new Set([
   "okay",
   "sure",
   "accept",
+  "grant",
+]);
+
+const SPOKEN_APPROVAL_FILLER_WORDS = new Set([
+  "i",
+  "it",
+  "that",
+  "this",
+  "please",
+  "takk",
+  "and",
+  "go",
+  "ahead",
+  "do",
+  "den",
+  "det",
+  "vaer",
+  "saa",
+  "snill",
 ]);
 
 function isSpokenApprovalOnly(text: string): boolean {
   const tokens = text
     .toLowerCase()
-    .replaceAll(/[.,!?;:]/g, " ")
+    .replaceAll(/[.,!?;:'"’]/g, " ")
     .split(/\s+/)
     .filter((token) => token.length > 0);
-  if (tokens.length === 0 || tokens.length > 5) return false;
-  let index = 0;
-  while (index < tokens.length) {
-    const current = tokens[index];
-    const next = tokens[index + 1];
-    if ((current === "go" && next === "ahead") || (current === "do" && next === "it")) {
-      index += 2;
+  if (tokens.length === 0 || tokens.length > 6) return false;
+  let hasCore = false;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token === undefined) return false;
+    if (SPOKEN_APPROVAL_CORE_WORDS.has(token)) {
+      hasCore = true;
       continue;
     }
-    if (current !== undefined && SPOKEN_APPROVAL_WORDS.has(current)) {
-      index += 1;
+    if (SPOKEN_APPROVAL_FILLER_WORDS.has(token)) {
       continue;
     }
     return false;
   }
-  return true;
+  if (hasCore) return true;
+  // Also catch standalone "go ahead" / "do it" without an explicit approval verb.
+  const joined = tokens.join(" ");
+  return joined === "go ahead" || joined === "do it" || joined === "go ahead please";
 }
 
-function hostnameOf(baseUrl: string): string {
+function strictHttpsOriginMatches(baseUrl: string, expectedHost: string): boolean {
   try {
-    return new URL(baseUrl).hostname.toLowerCase().replace(/\.+$/, "");
+    const parsed = new URL(baseUrl);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.username === "" &&
+      parsed.password === "" &&
+      (parsed.port === "" || parsed.port === "443") &&
+      parsed.hostname.toLowerCase().replace(/\.+$/, "") === expectedHost
+    );
   } catch {
-    return "";
+    return false;
   }
 }
 
@@ -152,13 +181,19 @@ export function liveVoiceBackendEligibilityOf(input: {
 
   if (input.backend === "gpt-live") {
     const authProblem = openAiSpeechAuthenticationProblem(instance);
-    if (!isOpenAiApiBaseUrl(instance.configuration.baseUrl) || authProblem !== undefined) {
+    if (
+      !strictHttpsOriginMatches(instance.configuration.baseUrl, "api.openai.com") ||
+      !isOpenAiApiBaseUrl(instance.configuration.baseUrl) ||
+      instance.configuration.authentication !== "bearer" ||
+      authProblem !== undefined
+    ) {
       return {
         backend: "gpt-live",
         eligible: false,
         billingDisclosure:
           "ChatGPT sign-in cannot open GPT-Live. Use an OpenAI API key (with any activated Pro/Business API credits).",
-        reason: authProblem ?? "GPT-Live requires an OpenAI API key targeting api.openai.com.",
+        reason:
+          authProblem ?? "GPT-Live requires an OpenAI API key targeting https://api.openai.com.",
       };
     }
     const modelId = input.modelId ?? "gpt-realtime-2.1-mini";
@@ -183,16 +218,18 @@ export function liveVoiceBackendEligibilityOf(input: {
   }
 
   // Gemini Live
-  const host = hostnameOf(instance.configuration.baseUrl);
   if (
-    host !== "generativelanguage.googleapis.com" ||
+    !strictHttpsOriginMatches(
+      instance.configuration.baseUrl,
+      "generativelanguage.googleapis.com",
+    ) ||
     instance.configuration.authentication !== "bearer"
   ) {
     return {
       backend: "gemini-live",
       eligible: false,
       billingDisclosure:
-        "Requires a Google AI API key targeting generativelanguage.googleapis.com (chat sign-in and image/video endpoints do not grant live speech access).",
+        "Requires a Google AI API key targeting https://generativelanguage.googleapis.com (chat sign-in and image/video endpoints do not grant live speech access).",
       reason: "Gemini Live requires a configured Google AI API key with explicit billing linkage.",
     };
   }
@@ -224,12 +261,14 @@ function isMatchingLiveHost(
   if (!isSpeechEligibleInstance(instance) || !instance.enabled) return false;
   if (backend === "gpt-live") {
     return (
+      strictHttpsOriginMatches(instance.configuration.baseUrl, "api.openai.com") &&
       isOpenAiApiBaseUrl(instance.configuration.baseUrl) &&
+      instance.configuration.authentication === "bearer" &&
       openAiSpeechAuthenticationProblem(instance) === undefined
     );
   }
   return (
-    hostnameOf(instance.configuration.baseUrl) === "generativelanguage.googleapis.com" &&
+    strictHttpsOriginMatches(instance.configuration.baseUrl, "generativelanguage.googleapis.com") &&
     instance.configuration.authentication === "bearer"
   );
 }
@@ -393,7 +432,15 @@ export function sanitizeContextForLiveVoiceModel(input: {
   readonly target: VoiceCallTarget;
   readonly recentCommittedSummaries: ReadonlyArray<string>;
 }): string {
-  const header = `Active thread: ${input.target.title} (${input.target.mode}) handled by ${input.target.agentLabel}.`;
+  const safeTitle = redactSecretsAndPrivateKeys(input.target.title)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+  const safeAgent = redactSecretsAndPrivateKeys(input.target.agentLabel)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  const header = `Active thread: ${safeTitle} (${input.target.mode}) handled by ${safeAgent}.`;
   const cleanedSummaries = input.recentCommittedSummaries
     .slice(-4)
     .map((entry) => redactSecretsAndPrivateKeys(briefSpokenReply(entry)))

@@ -3,6 +3,7 @@ import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -2947,6 +2948,102 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       props.controller.setPendingDraft?.("");
     },
   });
+
+  const voiceLatestCommittedReply = useMemo(() => {
+    for (let i = props.controller.conversation.length - 1; i >= 0; i -= 1) {
+      const msg = props.controller.conversation[i];
+      if (
+        msg !== undefined &&
+        msg.role === "assistant" &&
+        msg.status !== "waiting" &&
+        msg.text.trim().length > 0
+      ) {
+        return { key: String(msg.id), text: msg.text };
+      }
+    }
+    return undefined;
+  }, [props.controller.conversation]);
+  const voiceCanSubmit =
+    !readOnly &&
+    !archived &&
+    !serverCheckout &&
+    thread.lifecycle === "active" &&
+    thread.completedAt === undefined;
+  const voiceAgentLabel =
+    providerInstanceLabel(props.providerGroups ?? [], thread.providerInstanceId) || "Code agent";
+  const voiceIsCoordinator = thread.coordinator === true || props.coordinatorWorkers !== undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge>(
+    () => ({
+      target: {
+        mode: THREAD_ROUTE.checkout,
+        threadId: String(props.threadId),
+        projectId: String(thread.projectId),
+        title: view.thread.title,
+        agentLabel: voiceAgentLabel,
+        hostLabel: onAnotherComputer(props.hostId) ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      isCoordinator: voiceIsCoordinator,
+      pendingDecisions: props.controller.providerRequests.length,
+      ...(voiceLatestCommittedReply === undefined
+        ? {}
+        : { latestCommittedReply: voiceLatestCommittedReply }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (!voiceCanSubmit) {
+          return { ok: false, message: "This thread cannot accept voice turns right now." };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          if (queueFollowUp) {
+            let queued = false;
+            await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.checkout,
+                prompt: trimmedText,
+                attachmentIds: [],
+                threadMentionIds: [],
+                fileMentionPaths: [],
+                extensionSelections: [],
+              },
+              () => {
+                queued = true;
+              },
+              () => undefined,
+            );
+            return queued
+              ? { ok: true }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          const ok = (await props.controller.sendFollowUp(trimmedText)) === true;
+          return ok
+            ? { ok: true }
+            : { ok: false, message: "This thread did not accept that spoken turn." };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    }),
+    [
+      props.threadId,
+      thread.projectId,
+      view.thread.title,
+      voiceAgentLabel,
+      props.hostId,
+      voiceCanSubmit,
+      voiceIsCoordinator,
+      props.controller,
+      voiceLatestCommittedReply,
+      queueFollowUp,
+      messageQueue,
+    ],
+  );
+  useRegisterVoiceCallTarget(voiceCallBridge);
 
   return (
     <ThreadTranscriptScope

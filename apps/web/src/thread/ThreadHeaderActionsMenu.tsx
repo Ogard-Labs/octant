@@ -72,36 +72,42 @@ export function ThreadHeaderActionsMenu(props: {
   const speech = useSpeechCapability();
   const voiceCall = useVoiceCall();
   const readAloudOrigin = useReadAloudOrigin();
+  const callBridge = voiceCall?.getTargetBridge(props.mode, props.threadId);
   const callInputReady = speech.status.transcription.status === "ready";
   const callOutputReady =
     speech.status.synthesis.status === "ready" ||
     (speech.status.synthesis.status === "unconfigured" &&
       typeof window !== "undefined" &&
       "speechSynthesis" in window);
-  const callReady = callInputReady && callOutputReady;
+  const callReady = callInputReady && callOutputReady && callBridge?.canSubmit === true;
   const callMenuItem =
     voiceCall === undefined
       ? []
-      : callReady
+      : voiceCall.activeCall?.target.threadId === props.threadId
         ? [
             {
               icon: <Radio aria-hidden="true" size={16} />,
-              label:
-                voiceCall.activeCall?.target.threadId === props.threadId
-                  ? "End voice call"
-                  : "Call agent…",
+              label: "End voice call",
               value: "voice-call",
             },
           ]
-        : speech.openSettings !== undefined
+        : callReady
           ? [
               {
                 icon: <Radio aria-hidden="true" size={16} />,
-                label: "Set up voice for calls…",
-                value: "voice-call-setup",
+                label: "Call agent…",
+                value: "voice-call",
               },
             ]
-          : [];
+          : callBridge?.canSubmit === true && speech.openSettings !== undefined
+            ? [
+                {
+                  icon: <Radio aria-hidden="true" size={16} />,
+                  label: "Set up voice for calls…",
+                  value: "voice-call-setup",
+                },
+              ]
+            : [];
   const items = afterRestItems(rest.items, [
     ...callMenuItem,
     ...(shareSnapshot === undefined || props.onOpenCanvas === undefined
@@ -174,7 +180,7 @@ export function ThreadHeaderActionsMenu(props: {
         if (value === "voice-call" && voiceCall !== undefined) {
           if (voiceCall.activeCall?.target.threadId === props.threadId) {
             voiceCall.endCall();
-          } else {
+          } else if (callBridge !== undefined && callBridge.canSubmit) {
             const sttRoute =
               speech.status.transcription.status === "ready"
                 ? "engine" in speech.status.transcription
@@ -188,22 +194,18 @@ export function ThreadHeaderActionsMenu(props: {
                   : String(speech.status.synthesis.modelId)
                 : "This computer's voices";
             voiceCall.requestStartCall({
-              target: {
-                mode: props.mode,
-                threadId: props.threadId,
-                title: props.title,
-                agentLabel: "Thread agent",
-                hostLabel: "This computer",
-              },
+              target: callBridge.target,
+              isCoordinator: callBridge.isCoordinator,
               consent: {
                 audioDestination: `Input: ${sttRoute} · Output: ${ttsRoute}`,
-                transcriptRecipient: props.title,
-                agentLabel: "Thread agent",
+                transcriptRecipient: callBridge.target.title,
+                agentLabel: callBridge.target.agentLabel,
                 submissionBehavior:
                   "Each finalized turn submits once to this thread; approvals stay on screen.",
                 billingDisclosure: "Uses your configured speech routes plus ordinary agent turns.",
               },
-              onReturn: readAloudOrigin?.onReturn,
+              onSubmitUtterance: callBridge.submitUtterance,
+              onReturn: callBridge.onReturn ?? readAloudOrigin?.onReturn,
             });
           }
           return;

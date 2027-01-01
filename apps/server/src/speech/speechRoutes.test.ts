@@ -1613,4 +1613,142 @@ describe("streaming dictation routes", () => {
     expect(await ok?.json()).toEqual({ text: "Hei fra Hugging Face" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("enforces authoritative target admission, 1-session cap, bidirectional audio/interrupt/tool-result, and SSE disconnect teardown for live sessions", async () => {
+    const sockets: Array<{
+      readyState: number;
+      sent: Array<string>;
+      closed: boolean;
+      listeners: Map<string, Array<(arg: { readonly data?: unknown }) => void>>;
+      emit: (event: string, arg?: { readonly data?: unknown }) => void;
+    }> = [];
+    const makeSocket = () => {
+      const sock = {
+        readyState: 0,
+        sent: [] as Array<string>,
+        closed: false,
+        listeners: new Map<string, Array<(arg: { readonly data?: unknown }) => void>>(),
+        addEventListener(event: string, cb: (arg: { readonly data?: unknown }) => void) {
+          this.listeners.set(event, [...(this.listeners.get(event) ?? []), cb]);
+        },
+        send(data: string | Uint8Array) {
+          this.sent.push(typeof data === "string" ? data : Buffer.from(data).toString("utf8"));
+        },
+        close() {
+          this.closed = true;
+          this.readyState = 3;
+        },
+        emit(event: string, arg: { readonly data?: unknown } = {}) {
+          if (event === "open") this.readyState = 1;
+          for (const cb of this.listeners.get(event) ?? []) cb(arg);
+        },
+      };
+      sockets.push(sock);
+      queueMicrotask(() => sock.emit("open"));
+      return sock;
+    };
+
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    let allowTarget = false;
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => configured,
+      listInstances: () => [compatible()],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => "sk-live-test" },
+      createWebSocket: makeSocket,
+      verifyCallTarget: () =>
+        allowTarget
+          ? { ok: true }
+          : {
+              ok: false,
+              message: "Voice calls require an active thread not marked Done.",
+              status: 409,
+            },
+      now: () => nowMs,
+    });
+
+    const startPayload = {
+      backend: "gpt-live",
+      providerInstanceId: compatibleId,
+      modelId: "gpt-realtime-2.1-mini",
+      target: {
+        mode: "code",
+        threadId: "11111111-1111-4111-8111-111111111111",
+        title: "Voice test",
+        agentLabel: "Claude Code",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+    };
+
+    // Refuses Done/unauthorized target BEFORE opening any upstream WebSocket.
+    const refused = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(startPayload),
+      }),
+    );
+    expect(refused?.status).toBe(409);
+    expect(sockets).toHaveLength(0);
+
+    // Admitted target opens one session, blocks a second concurrent session, and routes audio/interrupt/tool-result.
+    allowTarget = true;
+    const startedRes = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(startPayload),
+      }),
+    );
+    expect(startedRes?.status).toBe(201);
+    const { sessionId } = (await startedRes?.json()) as { readonly sessionId: string };
+    expect(sockets).toHaveLength(1);
+
+    const secondRes = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(startPayload),
+      }),
+    );
+    expect(secondRes?.status).toBe(409);
+
+    const audioRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/audio`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(audioRes?.status).toBe(204);
+
+    const interruptRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/interrupt`, { method: "POST" }),
+    );
+    expect(interruptRes?.status).toBe(204);
+
+    const toolRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/tool-result`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ callUtteranceId: "fn-1", summary: "Tests passed." }),
+      }),
+    );
+    expect(toolRes?.status).toBe(204);
+    expect(sockets[0]!.sent.some((m) => m.includes("input_audio_buffer.append"))).toBe(true);
+    expect(sockets[0]!.sent.some((m) => m.includes("response.cancel"))).toBe(true);
+    expect(sockets[0]!.sent.some((m) => m.includes("function_call_output"))).toBe(true);
+
+    // Connecting SSE and then cancelling tears down the upstream WebSocket immediately.
+    const sseRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/events`, { method: "GET" }),
+    );
+    expect(sseRes?.status).toBe(200);
+    await sseRes?.body?.cancel();
+    expect(sockets[0]!.closed).toBe(true);
+  });
 });

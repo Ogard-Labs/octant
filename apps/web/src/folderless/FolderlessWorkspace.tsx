@@ -12,6 +12,7 @@ import { ComposerNoticePill } from "../composer/ComposerNoticePill";
 import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
+import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -85,7 +86,15 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
@@ -1915,6 +1924,97 @@ function OrdinaryFolderlessWorkspace(
     invalid: props.controller.draftSideChatReturnsInvalid === true,
     onClear: () => props.controller.setPendingDraft(""),
   });
+
+  const voiceLatestCommittedReply = useMemo(() => {
+    const assistantContent = new Map<string, string>();
+    for (const content of view.contents) {
+      if (content.role === "assistant") {
+        assistantContent.set(String(content.contentId), content.body);
+      }
+    }
+    for (let i = view.turns.length - 1; i >= 0; i -= 1) {
+      const turn = view.turns[i];
+      if (turn === undefined) continue;
+      for (let j = turn.attempts.length - 1; j >= 0; j -= 1) {
+        const attempt = turn.attempts[j];
+        if (
+          attempt === undefined ||
+          attempt.outcome === "streaming" ||
+          attempt.outcome === "queued" ||
+          attempt.outcome === "waiting" ||
+          attempt.responseRefs.length === 0
+        ) {
+          continue;
+        }
+        const text = attempt.responseRefs
+          .map((ref) => assistantContent.get(String(ref.contentId)) ?? "")
+          .join("\n")
+          .trim();
+        if (text.length > 0) return { key: String(attempt.id), text };
+      }
+    }
+    return undefined;
+  }, [view.turns, view.contents]);
+  const voicePendingQuestions = useMemo(
+    () =>
+      view.turns.filter((turn) =>
+        turn.attempts.some((attempt) => attempt.pendingQuestion !== undefined),
+      ).length,
+    [view.turns],
+  );
+  const voiceCanSubmit =
+    !readOnly && !archived && !anotherComputer && view.thread.lifecycle === "active";
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge>(
+    () => ({
+      target: {
+        mode: THREAD_ROUTE.text,
+        threadId: String(view.thread.id),
+        ...(view.thread.projectId === undefined
+          ? {}
+          : { projectId: String(view.thread.projectId) }),
+        title: view.thread.title,
+        agentLabel: "Chat agent",
+        hostLabel: anotherComputer ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      pendingDecisions: browserApprovals.length + voicePendingQuestions,
+      ...(voiceLatestCommittedReply === undefined
+        ? {}
+        : { latestCommittedReply: voiceLatestCommittedReply }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (!voiceCanSubmit) {
+          return { ok: false, message: "This chat thread cannot accept voice turns right now." };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          const ok = await props.controller.sendTurn(trimmedText);
+          return ok
+            ? { ok: true }
+            : { ok: false, message: "This chat thread did not accept that spoken turn." };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    }),
+    [
+      view.thread.id,
+      view.thread.projectId,
+      view.thread.title,
+      anotherComputer,
+      voiceCanSubmit,
+      browserApprovals.length,
+      voicePendingQuestions,
+      voiceLatestCommittedReply,
+      props.controller,
+    ],
+  );
+  useRegisterVoiceCallTarget(voiceCallBridge);
 
   return (
     <ThreadTranscriptScope thread={{ mode: THREAD_ROUTE.text, threadId: String(view.thread.id) }}>

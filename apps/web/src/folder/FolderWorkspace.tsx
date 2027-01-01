@@ -1,6 +1,7 @@
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -3998,6 +3999,124 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       thread.completedAt === undefined,
     setDraft: composerDraft.setDraft,
   });
+
+  const voiceLatestCommittedReply = useMemo(() => {
+    for (let i = turns.length - 1; i >= 0; i -= 1) {
+      const turn = turns[i];
+      if (turn === undefined || turn.status !== "completed") continue;
+      const body = (turn.response ?? turn.transcript.at(-1)?.text ?? "").trim();
+      if (body.length > 0) return { key: String(turn.turnId), text: body };
+    }
+    return undefined;
+  }, [turns]);
+  const voiceCanSubmit =
+    !readOnly &&
+    !archived &&
+    !completionLocked &&
+    !anotherComputer &&
+    !serverFolderProject &&
+    thread !== undefined &&
+    thread.lifecycle === "active" &&
+    thread.completedAt === undefined &&
+    props.turnClient !== undefined &&
+    projectId !== undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
+    if (thread === undefined) return undefined;
+    return {
+      target: {
+        mode: THREAD_ROUTE.folder,
+        threadId: String(props.threadId),
+        projectId: String(thread.projectId),
+        title: thread.title || props.title,
+        agentLabel: "Work agent",
+        hostLabel: anotherComputer ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      isCoordinator: isCoordinatorConversation,
+      pendingDecisions: pendingRequests.length + browserApprovals.length,
+      ...(voiceLatestCommittedReply === undefined
+        ? {}
+        : { latestCommittedReply: voiceLatestCommittedReply }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (
+          !voiceCanSubmit ||
+          props.turnClient === undefined ||
+          projectId === undefined ||
+          thread.bindingRevisionId === undefined
+        ) {
+          return { ok: false, message: "This Work thread cannot accept voice turns right now." };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          if (stoppableTurn !== undefined) {
+            const enqueued = await messageQueue.enqueue({
+              mode: THREAD_ROUTE.folder,
+              prompt: trimmedText,
+              attachmentIds: [],
+              threadMentionIds: [],
+              fileMentionPaths: [],
+              extensionSelections: [],
+            });
+            return enqueued
+              ? { ok: true }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          const started = await props.turnClient.startFirstTurn({
+            kind: THREAD_COMMAND.folder.startTurn,
+            requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
+            threadId: props.threadId,
+            turnId: decodeFolderTurnId(globalThis.crypto.randomUUID()),
+            prompt: trimmedText,
+            authority: {
+              hostId: props.hostId ?? LOCAL_HOST_ID,
+              projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: thread.workingFolderId }),
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
+          });
+          if (started.kind !== "accepted") {
+            return { ok: false, message: "The Work turn could not be started." };
+          }
+          setTurns((current) =>
+            current.some((t) => String(t.requestId) === String(started.turn.requestId))
+              ? current
+              : [...current, started.turn],
+          );
+          return { ok: true };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    };
+  }, [
+    thread,
+    props.threadId,
+    props.title,
+    anotherComputer,
+    voiceCanSubmit,
+    isCoordinatorConversation,
+    pendingRequests.length,
+    browserApprovals.length,
+    voiceLatestCommittedReply,
+    props.turnClient,
+    projectId,
+    stoppableTurn,
+    messageQueue,
+    props.hostId,
+  ]);
+  useRegisterVoiceCallTarget(voiceCallBridge);
 
   return (
     <ThreadTranscriptScope thread={{ mode: THREAD_ROUTE.folder, threadId: String(props.threadId) }}>

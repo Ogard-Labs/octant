@@ -41,13 +41,23 @@ describe("voiceCallPolicy core invariants", () => {
   it("never sends silence, interim hypotheses, playback echo, or spoken approvals for pending cards", () => {
     expect(evaluateCallUtterance({ text: "working on", isFinal: false }).accept).toBe(false);
     expect(evaluateCallUtterance({ text: "   ", isFinal: true }).accept).toBe(false);
-    expect(
-      evaluateCallUtterance({
-        text: "yes approve",
-        isFinal: true,
-        pendingApprovals: 1,
-      }).accept,
-    ).toBe(false);
+    for (const phrase of [
+      "yes approve",
+      "approve it",
+      "I approve",
+      "allow it",
+      "yes please",
+      "ja takk",
+      "go ahead and approve",
+    ]) {
+      expect(
+        evaluateCallUtterance({
+          text: phrase,
+          isFinal: true,
+          pendingApprovals: 1,
+        }).accept,
+      ).toBe(false);
+    }
     expect(
       evaluateCallUtterance({
         text: "Tests passed across all packages",
@@ -158,8 +168,8 @@ describe("voiceCallPolicy core invariants", () => {
       target: {
         mode: "checkout" as never,
         threadId: "t-1",
-        title: "Fix voice CI",
-        agentLabel: "Claude Code",
+        title: "Fix voice CI with sk-proj-titlesecret123456789012345678",
+        agentLabel: "Claude Code Bearer sk-agentsecret123456789012345678",
         hostLabel: "This Mac",
       },
       recentCommittedSummaries: [
@@ -169,7 +179,23 @@ describe("voiceCallPolicy core invariants", () => {
     expect(sanitized).toContain("Fix voice CI");
     expect(sanitized).toContain("Claude Code");
     expect(sanitized).not.toContain("sk-proj-secret");
+    expect(sanitized).not.toContain("sk-proj-titlesecret");
+    expect(sanitized).not.toContain("sk-agentsecret");
     expect(sanitized).not.toContain("const x = 1");
+
+    // Non-HTTPS or custom-port endpoints are refused for live voice backends.
+    expect(
+      liveVoiceBackendEligibilityOf({
+        backend: "gemini-live",
+        instances: [
+          makeInstance({
+            id: "55555555-5555-4555-8555-555555555555",
+            displayName: "Bad Gemini",
+            baseUrl: "http://generativelanguage.googleapis.com:8080/v1beta",
+          }),
+        ],
+      }).eligible,
+    ).toBe(false);
 
     const update = formatCallSpokenUpdate(
       "Build succeeded in 2 seconds.\n```diff\n+secret\n```\nhttps://example.com/logs",

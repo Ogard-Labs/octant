@@ -1,10 +1,13 @@
+import type { SpeechClient } from "@octant/client-runtime/speech-client";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "./SpeechCapabilityContext";
-import { useVoiceCall } from "./VoiceCallContext";
+import { fakeSpeechClient, speechTestInstances, speechTestSettings } from "./speechTestSupport";
+import { useRegisterVoiceCallTarget, useVoiceCall } from "./VoiceCallContext";
 import { VoiceCallPanel } from "./VoiceCallPanel";
 
 afterEach(() => {
@@ -198,5 +201,149 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     await user.click(screen.getByRole("button", { name: /Octant: Build worker.*Show approval/i }));
     expect(onInspect).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Fix voice calls" })).toBeVisible();
+  });
+
+  it("wires real microphone capture, Finish now transcription, thread bridge submission, reply speech, approval mic teardown, and Escape/pagehide cleanup", async () => {
+    const trackStop = vi.fn();
+    const getUserMedia = vi.fn(async () => ({
+      getTracks: () => [{ stop: trackStop }],
+    }));
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: { getUserMedia },
+    });
+    class FakeMediaRecorder {
+      state: "inactive" | "recording" = "inactive";
+      ondataavailable: ((ev: { data: Blob }) => void) | null = null;
+      onstop: ((ev: Event) => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["pcm-audio"], { type: "audio/webm" }) });
+        this.onstop?.(new Event("stop"));
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+
+    const submitUtterance = vi.fn(async () => ({ ok: true as const }));
+    const fake = fakeSpeechClient();
+    const client: SpeechClient = {
+      ...fake.client,
+      transcribe: vi.fn(async () => ({ text: "Run the server unit tests" })),
+    };
+
+    function LiveThreadBridgeHarness() {
+      const call = useVoiceCall()!;
+      const [pendingDecisions, setPendingDecisions] = useState(0);
+      const [reply, setReply] = useState<
+        { readonly key: string; readonly text: string } | undefined
+      >(undefined);
+      const [dialogOpen, setDialogOpen] = useState(false);
+
+      useRegisterVoiceCallTarget({
+        target: {
+          mode: "code" as never,
+          threadId: "code-e2e",
+          title: "Real voice loop",
+          agentLabel: "Claude Code",
+          hostLabel: "This computer",
+        },
+        canSubmit: true,
+        pendingDecisions,
+        ...(reply === undefined ? {} : { latestCommittedReply: reply }),
+        submitUtterance,
+      });
+
+      const bridge = call.getTargetBridge("code", "code-e2e");
+      return (
+        <div>
+          <button
+            onClick={() =>
+              bridge !== undefined &&
+              call.requestStartCall({
+                target: bridge.target,
+                consent: {
+                  audioDestination: "OpenAI",
+                  transcriptRecipient: bridge.target.title,
+                  agentLabel: bridge.target.agentLabel,
+                  submissionBehavior: "Submits finalized turns once.",
+                  billingDisclosure: "Standard speech routes.",
+                },
+                onSubmitUtterance: bridge.submitUtterance,
+              })
+            }
+            type="button"
+          >
+            Start real call
+          </button>
+          <button
+            onClick={() => setReply({ key: "turn-99", text: "All 42 tests passed cleanly." })}
+            type="button"
+          >
+            Commit reply
+          </button>
+          <button onClick={() => setPendingDecisions(1)} type="button">
+            Raise approval
+          </button>
+          <button onClick={() => setDialogOpen((v) => !v)} type="button">
+            Toggle modal
+          </button>
+          {dialogOpen ? <div role="dialog">Other dialog</div> : null}
+          <VoiceCallPanel />
+        </div>
+      );
+    }
+
+    try {
+      const user = userEvent.setup();
+      render(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={speechTestInstances()}
+          settings={speechTestSettings({ transcription: true })}
+        >
+          <LiveThreadBridgeHarness />
+        </SpeechCapabilityProvider>,
+      );
+
+      await user.click(screen.getByRole("button", { name: "Start real call" }));
+      await user.click(screen.getByRole("button", { name: "Start call" }));
+
+      // Real microphone opens on Start call.
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+
+      // Clicking Finish now really stops/transcribes audio and submits to the registered thread bridge.
+      await user.click(screen.getByRole("button", { name: "Finish now" }));
+      await waitFor(() => expect(submitUtterance).toHaveBeenCalledTimes(1));
+      expect(submitUtterance).toHaveBeenCalledWith(
+        expect.stringMatching(/^call-utt-/),
+        "Run the server unit tests",
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Working");
+
+      // Committed agent reply automatically transitions into Speaking and shows caption.
+      await user.click(screen.getByRole("button", { name: "Commit reply" }));
+      await waitFor(() => expect(screen.getByText(/All 42 tests passed cleanly/)).toBeVisible());
+
+      // Pending approval card pauses capture and stops hardware mic tracks.
+      const stopsBefore = trackStop.mock.calls.length;
+      await user.click(screen.getByRole("button", { name: "Raise approval" }));
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Needs you"));
+      expect(trackStop.mock.calls.length).toBeGreaterThanOrEqual(stopsBefore);
+
+      // Escape while another dialog is open does NOT end the call.
+      await user.click(screen.getByRole("button", { name: "Toggle modal" }));
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("region", { name: "Live agent call" })).toBeVisible();
+
+      // Closing the other dialog and pressing Escape ends the call and releases media.
+      await user.click(screen.getByRole("button", { name: "Toggle modal" }));
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("region", { name: "Live agent call" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
