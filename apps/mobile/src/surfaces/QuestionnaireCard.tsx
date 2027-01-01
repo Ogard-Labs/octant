@@ -483,7 +483,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                     placeholderTextColor={colors.textSecondary}
                     style={[
                       styles.input,
-                      { color: colors.textPrimary, backgroundColor: colors.instrumentWell },
+                      { color: colors.textPrimary, backgroundColor: colors.field },
                     ]}
                     value={entry?.written ?? ""}
                   />
@@ -621,10 +621,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
           onChangeText={(comment) => update((current) => ({ ...current, comment }))}
           placeholder={MOBILE_COPY.workQuestionComment}
           placeholderTextColor={colors.textSecondary}
-          style={[
-            styles.input,
-            { color: colors.textPrimary, backgroundColor: colors.instrumentWell },
-          ]}
+          style={[styles.input, { color: colors.textPrimary, backgroundColor: colors.field }]}
           value={draft.comment}
         />
       ) : (

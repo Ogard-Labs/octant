@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, Platform, StyleSheet } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useTheme, withAlpha } from "../../../design-system";
+import { withAlpha } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
 import { IconButton } from "../../ui/IconButton";
+import { useFootSheet, type FootSize } from "../../navigation/pageScenery";
 import { useReduceMotion } from "../../ui/useReduceMotion";
 
 const FADE = 24;
@@ -15,14 +16,18 @@ const GAP = ((Platform.OS === "android" ? 48 : 44) - FACE) / 2;
 /**
  * The transcript's text goes out over the last points before the foot, so no
  * line is cut across, and higher up while Jump to latest shows, so the button
- * lies on no line of text. It is the page's own colour, for a plain page only.
+ * lies on no line of text. It goes over into what the foot stands on, so it is
+ * not for a page with a photo or a pattern.
  */
-export function TranscriptFootFade(props: { readonly underJump: boolean }) {
-  const { colors } = useTheme();
+export function TranscriptFootFade(props: {
+  readonly foot: FootSize;
+  readonly underJump: boolean;
+}) {
+  const [tone = "transparent"] = useFootSheet(props.foot);
   const height = props.underJump ? FADE_WITH_JUMP : FADE;
   return (
     <LinearGradient
-      colors={[withAlpha(colors.canvas, 0), colors.canvas, colors.canvas]}
+      colors={[withAlpha(tone, 0), tone, tone]}
       locations={[0, FADE / height, 1]}
       pointerEvents="none"
       style={[styles.fade, { height }]}

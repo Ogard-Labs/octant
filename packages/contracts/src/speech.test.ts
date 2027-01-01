@@ -47,15 +47,28 @@ describe("VoiceSettings", () => {
     expect(() => decodeVoiceSettings({ transcriptionEngine: "server" })).toThrow();
   });
 
-  it("keeps a language tag and a bounded dictionary of trimmed terms", () => {
-    const settings = decodeVoiceSettings({
+  it("keeps a language tag, optional multi-language hints, and a bounded dictionary of trimmed terms", () => {
+    const legacy = decodeVoiceSettings({
       transcription: endpoint,
       language: "sv-SE",
       dictionary: ["Octant", "OAuth"],
     });
-    expect(settings.language).toBe("sv-SE");
-    expect(settings.dictionary).toEqual(["Octant", "OAuth"]);
+    expect(legacy.language).toBe("sv-SE");
+    expect(legacy.languages).toBeUndefined();
+    expect(legacy.dictionary).toEqual(["Octant", "OAuth"]);
+
+    const bilingual = decodeVoiceSettings({
+      transcription: endpoint,
+      language: "no",
+      languages: ["no", "en"],
+    });
+    expect(bilingual.language).toBe("no");
+    expect(bilingual.languages).toEqual(["no", "en"]);
+
     expect(() => decodeVoiceSettings({ language: "Swedish" })).toThrow();
+    expect(() => decodeVoiceSettings({ languages: [] })).toThrow();
+    expect(() => decodeVoiceSettings({ languages: ["no", "en", "sv", "da", "de"] })).toThrow();
+    expect(() => decodeVoiceSettings({ languages: ["no", "not a tag"] })).toThrow();
     expect(() => decodeVoiceSettings({ dictionary: [""] })).toThrow();
     expect(() => decodeVoiceSettings({ dictionary: [" Octant "] })).toThrow();
     expect(() => decodeVoiceSettings({ dictionary: ["x".repeat(65)] })).toThrow();

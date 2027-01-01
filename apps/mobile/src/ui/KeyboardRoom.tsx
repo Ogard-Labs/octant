@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 
 export interface KeyboardRoomProps {
   readonly children: ReactNode;
   readonly style?: StyleProp<ViewStyle>;
   /** What the view already leaves at the foot of the screen, which the keyboard covers. */
   readonly leaves?: number;
+  /** Its size, which a keyboard does not change: a page gives it room inside. */
+  readonly onLayout?: (event: LayoutChangeEvent) => void;
   /** False leaves the view anchored even while another control raises the keyboard. */
   readonly enabled?: boolean;
   readonly testID?: string;
@@ -22,7 +24,7 @@ export function useKeyboardHeight(): number {
  */
 export function KeyboardRoom(props: KeyboardRoomProps) {
   return (
-    <View style={props.style} testID={props.testID}>
+    <View onLayout={props.onLayout} style={props.style} testID={props.testID}>
       {props.children}
     </View>
   );
@@ -34,7 +36,7 @@ export function KeyboardRoom(props: KeyboardRoomProps) {
  */
 export function KeyboardPage(props: KeyboardRoomProps) {
   return (
-    <View style={props.style} testID={props.testID}>
+    <View onLayout={props.onLayout} style={props.style} testID={props.testID}>
       {props.children}
     </View>
   );

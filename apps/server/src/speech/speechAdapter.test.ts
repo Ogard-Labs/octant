@@ -7,6 +7,7 @@ import {
 } from "./speechAdapter";
 
 const now = "2026-09-05T10:00:00.000Z";
+const beforeRetirements = () => Date.parse(now);
 
 function instance(
   overrides: Partial<OpenAiCompatibleProviderInstance["configuration"]> = {},
@@ -63,6 +64,7 @@ describe("OpenAI-compatible speech adapter", () => {
       instance: instance(),
       credentialResolver,
       fetch,
+      now: beforeRetirements,
     });
 
     const result = await adapter.transcribe({
@@ -95,6 +97,7 @@ describe("OpenAI-compatible speech adapter", () => {
       instance: instance(),
       credentialResolver,
       fetch,
+      now: beforeRetirements,
       transcriptionPreferences: transcriptionPreferencesOf({
         language: "sv",
         dictionary: ["Octant", "OAuth"],
@@ -117,6 +120,7 @@ describe("OpenAI-compatible speech adapter", () => {
       instance: instance(),
       credentialResolver,
       fetch,
+      now: beforeRetirements,
       transcriptionPreferences: { language: "sv" },
     });
 
@@ -499,5 +503,194 @@ describe("transcription request identity", () => {
     expect(transcriptionRequestIdentity(openai, undefined, { language: "en" })).not.toBe(
       transcriptionRequestIdentity(openai, undefined, {}),
     );
+  });
+
+  it("keys OpenAI gpt-transcribe cache identity on normalized languages[] and valid keywords[]", () => {
+    const openai = "https://api.openai.com/v1";
+    const single = transcriptionRequestIdentity(
+      openai,
+      undefined,
+      { language: "no", dictionary: ["Octant", "<skip>"] },
+      "gpt-transcribe",
+    );
+    const normalizedSame = transcriptionRequestIdentity(
+      openai,
+      undefined,
+      { language: "nb-NO", dictionary: ["Octant", "other>skip"] },
+      "gpt-transcribe",
+    );
+    const bilingual = transcriptionRequestIdentity(
+      openai,
+      undefined,
+      { language: "no", languages: ["no", "en"], dictionary: ["Octant"] },
+      "gpt-transcribe",
+    );
+    const withOverride = transcriptionRequestIdentity(
+      openai,
+      "sv-SE",
+      { language: "no", languages: ["no", "en"], dictionary: ["Octant"] },
+      "gpt-transcribe",
+    );
+    const withOverrideNoSaved = transcriptionRequestIdentity(
+      openai,
+      "sv",
+      { dictionary: ["Octant"] },
+      "gpt-transcribe",
+    );
+    expect(single).toBe(normalizedSame);
+    expect(bilingual).not.toBe(single);
+    expect(withOverride).toBe(withOverrideNoSaved);
+  });
+});
+
+describe("OpenAI gpt-transcribe wire contract and retirement enforcement", () => {
+  it("encodes auto, Norwegian, bilingual, override, and keywords[] without ever mixing legacy language or prompt", async () => {
+    const fetch: FetchMock = vi.fn(
+      async () => new Response(JSON.stringify({ text: "ok" }), { status: 200 }),
+    );
+
+    // 1. Automatic (no language/languages, no dictionary)
+    const autoAdapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance(),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-03-01T00:00:00.000Z"),
+    });
+    await autoAdapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "gpt-transcribe" as never,
+    });
+    let form = fetch.mock.calls[0]?.[1]?.body as FormData;
+    expect(form.get("model")).toBe("gpt-transcribe");
+    expect(form.get("language")).toBeNull();
+    expect(form.getAll("languages[]")).toEqual([]);
+    expect(form.get("prompt")).toBeNull();
+    expect(form.getAll("keywords[]")).toEqual([]);
+
+    // 2. Single Norwegian BCP-47 tag + technical terms + disallowed punctuation skipped
+    const nbAdapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "https://eu.api.openai.com/v1" }),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-03-01T00:00:00.000Z"),
+      transcriptionPreferences: {
+        language: "nb-NO",
+        dictionary: ["Octant", "OAuth 2.0", "C++", "<bad>", "line\nbreak"],
+      },
+    });
+    await nbAdapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "gpt-transcribe" as never,
+    });
+    form = fetch.mock.calls[1]?.[1]?.body as FormData;
+    expect(form.get("language")).toBeNull();
+    expect(form.getAll("languages[]")).toEqual(["no"]);
+    expect(form.get("prompt")).toBeNull();
+    expect(form.getAll("keywords[]")).toEqual(["Octant", "OAuth 2.0", "C++"]);
+
+    // 3. Bilingual Norwegian + English
+    const bilingualAdapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance(),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-03-01T00:00:00.000Z"),
+      transcriptionPreferences: transcriptionPreferencesOf({
+        language: "nb-NO",
+        languages: ["nb-NO", "en-US"],
+      }),
+    });
+    await bilingualAdapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "gpt-transcribe" as never,
+    });
+    form = fetch.mock.calls[2]?.[1]?.body as FormData;
+    expect(form.get("language")).toBeNull();
+    expect(form.getAll("languages[]")).toEqual(["no", "en"]);
+
+    // 4. Explicit tool override replaces saved bilingual languages without mutating settings
+    await bilingualAdapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "gpt-transcribe" as never,
+      language: "sv-SE",
+    });
+    form = fetch.mock.calls[3]?.[1]?.body as FormData;
+    expect(form.get("language")).toBeNull();
+    expect(form.getAll("languages[]")).toEqual(["sv"]);
+
+    // 5. Private compatible server keeps legacy language + prompt (never languages[] / keywords[])
+    const legacyCompatible = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "http://127.0.0.1:7401/v1", authentication: "none" }),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-03-01T00:00:00.000Z"),
+      transcriptionPreferences: {
+        language: "no",
+        languages: ["no", "en"],
+        dictionary: ["Octant", "OAuth"],
+      },
+    });
+    await legacyCompatible.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "whisper-1" as never,
+    });
+    form = fetch.mock.calls[4]?.[1]?.body as FormData;
+    expect(form.get("language")).toBe("no");
+    expect(form.getAll("languages[]")).toEqual([]);
+    expect(form.get("prompt")).toBe("Octant, OAuth");
+    expect(form.getAll("keywords[]")).toEqual([]);
+  });
+
+  it("blocks retired OpenAI transcription models locally at Jan 20 and Feb 26 cutoffs with zero network calls", async () => {
+    const fetch: FetchMock = vi.fn(async () => {
+      throw new Error("should never reach OpenAI after cutoff");
+    });
+
+    const jan20Adapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance(),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-01-20T00:00:00.000Z"),
+    });
+    expect(
+      await jan20Adapter.transcribe({
+        audio: wav,
+        mediaType: "audio/wav",
+        modelId: "gpt-4o-mini-transcribe-2025-03-20" as never,
+      }),
+    ).toMatchObject({
+      status: "failed",
+      providerFailure: {
+        category: "unsupported",
+        message: expect.stringMatching(/January 20, 2027/),
+      },
+    });
+
+    const feb26Adapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "https://jp.api.openai.com/v1" }),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-02-26T00:00:00.000Z"),
+    });
+    for (const modelId of ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe-diarize"]) {
+      expect(
+        await feb26Adapter.transcribe({
+          audio: wav,
+          mediaType: "audio/wav",
+          modelId: modelId as never,
+        }),
+      ).toMatchObject({
+        status: "failed",
+        providerFailure: {
+          category: "unsupported",
+          message: expect.stringMatching(/February 26, 2027/),
+        },
+      });
+    }
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

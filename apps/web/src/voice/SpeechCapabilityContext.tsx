@@ -8,7 +8,10 @@ import type {
 } from "@octant/contracts";
 import {
   LOCAL_SPEECH_DOWNLOADING_REASON,
+  OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_AT_MS,
+  openAiTranscriptionRetirementFor,
   openAiTtsRetirementFor,
   speechStatusOf,
 } from "@octant/domain";
@@ -27,23 +30,48 @@ import { VoiceCallProvider } from "./VoiceCallContext";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+const SPEECH_RETIREMENT_CUTOFFS_MS: ReadonlyArray<number> = [
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+];
+
 /**
- * Tracks whether the OpenAI TTS shutdown cutoff has passed as a stable boolean
- * (so consumers never re-render from `Date.now()` changes while the cutoff
- * state is unchanged). When `watch` is true and the cutoff is still ahead,
- * chains bounded timers so long-open windows flip automatically at the cutoff.
+ * Returns a stable discrete policy timestamp that only advances when `Date.now()`
+ * crosses one of OpenAI's speech retirement cutoffs (Jan 6 TTS, Jan 20 snapshot
+ * transcription, Feb 26 legacy transcription), so consumers never re-render from
+ * raw `Date.now()` changes. Chains bounded timers for watched future cutoffs so
+ * long-open windows (> 24.8 days) still flip automatically at each cutoff.
  */
-export function useOpenAiTtsRetired(watch: boolean): boolean {
+export function useSpeechPolicyNow(watchCutoffsMs: ReadonlyArray<number>): number {
   const [tick, setTick] = useState(0);
-  const retired = Date.now() >= OPENAI_TTS_RETIREMENT_AT_MS;
+  const now = Date.now();
+  let policyNow = OPENAI_TTS_RETIREMENT_AT_MS - 1;
+  for (const cutoff of SPEECH_RETIREMENT_CUTOFFS_MS) {
+    if (now >= cutoff) policyNow = cutoff;
+  }
+  let nextWatchCutoff: number | undefined;
+  for (const cutoff of watchCutoffsMs) {
+    if (cutoff > now && (nextWatchCutoff === undefined || cutoff < nextWatchCutoff)) {
+      nextWatchCutoff = cutoff;
+    }
+  }
   useEffect(() => {
-    if (!watch || retired) return undefined;
-    const remaining = OPENAI_TTS_RETIREMENT_AT_MS - Date.now();
+    if (nextWatchCutoff === undefined) return undefined;
+    const remaining = nextWatchCutoff - Date.now();
     const delay = Math.min(MAX_TIMEOUT_MS, Math.max(1, remaining));
     const timer = window.setTimeout(() => setTick((count) => count + 1), delay);
     return () => window.clearTimeout(timer);
-  }, [watch, retired, tick]);
-  return retired;
+  }, [nextWatchCutoff, tick]);
+  return policyNow;
+}
+
+/**
+ * Tracks whether the OpenAI TTS shutdown cutoff has passed as a stable boolean.
+ */
+export function useOpenAiTtsRetired(watch: boolean): boolean {
+  const policyNow = useSpeechPolicyNow(watch ? [OPENAI_TTS_RETIREMENT_AT_MS] : []);
+  return policyNow >= OPENAI_TTS_RETIREMENT_AT_MS;
 }
 
 export interface SpeechCapability {
@@ -149,17 +177,30 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     return () => window.clearInterval(timer);
   }, [downloading, refresh]);
 
-  const watchOpenAiTtsRetirement =
-    openAiTtsRetirementFor(
-      props.settings.synthesis,
-      props.instances,
-      OPENAI_TTS_RETIREMENT_AT_MS - 1,
-    ) !== undefined;
-  const openAiTtsRetired = useOpenAiTtsRetired(watchOpenAiTtsRetirement);
+  const ttsRetirement = openAiTtsRetirementFor(
+    props.settings.synthesis,
+    props.instances,
+    OPENAI_TTS_RETIREMENT_AT_MS - 1,
+  );
+  const transcriptionRetirement =
+    props.settings.transcriptionEngine === undefined
+      ? openAiTranscriptionRetirementFor(
+          props.settings.transcription,
+          props.instances,
+          OPENAI_TTS_RETIREMENT_AT_MS - 1,
+        )
+      : undefined;
+  const watchCutoffs = useMemo(() => {
+    const list: Array<number> = [];
+    if (ttsRetirement !== undefined) list.push(ttsRetirement.retiresAtMs);
+    if (transcriptionRetirement !== undefined) list.push(transcriptionRetirement.retiresAtMs);
+    return list;
+  }, [ttsRetirement?.retiresAtMs, transcriptionRetirement?.retiresAtMs]);
+  const policyNow = useSpeechPolicyNow(watchCutoffs);
 
   const value = useMemo<SpeechCapability>(() => {
     const status = speechStatusOf(props.settings, props.instances, undefined, {
-      now: openAiTtsRetired ? OPENAI_TTS_RETIREMENT_AT_MS : OPENAI_TTS_RETIREMENT_AT_MS - 1,
+      now: policyNow,
     });
     const effectiveStatus =
       local && hostTranscription !== undefined
@@ -193,7 +234,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     client,
     local,
     hostTranscription,
-    openAiTtsRetired,
+    policyNow,
     props.settings,
     props.instances,
     refresh,

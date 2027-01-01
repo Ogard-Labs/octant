@@ -9,6 +9,12 @@ import {
   type ThemeScheme,
 } from "./tokens";
 
+/** The one soft drop of what stands at a thread's foot: the desktop's `--octant-shadow-card-float`. */
+export const CARD_FLOAT = {
+  light: "0px 18px 44px -22px rgba(70, 50, 20, 0.26)",
+  dark: "0px 16px 36px -20px rgba(0, 0, 0, 0.6)",
+} as const satisfies Record<ThemeScheme, string>;
+
 export interface GlassMaterialRecipe {
   readonly fill: string;
   readonly blurIntensity: number;
@@ -47,14 +53,14 @@ export function buildGlassMaterials(
       fill: c.glassFillThick,
       blurIntensity: 62,
       blurTint,
-      borderColor: c.glassStrokeStrong,
+      borderColor: c.glassStroke,
       shadowOpacity: blurTint === "light" ? 0.1 : 0.36,
     },
     chrome: {
       fill: c.glassFillChrome,
       blurIntensity: 40,
       blurTint,
-      borderColor: c.glassStrokeStrong,
+      borderColor: c.glassStroke,
       shadowOpacity: blurTint === "light" ? 0.08 : 0.32,
     },
   };

@@ -63,13 +63,13 @@ function ThemedShell(props: {
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, topTone } = useTheme();
 
   // Keep the Android edge-to-edge window background aligned with the active
   // light/dark theme so system bars and predictive back reveals never flash.
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(colors.canvas).catch(() => undefined);
-  }, [colors.canvas]);
+    void SystemUI.setBackgroundColorAsync(topTone).catch(() => undefined);
+  }, [topTone]);
 
   const styles = useMemo(
     () =>

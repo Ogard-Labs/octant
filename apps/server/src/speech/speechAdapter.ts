@@ -9,6 +9,7 @@ import {
   type SpeechAudioMediaType,
   type SpeechSynthesisFormat,
   type SpeechSynthesisVoice,
+  type SpeechTranscriptionLanguage,
   type VoiceDictionaryTerm,
   type VoiceSettings,
 } from "@octant/contracts";
@@ -17,14 +18,20 @@ import {
   isHuggingFaceOAuthGrantSufficientForSpeech,
   isHuggingFaceRouterBaseUrl,
   isMistralApiSpeechEndpoint,
+  analyzeTranscriptionDictionary,
+  effectiveTranscriptionLanguages,
+  isOpenAiApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
+  isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
   isRetiringMistralVoxtral2ModelId,
   MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS,
   MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL,
+  normalizeOpenAiTranscriptionLanguages,
   OPENAI_TTS_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_DATE_LABEL,
   openAiSpeechAuthenticationProblem,
+  openAiTranscriptionRetirementCutoffForModel,
   subscriptionDescriptorIdOf,
   transcriptionPromptOf,
 } from "@octant/domain";
@@ -71,11 +78,12 @@ export interface SpeechAdapter {
 }
 
 /**
- * What Voice settings ask of every transcription: the language to assume when
- * a request names none, and the names and terms to spell the person's way.
+ * What Voice settings ask of every transcription: the language(s) to assume
+ * when a request names none, and the names and terms to spell the person's way.
  */
 export interface SpeechTranscriptionPreferences {
-  readonly language?: string;
+  readonly language?: SpeechTranscriptionLanguage;
+  readonly languages?: ReadonlyArray<SpeechTranscriptionLanguage>;
   readonly dictionary?: ReadonlyArray<VoiceDictionaryTerm>;
 }
 
@@ -85,23 +93,37 @@ export function transcriptionPreferencesOf(
 ): SpeechTranscriptionPreferences {
   return {
     ...(settings.language === undefined ? {} : { language: settings.language }),
+    ...(settings.languages === undefined ? {} : { languages: settings.languages }),
     ...(settings.dictionary === undefined ? {} : { dictionary: settings.dictionary }),
   };
 }
 
 /**
- * What a transcription actually sends besides the audio: the language after
- * the request's own wins over Voice settings', and the dictionary in the form
- * this endpoint receives it. Two requests with the same identity get the same
- * answer, so a cache keyed on it neither repeats a paid call for a settings
- * change the provider never sees nor reuses text made under different input.
+ * What a transcription actually sends besides the audio: the language(s) after
+ * the request's own override wins over Voice settings', and the dictionary in
+ * the form this endpoint and model receive it. Two requests with the same
+ * identity get the same answer, so a cache keyed on it neither repeats a paid
+ * call for a settings change the provider never sees nor reuses text made under
+ * different input.
  */
 export function transcriptionRequestIdentity(
   baseUrl: string,
   language: string | undefined,
   preferences: SpeechTranscriptionPreferences,
+  modelId?: string,
 ): string {
   const dictionary = preferences.dictionary ?? [];
+  if (
+    isOpenAiApiBaseUrl(baseUrl) &&
+    modelId !== undefined &&
+    isOpenAiGptTranscribeModelId(modelId)
+  ) {
+    const languages = normalizeOpenAiTranscriptionLanguages(
+      language !== undefined ? [language] : effectiveTranscriptionLanguages(preferences),
+    );
+    const keywords = analyzeTranscriptionDictionary(dictionary, "openai-keywords").sent;
+    return JSON.stringify({ languages, keywords });
+  }
   return JSON.stringify({
     language: language ?? preferences.language ?? null,
     ...(isMistralHost(baseUrl)
@@ -222,22 +244,51 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
           },
         };
       }
+      if (isOpenAiApiSpeechEndpoint(options.instance)) {
+        const cutoff = openAiTranscriptionRetirementCutoffForModel(String(request.modelId));
+        if (cutoff !== undefined && now() >= cutoff.retiresAtMs) {
+          return {
+            status: "failed",
+            providerFailure: {
+              category: "unsupported",
+              message: `OpenAI retired ${String(request.modelId)} on ${cutoff.dateLabel}. Choose another dictation model in Settings › Voice, images & video.`,
+            },
+          };
+        }
+      }
       try {
         const form = new FormData();
         form.set("model", String(request.modelId));
         form.set("response_format", "json");
-        // A language the request names wins: the agent's tool may name the
-        // one a recording is in. Otherwise Voice settings' language applies.
-        const language = request.language ?? options.transcriptionPreferences?.language;
-        if (language !== undefined) form.set("language", language);
         const dictionary = options.transcriptionPreferences?.dictionary ?? [];
-        if (isMistralHost(options.instance.configuration.baseUrl)) {
-          // Mistral reads terms as `context_bias`, the field repeated once per
-          // term, and has no `prompt`.
-          for (const term of dictionary) form.append("context_bias", term);
+        const usesOpenAiGptTranscribe =
+          isOpenAiApiSpeechEndpoint(options.instance) &&
+          isOpenAiGptTranscribeModelId(String(request.modelId));
+        if (usesOpenAiGptTranscribe) {
+          // OpenAI `gpt-transcribe` replaces singular `language` with repeated
+          // `languages[]` and dictionary `prompt` with repeated `keywords[]`.
+          // Legacy `language` and `languages[]` are never mixed.
+          const languages = normalizeOpenAiTranscriptionLanguages(
+            request.language !== undefined
+              ? [request.language]
+              : effectiveTranscriptionLanguages(options.transcriptionPreferences ?? {}),
+          );
+          for (const code of languages) form.append("languages[]", code);
+          const { sent: keywords } = analyzeTranscriptionDictionary(dictionary, "openai-keywords");
+          for (const keyword of keywords) form.append("keywords[]", keyword);
         } else {
-          const prompt = transcriptionPromptOf(dictionary);
-          if (prompt !== undefined) form.set("prompt", prompt);
+          // A language the request names wins: the agent's tool may name the
+          // one a recording is in. Otherwise Voice settings' language applies.
+          const language = request.language ?? options.transcriptionPreferences?.language;
+          if (language !== undefined) form.set("language", language);
+          if (isMistralHost(options.instance.configuration.baseUrl)) {
+            // Mistral reads terms as `context_bias`, the field repeated once per
+            // term, and has no `prompt`.
+            for (const term of dictionary) form.append("context_bias", term);
+          } else {
+            const prompt = transcriptionPromptOf(dictionary);
+            if (prompt !== undefined) form.set("prompt", prompt);
+          }
         }
         form.set(
           "file",

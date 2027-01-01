@@ -5,6 +5,8 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
+import { PageFootContext } from "../navigation/pageFoot";
+import { EmptyStage } from "../navigation/pageScenery";
 import { PageScroll } from "../navigation/pageScroll";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -113,6 +115,12 @@ export function AutomationsScreen(props: {
         content: { flexGrow: 1, paddingBottom: NEW_BUTTON_CLEARANCE + space.lg },
         column: { width: "100%", maxWidth: STAGE_COLUMN_WIDTH, alignSelf: "center" },
         filterStrip: { marginBottom: space.xs },
+        pickOne: {
+          color: colors.textSecondary,
+          fontSize: typography.body.fontSize,
+          lineHeight: typography.body.lineHeight,
+          textAlign: "center",
+        },
         notice: {
           ...typography.meta,
           color: colors.textSecondary,
@@ -308,11 +316,16 @@ export function AutomationsScreen(props: {
       />
       {columns ? (
         <View style={styles.columns}>
-          <View style={styles.list}>{page}</View>
+          <View style={styles.list}>
+            {/* A list beside what it opens is a sidebar, which has no picture. */}
+            <PageFootContext value={undefined}>{page}</PageFootContext>
+          </View>
           <View style={styles.rule} />
           <View style={styles.fill}>
             {selected === undefined ? (
-              <EmptyPlace text={AUTOMATIONS_COPY.pickOne} />
+              <EmptyStage>
+                <Text style={styles.pickOne}>{AUTOMATIONS_COPY.pickOne}</Text>
+              </EmptyStage>
             ) : (
               <AutomationDetail
                 beside

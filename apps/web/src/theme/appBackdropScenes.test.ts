@@ -1,11 +1,6 @@
+import { hashUnit } from "@octant/theme/noise";
 import { describe, expect, it } from "vitest";
-import {
-  createScene,
-  hashUnit,
-  SCENE_SEED,
-  type SceneKind,
-  type SceneSample,
-} from "./appBackdropScenes";
+import { createScene, SCENE_SEED, type SceneKind, type SceneSample } from "./appBackdropScenes";
 
 const KINDS: ReadonlyArray<SceneKind> = ["burst", "drift"];
 

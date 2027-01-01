@@ -1,16 +1,17 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import { isGroundSample } from "./appBackdropColumn";
-import { groundClock } from "./appBackdropClock";
-import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
-import { frosted, type Frosted } from "./frost";
 import {
   openLandscape,
   printLandscape,
   type LandscapePrint,
   type LivingLandscape,
   type PrintedLandscape,
-} from "./landscape";
-import { BEATS_A_SECOND } from "./landscapeField";
+} from "@octant/theme/landscape";
+import { BEATS_A_SECOND } from "@octant/theme/landscape-field";
+import { dotOf, filling, type Dot } from "@octant/theme/landscape-frame";
+import { isGroundSample } from "./appBackdropColumn";
+import { groundClock } from "./appBackdropClock";
+import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
+import { frosted, type Frosted } from "./frost";
 
 /** The prints a window has in use at once: its foot, a start and a card or two, in one scheme. */
 const KEPT = 6;
@@ -103,25 +104,7 @@ export function runLandscape(
   };
 }
 
-/**
- * A dot on whole pixels of the screen, with the hairline of page that parts it
- * from the next. The stylesheet cuts the hairline (ground.css).
- */
-export interface Dot {
-  /** From one dot to the next, and how much of that is the hairline, in CSS pixels. */
-  readonly size: number;
-  readonly gap: number;
-}
-
-export function dotOf(cell: number, ratio = displayPixelRatio()): Dot {
-  return {
-    size: Math.max(1, Math.round(cell * ratio)) / ratio,
-    // Dots of two pixels stand close: parted, they were a grey haze.
-    gap: cell < 3 ? 0 : Math.max(1, Math.round(ratio)) / ratio,
-  };
-}
-
-/** Tells the stylesheet how large a canvas's dots are. */
+/** Tells the stylesheet how large a canvas's dots are, so it can cut the hairlines (ground.css). */
 export function sizeDots(canvas: HTMLCanvasElement, { gap, size }: Dot): void {
   canvas.style.setProperty("--oct-dot", `${String(size)}px`);
   canvas.style.setProperty("--oct-dot-gap", `${String(gap)}px`);
@@ -140,7 +123,7 @@ export function keepLandscape(
 ): () => void {
   let rest: (() => void) | undefined;
   const paint = () => {
-    const dot = dotOf(cell);
+    const dot = dotOf(cell, displayPixelRatio());
     const print = compose(dot.size);
     rest?.();
     rest = moves ? runLandscape(canvas, print) : undefined;
@@ -190,14 +173,9 @@ const IN_WINDOW: Readonly<
   undersea: { light: 0.5, aside: 0.57 },
 };
 
-/** How a picture that fills a frame this tall is composed for it. */
-export function filling(
-  height: number,
-  land = WINDOW_LAND,
-): Pick<LandscapePrint, "pose" | "height" | "composed" | "sky"> {
-  const composed = Math.round(height * land);
-  return { pose: "whole", height, composed, sky: height - composed };
-}
+/** How a picture that fills the window, or a frame this tall in it, is composed. */
+export const fillingWindow = (height: number): ReturnType<typeof filling> =>
+  filling(height, WINDOW_LAND);
 
 /** A landscape that fills its box, for as long as it is not stopped. */
 export interface FilledLandscape {
@@ -242,6 +220,7 @@ export function fillWithLandscape(
       sample
         ? Math.min(SAMPLE_CELL[clientWidth < WINDOW_SAMPLE ? "tile" : "window"], effect.cell)
         : effect.cell,
+      displayPixelRatio(),
     );
     const width = Math.ceil(clientWidth / dot.size) * dot.size;
     const height = Math.ceil(clientHeight / dot.size) * dot.size;

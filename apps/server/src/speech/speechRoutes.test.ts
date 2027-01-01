@@ -1235,6 +1235,79 @@ describe("OpenAI text-to-speech shutdown protection", () => {
     ).toBe(200);
     expect(mistralSetup.synthesize).toHaveBeenCalledTimes(1);
   });
+
+  it("refuses retired OpenAI transcription models locally at Jan 20 and Feb 26 cutoffs with zero requests for local and paired callers", async () => {
+    const jan20 = Date.parse("2027-01-20T00:00:00.000Z");
+    const feb26 = Date.parse("2027-02-26T00:00:00.000Z");
+    const snapshotSettings: VoiceSettings = {
+      transcription: {
+        providerInstanceId: compatibleId as never,
+        modelId: "gpt-4o-mini-transcribe-2025-03-20" as never,
+      },
+    };
+    const legacySettings: VoiceSettings = {
+      transcription: {
+        providerInstanceId: compatibleId as never,
+        modelId: "whisper-1" as never,
+      },
+    };
+
+    const jan20Setup = setup({ settings: snapshotSettings, now: () => jan20 });
+    const jan20Status = decodeSpeechStatusResponse(
+      await (await jan20Setup.handler(request("/api/speech/status")))?.json(),
+    );
+    expect(jan20Status.transcription).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/January 20, 2027/),
+      settingsTarget: { section: "voice", setting: "transcription" },
+    });
+    const form = new FormData();
+    form.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const jan20Post = await jan20Setup.handler(
+      request("/api/speech/transcriptions", { method: "POST", body: form }),
+    );
+    expect(jan20Post?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await jan20Post?.json())).toMatchObject({
+      category: "unavailable",
+      error: expect.stringMatching(/January 20, 2027/),
+      settingsTarget: { section: "voice", setting: "transcription" },
+    });
+    expect(jan20Setup.transcribe).not.toHaveBeenCalled();
+
+    const feb26Setup = setup({ settings: legacySettings, now: () => feb26 });
+    const pairedForm = new FormData();
+    pairedForm.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const pairedReq = pairedRequest("/api/speech/transcriptions", {
+      method: "POST",
+      body: pairedForm,
+    });
+    const feb26Post = await feb26Setup.handler(pairedReq);
+    expect(feb26Post?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await feb26Post?.json())).toMatchObject({
+      category: "unavailable",
+      error: expect.stringMatching(/February 26, 2027/),
+    });
+    expect(feb26Setup.transcribe).not.toHaveBeenCalled();
+
+    const gptTranscribeSetup = setup({
+      settings: {
+        transcription: {
+          providerInstanceId: compatibleId as never,
+          modelId: "gpt-transcribe" as never,
+        },
+        language: "no",
+        languages: ["no", "en"],
+      },
+      now: () => feb26,
+    });
+    const okForm = new FormData();
+    okForm.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const okRes = await gptTranscribeSetup.handler(
+      request("/api/speech/transcriptions", { method: "POST", body: okForm }),
+    );
+    expect(okRes?.status).toBe(200);
+    expect(gptTranscribeSetup.transcribe).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("streaming dictation routes", () => {

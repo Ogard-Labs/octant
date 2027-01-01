@@ -109,10 +109,10 @@ A theme's roles are written once, and the window paints them as written with a f
 exceptions, so a role can have two values. `resolveEffectiveTokens`
 (`packages/theme/src/fallback.ts`) returns them side by side:
 
-| Value      | What it is                             | Who reads it                                                                                                                                                                                        |
-| ---------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| As written | What the preset or the person supplied | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the phone; the desktop's approval window; the answers and lines of a card that asks |
-| Painted    | The role as the window paints it       | Every `--octant-*` role in the renderer's stylesheets, the code editor and the terminal, and the window's two grounds under Glass ([Translucency](../../DESIGN.md#translucency))                    |
+| Value      | What it is                             | Who reads it                                                                                                                                                                                |
+| ---------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| As written | What the preset or the person supplied | The theme editor and Custom's seeds; a theme file and a token file exported from the app (`exportThemeTokens`); the desktop's approval window; the answers and lines of a card that asks    |
+| Painted    | The role as the window paints it       | Every `--octant-*` role in the renderer's stylesheets, the code editor and the terminal, the window's two grounds under Glass ([Translucency](../../DESIGN.md#translucency)), and the phone |
 
 A person therefore edits, saves and shares the colours they chose, and the window
 moves them only by the rules here (`paintedRoles`, `packages/theme/src/contrast.ts`):
@@ -134,6 +134,18 @@ strong, reading and faint inks, the accent, the status surfaces and the palette.
 _Why._ A theme's fills and lines are chosen against its workspace colour, so that is
 the colour they stand on, at every setting of Glass
 ([The page and what is painted](../../DESIGN.md#colour-roles-and-surfaces)).
+
+**The phone** (`apps/mobile/design-system/tokens.ts`) reads the painted roles and surfaces, so
+it draws the same page, sidebar, cards, composer, inks and states in every theme, and its
+`theme.test.ts` holds it to `tokens.json` and to every preset. Its code and its terminal take
+their hues from the projections the desktop's editor and terminal use. It works out only what a
+touch screen has and the window does not:
+
+- A control and a chosen item have no line round them, so their fill is moved until it stands
+  off both the page and a card.
+- An ink is deepened where it would miss 4.5:1 on one of the phone's own fills.
+- Over a landscape a fill is a step past the page's tone nearest the ink, since a list passes
+  over all of them ([On the phone](application-ground.md#on-the-phone)).
 
 The stylesheet fallback holds the painted values of the default theme, so `tokens.css`
 and `tokens.json` carry them too, and a page built on them stands beside the app's in

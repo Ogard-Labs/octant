@@ -29,6 +29,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { DateTimeField } from "../ui/DateTimeField";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticSelect } from "../ui/haptics";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
@@ -274,12 +275,11 @@ function TimeZoneRow(props: {
     () =>
       StyleSheet.create({
         search: {
+          ...fieldPaint(colors),
           minHeight: 44,
           marginHorizontal: space.md,
           marginVertical: space.sm,
-          paddingHorizontal: space.md,
-          borderRadius: radii.md,
-          backgroundColor: colors.control,
+          paddingHorizontal: 12,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },

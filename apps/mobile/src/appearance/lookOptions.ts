@@ -3,20 +3,39 @@ import {
   MOBILE_PRESET_SIGNATURE_GROUND,
   MOBILE_THEME_PRESETS,
   type GroundEffect,
+  type GroundLandscape,
   type GroundPicture,
   type MobileThemePresetId,
   type SurfaceStylePreference,
 } from "../../design-system";
+import { isGroundLandscape } from "../../design-system/groundPrint";
 import { MOBILE_COPY } from "../copy";
 
 /** Every background that comes with the app; a person's own photo is not one. */
 export type BundledBackground = Exclude<GroundPicture, "custom">;
 
-export const BACKGROUND_OPTIONS: ReadonlyArray<{
+interface BackgroundOption {
   readonly id: BundledBackground;
   readonly label: string;
-}> = [
+}
+
+/** The desktop's scenery, in its order, and the plain page. */
+export const SCENERY_OPTIONS: ReadonlyArray<BackgroundOption> = [
+  ...Object.entries({
+    "landscape-ridges": MOBILE_COPY.backgroundLandscapeRidges,
+    "landscape-dunes": MOBILE_COPY.backgroundLandscapeDunes,
+    "landscape-aurora": MOBILE_COPY.backgroundLandscapeAurora,
+    "landscape-fjord": MOBILE_COPY.backgroundLandscapeFjord,
+    "landscape-lighthouse": MOBILE_COPY.backgroundLandscapeLighthouse,
+    "landscape-undersea": MOBILE_COPY.backgroundLandscapeUndersea,
+  } satisfies Record<GroundLandscape, string>).flatMap(([id, label]) =>
+    isGroundLandscape(id) ? [{ id, label }] : [],
+  ),
   { id: "plain", label: MOBILE_COPY.backgroundPicturePlain },
+];
+
+/** What a phone had before the landscapes: patterns in the theme's colours, and pictures. */
+export const MORE_BACKGROUND_OPTIONS: ReadonlyArray<BackgroundOption> = [
   { id: "pattern-horizon", label: MOBILE_COPY.backgroundPatternHorizon },
   { id: "pattern-mesh", label: MOBILE_COPY.backgroundPatternMesh },
   { id: "pattern-topo", label: MOBILE_COPY.backgroundPatternTopo },
@@ -30,6 +49,8 @@ export const BACKGROUND_OPTIONS: ReadonlyArray<{
   { id: "signal", label: MOBILE_COPY.backgroundPictureSignal },
   { id: "atmosphere", label: MOBILE_COPY.backgroundPictureAtmosphere },
 ];
+
+export const BACKGROUND_OPTIONS = [...SCENERY_OPTIONS, ...MORE_BACKGROUND_OPTIONS];
 
 export function backgroundLabel(id: BundledBackground): string {
   return BACKGROUND_OPTIONS.find((option) => option.id === id)?.label ?? id;

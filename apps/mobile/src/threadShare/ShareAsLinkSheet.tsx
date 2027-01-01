@@ -26,7 +26,7 @@ export function ShareAsLinkSheet(props: {
   readonly transport: MobileRemoteTransport;
   readonly onReady: (canvasId: string) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { host, thread, transport, visible } = props;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();

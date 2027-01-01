@@ -36,7 +36,7 @@ export function usageSeriesColors(
   const ordered = usageSeriesOrder(providerKeys);
   if (look.mono) {
     // The palest step keeps enough ink to stand off the card.
-    const step = ordered.length < 2 ? 0 : 0.55 / (ordered.length - 1);
+    const step = ordered.length < 2 ? 0 : 0.5 / (ordered.length - 1);
     return new Map(
       ordered.map((key, index) => [key, mixHex(look.ink, look.surface, index * step)]),
     );

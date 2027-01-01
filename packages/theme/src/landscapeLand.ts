@@ -1,4 +1,4 @@
-import { noise1 } from "./appBackdropScenes";
+import { noise1 } from "./noise";
 import {
   clamp01,
   glints,

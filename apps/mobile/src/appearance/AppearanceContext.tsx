@@ -311,7 +311,9 @@ export function AppearanceProvider(props: {
       <ThemeEditorSlot.Provider value={themeEditor}>
         <ThemeProvider
           accentStyle={preferences.accentStyle}
-          backgroundPicture={preferences.picture}
+          backgroundDots={preferences.effect.cell}
+          // The default is a landscape, which someone who chose another look never sees.
+          backgroundPicture={ready ? preferences.picture : "plain"}
           customBackgroundUri={preferences.customImageUri}
           customTheme={activeCustomTheme}
           preference={preferences.colorSchemePreference}

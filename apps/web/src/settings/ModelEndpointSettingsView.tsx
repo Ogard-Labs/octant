@@ -383,6 +383,11 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpointRequest]);
 
+  const voice =
+    props.voice === undefined
+      ? undefined
+      : { ...props.voice, instances: props.voice.instances ?? props.instances };
+
   if (openInstance !== undefined && detail !== undefined) {
     const described = describe(openInstance);
     return (
@@ -392,6 +397,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
         </div>
         <ModelEndpointDetail
           {...props}
+          {...(voice === undefined ? {} : { voice })}
           busy={busy}
           checking={described.checking}
           failure={described.failure}
@@ -444,6 +450,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
   };
   const flowProps: AddEndpointFlowProps = {
     ...props,
+    ...(voice === undefined ? {} : { voice }),
     added: addedInstance === undefined ? undefined : addedEndpoint(addedInstance),
     busy,
     onClose: closeAdd,

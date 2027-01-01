@@ -1,5 +1,6 @@
 import type { WorkspaceLayoutNode, WorkspaceTab } from "@octant/contracts/shell";
 import type { ResolvedAppBackground } from "@octant/domain";
+import type { LandscapePrint } from "@octant/theme/landscape";
 import {
   createContext,
   useContext,
@@ -9,7 +10,6 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import type { LandscapePrint } from "./landscape";
 import { SomethingWaitsContext } from "./somethingWaits";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";
@@ -141,7 +141,7 @@ function Landscape(props: {
     let stop: (() => void) | undefined;
     let cancelled = false;
     void import("./landscapePrint")
-      .then(({ filling, keepLandscape }) => {
+      .then(({ fillingWindow, keepLandscape }) => {
         if (cancelled) return;
         const compose = (dot: number): LandscapePrint => {
           // As many dots on each side of the light, so half the picture is whole pixels.
@@ -156,7 +156,7 @@ function Landscape(props: {
             cell: dot,
             levels: effect.levels,
             ...(whole
-              ? { ...filling(height), waits, ...(quiet === undefined ? {} : { quiet }) }
+              ? { ...fillingWindow(height), waits, ...(quiet === undefined ? {} : { quiet }) }
               : { pose, height, composed: pose === "low" ? LOW : RISEN }),
             ...(aside === 0 ? {} : { aside }),
           };

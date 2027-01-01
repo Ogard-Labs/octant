@@ -1,4 +1,4 @@
-import { FILE_MARKS, fileMarkOf } from "./fileMarks";
+import { FILE_MARKS, fileMarkOf } from "@octant/theme/file-marks";
 
 /**
  * The mark a file has from its name, wherever a file is listed: a shape, and
