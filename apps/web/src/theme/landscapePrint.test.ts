@@ -1,17 +1,11 @@
+import { openLandscape, printLandscape, type LandscapePrint } from "@octant/theme/landscape";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openLandscape, printLandscape, type LandscapePrint } from "./landscape";
-import {
-  dotOf,
-  drawLandscape,
-  fillWithLandscape,
-  keepLandscape,
-  runLandscape,
-} from "./landscapePrint";
+import { drawLandscape, fillWithLandscape, keepLandscape, runLandscape } from "./landscapePrint";
 
 const step = vi.hoisted(() => vi.fn((_beat: number) => [{ left: 2, top: 3, right: 6, bottom: 4 }]));
 const rest = vi.hoisted(() => vi.fn(() => [{ left: 1, top: 5, right: 9, bottom: 6 }]));
 
-vi.mock("./landscape", () => ({
+vi.mock("@octant/theme/landscape", () => ({
   openLandscape: vi.fn(({ width, height, cell }: LandscapePrint) => {
     const [columns, rows] = [width / cell, height / cell];
     return { columns, rows, rgba: new Uint8ClampedArray(columns * rows * 4), rest, step };
@@ -274,19 +268,6 @@ describe("fillWithLandscape", () => {
 });
 
 describe("the dots a landscape is points of light in", () => {
-  it("stand on whole pixels of the screen, with a hairline of page between them", () => {
-    expect(dotOf(4, 1)).toEqual({ size: 4, gap: 1 });
-    expect(dotOf(4, 2)).toEqual({ size: 4, gap: 1 });
-    for (const ratio of [1, 1.25, 1.5, 2, 3]) {
-      const { gap, size } = dotOf(3, ratio);
-      expect(size * ratio).toBeCloseTo(Math.round(size * ratio));
-      expect(gap * ratio).toBeCloseTo(Math.round(gap * ratio));
-      expect(gap).toBeGreaterThan(0);
-    }
-    // The finest stand close.
-    expect(dotOf(2, 1).gap).toBe(0);
-  });
-
   it("are told to the stylesheet with the picture, which moves only where it is asked to", () => {
     vi.useFakeTimers();
     const canvas = document.createElement("canvas");

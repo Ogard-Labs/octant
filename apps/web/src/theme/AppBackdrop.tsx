@@ -1,4 +1,5 @@
 import type { ResolvedAppBackground } from "@octant/domain";
+import { frostVeil, photoStrength, readingVeil } from "@octant/theme/reading-veil";
 import {
   useContext,
   useEffect,
@@ -11,7 +12,6 @@ import type { DecodedPhoto } from "./appBackdropPhoto";
 import type { Frosted } from "./frost";
 import type { FilledLandscape } from "./landscapePrint";
 import { useStageIsOpen } from "./openStage";
-import { frostVeil, photoStrength, readingVeil } from "./readingVeil";
 import { SomethingWaitsContext } from "./somethingWaits";
 import { useReadingPage } from "./ThemeSettingsProvider";
 import { useLightScheme } from "./useLightScheme";

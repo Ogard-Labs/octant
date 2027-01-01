@@ -1,5 +1,5 @@
 import type { AppBackgroundLandscape } from "@octant/contracts/theme";
-import { noise1 } from "./appBackdropScenes";
+import { noise1 } from "./noise";
 import { COAST, lighthouse } from "./landscapeCoast";
 import {
   clamp01,
