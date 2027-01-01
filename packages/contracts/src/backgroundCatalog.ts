@@ -1,5 +1,22 @@
 import { Schema } from "effect";
 
+/** A place drawn in dots, in colours of its own: a thread stands at its foot. */
+export const AppBackgroundLandscape = Schema.Literals([
+  "ridges",
+  "dunes",
+  "aurora",
+  "fjord",
+  "lighthouse",
+  "undersea",
+  "pines",
+  "clouds",
+  "orbit",
+  "skyline",
+  "snowfall",
+  "signal",
+]);
+export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
+
 /** Stable ids for the first-party image catalog shared by Zen and the app ground. */
 export const ZEN_BUILTIN_BACKGROUND_IDS = [
   "soft-glow",

@@ -1,5 +1,6 @@
 import type { AppBackgroundLandscape } from "@octant/contracts/theme";
 import { noise1 } from "./noise";
+import { CLOUDS, clouds } from "./landscapeClouds";
 import { COAST, lighthouse } from "./landscapeCoast";
 import {
   clamp01,
@@ -14,15 +15,18 @@ import {
 } from "./landscapeField";
 import { inksOf } from "./landscapeInk";
 import { AURORA, aurora, DUNES, dunes, FJORD, mountains, RIDGES } from "./landscapeLand";
+import { ORBIT, orbit } from "./landscapeOrbit";
+import { PINES, pines } from "./landscapePines";
 import { SIGNAL, signal } from "./landscapeSignal";
+import { SKYLINE, skyline } from "./landscapeSkyline";
+import { SNOWFALL, snowfall } from "./landscapeSnowfall";
 import { UNDERSEA, undersea } from "./landscapeUndersea";
 
 /**
- * The landscapes behind the message box: Ridges, Dunes, Aurora, Fjord,
- * Lighthouse, Undersea and Signal. Each is worked out in code from a fixed seed,
- * so it is the same picture every time and none ships an image. A landscape answers
- * one question for each cell of a grid: how much light falls there, in [0, 1].
- * The print below turns light into the landscape's own colours, in dots.
+ * The landscapes behind the message box. Each is worked out in code from a fixed
+ * seed, so it is the same picture every time and none ships an image. A landscape
+ * answers one question for each cell of a grid: how much light falls there, in
+ * [0, 1]. The print below turns light into the landscape's own colours, in dots.
  *
  * How a landscape is composed:
  * - `low`: a band along the stage's foot, with the light still under the horizon.
@@ -98,6 +102,16 @@ function sceneOf(print: LandscapePrint, grid: Grid): Scene {
       return lighthouse(grid, COAST[print.pose]);
     case "undersea":
       return undersea(grid, UNDERSEA[print.pose]);
+    case "pines":
+      return pines(grid, PINES[print.pose]);
+    case "clouds":
+      return clouds(grid, CLOUDS[print.pose]);
+    case "orbit":
+      return orbit(grid, ORBIT[print.pose]);
+    case "skyline":
+      return skyline(grid, SKYLINE[print.pose]);
+    case "snowfall":
+      return snowfall(grid, SNOWFALL[print.pose]);
     case "signal":
       return signal(grid, SIGNAL[print.pose]);
     case "dunes":
