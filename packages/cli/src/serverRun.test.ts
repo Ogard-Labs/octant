@@ -472,6 +472,8 @@ describe("runServerRunCommand", () => {
       expect(namespaces).toContain("push-platform-credential");
       expect(namespaces).toContain("connect-key");
       expect(namespaces).toContain("cloud-document");
+      expect(namespaces).toContain("storage-vault-key");
+      expect(namespaces).toContain("storage-account-credential");
     } finally {
       await broker.close();
     }

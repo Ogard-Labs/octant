@@ -583,7 +583,8 @@ function failureReason(status: number): S3StoreFailure {
   return "unreachable";
 }
 
-function signedHeadersFor(
+/** Stateless SigV4 calculation. Callers own the endpoint, key material and write policy. */
+export function signedHeadersFor(
   credentials: S3Credentials,
   region: string,
   method: "GET" | "HEAD" | "PUT",

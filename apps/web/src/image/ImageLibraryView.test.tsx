@@ -60,9 +60,6 @@ describe("ImageLibraryView", () => {
     render(<ImageLibraryView client={client()} onOpenSettings={onOpenSettings} profiles={[]} />);
 
     expect(screen.getByRole("status")).toHaveTextContent("No image profile yet");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Add an image model to make images from a prompt.",
-    );
     expect(screen.getByRole("button", { name: "Add an image profile" })).toBeVisible();
     expect(screen.queryByLabelText("Image prompt")).not.toBeInTheDocument();
   });

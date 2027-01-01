@@ -235,6 +235,7 @@ export function createProviderRouteHandler(dependencies: ProviderRouteDependenci
           return response(
             decodeThreadProviderMentionsResult({
               mentions: outcome.mentions,
+              ...(outcome.commands === undefined ? {} : { commands: outcome.commands }),
               ...(outcome.models === undefined ? {} : { models: outcome.models }),
             }),
             200,

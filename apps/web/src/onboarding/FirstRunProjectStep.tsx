@@ -410,7 +410,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
         <p>
           {props.allowNoProject
             ? "A Project is a folder your agents work in. You can start without one."
-            : "Choose a folder for your first thread. Your access settings stay the same."}
+            : "Your access settings stay the same."}
         </p>
       </div>
 

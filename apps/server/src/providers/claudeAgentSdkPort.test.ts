@@ -407,6 +407,7 @@ describe("Claude Agent SDK port", () => {
             ],
             account: { ready: true, apiProvider: "firstParty" },
             compactAnnounced: false,
+            commands: [],
           });
 
           expect(harness.invocation?.options).toMatchObject({
@@ -479,7 +480,7 @@ describe("Claude Agent SDK port", () => {
           Effect.map(harness.port.openQuery(openInput), (query) => query.initialization),
         ),
       ),
-    ).resolves.toMatchObject({ compactAnnounced: false });
+    ).resolves.toMatchObject({ compactAnnounced: false, commands: [] });
   });
 
   test.each([

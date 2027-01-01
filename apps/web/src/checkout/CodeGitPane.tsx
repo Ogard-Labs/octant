@@ -489,11 +489,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       )}
       {lastResult === undefined ? null : <p role="status">{lastResult}</p>}
       {status.length === 0 ? (
-        <OctantEmpty
-          detail="The working folder matches the last commit."
-          layout="line"
-          title="Nothing to commit"
-        />
+        <OctantEmpty layout="line" title="Nothing to commit" />
       ) : (
         <div className="code-git-pane__changes">
           <div className="code-git-pane__changes-head">

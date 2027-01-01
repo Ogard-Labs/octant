@@ -321,7 +321,7 @@ describe("public offline entry", () => {
     const readHosts = vi.fn(async () => ({ kind: "ok" as const, hosts: [] }));
     const { container, mounted } = await mount(readHosts);
     expect(container.textContent).toContain("Connect your workspace");
-    expect(container.textContent).toContain("Connect one computer");
+    expect(container.textContent).toContain("Pair with a code");
     expect(container.textContent).toContain("Explore offline demo");
     expect(mounted).not.toHaveBeenCalled();
     await click("mobile-entry-demo");

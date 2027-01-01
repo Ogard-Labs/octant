@@ -3,6 +3,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { lstat } from "node:fs/promises";
 import { Effect } from "effect";
 import {
+  isAcpAgentKind,
   decodeThreadId,
   type ThreadId,
   decodeThreadWorkingDirectory,
@@ -11,25 +12,31 @@ import {
   type ThreadWithCheckout,
   type Project,
   type ProjectId,
+  type ProviderExecutionPolicy,
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderModel,
   type ProviderProbeResult,
   type ProviderMention,
+  type ProviderSlashCommand,
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
   type WindowId,
   type ThreadWithFolderGrant,
   type WorktreeReceiptId,
 } from "@octant/contracts";
-import { isProviderAllowedByProjectPolicy } from "@octant/domain";
+import {
+  accountRunsAsItself,
+  isKeyProviderDriverKind,
+  isProviderAllowedByProjectPolicy,
+} from "@octant/domain";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { isProjectMainExistingWorktree } from "../checkout/codeCheckoutRootResolver";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { createHostPersonScopes, createPersonProjectReach } from "../hostPersonScope";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
-import { sessionNativeSetup } from "./providerNativeSetup";
+import { projectTrustsProvider, sessionNativeSetup } from "./providerNativeSetup";
 
 export type ThreadProviderMentionsRequest = Extract<
   ThreadNativeSetupRequest,
@@ -65,6 +72,7 @@ export type ThreadProviderMentionsOutcome =
   | {
       readonly status: "ok";
       readonly mentions: ReadonlyArray<ProviderMention>;
+      readonly commands?: ReadonlyArray<ProviderSlashCommand>;
       readonly models?: ReadonlyArray<ProviderModel>;
     }
   | { readonly status: "unauthorized" };
@@ -156,6 +164,13 @@ export interface ThreadProviderMentionsSources {
   readonly observedMentions: (
     instanceId: ProviderInstanceId,
   ) => ReadonlyArray<ProviderMention> | undefined;
+  readonly observedCommands?: (
+    instanceId: ProviderInstanceId,
+  ) => ReadonlyArray<ProviderSlashCommand> | undefined;
+  readonly observedProjectCommands?: (
+    instanceId: ProviderInstanceId,
+    projectRoot: string,
+  ) => ReadonlyArray<ProviderSlashCommand> | undefined;
   readonly resolveDriver: (instanceId: ProviderInstanceId) => ProviderDriver | undefined;
 }
 
@@ -177,12 +192,45 @@ export async function readThreadProviderMentions(
   request: ThreadProviderMentionsRequest,
   verifyModelId?: ProviderModel["id"],
 ): Promise<ThreadProviderMentionsOutcome> {
-  const accountOnly = (instanceId: ProviderInstanceId): ReadonlyArray<ProviderMention> =>
-    request.modelsFor === undefined
-      ? (sources.observedMentions(instanceId) ?? []).filter(
-          (mention) => mention.scope !== "project",
-        )
-      : [];
+  const accountOnly = (
+    targetInstanceId: ProviderInstanceId,
+    allowClaudeSkills?: boolean,
+  ): ReadonlyArray<ProviderMention> => {
+    if (request.modelsFor !== undefined) return [];
+    const target = sources.readProviderInstance(targetInstanceId);
+    const claudeAllowed =
+      allowClaudeSkills ??
+      (target !== undefined && "nativeSetup" in target ? accountRunsAsItself(target) : true);
+    const hideClaudeSkills = target?.driverKind === "claude" && !claudeAllowed;
+    return (sources.observedMentions(targetInstanceId) ?? []).filter(
+      (mention) => mention.scope !== "project" && (!hideClaudeSkills || mention.kind !== "skill"),
+    );
+  };
+  const scopedCommands = (
+    targetInstanceId: ProviderInstanceId,
+    root?: string,
+    allowClaudeSkills?: boolean,
+  ): { readonly commands?: ReadonlyArray<ProviderSlashCommand> } => {
+    if (request.modelsFor !== undefined) return {};
+    const projectCommands =
+      root === undefined ? undefined : sources.observedProjectCommands?.(targetInstanceId, root);
+    const commands = projectCommands ?? sources.observedCommands?.(targetInstanceId);
+    if (commands === undefined) return {};
+    const target = sources.readProviderInstance(targetInstanceId);
+    const claudeAllowed =
+      allowClaudeSkills ??
+      (target !== undefined && "nativeSetup" in target ? accountRunsAsItself(target) : true);
+    if (target?.driverKind !== "claude" || claudeAllowed) return { commands };
+    const disabledSkillNames = new Set(
+      (sources.observedMentions(targetInstanceId) ?? [])
+        .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+        .map((mention) => mention.name.toLowerCase()),
+    );
+    if (disabledSkillNames.size === 0) return { commands };
+    return {
+      commands: commands.filter((command) => !disabledSkillNames.has(command.name.toLowerCase())),
+    };
+  };
   const isDirectory = sources.isDirectory ?? isRealDirectory;
   const resolveWorkingDirectory =
     sources.resolveWorkingDirectory ?? resolveBoundThreadWorkingDirectory;
@@ -190,9 +238,7 @@ export async function readThreadProviderMentions(
     path !== undefined && (await isDirectory(path)) ? path : undefined;
 
   const nativeSetupSources = {
-    ...(request.modelsFor === undefined || sources.readDraftStrict === undefined
-      ? {}
-      : { readDraftStrict: sources.readDraftStrict }),
+    ...(sources.readDraftStrict === undefined ? {} : { readDraftStrict: sources.readDraftStrict }),
     readProviderInstance: sources.readProviderInstance,
     readProject: sources.readProject,
     ...(sources.readThreadNativeSetup === undefined
@@ -205,6 +251,8 @@ export async function readThreadProviderMentions(
   let project: Project | undefined;
   let projectRoot: string | undefined;
   let nativeSetup: ReturnType<typeof sessionNativeSetup>;
+  let effectiveStrict = true;
+  let effectiveExecutionPolicy: ProviderExecutionPolicy = "approval-gated";
 
   if (request.kind === "draft-mentions") {
     if (!(await sources.canAccessProject(windowId, request.projectId, request.mode))) {
@@ -212,26 +260,27 @@ export async function readThreadProviderMentions(
     }
     instanceId = request.providerInstanceId;
     project = sources.readProject(request.projectId);
+    effectiveStrict = sources.readDraftStrict?.() ?? true;
+    effectiveExecutionPolicy =
+      request.mode === THREAD_ROUTE.checkout
+        ? (request.executionPolicy ?? "approval-gated")
+        : request.executionPolicy === "auto-accept-edits"
+          ? "auto-accept-edits"
+          : "approval-gated";
     if (
       project === undefined ||
       project.type !== request.mode ||
       project.lifecycle !== "active" ||
       sources.isServerProject(project.id)
     ) {
-      return { status: "ok", mentions: accountOnly(instanceId) };
+      return { status: "ok", mentions: accountOnly(instanceId), ...scopedCommands(instanceId) };
     }
     projectRoot = await verifiedDirectory(project.binding.canonicalRoot);
-    const executionPolicy =
-      request.mode === THREAD_ROUTE.checkout
-        ? (request.executionPolicy ?? "approval-gated")
-        : request.executionPolicy === "auto-accept-edits"
-          ? "auto-accept-edits"
-          : "approval-gated";
     nativeSetup = sessionNativeSetup(nativeSetupSources, {
       providerInstanceId: instanceId,
       projectId: project.id,
       mode: request.mode,
-      executionPolicy,
+      executionPolicy: effectiveExecutionPolicy,
     });
   } else if (request.mode === THREAD_ROUTE.checkout) {
     const thread = sources.readThreadWithCheckout(decodeThreadId(request.threadId));
@@ -243,6 +292,8 @@ export async function readThreadProviderMentions(
     }
     instanceId = request.modelsFor ?? thread.providerInstanceId;
     project = sources.readProject(thread.projectId);
+    effectiveStrict = sources.readStrict?.(request.threadId) ?? true;
+    effectiveExecutionPolicy = thread.executionPolicy;
     const checkout = sources.readCodeCheckout(thread.checkoutId);
     const latest =
       project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
@@ -256,7 +307,7 @@ export async function readThreadProviderMentions(
       latest === undefined ||
       String(latest.revisionId) !== String(thread.bindingRevisionId)
     ) {
-      return { status: "ok", mentions: accountOnly(instanceId) };
+      return { status: "ok", mentions: accountOnly(instanceId), ...scopedCommands(instanceId) };
     }
     let checkoutRoot: string | undefined;
     if (sources.resolveCheckoutRoot !== undefined) {
@@ -302,7 +353,7 @@ export async function readThreadProviderMentions(
       projectId: thread.projectId,
       threadId: String(thread.id),
       mode: THREAD_ROUTE.checkout,
-      executionPolicy: thread.executionPolicy,
+      executionPolicy: effectiveExecutionPolicy,
     });
   } else {
     const thread = sources.readThreadWithFolderGrant(decodeThreadId(request.threadId));
@@ -314,6 +365,10 @@ export async function readThreadProviderMentions(
     }
     instanceId = request.modelsFor ?? thread.providerInstanceId;
     project = sources.readProject(thread.projectId);
+    effectiveStrict = sources.readStrict?.(request.threadId) ?? true;
+    // Matches FolderTurnService's launch policy so `@` never offers skills a turn switches off.
+    effectiveExecutionPolicy =
+      thread.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated";
     const latest =
       project?.type === THREAD_ROUTE.folder ? project.bindingHistory.at(-1) : undefined;
     if (
@@ -325,7 +380,7 @@ export async function readThreadProviderMentions(
       latest === undefined ||
       String(latest.revisionId) !== String(thread.bindingRevisionId)
     ) {
-      return { status: "ok", mentions: accountOnly(instanceId) };
+      return { status: "ok", mentions: accountOnly(instanceId), ...scopedCommands(instanceId) };
     }
     const selectedRoot = approvedWorkingFolderRoot(project, thread.workingFolderId);
     if (selectedRoot !== undefined) {
@@ -340,9 +395,7 @@ export async function readThreadProviderMentions(
       projectId: thread.projectId,
       threadId: String(thread.id),
       mode: THREAD_ROUTE.folder,
-      // Matches FolderTurnService's launch policy so `@` never offers skills a turn switches off.
-      executionPolicy:
-        thread.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
+      executionPolicy: effectiveExecutionPolicy,
     });
   }
 
@@ -365,30 +418,59 @@ export async function readThreadProviderMentions(
         instanceId,
         projectRoot,
         nativeSetup,
-        strict:
-          request.kind === "draft-mentions"
-            ? (sources.readDraftStrict?.() ?? true)
-            : (sources.readStrict?.(request.threadId) ?? true),
+        strict: effectiveStrict,
         ...(verifyModelId === undefined ? {} : { verifyModelId }),
       }),
     ).catch(() => []);
     return { status: "ok", mentions: [], models };
   }
+  // Only return Project-cached slash commands when the thread's actual launch
+  // policy admits Project config/commands (revoking trust, turning thread setup
+  // off, or entering Plan falls back to account-level commands).
+  const allowProjectCommands =
+    projectRoot !== undefined &&
+    (isKeyProviderDriverKind(instance.driverKind)
+      ? instance.driverKind === "claude"
+        ? nativeSetup?.skills === true && nativeSetup?.projectCode === true
+        : nativeSetup?.projectCode === true
+      : isAcpAgentKind(instance.driverKind)
+        ? effectiveExecutionPolicy !== "plan" &&
+          project !== undefined &&
+          projectTrustsProvider(project, instance.driverKind, effectiveStrict)
+        : false);
+  const commandsScopeRoot = allowProjectCommands ? projectRoot : undefined;
+  const allowClaudeSkills = nativeSetup?.skills === true;
   if (nativeSetup?.skills !== true || projectRoot === undefined) {
-    return { status: "ok", mentions: accountOnly(instanceId) };
+    return {
+      status: "ok",
+      mentions: accountOnly(instanceId, allowClaudeSkills),
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
+    };
   }
   const driver = sources.resolveDriver(instanceId);
   const listMentions = driver?.listMentions;
   if (listMentions === undefined) {
-    return { status: "ok", mentions: accountOnly(instanceId) };
+    return {
+      status: "ok",
+      mentions: accountOnly(instanceId, allowClaudeSkills),
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
+    };
   }
   try {
     const mentions = await Effect.runPromise(
       listMentions({ instanceId, projectRoot, nativeSetup }),
     );
-    return { status: "ok", mentions };
+    return {
+      status: "ok",
+      mentions,
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
+    };
   } catch {
-    return { status: "ok", mentions: accountOnly(instanceId) };
+    return {
+      status: "ok",
+      mentions: accountOnly(instanceId, allowClaudeSkills),
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
+    };
   }
 }
 

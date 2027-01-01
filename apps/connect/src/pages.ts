@@ -79,8 +79,8 @@ const beforeProvider = (requestId: string, line: string) =>
   );
 
 /** What `back.js` submits or follows by itself, and the person can press when it could not. */
-function backButton(to: BackTo): string {
-  const words = "Go back to Octant";
+function backButton(to: BackTo, adds = false): string {
+  const words = adds ? "Go back to Octant to finish" : "Go back to Octant";
   if (to.kind === "app") {
     // The link holds the code, and somebody could be asked to copy it.
     return `<a id="back" class="button" href="${Bun.escapeHTML(to.url)}">${words}</a><p>If someone sent you here, close this page and send its link to nobody.</p>`;
@@ -123,7 +123,7 @@ function providerDone(returned: ProviderReturn): Response {
       // Nothing is linked before the app that asked comes back for it.
       return message(
         returned.adds ? "Almost done" : "You are signed in",
-        `<p>Go back to Octant${returned.adds ? " to finish" : ""}.</p>${backButton(backTo(returned.to))}<script type="module" src="/back.js"></script>`,
+        `${backButton(backTo(returned.to), returned.adds)}<script type="module" src="/back.js"></script>`,
         { back: returned.to.back },
       );
   }

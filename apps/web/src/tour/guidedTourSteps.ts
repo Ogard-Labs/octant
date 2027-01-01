@@ -29,7 +29,7 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   {
     id: "compose",
     title: "Say what you want done",
-    body: "Write it in your own words, then choose the Project, the agent and what it may do.",
+    body: "Choose the Project, the model and what the agent may do.",
     // The surface the person types in: the whole composer also holds the
     // queued messages over it, which the ring took in though the words
     // speak only of the box.
@@ -58,15 +58,15 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   {
     id: "tools",
     title: "Tools open beside the thread",
-    body: "Files, Review, Browser and Terminal open in the side panel, next to the thread you are in.",
+    body: "Files, Review, Browser and Terminal open in the side panel.",
     targets: ['[data-panel-toggle="side"]'],
     sides: ["below", "left"],
   },
   // Said where no thread is open yet, so the window has no side panel to show.
   {
     id: "settings",
-    title: "Make Octant yours",
-    body: "Settings holds providers, look and feel, and permissions.",
+    title: "Settings",
+    body: "Providers, appearance and permissions.",
     targets: ['button[aria-label="Settings"]', '[aria-label^="Account menu"]'],
     sides: ["right", "above"],
   },

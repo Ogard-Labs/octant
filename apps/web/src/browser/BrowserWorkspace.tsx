@@ -3379,24 +3379,20 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             // action the ordinary button every tool's state uses. It can always
             // be pressed: with no address yet it takes the person to the
             // address field, the one thing that helps.
-            <OctantEmpty
-              action={
-                <OctantButton
-                  aria-describedby={startNoteId}
-                  disabled={starting}
-                  onClick={() => {
-                    if (url.trim() === "") addressInput.current?.focus();
-                    else void startFromAddress();
-                  }}
-                  type="button"
-                  variant="secondary"
-                >
-                  {starting ? "Starting…" : "Start browser"}
-                </OctantButton>
-              }
-              className="shell-state outline-0 browser-workspace__empty"
-              title="Enter an address above to start"
-            />
+            <div className="shell-state outline-0 browser-workspace__empty">
+              <OctantButton
+                aria-describedby={startNoteId}
+                disabled={starting}
+                onClick={() => {
+                  if (url.trim() === "") addressInput.current?.focus();
+                  else void startFromAddress();
+                }}
+                type="button"
+                variant="secondary"
+              >
+                {starting ? "Starting…" : "Start browser"}
+              </OctantButton>
+            </div>
           )}
           <p className="browser-workspace__start-foot" id={startNoteId}>
             {startNote(props.startFresh === true && threadHasSharedPage)}

@@ -146,7 +146,7 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", "build", ".
 type OpenTui = typeof import("@opentui/core");
 
 const HINT =
-  "Enter sends · Enter while working queues a note · Esc stops · Ctrl+E details · Ctrl+R reasoning · PgUp/PgDn scroll · ? help";
+  "Enter sends · Enter while working queues a note · Esc stops · Ctrl+E details · Ctrl+R reasoning · ? help";
 const REASONING_FENCE = /```(?:reasoning|thinking)\n([\s\S]*?)```|<think>([\s\S]*?)<\/think>/g;
 const QUIT_WINDOW_MS = 1_500;
 /** Which list or panel the screen shows in place of the hint, if any. */

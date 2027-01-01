@@ -203,7 +203,6 @@ export function AgentRunDetail(props: {
         {props.conversation?.inputManifest === undefined ? null : (
           <div className="agent-run-detail__brief" aria-label="Original inputs">
             <span className="agent-run-detail__label">Original inputs</span>
-            <p>Inputs picked for this agent, apart from its brief and report.</p>
             {props.conversation.inputManifest.sourceMetadataUnavailable === true ? (
               <p>
                 Some original input details were unavailable and explicitly omitted; their names and
@@ -366,7 +365,7 @@ function AgentRunReply(props: {
   if (props.row.lifecycleStatus === "waiting" && props.row.heldBeforeStart === true) {
     return (
       <p className="agent-run-detail__note" role="status">
-        It has not started yet. What it says appears here.
+        Not started yet.
       </p>
     );
   }

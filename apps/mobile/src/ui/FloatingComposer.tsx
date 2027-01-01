@@ -59,7 +59,7 @@ import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
 import { transcriptTarget } from "./transcriptLayout";
 import { WorkingPill } from "./WorkingPill";
-import type { ProviderSlashCommand } from "@octant/contracts";
+import type { ProviderMention, ProviderSlashCommand } from "@octant/contracts";
 import { useTextScale } from "./textSizes";
 import { t, tShared } from "../language/translate";
 
@@ -156,7 +156,9 @@ export interface FloatingComposerProps {
   readonly voice?: ComposerVoice | undefined;
   /** The provider's own slash commands for the model, offered while a message begins with `/`. */
   readonly slashCommands?: ReadonlyArray<ProviderSlashCommand> | undefined;
-  /** The provider account's name, shown on each command. */
+  /** The provider's own skills and plugins, offered under `/` and `$`. */
+  readonly slashMentions?: ReadonlyArray<ProviderMention> | undefined;
+  /** The provider account's name, shown on each command or skill. */
   readonly slashProviderLabel?: string | undefined;
   /** Source of an agent reference. The paired host owns its available choices. */
   readonly agentMentionScope?: AgentMentionScope | undefined;
@@ -773,9 +775,20 @@ function Composer(props: FloatingComposerProps) {
         <>
           <SlashCommandSuggestions
             commands={props.slashCommands}
+            mentions={props.slashMentions}
             maxHeight={suggestionHeight}
             draft={props.value}
-            onChoose={props.onChangeText}
+            selection={selection}
+            onChoose={(nextDraft, caret) => {
+              noteTypedComposerText(props.typedScope, nextDraft);
+              props.onChangeText?.(nextDraft);
+              if (caret !== undefined) {
+                const position = { start: caret, end: caret };
+                setSelection(position);
+                setPlaced({ value: nextDraft, selection: position });
+                inputRef.current?.focus();
+              }
+            }}
             providerLabel={props.slashProviderLabel ?? ""}
           />
           {mention && (

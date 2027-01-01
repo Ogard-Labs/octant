@@ -138,11 +138,7 @@ describe("the Home page", () => {
     );
     expect(sectionOrder()).toEqual([]);
     const quiet = container.querySelector<HTMLElement>(".home-columns[data-quiet]");
-    expect(
-      within(quiet!).getByText(
-        "Threads that need you, work or finish show here, from every Project.",
-      ),
-    ).toBeVisible();
+    expect(within(quiet!).getByText("Nothing active right now")).toBeVisible();
     // Nothing is announced at zero, and no step is asked for on an empty day.
     expect(pageHeader()).not.toHaveTextContent(/\b0\b|\bNo threads?\b/);
     expect(container.querySelector(".home-note")).toBeNull();
@@ -157,7 +153,7 @@ describe("the Home page", () => {
         recentWork: { ...homeSources().recentWork, listedInSidebar },
       }),
     });
-    expect(await screen.findByText(/^Threads that need you, work or finish/)).toBeVisible();
+    expect(await screen.findByText("Nothing active right now")).toBeVisible();
     expect(screen.queryByText("Nothing here yet")).toBeNull();
   });
 

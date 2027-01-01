@@ -139,9 +139,6 @@ export function CodeProjectPlannerSection({
           >
             Use this thread
           </OctantButton>
-          {threads.length === 0 ? (
-            <p className="oct-meta">Create a thread in this Project first.</p>
-          ) : null}
         </div>
       ) : (
         <div className="code-project-planner__controls">

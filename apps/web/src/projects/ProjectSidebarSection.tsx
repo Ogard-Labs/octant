@@ -379,25 +379,22 @@ function CodeProjectViewGlyph(props: {
  * this explains that explicitly rather than leaving "no matching threads" to
  * read as data loss.
  */
-const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
+const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted.";
 const CONFLICTING_COORDINATOR_FILTERS_MESSAGE =
-  "Only coordinators is on while Project conversations and Named coordinators are hidden. Nothing was deleted. Clear the filters.";
+  "Only coordinators is on while Project conversations and Named coordinators are hidden. Nothing was deleted.";
 
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {
-    description: "Keep your saved Project order",
     icon: <ListTree aria-hidden="true" size={16} />,
     label: "Manual order",
     value: "manual",
   },
   {
-    description: "Most recently changed first",
     icon: <Clock aria-hidden="true" size={16} />,
     label: "Last updated",
     value: "updated",
   },
   {
-    description: "Project name",
     icon: <Folder aria-hidden="true" size={16} />,
     label: "Alphabetical",
     value: "name",
@@ -1498,7 +1495,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     if (total === 0) {
       return (
         <div className="project-nav__empty project-nav__empty--first">
-          <p>Your threads gather here.</p>
+          <p>No threads yet</p>
         </div>
       );
     }

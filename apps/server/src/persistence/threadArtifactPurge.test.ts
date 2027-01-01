@@ -145,6 +145,7 @@ function mirroredCanvas(kind: DestinationKind) {
 
   return {
     connection,
+    root,
     /** The mirrored files still on disk. */
     remaining: () => paths.filter((path) => existsSync(join(root, path))),
     /** Every name and byte under the host folders, to prove nothing there changed. */
@@ -222,6 +223,15 @@ describe("purging a Canvas's mirrored files", () => {
   // A folder destination can sit inside a checkout, where an agent can swap
   // the root itself for a link. Resolving the root afresh at purge time
   // followed that link and deleted the host files with the mirrored names.
+  it("removes only mirror-owned names when a separately delivered copy shares a parent", async () => {
+    const { connection, root, remaining } = mirroredCanvas("global-folder");
+    const external = join(root, "launch-project", "plan-oct-00001111222233-v2.md");
+    writeFileSync(external, "Keep externally");
+    await removeMirrorFiles(connection, [canvasId]);
+    expect(remaining()).toEqual([]);
+    expect(readFileSync(external, "utf8")).toBe("Keep externally");
+  });
+
   it("deletes nothing in a host folder linked in place of a folder destination's root", async () => {
     const canvas = mirroredCanvas("global-folder");
     canvas.rootToLink();

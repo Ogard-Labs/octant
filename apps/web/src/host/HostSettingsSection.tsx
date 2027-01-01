@@ -1009,7 +1009,6 @@ function ThreadRetention({
           control at the end. */}
           <div className="setgroup" id="settings-thread-retention">
             <SettingRow
-              description="This computer, one Project or one thread."
               htmlFor="thread-retention-scope"
               label="Scope"
               scope="host"
@@ -1049,7 +1048,6 @@ function ThreadRetention({
             {scopeKind === "thread" ? (
               <>
                 <SettingRow
-                  description="Choose which threads to search."
                   htmlFor="thread-retention-mode"
                   label="Thread scope"
                   scope="host"

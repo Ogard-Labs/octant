@@ -1220,7 +1220,7 @@ describe("CanvasWorkspaceTab", () => {
       "aria-pressed",
       "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Comment: click a part" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
     // `detail` is what tells a pointer's click from a key's.
     fireEvent.click(await boardNode("b"), { detail: 1 });
 
@@ -1240,7 +1240,7 @@ describe("CanvasWorkspaceTab", () => {
   it("returns focus to the tool after a second pick, when the drawer already held focus", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    const tool = await screen.findByRole("button", { name: "Comment: click a part" });
+    const tool = await screen.findByRole("button", { name: "Add comment" });
     tool.focus();
     fireEvent.click(tool);
     fireEvent.click(await boardNode("b"), { detail: 1 });
@@ -1258,7 +1258,7 @@ describe("CanvasWorkspaceTab", () => {
   it("marks nothing for an area drag the browser cancelled", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on an area: drag a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Area" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1276,7 +1276,7 @@ describe("CanvasWorkspaceTab", () => {
   it("holds a block's own controls still under the Hand tool, and gives them back on Escape", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    const hand = await screen.findByRole("button", { name: "Hand: drag to move the page" });
+    const hand = await screen.findByRole("button", { name: "Hand" });
     fireEvent.click(hand);
     const marker = await screen.findByRole("button", { name: "Comment on Q3 Overview" });
     fireEvent.click(marker, { detail: 1 });
@@ -1291,7 +1291,7 @@ describe("CanvasWorkspaceTab", () => {
   it("lets a click made from the keyboard through while a tool holds the pointer", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Hand: drag to move the page" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hand" }));
     fireEvent.click(await screen.findByRole("button", { name: "Comment on Q3 Overview" }), {
       detail: 0,
     });
@@ -1306,7 +1306,7 @@ describe("CanvasWorkspaceTab", () => {
     }));
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient(comment)} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on an area: drag a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Area" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1353,9 +1353,7 @@ describe("CanvasWorkspaceTab", () => {
     }));
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient(comment)} />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Pen: draw on a block, then comment" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Pen" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1420,9 +1418,7 @@ describe("CanvasWorkspaceTab", () => {
     } as unknown as Partial<CanvasClient>);
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Text: click a spot to pin a note" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Text" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1467,7 +1463,7 @@ describe("CanvasWorkspaceTab", () => {
   it("takes no area on a board, whose picture moves under its block", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on an area: drag a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Area" }));
     const block = await findInDocument('section[data-block-id="diagram-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 0,

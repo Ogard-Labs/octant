@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { cancelStorageFile, useStorageFileStatus } from "../storage/storageDraft";
+import { LinkedAttachment } from "../storage/StorageThread";
 import { X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -38,9 +40,24 @@ function AttachmentFileDialogUnavailable(props: AttachmentFileDialogProps) {
   );
 }
 
+function OriginalStatus({ file }: { readonly file: File }) {
+  const status = useStorageFileStatus(file);
+  if (!status) return null;
+  return (
+    <span role="status">
+      {status === "expired"
+        ? "Expired · Choose again"
+        : status === "cancelled"
+          ? "Choose again"
+          : "Original pending"}
+    </span>
+  );
+}
+
 /** One file a composer holds or a sent message carried. */
 export interface StripAttachment {
   readonly id: string;
+  readonly stagedFile?: File;
   readonly name: string;
   readonly mediaType?: string | undefined;
   /** A picture or a video this client can already draw (a staged file's object URL). */
@@ -81,6 +98,7 @@ function draws(kind: AttachmentOpenKind | undefined): kind is "picture" | "video
 export function AttachmentStrip(props: {
   readonly attachments: ReadonlyArray<StripAttachment>;
   readonly label: string;
+  readonly threadId?: string | undefined;
   /** "composer" carries a remove control on each chip; "message" does not. */
   readonly placement: "composer" | "message";
   readonly onRemove?: (id: string) => void;
@@ -239,13 +257,22 @@ export function AttachmentStrip(props: {
                   )}
                 </OctantButton>
               </OctantTooltip>
+              {attachment.stagedFile ? <OriginalStatus file={attachment.stagedFile} /> : null}
+              {props.placement === "message" &&
+              props.threadId &&
+              attachment.unavailable === undefined ? (
+                <LinkedAttachment threadId={props.threadId} attachmentId={attachment.id} />
+              ) : null}
               {props.placement === "composer" && props.onRemove !== undefined ? (
                 <OctantTooltip label={removeLabel} side="top">
                   <OctantButton
                     aria-label={removeLabel}
                     className="chip-x shrink-0 window-no-drag"
                     disabled={props.removeDisabled}
-                    onClick={() => props.onRemove?.(attachment.id)}
+                    onClick={() => {
+                      if (attachment.stagedFile) cancelStorageFile(attachment.stagedFile);
+                      props.onRemove?.(attachment.id);
+                    }}
                     type="button"
                     variant="bare"
                   >

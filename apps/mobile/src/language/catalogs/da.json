@@ -6170,5 +6170,20 @@
   "↓ {0} out": "↓ {0} ud",
   "Open this worker to answer this protected request safely.": "Åbn denne arbejder for at besvare denne beskyttede anmodning sikkert.",
   "Read-only access on this device. Open the worker or use an authorized device to answer.": "Skrivebeskyttet adgang på denne enhed. Åbn arbejderen eller brug en godkendt enhed for at svare.",
-  "Reconnect to answer this worker's request.": "Opret forbindelse igen for at besvare denne arbejders anmodning."
+  "Reconnect to answer this worker's request.": "Opret forbindelse igen for at besvare denne arbejders anmodning.",
+  "Device authentication protects the vault and device revocation.": "Enhedsgodkendelse beskytter låsen og tilbagekaldelse af enheder.",
+  "Keeps running when you close this sheet.": "Kører videre, når du lukker dette panel.",
+  "Building and booting stay on the Mac.": "Bygning og opstart foregår stadig på Mac’en.",
+  "Nothing is scheduled.": "Intet er planlagt.",
+  "No to-dos yet.": "Ingen opgaver endnu.",
+  "No snippets yet.": "Ingen tekststykker endnu.",
+  "Thread failed or interrupted": "Tråd mislykkedes eller blev afbrudt",
+  "Background turn completed": "Baggrundstur fuldført",
+  "No recent models yet.": "Ingen seneste modeller endnu.",
+  "Nothing needs you.": "Intet venter på dig.",
+  "Select an automation.": "Vælg en automatisering.",
+  "Choose a repository.": "Vælg et repository.",
+  "This Goal is complete.": "Målet er nået.",
+  "Your next message in the thread continues from the latest run.": "Din næste besked i tråden fortsætter fra den seneste kørsel.",
+  "Merging asks you first. Conflict resolution stays on the desktop host.": "Du bliver spurgt før merge. Konflikter løses på computeren."
 }

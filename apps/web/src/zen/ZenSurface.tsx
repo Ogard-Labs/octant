@@ -1185,11 +1185,6 @@ export function ZenSurface(props: ZenSurfaceProps) {
             <span className="zen-add-target__detail">{projectBrowser.name} · its own browser</span>
           </OctantButton>
         ) : null}
-        <p className="zen-add__hint">
-          {(toolTarget === "terminal" ? projectTerminal : projectBrowser) === undefined
-            ? "Choose the thread it belongs to."
-            : "Or choose a thread."}
-        </p>
         {toolCandidates.length === 0 ? (
           <p className="zen-add__hint" role="status">
             {toolTarget === "terminal"
@@ -1290,14 +1285,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
             : "Zen background unavailable; using the safe default."}
         </div>
       ) : null}
-      {props.space.elements.length === 0 ? (
+      {props.space.elements.length === 0 && openSheet === undefined ? (
         <div className="zen-surface__empty octant-glass window-no-drag">
-          <span>Put the threads you follow side by side.</span>
-          {openSheet !== undefined ? null : (
-            <OctantButton onClick={openThreads} type="button" variant="secondary">
-              Pin a thread
-            </OctantButton>
-          )}
+          <OctantButton onClick={openThreads} type="button" variant="secondary">
+            Pin a thread
+          </OctantButton>
         </div>
       ) : null}
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>

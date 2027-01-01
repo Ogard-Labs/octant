@@ -115,7 +115,6 @@ describe("ProjectCreateDialog renderer flows", () => {
     expect(create).toBeEnabled();
     await user.clear(name);
     expect(create).toBeDisabled();
-    expect(create).toHaveAccessibleDescription("Add a name first.");
   });
 
   it("waits for the person to ask before opening the folder chooser", () => {

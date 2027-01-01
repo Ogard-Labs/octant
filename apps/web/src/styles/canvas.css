@@ -4642,11 +4642,6 @@
   order: 1;
 }
 
-.canvas-flow-player__hint {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-}
-
 .canvas-flow-player__actions {
   display: flex;
   flex: none;

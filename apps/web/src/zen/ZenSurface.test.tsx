@@ -151,7 +151,7 @@ function deskNote(suffix: string, title: string) {
 }
 
 describe("ZenSurface", () => {
-  it("guides an empty space toward pinning threads side by side", () => {
+  it("offers pinning a thread on an empty space", () => {
     render(
       <ZenSurface
         barCollapsed={false}
@@ -164,7 +164,6 @@ describe("ZenSurface", () => {
       />,
     );
 
-    expect(screen.getByText("Put the threads you follow side by side.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Pin a thread" })).toBeVisible();
   });
 
@@ -1894,8 +1893,9 @@ describe("ZenSurface", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: "Add terminal" }));
-    // With no Project in front there is nothing to say "Or" about.
-    expect(screen.getByText("Choose the thread it belongs to.")).toBeVisible();
+    expect(
+      screen.getByText(/No thread can open a terminal yet\. Start a thread in a Project/),
+    ).toBeVisible();
   });
 
   it("keeps each card's place in the page as one is raised, so the press that raises it counts", () => {

@@ -132,6 +132,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   selectProjectRoot: "local",
   selectLocalPluginFolder: "local",
   selectSkillFolder: "local",
+  selectStorageFolder: "octant-only",
   selectWorktreeFolder: "local",
   selectRuntimeBinary: "local",
   saveSupportBundle: "local",

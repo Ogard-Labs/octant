@@ -324,13 +324,7 @@ export function ActivityScreen(props: {
                 last
               />
             ) : null}
-            {unavailable ? (
-              <ListRow
-                label={t("View unavailable")}
-                detail={t("Refresh or choose another view.")}
-                last
-              />
-            ) : null}
+            {unavailable ? <ListRow label={t("View unavailable")} last /> : null}
             {showComputers
               ? computers.map((host, index) => {
                   const counts = activity.byHost.get(host.hostId);

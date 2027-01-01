@@ -336,13 +336,7 @@ function SyncStoreSections(
       >
         <div className="setgroup">
           <SettingRow
-            description={
-              locked
-                ? REPLICA_MEMBER_LOCK
-                : connectOffered
-                  ? "Octant Connect, a folder your sync client watches, or a bucket you own. Changing it turns sync off."
-                  : "A folder your sync client watches, or an S3-compatible bucket you own. Changing it turns sync off."
-            }
+            description={locked ? REPLICA_MEMBER_LOCK : "Changing this turns sync off."}
             focused={props.focusedSetting === "sync-store"}
             more={
               connectOffered

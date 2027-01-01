@@ -287,45 +287,21 @@ function renderBody(props: PreviewShellProps): ReactNode {
         </OctantAlert>
       );
     case "unavailable":
-      return (
-        <p role="status">
-          {model.message ?? "Preview is unavailable."}
-          {model.canRetry ? " Select Retry to try again." : ""}
-        </p>
-      );
+      return <p role="status">{model.message ?? "Preview is unavailable."}</p>;
     case "unsupported":
-      return (
-        <p role="status">
-          {model.message ?? "This format is not supported for preview."}
-          {model.canOpenExternally ? " You can open it in its native application." : ""}
-        </p>
-      );
+      return <p role="status">{model.message ?? "This format is not supported for preview."}</p>;
     case "stale":
       return (
-        <p role="status">
-          {model.message ?? "The source changed since this preview was opened."}
-          {model.canRetry ? " Select Retry to refresh." : ""}
-        </p>
+        <p role="status">{model.message ?? "The source changed since this preview was opened."}</p>
       );
     case "too-large":
-      return (
-        <p role="status">
-          {model.message ?? "This file is too large to preview."}
-          {model.canOpenExternally ? " You can open it in its native application." : ""}
-        </p>
-      );
+      return <p role="status">{model.message ?? "This file is too large to preview."}</p>;
     case "interrupted":
-      return (
-        <p role="status">
-          {model.message ?? "Preview was interrupted."}
-          {model.canRetry ? " Select Retry to continue." : ""}
-        </p>
-      );
+      return <p role="status">{model.message ?? "Preview was interrupted."}</p>;
     case "failure":
       return (
         <OctantAlert layout="row" tone="warning">
           {model.message ?? "Preview could not be loaded."}
-          {model.canRetry ? " Select Retry to try again." : ""}
         </OctantAlert>
       );
   }

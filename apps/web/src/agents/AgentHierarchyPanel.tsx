@@ -217,7 +217,11 @@ export function AgentHierarchyPanel(props: {
       {model.empty === undefined || rows.length > 0 || workers.length > 0 ? null : (
         // The shared state every pane with nothing to show uses: the line and
         // one muted line, centred in a pane.
-        <OctantEmpty detail={model.empty.detail} layout="line" title={model.empty.title} />
+        <OctantEmpty
+          {...(model.empty.detail === undefined ? {} : { detail: model.empty.detail })}
+          layout="line"
+          title={model.empty.title}
+        />
       )}
 
       {props.observationsTruncated ? (

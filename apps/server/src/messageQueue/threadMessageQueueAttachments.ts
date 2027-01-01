@@ -3,6 +3,9 @@ import {
   FolderlessAttachmentId,
   ThreadId,
   decodeThreadId,
+  decodeFolderlessAttachmentId,
+  decodeCheckoutAttachmentId,
+  decodeFolderAttachmentId,
   CheckoutAttachmentReference,
   MAX_FOLDERLESS_TURN_ATTACHMENTS,
   MAX_CHECKOUT_TURN_ATTACHMENTS,
@@ -87,6 +90,11 @@ export interface ThreadMessageQueueAttachmentOptions {
   readonly discardFolderlessAttachment?: (
     threadId: typeof ThreadId.Type,
     attachmentId: typeof FolderlessAttachmentId.Type,
+  ) => Promise<void>;
+  readonly releaseQueuedLinks?: (
+    threadId: string,
+    attachmentIds: ReadonlyArray<string>,
+    isOwned: (attachmentId: string) => boolean,
   ) => Promise<void>;
   readonly isTurnOwned: (
     mode: ThreadMessageQueueResource["scope"]["mode"],
@@ -294,6 +302,29 @@ export function createThreadMessageQueueAttachments(
         }
       } catch {
         // The queue keeps private context until metadata cleanup can be retried.
+        return { status: "refused" };
+      }
+    }
+    if (input.reason === "removed" && options.releaseQueuedLinks && context.attachments.length) {
+      // Cleanup can be retried after another message took ownership. Check
+      // both the queue and the transcript immediately before retiring a link.
+      const { mode, threadId } = context;
+      const owned = (id: string) => {
+        if (options.isTurnOwned(mode, input.scope.threadId, id)) return true;
+        if (mode === THREAD_ROUTE.text) {
+          const attachmentId = decodeFolderlessAttachmentId(id);
+          return (
+            options.folderlessThreadStore.isQueued(threadId, attachmentId) ||
+            options.readFolderlessAttachment(threadId, attachmentId)?.turnId !== undefined
+          );
+        }
+        return mode === THREAD_ROUTE.checkout
+          ? options.codeStore.isQueued(threadId, decodeCheckoutAttachmentId(id))
+          : options.workStore.isQueued(threadId, decodeFolderAttachmentId(id));
+      };
+      try {
+        await options.releaseQueuedLinks(threadId, input.payload.attachmentIds ?? [], owned);
+      } catch {
         return { status: "refused" };
       }
     }

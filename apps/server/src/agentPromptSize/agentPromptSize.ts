@@ -102,6 +102,7 @@ import {
   WORKFLOWS_TOOL_DEFINITION,
 } from "@octant/plugin-host/platform-tools";
 import { SUBMIT_OUTPUT_TOOL_DEFINITION } from "../structuredOutput/structuredOutputService";
+import { storageToolDefinition } from "../storage/storageTools";
 
 /**
  * How much Octant itself puts in front of a model: the widest tool list and
@@ -293,6 +294,7 @@ function widestOf(
 
 const leadTools = (mode: ThreadRoute): ReadonlyArray<ProviderToolDefinition> => [
   agentsToolDefinition(mode),
+  storageToolDefinition(false),
   ...(builtinSelectedDocumentToolPlugin.createTools({
     turn: { mode, allowed: () => true, inPlan: () => false, fullAccess: () => true },
     selectedDocument: { read: refused, replace: refused },

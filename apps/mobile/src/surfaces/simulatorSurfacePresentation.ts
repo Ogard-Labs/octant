@@ -174,9 +174,7 @@ export function simulatorInputAccess(input: {
 }
 
 /** The line above the screen while input is open. */
-export const SIMULATOR_INPUT_NOTE = t(
-  "Tap or swipe on the screen to use it. Building and booting stay on the Mac.",
-);
+export const SIMULATOR_INPUT_NOTE = t("Building and booting stay on the Mac.");
 
 /**
  * Which booted Simulator the view shows: the one the person chose, then the

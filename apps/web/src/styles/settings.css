@@ -1061,7 +1061,7 @@
   margin-inline-end: calc(var(--oct-space-1) * -2.5);
 }
 
-.setrow[data-lead="true"] > :is(.setrow-label, .setrow-hint, .setrow-note) {
+.setrow[data-lead="true"] > :is(.setrow-label, .setrow-head, .setrow-hint, .setrow-note) {
   grid-column: 2;
 }
 
@@ -1199,7 +1199,9 @@
 /* That third track pulled a name with no sentence above the middle of its
    control, so with nothing refused the name spans the row. */
 .setrow:has(> .setrow-control > .setadd):not(:has(.setadd > [data-slot="field-error"]))
-  > .setrow-label:has(+ .setrow-hint:is([data-holds="nothing"], [data-holds="scope"])) {
+  > :is(.setrow-label, .setrow-head):has(
+    + .setrow-hint:is([data-holds="nothing"], [data-holds="scope"])
+  ) {
   grid-row: 1 / -1;
   align-self: center;
 }
@@ -2202,7 +2204,7 @@
    a three-line field. There the label rests on its row's foot and the
    sentence on its row's head: the pair stays together, centred on the
    field. */
-.setrow:has(> .setrow-control > textarea) > .setrow-label {
+.setrow:has(> .setrow-control > textarea) > :is(.setrow-label, .setrow-head) {
   align-self: end;
 }
 
@@ -5784,7 +5786,8 @@ html[data-octant-increased-contrast="true"]
   padding-inline-start: calc(var(--oct-settings-row-inset) + 16px + var(--oct-space-2));
 }
 
-.settings-view .setrow[data-dependent="inactive"] > .setrow-label {
+.settings-view .setrow[data-dependent="inactive"] > .setrow-label,
+.settings-view .setrow[data-dependent="inactive"] > .setrow-head > .setrow-label {
   color: var(--octant-text-secondary);
 }
 

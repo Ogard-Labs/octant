@@ -466,24 +466,24 @@ resume restates (`thread_processor.rs`); one still subscribed keeps the flag
 it was loaded with until it is next loaded. The same Codex thread carries on
 either way.
 
-**Codex skills and plugins in `@`** (maintainer requests, 2026-11-18 and 2026-11-19; built).
-The composer's `@` menu lists Codex's own skills and plugins after Octant's,
-labelled as Codex's. The probe reads the account's skills with `skills/list`
-(no folder: the `user`, `system` and `admin` scopes; a Project's skills are
-not the account's) and its installed, enabled plugins with
-`plugin/installed` (codex-cli 0.135.0 and later), into the observation's
-`mentions`; a release that lists neither offers none, and a failed read never
-fails the probe. In a local Work or Code thread (or draft), opening `@` also
-queries `skills/list` for the thread's own folder (`cwd` / checkout / working
-directory, bypassing Codex's cache) **only when the thread's launch actually
-loads Project skills** (`nativeSetup.skills === true`). Project skills are
-marked `scope: "project"` and labelled **Project** beside the account's skills
-(winning deduplication if a Project skill shares a name with an account skill);
-when Project skills are off (`nativeSetup.skills !== true`), or for a Chat
-thread or server Project with no local folder, no Project skills are listed
-and no disabled or greyed rows appear. Choosing one writes Codex's own
-reference into the draft:
-`$name` for a skill, `@name` for a plugin. At send the driver reads the
+**Codex skills in `/` and `$`, and plugins in `@`** (maintainer requests, 2026-11-18, 2026-11-19 and unified skills update; built).
+Codex's own skills appear under **Skills** in `/` and `$` beside Octant's
+skills, labelled as Codex's, while Codex's installed plugins remain in `@`
+after Octant's connectors and servers, labelled as Codex's. The probe reads the
+account's skills with `skills/list` (no folder: the `user`, `system` and
+`admin` scopes; a Project's skills are not the account's) and its installed,
+enabled plugins with `plugin/installed` (codex-cli 0.135.0 and later), into the
+observation's `mentions`; a release that lists neither offers none, and a failed
+read never fails the probe. In a local Work or Code thread (or draft), opening
+`/`, `$`, or `@` also queries `skills/list` for the thread's own folder (`cwd`
+/ checkout / working directory, bypassing Codex's cache) **only when the
+thread's launch actually loads Project skills** (`nativeSetup.skills === true`).
+Project skills are marked `scope: "project"` and labelled **Project** beside the
+account's skills (winning deduplication if a Project skill shares a name with an
+account skill); when Project skills are off (`nativeSetup.skills !== true`), or
+for a Chat thread or server Project with no local folder, no Project skills are
+listed and no disabled or greyed rows appear. Choosing one writes Codex's own
+reference into the draft: `$name` for a skill, `@name` for a plugin. At send the driver reads the
 prompt's `$name` and `@name` references and resolves each against Codex's
 own listing for the thread's folder, never a path the client sent: a skill
 becomes a `skill` input item with the `SKILL.md` path `skills/list`

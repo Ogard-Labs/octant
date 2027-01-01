@@ -145,8 +145,8 @@ export interface AgentHierarchyModel {
   readonly working: ReadonlyArray<AgentHierarchyRow>;
   /** Every settled subagent, newest first. */
   readonly finished: ReadonlyArray<AgentHierarchyRow>;
-  /** What a thread with no subagents says: one line, and one muted line under it. */
-  readonly empty?: { readonly title: string; readonly detail: string };
+  /** What a thread with no subagents says: one line, and an optional muted line under it. */
+  readonly empty?: { readonly title: string; readonly detail?: string };
 }
 
 const ACTIVE = new Set(["queued", "starting", "running", "waiting"]);
@@ -202,10 +202,7 @@ export function buildAgentHierarchyModel(input: {
           empty:
             creationPosture === "off"
               ? { title: "Agents are turned off", detail: "Turn them on in Settings." }
-              : {
-                  title: "No agents yet",
-                  detail: "They appear here when the thread hands off part of its work.",
-                },
+              : { title: "No agents yet" },
         }
       : {}),
   };

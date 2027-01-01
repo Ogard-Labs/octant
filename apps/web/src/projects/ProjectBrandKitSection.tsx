@@ -98,21 +98,15 @@ export function ProjectBrandKitSection(props: ProjectBrandKitSectionProps) {
   }
 
   return (
-    <section
-      aria-labelledby={`brand-kit-${props.project.id}`}
-      className="project-provider-policy project-brand-kit"
-    >
+    <section aria-label="Brand kit" className="project-provider-policy project-brand-kit">
       <div className="project-provider-policy__header">
-        <div>
-          <h2 id={`brand-kit-${props.project.id}`}>Brand kit</h2>
-          <p>
-            Set your colors and fonts once. Designs in this Project can use them with the brand
-            theme. Fonts are the ones already on the computer; Octant downloads none.
-            {props.project.type === THREAD_ROUTE.text
-              ? null
-              : " A design system (DESIGN.md) with tokens takes the place of this kit."}
-          </p>
-        </div>
+        <p>
+          Designs in this Project can use this Project's colors and fonts with the brand theme.
+          Fonts are the ones already on the computer; Octant downloads none.
+          {props.project.type === THREAD_ROUTE.text
+            ? null
+            : " A design system (DESIGN.md) with tokens takes the place of this kit."}
+        </p>
       </div>
       {BRAND_KIT_FIELDS.map((field) => {
         const refusal = refusals.get(field.name);

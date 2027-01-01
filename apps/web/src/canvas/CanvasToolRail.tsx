@@ -15,6 +15,7 @@ import type { CanvasTool } from "./canvasTools";
 interface RailTool {
   readonly id: CanvasTool;
   readonly label: string;
+  readonly tooltip?: string;
   readonly icon: IconComponent;
   /** The first tool of a group draws a divider before it. */
   readonly startsGroup?: boolean;
@@ -22,11 +23,17 @@ interface RailTool {
 
 const TOOLS: ReadonlyArray<RailTool> = [
   { id: "select", label: "Select", icon: MousePointer2 },
-  { id: "hand", label: "Hand: drag to move the page", icon: Move },
-  { id: "comment", label: "Comment: click a part", icon: MessageSquarePlus, startsGroup: true },
-  { id: "area", label: "Comment on an area: drag a box", icon: SquareDashed },
-  { id: "pen", label: "Pen: draw on a block, then comment", icon: Pencil },
-  { id: "text", label: "Text: click a spot to pin a note", icon: Type },
+  { id: "hand", label: "Hand", icon: Move },
+  {
+    id: "comment",
+    label: "Add comment",
+    tooltip: "Comment",
+    icon: MessageSquarePlus,
+    startsGroup: true,
+  },
+  { id: "area", label: "Area", tooltip: "Area — comment on a box", icon: SquareDashed },
+  { id: "pen", label: "Pen", tooltip: "Pen — draw a comment", icon: Pencil },
+  { id: "text", label: "Text", tooltip: "Text — pin a note", icon: Type },
 ];
 
 /**
@@ -53,7 +60,7 @@ export function CanvasToolRail(props: {
           {tool.startsGroup === true ? (
             <span aria-hidden="true" className="canvas-tool-rail__divider" />
           ) : null}
-          <OctantTooltip label={tool.label} side="right">
+          <OctantTooltip label={tool.tooltip ?? tool.label} side="right">
             <OctantToggleGroupItem
               aria-label={tool.label}
               className="canvas-tool-rail__tool"

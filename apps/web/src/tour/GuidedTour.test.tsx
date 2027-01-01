@@ -98,7 +98,7 @@ describe("GuidedTour", () => {
     // No thread is open, so there is no side panel to point at: Settings is
     // the third card instead.
     expect(label()).toBe("1 of 3");
-    expect(screen.getByRole("dialog")).toHaveTextContent("what it may do");
+    expect(screen.getByRole("dialog")).toHaveTextContent("what the agent may do");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(label()).toBe("2 of 3");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));

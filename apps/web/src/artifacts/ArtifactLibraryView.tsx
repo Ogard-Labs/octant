@@ -160,9 +160,6 @@ function ArtifactStartTiles(props: { readonly handlers: ArtifactStartHandlers })
       <h2 className="artifact-starts__title" id={headingId}>
         No artifacts yet
       </h2>
-      <p className="artifact-starts__line">
-        Start one here. The pages, documents and files your threads make are kept here too.
-      </p>
       <ul className="picture-tiles">
         {artifactStarts(props.handlers).map((start) =>
           start.tile === undefined ? null : (
@@ -178,7 +175,6 @@ function ArtifactStartTiles(props: { readonly handlers: ArtifactStartHandlers })
                 </span>
                 <span className="picture-tile__words">
                   <span className="picture-tile__name">{start.label}</span>
-                  <span className="picture-tile__line">{start.tile.line}</span>
                 </span>
               </OctantButton>
             </li>
@@ -647,11 +643,6 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                 ),
               }
             : {})}
-          detail={
-            filters.tab === "shared"
-              ? "Artifacts you share will appear here."
-              : "Artifacts are the pages, documents and files threads make. Open or share them from here."
-          }
           title={filters.tab === "shared" ? "Nothing is shared right now" : "No artifacts yet"}
         />
       )}

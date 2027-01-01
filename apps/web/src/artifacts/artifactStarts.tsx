@@ -23,8 +23,8 @@ export interface ArtifactStart {
   readonly value: string;
   readonly label: string;
   readonly icon: ReactNode;
-  /** What the start tile draws and says; a way to start without it is in the menu alone. */
-  readonly tile?: { readonly blocks: ReadonlyArray<MiniatureBlock>; readonly line: string };
+  /** What the start tile draws; a way to start without it is in the menu alone. */
+  readonly tile?: { readonly blocks: ReadonlyArray<MiniatureBlock> };
   readonly startsGroup?: true;
   readonly onSelect: () => void;
 }
@@ -40,17 +40,14 @@ const QUICK_START_WORDS = {
   document: {
     label: KIND_LABEL.document,
     icon: ARTIFACT_KIND_ICON.document,
-    line: "A blank page to write in.",
   },
   sheet: {
     label: KIND_LABEL.spreadsheet,
     icon: ARTIFACT_KIND_ICON.spreadsheet,
-    line: "A grid for numbers and formulas.",
   },
   presentation: {
     label: KIND_LABEL.deck,
     icon: ARTIFACT_KIND_ICON.deck,
-    line: "A title slide and one to build on.",
   },
 } as const;
 
@@ -67,7 +64,6 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
             icon: QUICK_START_WORDS[start.kind].icon,
             tile: {
               blocks: QUICK_START_BLOCKS[start.kind],
-              line: QUICK_START_WORDS[start.kind].line,
             },
             onSelect: () => onStart(start),
           })),
@@ -75,7 +71,7 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
             value: "design",
             label: KIND_LABEL.design,
             icon: ARTIFACT_KIND_ICON.design,
-            tile: { blocks: KIND_BLOCKS.design, line: "An artboard in Design Studio." },
+            tile: { blocks: KIND_BLOCKS.design },
             onSelect: () => onStart(DESIGN_START),
           },
         ]),
@@ -86,7 +82,7 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
             value: "image",
             label: KIND_LABEL.image,
             icon: ARTIFACT_KIND_ICON.image,
-            tile: { blocks: KIND_BLOCKS.image, line: "Describe one in the Image generator." },
+            tile: { blocks: KIND_BLOCKS.image },
             onSelect: onOpenImageStudio,
           },
         ]),
@@ -99,7 +95,6 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
             icon: <LayoutTemplate size={16} />,
             tile: {
               blocks: KIND_BLOCKS.dashboard,
-              line: "Plans, reports and prototypes.",
             },
             startsGroup: true as const,
             onSelect: onFromTemplate,

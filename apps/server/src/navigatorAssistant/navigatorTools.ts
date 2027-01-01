@@ -184,8 +184,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
       message: {
         type: "string",
         maxLength: MAX_NAVIGATOR_THREAD_MESSAGE_LENGTH,
-        description:
-          "For message-thread and start-thread: the message, in the words the thread should read.",
+        description: "For message-thread and start-thread: the exact message for the other thread.",
       },
       setting: {
         type: "string",

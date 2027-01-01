@@ -388,7 +388,7 @@ function StageFor(props: {
                 ),
               }
             : view.screen.kind === "none"
-              ? { caption: "Take a screenshot to see the screen." }
+              ? { caption: "No screenshot yet" }
               : {})}
           canHold={props.canHold}
           canPinch={props.canPinch}

@@ -7,6 +7,7 @@ import {
   type ProviderInstance,
   type ProviderModel,
   type ProviderMention,
+  type ProviderSlashCommand,
   type ThreadNativeSetupChoice,
   type ThreadNativeSetupRequest,
   type ThreadProjectCode,
@@ -40,6 +41,13 @@ export interface ThreadNativeSetupServices {
   readonly readMentions?: (
     request: Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }>,
   ) => Promise<ReadonlyArray<ProviderMention>>;
+  /** Provider skills, plugins, and Project-scoped slash commands for a folder or checkout thread or draft. */
+  readonly readProviderMentionsAndCommands?: (
+    request: Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }>,
+  ) => Promise<{
+    readonly mentions: ReadonlyArray<ProviderMention>;
+    readonly commands?: ReadonlyArray<ProviderSlashCommand>;
+  }>;
   /** Incremented whenever a thread's own setup choice changes, so cached `@` menu reads refresh. */
   readonly revision?: number;
   /** The Projects as this window last read them, for their live trust. */

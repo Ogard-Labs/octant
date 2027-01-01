@@ -268,13 +268,6 @@
   line-height: 1.5;
 }
 
-/* Before there is anything to read, one line in the meta ink says what will
-   stand here, not a blank band. */
-.routine-composer__waiting {
-  margin: 0;
-  color: var(--oct-meta);
-}
-
 .routine-composer__draft {
   display: flex;
   flex-direction: column;

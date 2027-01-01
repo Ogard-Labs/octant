@@ -1,3 +1,5 @@
+import type { ArtifactStoragePort } from "../canvas/artifactStoragePort";
+import { wireArtifactDelivery } from "./artifactDelivery";
 import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
 import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
@@ -234,6 +236,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "workArtifactProjection"
     | "folderThreadProjection"
   > & {
+    readonly storage?: ArtifactStoragePort;
     /** Late-bound clip ticket issuer from `videoRoutes`. */
     readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
     /**
@@ -829,21 +832,33 @@ export function wireCanvas(deps: CanvasDependencies) {
     clock: () => new Date().toISOString() as never,
   });
 
+  const artifactDelivery =
+    deps.storage && wireArtifactDelivery(deps, deps.storage, () => canvasPreviewRenderer);
   const canvasService = new CanvasService(
     {
       projection: persistence.canvasProjection,
       eventStore: canvasEventStore,
       uuid: randomUUID,
       clock: () => new Date().toISOString() as never,
-      onVersionCommitted: (version) => {
+      onVersionCommitted: (version, locallyAuthored) => {
+        let keepMirror = true;
+        if (locallyAuthored && artifactDelivery) {
+          try {
+            keepMirror = artifactDelivery.keepMirror(version);
+          } catch {
+            keepMirror = false;
+            console.error("[artifact-delivery] Unable to verify the destination rule.");
+          }
+        }
         // materialize reports what it can, so a rejection here is a broken
         // invariant: surfaced by name rather than left unhandled.
-        artifactMirrorService.materialize(version).catch((error: unknown) => {
-          console.error("[artifact-mirror] materialize failed", {
-            canvasId: String(version.canvasId),
-            error: error instanceof Error ? error.name : "unknown",
+        if (keepMirror)
+          artifactMirrorService.materialize(version).catch((error: unknown) => {
+            console.error("[artifact-mirror] materialize failed", {
+              canvasId: String(version.canvasId),
+              error: error instanceof Error ? error.name : "unknown",
+            });
           });
-        });
         // The replica publish listens on the same seam as the mirror, so
         // every surface's revisions publish the same way.
         void replicaArtifactSync.service?.versionCommitted(version);
@@ -1656,6 +1671,8 @@ export function wireCanvas(deps: CanvasDependencies) {
   });
   const artifactMirrorRoutes = createArtifactMirrorRouteHandler({
     mirror: artifactMirrorService,
+    allowedRendererHttpOrigin: options.allowedRendererHttpOrigin,
+    ...(artifactDelivery ? { delivery: artifactDelivery.delivery } : {}),
     windowAuthorityStore,
   });
   const snapshotCanvas: NonNullable<AgentRunRouteDependencies["snapshotCanvas"]> = (input) =>

@@ -109,12 +109,6 @@
   line-height: var(--oct-line-label);
 }
 
-.sidebar-row-layout-line__hint {
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-meta);
-}
-
 .sidebar-row-layout-line__control {
   display: inline-flex;
   flex-wrap: wrap;

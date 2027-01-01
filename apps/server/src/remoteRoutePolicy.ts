@@ -145,6 +145,8 @@ const REMOTE_CONTENT_TYPES = [
 ] as const;
 
 const LOCAL_ONLY_PREFIXES = [
+  "/api/artifacts/destinations",
+  "/api/storage",
   REPO_LESSON_PATH,
   "/api/desktop",
   // A window's own shell: its bootstrap, its workspace commands and the two
