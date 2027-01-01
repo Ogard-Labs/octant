@@ -126,6 +126,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       makeOpenAiCompatibleSpeechAdapter({
         instance: resolution.instance,
         transcriptionPreferences: transcriptionPreferencesOf(dependencies.readVoiceSettings()),
+        now,
         ...(dependencies.credentialResolver === undefined
           ? {}
           : { credentialResolver: dependencies.credentialResolver }),
@@ -171,17 +172,22 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
 
     if (url.pathname === STATUS_PATH && request.method === "GET") {
       const settings = dependencies.readVoiceSettings();
+      const clock = { now: now() };
       const status =
         pairedDeviceId !== undefined
-          ? pairedDeviceSpeechStatusOf(settings, dependencies.listInstances(), {
-              actsAsHostPerson: mayReadAloud,
-            })
+          ? pairedDeviceSpeechStatusOf(
+              settings,
+              dependencies.listInstances(),
+              { actsAsHostPerson: mayReadAloud },
+              clock,
+            )
           : speechStatusOf(
               settings,
               dependencies.listInstances(),
               settings.transcriptionEngine === undefined
                 ? undefined
                 : await localEngine.status(settings.language),
+              clock,
             );
       return json(decodeSpeechStatusResponse(status), 200, origin);
     }
@@ -475,7 +481,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
   function resolve(
     ref: SpeechEndpointRef | SpeechSynthesisEndpointRef | undefined,
   ): SpeechEndpointResolution {
-    return resolveSpeechEndpoint(ref, dependencies.listInstances());
+    return resolveSpeechEndpoint(ref, dependencies.listInstances(), { now: now() });
   }
 }
 

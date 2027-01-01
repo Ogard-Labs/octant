@@ -38,10 +38,8 @@ import { readableModelId } from "../../providers/providerModelLabel";
 import { ProviderLinkedKeyEditor } from "../../providers/ProviderLinkedKeyEditor";
 import type { ProviderOAuthSignInState } from "../../providers/ProviderOAuthSignIn";
 import type { ProviderSettingsViewProps } from "../../providers/ProviderSettingsView";
-import { endpointPresetForUrl } from "./addEndpointSteps";
-import { voiceModelsOf } from "./voiceModels";
+import { isSpeechUsable, presetVoiceHintFor, voiceModelsOf } from "./voiceModels";
 import { VoiceTip, type VoiceLinks } from "./VoiceTip";
-import { isSpeechUsable } from "./voiceModels";
 import {
   capabilityLabels,
   driverLabel,
@@ -688,10 +686,9 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
   ) {
     return null;
   }
-  const voiceModels = voiceModelsOf(
-    props.observed?.models,
-    endpointPresetForUrl(props.instance.configuration.baseUrl)?.voice,
-  );
+  const voiceModels = voiceModelsOf(props.observed?.models, presetVoiceHintFor(props.instance), {
+    instance: props.instance,
+  });
   if (voiceModels.transcription === undefined && voiceModels.speech === undefined) return null;
   return (
     <SettingsSection description="Models here that Voice can use." title="Voice">

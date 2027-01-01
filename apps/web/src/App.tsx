@@ -14627,6 +14627,7 @@ function LaunchedShell(
                                       providerController.snapshot?.instances ??
                                       NO_PROVIDER_INSTANCES
                                     }
+                                    onOpenSettings={openNavigatorSettings}
                                     settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                   >
                                     <PersonalListProvider

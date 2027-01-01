@@ -989,10 +989,12 @@ export function startOctantServer(
           resolveSpeechEndpoint(
             persistence.readShellSettings()?.settings.voice.synthesis,
             persistence.readProviderInstances(),
+            { now: Date.now() },
           ),
         adapter: ({ instance }) =>
           makeOpenAiCompatibleSpeechAdapter({
             instance,
+            now: Date.now,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
           }),
       });

@@ -238,4 +238,57 @@ describe("Navigator read-aloud", () => {
     expect(await screen.findByRole("button", { name: "Stop reading" })).toBeVisible();
     play.mockRestore();
   });
+
+  it("refuses a retired OpenAI voice without silently switching to the system voice and offers Change voice", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-06T00:00:00.000Z"));
+    try {
+      const user = userEvent.setup();
+      const { speak } = stubSystemVoice();
+      const { client, synthesize } = fakeSpeechClient();
+      const onOpenSettings = vi.fn();
+      const navigator = answeredNavigator();
+      const openAiInstance = {
+        ...speechTestInstances()[0]!,
+        displayName: "OpenAI",
+        configuration: {
+          ...speechTestInstances()[0]!.configuration,
+          baseUrl: "https://api.openai.com/v1",
+        },
+      };
+      function RetiredHarness() {
+        const controller = useNavigatorAssistant(navigator.client);
+        return (
+          <SpeechCapabilityProvider
+            client={client}
+            instances={[openAiInstance as never]}
+            settings={speechTestSettings({ synthesis: true })}
+          >
+            <NavigatorPanel
+              controller={controller}
+              conversation={conversation}
+              onOpenSettings={onOpenSettings}
+            />
+          </SpeechCapabilityProvider>
+        );
+      }
+      render(<RetiredHarness />);
+      await screen.findByText("Navigator conversation");
+
+      expect(
+        screen.queryByRole("button", { name: "Read replies aloud (system voice)" }),
+      ).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: "Read replies aloud (saved voice unavailable)" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(/January 6, 2027/);
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speak).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Change voice" }));
+      expect(onOpenSettings).toHaveBeenCalledWith({ section: "voice", setting: "synthesis" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
