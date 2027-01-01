@@ -720,7 +720,8 @@ wait in a More menu that closes the destination list, with Customize sidebar; th
 setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (with its key, ⌘, in the Mac app; a browser has no such key
 and names none), Usage (with what is left
-where it runs out first, "Codex 30% left"), Providers and,
+where it runs out first at its end, "30% left", and that account's name on a line of its own
+under it; maintainer request, 2027-01-01), Providers and,
 while no More menu stands to offer it, Customize sidebar, then the destinations that wait in
 it, then Navigator where the rail does not hold it, Archive, Zen desk and **Take the tour**.
 The person's name heads it.
