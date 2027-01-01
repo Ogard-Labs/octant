@@ -3326,10 +3326,15 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-3);
 }
 
-/* Six landscapes, a photo and none: two rows of four, large enough to see what
-   is in a picture. */
+/* Large enough to see what is in a picture. */
 .settings-app-background .settings-ground-tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Seven landscapes, a photo and none stand in two rows: in rows of four None was
+   left alone on a third. */
+.settings-app-background .settings-ground-tiles--scenery {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 /* The bare button draws no ground of its own; its one step of padding is room

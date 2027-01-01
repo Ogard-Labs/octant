@@ -34,8 +34,12 @@ const HEIGHT_STEP = 60;
 /** What a picture is composed around moves in these. */
 const PLACE_STEP = 40;
 
-/** The ones with things at their sides, which stand by where the frame ends. */
-const WITH_SIDES: ReadonlySet<string> = new Set<LandscapePrint["kind"]>(["lighthouse", "undersea"]);
+/** The ones composed for where the frame ends: things stand at their sides, or a ribbon runs from one to the other. */
+const WITH_SIDES: ReadonlySet<string> = new Set<LandscapePrint["kind"]>([
+  "lighthouse",
+  "undersea",
+  "signal",
+]);
 
 const stepped = (value: number, step: number): number => Math.ceil(value / step) * step;
 

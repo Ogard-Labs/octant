@@ -76,6 +76,8 @@ export interface Scene {
   readonly row: (row: number, out: Float32Array) => void;
   /** Draws what stands still on it. */
   readonly stand?: (field: Field) => void;
+  /** Where each column is between the picture's first ink and its last, for one whose colour changes across it. */
+  readonly tint?: Float32Array;
   readonly parts: ReadonlyArray<Part>;
 }
 

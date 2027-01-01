@@ -182,7 +182,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Scenery",
           scope: "app",
           keywords:
-            "scenery landscape ridges dunes aurora fjord lighthouse undersea sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
+            "scenery landscape ridges dunes aurora fjord lighthouse undersea signal wave ribbon sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
         },
         {
           id: settingId("app-background-scene"),

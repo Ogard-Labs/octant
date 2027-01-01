@@ -171,8 +171,8 @@ const WINDOW_SAMPLE = 200;
  * start screen has its question and its box, so the sun stands clear of both.
  */
 const WINDOW_LAND = 0.55;
-/** A sample has no words on it, so the land takes more of it. */
-const SAMPLE_LAND = 0.76;
+/** A sample has no words on it, so the land takes more of it. Signal stands taller than its land. */
+const SAMPLE_LAND = { others: 0.76, signal: 0.62 } as const;
 
 /**
  * Where a landscape's light stands in the window, as a share of its width, and
@@ -188,6 +188,7 @@ const IN_WINDOW: Readonly<
   fjord: { light: 0.9 },
   lighthouse: { light: 0.5, aside: 0.57 },
   undersea: { light: 0.5, aside: 0.57 },
+  signal: { light: 0.5 },
 };
 
 /** How a picture that fills a frame this tall is composed for it. */
@@ -250,7 +251,10 @@ export function fillWithLandscape(
     const print: LandscapePrint = {
       ...(part === "foot"
         ? { pose: "low", height, composed: height }
-        : filling(height, inWindow ? WINDOW_LAND : SAMPLE_LAND)),
+        : filling(
+            height,
+            inWindow ? WINDOW_LAND : SAMPLE_LAND[landscape.kind === "signal" ? "signal" : "others"],
+          )),
       kind: landscape.kind,
       dark: over.dark,
       grey: landscape.grey,

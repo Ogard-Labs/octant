@@ -3721,6 +3721,14 @@ CREATE INDEX validation_evidence_authority_idx
     // instead of failing to read its journal.
     sql: "SELECT 1;",
   },
+  {
+    version: 162,
+    name: "accept_signal_landscape",
+    // Changes no table. The theme's application background gains one more scene,
+    // Signal as a landscape, that an older build refuses as it did the ones
+    // before it.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

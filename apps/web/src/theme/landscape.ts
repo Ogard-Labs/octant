@@ -14,12 +14,13 @@ import {
 } from "./landscapeField";
 import { inksOf } from "./landscapeInk";
 import { AURORA, aurora, DUNES, dunes, FJORD, mountains, RIDGES } from "./landscapeLand";
+import { SIGNAL, signal } from "./landscapeSignal";
 import { UNDERSEA, undersea } from "./landscapeUndersea";
 
 /**
  * The landscapes behind the message box: Ridges, Dunes, Aurora, Fjord,
- * Lighthouse and Undersea. Each is worked out in code from a fixed seed, so it
- * is the same picture every time and none ships an image. A landscape answers
+ * Lighthouse, Undersea and Signal. Each is worked out in code from a fixed seed,
+ * so it is the same picture every time and none ships an image. A landscape answers
  * one question for each cell of a grid: how much light falls there, in [0, 1].
  * The print below turns light into the landscape's own colours, in dots.
  *
@@ -97,6 +98,8 @@ function sceneOf(print: LandscapePrint, grid: Grid): Scene {
       return lighthouse(grid, COAST[print.pose]);
     case "undersea":
       return undersea(grid, UNDERSEA[print.pose]);
+    case "signal":
+      return signal(grid, SIGNAL[print.pose]);
     case "dunes":
       return dunes(grid, DUNES[at]);
     case "aurora":
@@ -156,8 +159,9 @@ function presence(
  * How light a quiet place may be by night and how dark by day, and how much of
  * what goes past that it keeps. The open sky stays as it is, so the place has no
  * shape of its own to see; a star, a ray and a bright cloud step back there.
+ * Signal's day inks are dyed deeper than the others', so by day it steps back further.
  */
-const QUIET = { night: 0.11, day: 0.64, share: 0.12, ember: 0.5 } as const;
+const QUIET = { night: 0.11, day: 0.64, dyed: 0.82, share: 0.12, ember: 0.5 } as const;
 
 /**
  * How quiet each cell is, from 0 to 1. The place has no edge: it is a rounded
@@ -209,9 +213,11 @@ export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape 
     waits: print.waits === true || pose === "risen",
   });
   const steps = Math.max(1, print.levels - 1);
-  const { embers, shades } = inksOf(print.kind, dark, print.grey, print.levels, print.page);
+  const { across, embers, shades } = inksOf(print.kind, dark, print.grey, print.levels, print.page);
   const quiet = quietness(print, columns, rows);
-  const calm = dark ? QUIET.night : QUIET.day;
+  const calm = dark ? QUIET.night : print.kind === "signal" ? QUIET.dyed : QUIET.day;
+  // Which row of the shades each column is printed from: the first, for a picture of one ink.
+  const inks = scene.tint?.map((share) => Math.round(share * (across - 1)) * (steps + 1));
   const there = pose === "whole" ? undefined : presence(pose, cell, composed);
 
   const size = columns * rows;
@@ -264,7 +270,10 @@ export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape 
         pixels[at] =
           lit > 0
             ? (embers[lit - 1] ?? 0)
-            : (shades[Math.min(steps, Math.floor(clamp01(light) * steps + 1 - limit))] ?? 0);
+            : (shades[
+                (inks?.[column] ?? 0) +
+                  Math.min(steps, Math.floor(clamp01(light) * steps + 1 - limit))
+              ] ?? 0);
       }
     }
   };
