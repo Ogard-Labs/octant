@@ -2539,20 +2539,26 @@ export class CheckoutThreadService {
                 thread.projectId,
               );
               observedExistingCheckouts.set(projectId, prepared.checkout);
-              // A thread that was not asked for may be the one on this checkout. The
-              // bound holds its own look back, so what this one saw is its answer too.
-              const seen = this.#persistence.readCodeCheckout(prepared.checkout.id);
-              if (
-                seen !== undefined &&
-                !checkoutsById.has(String(seen.id)) &&
-                !repeatsJournaledCheckout(seen, prepared.checkout)
-              ) {
+              // A thread that was not asked for may be on what this look saw. The bound
+              // holds its own look back, so this is its answer too. Its other
+              // repositories have none of their own: one that waits has only this.
+              const others = (prepared.linkedCheckouts ?? []).map((entry) => entry.checkout);
+              for (const observed of [prepared.checkout, ...others]) {
+                const known = this.#persistence.readCodeCheckout(observed.id);
+                if (
+                  known === undefined ||
+                  checkoutsById.has(String(known.id)) ||
+                  (observed !== prepared.checkout && known.availability !== "waiting") ||
+                  repeatsJournaledCheckout(known, observed)
+                ) {
+                  continue;
+                }
                 this.#append(
                   "code-checkout",
-                  seen.id,
-                  this.#persistence.readCodeCheckoutAggregateVersion(seen.id),
+                  known.id,
+                  this.#persistence.readCodeCheckoutAggregateVersion(known.id),
                   "checkout.observed@1",
-                  { kind: "checkout-observed", checkout: prepared.checkout },
+                  { kind: "checkout-observed", checkout: observed },
                 );
               }
               if (prepared.linkedCheckouts !== undefined && prepared.linkedCheckouts.length > 0) {
