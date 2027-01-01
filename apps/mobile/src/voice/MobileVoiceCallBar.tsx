@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { radii, typography } from "../../design-system";
+import { t, tShared } from "../language/translate";
 import { Text } from "../ui/Text";
 import type { MobileThreadVoiceCall } from "./useMobileVoiceCall";
 
@@ -12,15 +13,26 @@ export interface MobileVoiceCallBarColors {
   readonly danger: string;
 }
 
-const PHASE_LABELS: Readonly<Record<string, string>> = {
-  idle: "Ready",
-  listening: "Listening",
-  transcribing: "Transcribing",
-  working: "Working",
-  speaking: "Speaking",
-  muted: "Muted",
-  "needs-you": "Needs you",
-};
+function phaseLabel(kind: string): string {
+  switch (kind) {
+    case "idle":
+      return t("Ready");
+    case "listening":
+      return t("Listening");
+    case "transcribing":
+      return t("Transcribing");
+    case "working":
+      return t("Working");
+    case "speaking":
+      return t("Speaking");
+    case "muted":
+      return t("Muted");
+    case "needs-you":
+      return t("Needs you");
+    default:
+      return kind;
+  }
+}
 
 /**
  * Compact foreground voice call bar for paired phones and tablets.
@@ -55,18 +67,18 @@ export function MobileVoiceCallBar(props: {
           </View>
           {view.kind === "idle" ? (
             <Pressable
-              accessibilityLabel="Start voice call"
+              accessibilityLabel={t("Start voice call")}
               accessibilityRole="button"
               onPress={call.startCall}
               style={[styles.button, { borderColor: colors.accent }]}
             >
-              <Text style={[styles.buttonLabel, { color: colors.accent }]}>Call</Text>
+              <Text style={[styles.buttonLabel, { color: colors.accent }]}>{t("Call")}</Text>
             </Pressable>
           ) : null}
         </View>
         {view.notice ? (
           <Text style={[styles.meta, { color: colors.muted }]} testID="mobile-voice-call-notice">
-            {view.notice}
+            {tShared(view.notice)}
           </Text>
         ) : null}
       </View>
@@ -75,14 +87,14 @@ export function MobileVoiceCallBar(props: {
 
   return (
     <View
-      accessibilityLabel="Active mobile voice call"
+      accessibilityLabel={t("Active mobile voice call")}
       style={[styles.bar, { backgroundColor: colors.surface, borderColor: colors.border }]}
       testID="mobile-voice-call-bar"
     >
       <View style={styles.row}>
         <View style={styles.identity}>
           <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
-            {call.threadTitle} · {PHASE_LABELS[view.kind] ?? view.kind}
+            {call.threadTitle} · {phaseLabel(view.kind)}
           </Text>
           <Text numberOfLines={1} style={[styles.meta, { color: colors.muted }]}>
             {call.hostLabel}
@@ -90,18 +102,18 @@ export function MobileVoiceCallBar(props: {
           </Text>
         </View>
         <Pressable
-          accessibilityLabel="End voice call"
+          accessibilityLabel={t("End voice call")}
           accessibilityRole="button"
           onPress={call.endCall}
           style={[styles.button, { borderColor: colors.danger }]}
         >
-          <Text style={[styles.buttonLabel, { color: colors.danger }]}>End</Text>
+          <Text style={[styles.buttonLabel, { color: colors.danger }]}>{t("End")}</Text>
         </Pressable>
       </View>
 
       {view.allowanceWarning ? (
         <Text style={[styles.meta, { color: colors.danger }]} testID="mobile-voice-call-allowance">
-          {view.allowanceWarning}
+          {tShared(view.allowanceWarning)}
         </Text>
       ) : null}
 
@@ -109,7 +121,7 @@ export function MobileVoiceCallBar(props: {
         <View style={styles.captions}>
           {view.captions.slice(-3).map((cap) => (
             <Text key={cap.id} style={[styles.caption, { color: colors.text }]}>
-              {cap.speaker === "person" ? "You: " : "Agent: "}
+              {cap.speaker === "person" ? `${t("You")}: ` : `${t("Agent")}: `}
               {cap.text}
             </Text>
           ))}
@@ -118,23 +130,23 @@ export function MobileVoiceCallBar(props: {
 
       {view.notice ? (
         <Text style={[styles.meta, { color: colors.muted }]} testID="mobile-voice-call-notice">
-          {view.notice}
+          {tShared(view.notice)}
         </Text>
       ) : null}
 
       <View style={styles.controls}>
         {view.kind === "listening" ? (
           <Pressable
-            accessibilityLabel="Finish speaking turn"
+            accessibilityLabel={t("Finish speaking turn")}
             accessibilityRole="button"
             onPress={call.finishTurn}
             style={[styles.button, { borderColor: colors.accent }]}
           >
-            <Text style={[styles.buttonLabel, { color: colors.accent }]}>Finish</Text>
+            <Text style={[styles.buttonLabel, { color: colors.accent }]}>{t("Finish")}</Text>
           </Pressable>
         ) : (
           <Pressable
-            accessibilityLabel={view.holdToTalk ? "Hold to talk" : "Start speaking turn"}
+            accessibilityLabel={view.holdToTalk ? t("Hold to talk") : t("Start speaking turn")}
             accessibilityRole="button"
             disabled={view.muted || view.kind === "needs-you" || view.kind === "transcribing"}
             onPress={view.holdToTalk ? undefined : call.startTurn}
@@ -143,41 +155,41 @@ export function MobileVoiceCallBar(props: {
             style={[styles.button, { borderColor: colors.accent }]}
           >
             <Text style={[styles.buttonLabel, { color: colors.accent }]}>
-              {view.holdToTalk ? "Hold to talk" : "Talk"}
+              {view.holdToTalk ? t("Hold to talk") : t("Talk")}
             </Text>
           </Pressable>
         )}
 
         {view.kind === "speaking" ? (
           <Pressable
-            accessibilityLabel="Interrupt agent playback"
+            accessibilityLabel={t("Interrupt agent playback")}
             accessibilityRole="button"
             onPress={call.interruptPlayback}
             style={[styles.button, { borderColor: colors.border }]}
           >
-            <Text style={[styles.buttonLabel, { color: colors.text }]}>Interrupt</Text>
+            <Text style={[styles.buttonLabel, { color: colors.text }]}>{t("Interrupt")}</Text>
           </Pressable>
         ) : null}
 
         <Pressable
-          accessibilityLabel={view.muted ? "Unmute microphone" : "Mute microphone"}
+          accessibilityLabel={view.muted ? t("Unmute microphone") : t("Mute microphone")}
           accessibilityRole="button"
           onPress={call.toggleMute}
           style={[styles.button, { borderColor: colors.border }]}
         >
           <Text style={[styles.buttonLabel, { color: colors.text }]}>
-            {view.muted ? "Unmute" : "Mute"}
+            {view.muted ? t("Unmute") : t("Mute")}
           </Text>
         </Pressable>
 
         <Pressable
-          accessibilityLabel="Toggle hold to talk"
+          accessibilityLabel={t("Toggle hold to talk")}
           accessibilityRole="button"
           onPress={call.toggleHoldToTalk}
           style={[styles.button, { borderColor: colors.border }]}
         >
           <Text style={[styles.buttonLabel, { color: colors.muted }]}>
-            {view.holdToTalk ? "Tap mode" : "Hold mode"}
+            {view.holdToTalk ? t("Tap mode") : t("Hold mode")}
           </Text>
         </Pressable>
       </View>

@@ -7,10 +7,15 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MobileVoiceCall,
   mobileVoiceCallEligibility,
+  type MobileVoiceCallSubmitResult,
   type MobileVoiceCallView,
 } from "./mobileVoiceCall";
 import type { ReadAloudPlayerPort } from "./readAloudPlayerPort";
-import type { MobileVoiceRecorderPort, RecordedVoiceClip } from "./voiceRecorderPort";
+import type {
+  MobileVoiceRecorderPort,
+  RecordedVoiceClip,
+  VoiceRecorderStart,
+} from "./voiceRecorderPort";
 
 const CLIP: RecordedVoiceClip = {
   audio: Uint8Array.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]),
@@ -18,21 +23,38 @@ const CLIP: RecordedVoiceClip = {
 };
 
 function makeFixture(options?: {
+  readonly start?: () => Promise<VoiceRecorderStart>;
   readonly transcribe?: (
     clip: RecordedVoiceClip,
     signal: AbortSignal,
   ) => Promise<MobileTranscriptionResult>;
   readonly synthesize?: (text: string, signal: AbortSignal) => Promise<MobileSynthesisResult>;
+  readonly submitTurn?: (
+    utteranceId: string,
+    text: string,
+  ) => Promise<MobileVoiceCallSubmitResult | void> | MobileVoiceCallSubmitResult | void;
   readonly clip?: RecordedVoiceClip;
 }) {
   let currentNow = 1_000_000;
   let scheduledFire: (() => void) | undefined;
   let scheduledMs: number | undefined;
+  let recorderActive = false;
   const recorder: MobileVoiceRecorderPort = {
     available: true,
-    start: vi.fn(async () => ({ status: "recording" as const })),
-    stop: vi.fn(async () => ({ status: "recorded" as const, clip: options?.clip ?? CLIP })),
-    discard: vi.fn(async () => undefined),
+    start: vi.fn(async () => {
+      const outcome = options?.start
+        ? await options.start()
+        : ({ status: "recording" as const } satisfies VoiceRecorderStart);
+      if (outcome.status === "recording") recorderActive = true;
+      return outcome;
+    }),
+    stop: vi.fn(async () => {
+      recorderActive = false;
+      return { status: "recorded" as const, clip: options?.clip ?? CLIP };
+    }),
+    discard: vi.fn(async () => {
+      recorderActive = false;
+    }),
   };
   const player: ReadAloudPlayerPort = {
     available: true,
@@ -57,7 +79,7 @@ function makeFixture(options?: {
         mediaType: "audio/mpeg",
       })),
   );
-  const submitTurn = vi.fn();
+  const submitTurn = vi.fn(options?.submitTurn ?? (async () => ({ status: "queued" as const })));
   const views: MobileVoiceCallView[] = [];
 
   const call = new MobileVoiceCall({
@@ -101,6 +123,7 @@ function makeFixture(options?: {
       currentNow += ms;
     },
     timer: () => ({ ms: scheduledMs, fire: scheduledFire }),
+    isRecorderActive: () => recorderActive,
   };
 }
 
@@ -231,5 +254,124 @@ describe("MobileVoiceCall eligibility, budgets, and foreground capture lifecycle
     const relaunchFx = makeFixture();
     await relaunchFx.call.cleanupOnRelaunch();
     expect(relaunchFx.recorder.discard).toHaveBeenCalledOnce();
+  });
+
+  it("never leaves the microphone open when endCall, mute, interruption, pending decisions, or quick hold-to-talk release occurs while recorder.start() is pending", async () => {
+    // 1. endCall during pending start()
+    {
+      let resolveStart!: (value: VoiceRecorderStart) => void;
+      const fx = makeFixture({
+        start: () =>
+          new Promise<VoiceRecorderStart>((resolve) => {
+            resolveStart = resolve;
+          }),
+      });
+      await fx.call.startCall();
+      const starting = fx.call.startTurn();
+      await fx.call.endCall();
+      resolveStart({ status: "recording" });
+      await starting;
+      expect(fx.call.view().active).toBe(false);
+      expect(fx.isRecorderActive()).toBe(false);
+      expect(fx.recorder.discard).toHaveBeenCalled();
+    }
+
+    // 2. toggleMute during pending start()
+    {
+      let resolveStart!: (value: VoiceRecorderStart) => void;
+      const fx = makeFixture({
+        start: () =>
+          new Promise<VoiceRecorderStart>((resolve) => {
+            resolveStart = resolve;
+          }),
+      });
+      await fx.call.startCall();
+      const starting = fx.call.startTurn();
+      fx.call.toggleMute();
+      resolveStart({ status: "recording" });
+      await starting;
+      expect(fx.call.view().kind).toBe("muted");
+      expect(fx.isRecorderActive()).toBe(false);
+      expect(fx.recorder.discard).toHaveBeenCalled();
+    }
+
+    // 3. Quick hold-to-talk release (finishTurn called before start() resolves)
+    {
+      let resolveStart!: (value: VoiceRecorderStart) => void;
+      const fx = makeFixture({
+        start: () =>
+          new Promise<VoiceRecorderStart>((resolve) => {
+            resolveStart = resolve;
+          }),
+      });
+      await fx.call.startCall();
+      fx.call.toggleHoldToTalk();
+      const starting = fx.call.startTurn();
+      await fx.call.finishTurn();
+      resolveStart({ status: "recording" });
+      await starting;
+      expect(fx.call.view().kind).toBe("idle");
+      expect(fx.isRecorderActive()).toBe(false);
+      expect(fx.recorder.discard).toHaveBeenCalled();
+      expect(fx.transcribe).not.toHaveBeenCalled();
+    }
+
+    // 4. Pending approval card arrives during pending start()
+    {
+      let resolveStart!: (value: VoiceRecorderStart) => void;
+      const fx = makeFixture({
+        start: () =>
+          new Promise<VoiceRecorderStart>((resolve) => {
+            resolveStart = resolve;
+          }),
+      });
+      await fx.call.startCall();
+      const starting = fx.call.startTurn();
+      fx.call.setPendingDecisions(1);
+      resolveStart({ status: "recording" });
+      await starting;
+      expect(fx.call.view().kind).toBe("needs-you");
+      expect(fx.isRecorderActive()).toBe(false);
+      expect(fx.recorder.discard).toHaveBeenCalled();
+    }
+  });
+
+  it("generates unique utterance IDs across fresh controllers and surfaces refused/unreachable queue outcomes instead of claiming Sent", async () => {
+    const firstFx = makeFixture();
+    const secondFx = makeFixture();
+    await firstFx.call.startCall();
+    await firstFx.call.startTurn();
+    await firstFx.call.finishTurn();
+    await secondFx.call.startCall();
+    await secondFx.call.startTurn();
+    await secondFx.call.finishTurn();
+
+    const firstId = firstFx.submitTurn.mock.calls[0]?.[0];
+    const secondId = secondFx.submitTurn.mock.calls[0]?.[0];
+    expect(typeof firstId).toBe("string");
+    expect(typeof secondId).toBe("string");
+    expect(firstId).not.toBe(secondId);
+
+    // Refused submitTurn must NOT stay in "working" or claim "Sent to agent…".
+    const refusedFx = makeFixture({
+      submitTurn: async () => ({ status: "refused", message: "The queue is full." }),
+    });
+    await refusedFx.call.startCall();
+    await refusedFx.call.startTurn();
+    await refusedFx.call.finishTurn();
+    expect(refusedFx.call.view().kind).toBe("idle");
+    expect(refusedFx.call.view().notice).toBe("The queue is full.");
+    expect(refusedFx.call.view().captions).toHaveLength(0);
+
+    // Unreachable submitTurn also returns to idle with an honest notice.
+    const unreachableFx = makeFixture({
+      submitTurn: async () => ({ status: "unreachable" }),
+    });
+    await unreachableFx.call.startCall();
+    await unreachableFx.call.startTurn();
+    await unreachableFx.call.finishTurn();
+    expect(unreachableFx.call.view().kind).toBe("idle");
+    expect(unreachableFx.call.view().notice).toContain("Could not reach");
+    expect(unreachableFx.call.view().captions).toHaveLength(0);
   });
 });

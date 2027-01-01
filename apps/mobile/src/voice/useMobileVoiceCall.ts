@@ -9,6 +9,7 @@ import { createExpoReadAloudPlayer } from "./expoReadAloudPlayer";
 import {
   MobileVoiceCall,
   mobileVoiceCallEligibility,
+  type MobileVoiceCallSubmitResult,
   type MobileVoiceCallView,
 } from "./mobileVoiceCall";
 import { useVoiceSource } from "./useVoiceSource";
@@ -31,6 +32,11 @@ export interface MobileThreadVoiceCall {
   readonly endCall: () => void;
 }
 
+export interface MobileCommittedReply {
+  readonly key: string;
+  readonly text: string;
+}
+
 /**
  * Foreground-only bounded turn-by-turn voice call hook for one thread on one
  * paired computer. Releases microphone, playback, and temporary audio on any
@@ -45,8 +51,12 @@ export function useMobileVoiceCall(input: {
   readonly permittedThread: boolean;
   readonly onScreen: boolean;
   readonly pendingDecisions: number;
+  readonly latestCommittedReply?: MobileCommittedReply | undefined;
   readonly recorder?: MobileVoiceRecorderPort | undefined;
-  readonly onSubmitTurn: (utteranceId: string, text: string) => Promise<void> | void;
+  readonly onSubmitTurn: (
+    utteranceId: string,
+    text: string,
+  ) => Promise<MobileVoiceCallSubmitResult | void> | MobileVoiceCallSubmitResult | void;
 }): MobileThreadVoiceCall | undefined {
   const unavailableRecorder = useMemo(() => createUnavailableVoiceRecorderPort(), []);
   const recorder = input.recorder ?? unavailableRecorder;
@@ -139,6 +149,27 @@ export function useMobileVoiceCall(input: {
   useEffect(() => {
     controller.setPendingDecisions(input.pendingDecisions);
   }, [controller, input.pendingDecisions]);
+
+  // Speak newly committed assistant replies while a foreground call is active,
+  // without replaying older history that was already on screen before the call.
+  const lastSpokenReplyKeyRef = useRef<string | undefined>(input.latestCommittedReply?.key);
+  const latestReplyKey = input.latestCommittedReply?.key;
+  const latestReplyText = input.latestCommittedReply?.text;
+  useEffect(() => {
+    if (!view.active) {
+      lastSpokenReplyKeyRef.current = latestReplyKey;
+      return;
+    }
+    if (
+      latestReplyKey !== undefined &&
+      latestReplyKey !== lastSpokenReplyKeyRef.current &&
+      latestReplyText !== undefined &&
+      latestReplyText.trim().length > 0
+    ) {
+      lastSpokenReplyKeyRef.current = latestReplyKey;
+      void controller.speakReply(latestReplyText);
+    }
+  }, [controller, view.active, latestReplyKey, latestReplyText]);
 
   // Leaving the active surface stops the call and releases microphone/playback immediately.
   useEffect(() => {

@@ -59,6 +59,12 @@ export interface MobileVoiceCallView {
   readonly subsetNote: string | undefined;
 }
 
+export type MobileVoiceCallSubmitResult =
+  | { readonly status: "queued" }
+  | { readonly status: "refused"; readonly message: string }
+  | { readonly status: "unreachable"; readonly message?: string | undefined }
+  | { readonly status: "withdrawn"; readonly message?: string | undefined };
+
 export interface MobileVoiceCallOptions {
   readonly recorder: MobileVoiceRecorderPort;
   readonly player: ReadAloudPlayerPort;
@@ -67,10 +73,14 @@ export interface MobileVoiceCallOptions {
     signal: AbortSignal,
   ) => Promise<MobileTranscriptionResult>;
   readonly synthesize: (text: string, signal: AbortSignal) => Promise<MobileSynthesisResult>;
-  readonly submitTurn: (utteranceId: string, text: string) => Promise<void> | void;
+  readonly submitTurn: (
+    utteranceId: string,
+    text: string,
+  ) => Promise<MobileVoiceCallSubmitResult | void> | MobileVoiceCallSubmitResult | void;
   readonly onChange: (view: MobileVoiceCallView) => void;
   readonly now?: () => number;
   readonly startTimer?: (ms: number, fire: () => void) => () => void;
+  readonly createUtteranceId?: () => string;
 }
 
 const LOW_ALLOWANCE_THRESHOLD = 5;
@@ -163,6 +173,9 @@ export class MobileVoiceCall {
   #clipTimestamps: number[] = [];
   #sessionToken = 0;
   #turnAttempt = 0;
+  #startingTurnAttempt: number | undefined;
+  #earlyFinishAttempt: number | undefined;
+  #utteranceCounter = 0;
   #recorderOwned = false;
   #cancelClipTimer: (() => void) | undefined;
   #abortController: AbortController | undefined;
@@ -249,7 +262,13 @@ export class MobileVoiceCall {
       this.#emit();
       return;
     }
-    if (this.#phase === "listening" || this.#phase === "transcribing") return;
+    if (
+      this.#phase === "listening" ||
+      this.#phase === "transcribing" ||
+      this.#startingTurnAttempt !== undefined
+    ) {
+      return;
+    }
     if (this.#remainingClips() <= 0) {
       this.#notice = "Hourly voice turn limit reached (30 clips/hour). Try again later.";
       this.#emit();
@@ -264,6 +283,11 @@ export class MobileVoiceCall {
     const token = this.#sessionToken;
     this.#turnAttempt += 1;
     const attempt = this.#turnAttempt;
+    // Take ownership BEFORE awaiting recorder.start() so an endCall, mute,
+    // interruption, or quick hold-to-talk release during startup always tears down capture.
+    this.#startingTurnAttempt = attempt;
+    this.#earlyFinishAttempt = undefined;
+    this.#recorderOwned = true;
     this.#notice = undefined;
 
     let started: VoiceRecorderStart;
@@ -272,15 +296,41 @@ export class MobileVoiceCall {
     } catch {
       started = { status: "failed" };
     }
-    if (token !== this.#sessionToken || attempt !== this.#turnAttempt || !this.#active) {
-      if (started.status === "recording") await this.#safeDiscard();
+    if (this.#startingTurnAttempt === attempt) {
+      this.#startingTurnAttempt = undefined;
+    }
+    const earlyFinished = this.#earlyFinishAttempt === attempt;
+    if (earlyFinished) {
+      this.#earlyFinishAttempt = undefined;
+    }
+
+    if (
+      token !== this.#sessionToken ||
+      attempt !== this.#turnAttempt ||
+      !this.#active ||
+      this.#muted ||
+      this.#pendingDecisions > 0
+    ) {
+      if (started.status === "recording") {
+        await this.#forceDiscard();
+      } else {
+        this.#recorderOwned = false;
+      }
       return;
     }
     if (started.status !== "recording") {
+      this.#recorderOwned = false;
       this.#notice =
         started.status === "denied"
           ? "Allow microphone access in Settings to talk."
           : "Could not start the microphone.";
+      this.#phase = "idle";
+      this.#emit();
+      return;
+    }
+    if (earlyFinished) {
+      await this.#forceDiscard();
+      this.#notice = "Hold a moment longer to record a turn.";
       this.#phase = "idle";
       this.#emit();
       return;
@@ -297,7 +347,12 @@ export class MobileVoiceCall {
 
   /** Ends recording, uploads the bounded clip to the paired host, and submits once. */
   async finishTurn(): Promise<void> {
-    if (!this.#active || this.#phase !== "listening") return;
+    if (!this.#active) return;
+    if (this.#startingTurnAttempt !== undefined && this.#phase !== "listening") {
+      this.#earlyFinishAttempt = this.#startingTurnAttempt;
+      return;
+    }
+    if (this.#phase !== "listening") return;
     const token = this.#sessionToken;
     const attempt = this.#turnAttempt;
     this.#clearTimer();
@@ -348,9 +403,37 @@ export class MobileVoiceCall {
         return;
       }
 
-      const utteranceId = `mob-utt-${String(token)}-${String(attempt)}`;
+      this.#utteranceCounter += 1;
+      const utteranceId = this.#options.createUtteranceId
+        ? this.#options.createUtteranceId()
+        : defaultCreateUtteranceId(this.#utteranceCounter);
       if (!this.#dedupe.claim(utteranceId, utteranceId)) {
         this.#phase = "working";
+        return;
+      }
+
+      this.#notice = "Sending to agent…";
+      this.#emit();
+      let submitResult: MobileVoiceCallSubmitResult | void;
+      try {
+        submitResult = await this.#options.submitTurn(utteranceId, decision.normalizedText);
+      } catch {
+        if (token !== this.#sessionToken || attempt !== this.#turnAttempt || !this.#active) return;
+        this.#notice = "Could not send that spoken turn.";
+        this.#phase = this.#muted ? "muted" : this.#pendingDecisions > 0 ? "needs-you" : "idle";
+        return;
+      }
+      if (token !== this.#sessionToken || attempt !== this.#turnAttempt || !this.#active) return;
+
+      if (submitResult !== undefined && submitResult.status !== "queued") {
+        this.#notice =
+          submitResult.message ??
+          (submitResult.status === "unreachable"
+            ? "Could not reach your paired computer to send that turn."
+            : submitResult.status === "withdrawn"
+              ? "Spoken turn was withdrawn before sending."
+              : "Could not send that spoken turn.");
+        this.#phase = this.#muted ? "muted" : this.#pendingDecisions > 0 ? "needs-you" : "idle";
         return;
       }
 
@@ -360,8 +443,6 @@ export class MobileVoiceCall {
       ];
       this.#phase = "working";
       this.#notice = "Sent to agent…";
-      this.#emit();
-      await this.#options.submitTurn(utteranceId, decision.normalizedText);
     } catch {
       if (token !== this.#sessionToken || attempt !== this.#turnAttempt) return;
       this.#notice = "Could not transcribe that turn.";
@@ -478,6 +559,8 @@ export class MobileVoiceCall {
   async endCall(notice?: string): Promise<void> {
     this.#sessionToken += 1;
     this.#turnAttempt += 1;
+    this.#startingTurnAttempt = undefined;
+    this.#earlyFinishAttempt = undefined;
     this.#active = false;
     this.#muted = false;
     this.#clearTimer();
@@ -508,12 +591,18 @@ export class MobileVoiceCall {
 
   async #releaseCaptureOnly(): Promise<void> {
     this.#turnAttempt += 1;
+    this.#startingTurnAttempt = undefined;
+    this.#earlyFinishAttempt = undefined;
     this.#clearTimer();
     await this.#safeDiscard();
   }
 
   async #safeDiscard(): Promise<void> {
     if (!this.#recorderOwned) return;
+    await this.#forceDiscard();
+  }
+
+  async #forceDiscard(): Promise<void> {
     this.#recorderOwned = false;
     try {
       await this.#options.recorder.discard();
@@ -530,6 +619,15 @@ export class MobileVoiceCall {
   #emit(): void {
     this.#options.onChange(this.view());
   }
+}
+
+function defaultCreateUtteranceId(counter: number): string {
+  const randomUuid = globalThis.crypto?.randomUUID?.();
+  if (typeof randomUuid === "string" && randomUuid.length > 0) {
+    return `mob-utt-${randomUuid}`;
+  }
+  const suffix = Math.random().toString(36).slice(2, 10);
+  return `mob-utt-${Date.now().toString(36)}-${String(counter)}-${suffix}`;
 }
 
 function defaultStartTimer(ms: number, fire: () => void): () => void {
