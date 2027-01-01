@@ -41,6 +41,7 @@ import { watchHomeGround } from "../homeGround";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
 import {
+  HOME_SECTION_ROWS,
   HomeNote,
   HomeSection,
   homeSectionState,
@@ -767,13 +768,13 @@ function useSectionArrange(
 
 /**
  * When each answer came that a failed read has left standing, for the reads that
- * are no fetch of the page's: the period's counts, and the rows the host's board
- * has filled in, which is read again as threads change.
+ * are no fetch of the page's: the period's counts, and the rows drawn here that the
+ * host's board has filled in, which is read again as threads change.
  */
 function keptIn(reading: HomeWidgetReading): ReadonlyArray<number> {
-  return reading.status === "ready"
-    ? [reading, ...reading.rows].flatMap(({ keptFrom }) => keptFrom ?? [])
-    : [];
+  if (reading.status !== "ready") return [];
+  const drawn = reading.rows.slice(0, HOME_SECTION_ROWS);
+  return [reading, ...drawn].flatMap(({ keptFrom }) => keptFrom ?? []);
 }
 
 /**

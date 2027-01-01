@@ -73,12 +73,14 @@ function sectionOf(widget: string): HTMLElement {
 
 const WEEK = { sharedRange: { kind: "this-week" }, source: "github", pins: [] } as const;
 
-/** A finished thread, and the host's board once it has read it. */
-function finishedOnBoard(): HomeReadSources {
+/** A finished thread the host's board has read, under `texts` newer ones it never lists. */
+function finishedOnBoard(texts = 0): HomeReadSources {
   const card = codeBoardCard("01", "Task 1");
   const { board, finished } = homeSources();
+  const newer = Array.from({ length: texts }, (_, index) => listedThread(index, {}, "chat"));
+  const read = listedThread(texts + 1, { threadId: String(card.threadId), title: "Task 1" });
   return homeSources({
-    finished: { ...finished, threads: [listedThread(1, { threadId: String(card.threadId) })] },
+    finished: { ...finished, threads: [...newer, read] },
     board: { ...board, entries: [boardEntry(card)], readAt: Date.now() },
   });
 }
@@ -465,8 +467,11 @@ describe("the Home page", () => {
     });
   });
 
-  it("says it too when the host's board stops answering under rows it filled in", async () => {
-    const finished = finishedOnBoard();
+  it.each([
+    ["the first", 0],
+    ["the last drawn", 4],
+  ])("says it too when the host's board stops answering and %s row is its", async (_, texts) => {
+    const finished = finishedOnBoard(texts);
     const home = (status: "ready" | "failed") =>
       homePage({ sources: { ...finished, board: { ...finished.board, status } } });
     const { rerender } = render(home("ready"));
@@ -514,6 +519,7 @@ describe("the Home page", () => {
         finished: { ...homeSources().finished, threads: [listedThread(1, {}, "chat")] },
       }),
     ],
+    ["its one row is past the five that are drawn", finishedOnBoard(5)],
   ])("says nothing of a board that fails with no rows of it on the page: %s", async (_, quiet) => {
     const home = (status: "ready" | "failed") =>
       homePage({ sources: { ...quiet, board: { ...quiet.board, status } } });
