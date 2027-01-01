@@ -1213,9 +1213,12 @@ column, a section lands beside it on the same line, and the accent marks that
 edge. Over the middle it takes its place, at its own width, and the accent goes
 round it. Where the lines close up so that it will stand elsewhere, the accent
 marks the edge it will stand by instead: of the section beside it, or the one
-over or under it. The room a line leaves at its end counts as the right side of
-the last section on it, also for one dropped at the column's end. Who gets which
-width:
+over or under it. Where the pointer is over no section, the nearest one on that
+line counts: in the page's margins, between two sections, in the space over a
+line, and in the room a line leaves at its end, which is the right side of the
+last section on it, also for one dropped at the column's end where it fits. Under
+the last line the column ends. Outside the columns nothing is marked, and letting
+go does nothing. Who gets which width:
 
 - Two that share a line already only change places.
 - Where the line has room, the one dropped takes it, no wider than it was unless
@@ -1230,7 +1233,7 @@ The lines are shared as the page will draw them, so what is marked is what
 happens, also for a section let go between two lines, and for the last one out of
 the side column, which leaves its room to the main one.
 A page that draws one section to a line offers no sides, and a drag straight up
-or down only changes the order, since the grip stands at a section's left edge.
+or down only changes the order, since the grip hangs before a section's left edge.
 
 **From one column to the other.** A section from the side column is a quarter in
 the main one, about the size it had, whether by the menu or by a drop on a

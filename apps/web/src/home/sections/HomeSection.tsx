@@ -221,8 +221,6 @@ export function HomeSection(props: HomeSectionProps) {
             "data-dragging": arrange.drag.dragging ? "true" : undefined,
             "data-drop-target": arrange.drag.target,
             onDragStart: arrange.drag.onDragStart,
-            onDragOver: arrange.drag.onDragOver,
-            onDrop: arrange.drag.onDrop,
             onDragEnd: arrange.drag.onDragEnd,
           })}
     >

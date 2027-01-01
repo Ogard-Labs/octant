@@ -13,6 +13,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
+import type { HomeDropMark } from "@octant/domain";
 import { homeSectionColumn, homeSectionsOf } from "@octant/domain/home-sections";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -1428,6 +1429,26 @@ describe("Home's stylesheet", () => {
     expect(limits("home-page", "--oct-home-line-alone")).toEqual([680, 1120]);
     const alone = [...surface.matchAll(/--oct-home-line-alone:\s*(\d)/g)].map(([, count]) => count);
     expect(alone).toEqual(["1", "2", "4"]);
+  });
+
+  it("draws a line for every place a section can land, and takes a drop in the page's margins", () => {
+    const arrange = readFileSync(resolve(import.meta.dirname, "home-arrange.css"), "utf8");
+    const edges = {
+      place: "border-width",
+      before: "border-inline-start-width",
+      after: "border-inline-end-width",
+      above: "border-block-start-width",
+      below: "border-block-end-width",
+    } satisfies Record<Exclude<HomeDropMark["at"], "end">, string>;
+    for (const [at, edge] of Object.entries(edges)) {
+      const line = rule(`.home-section[data-drop-target="${at}"]::after`, arrange);
+      expect(line).toMatch(new RegExp(`\\s${edge}: 2px;`));
+    }
+    expect(rule('.home-columns__end[data-drop-target="true"]', arrange)).toMatch(/outline: 2px/);
+    // The grip hangs there, so a drag straight down by it never leaves the columns.
+    expect(rule(".home-columns:has(.home-columns__end)", arrange)).toMatch(
+      /margin-inline: calc\(var\(--oct-surface-gutter\) \* -1\)[^;]*;\s*padding-inline: var\(--oct-surface-gutter\)/,
+    );
   });
 
   it("draws a section as one slim heading bar over plain rows, never as a card", () => {

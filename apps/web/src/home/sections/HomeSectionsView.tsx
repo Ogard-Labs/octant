@@ -35,7 +35,7 @@ import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
-import { HomeColumns, type HomeMainPart } from "../HomeColumns";
+import { HomeColumns, type HomeColumnsDrag, type HomeMainPart } from "../HomeColumns";
 import { watchHomeGround } from "../homeGround";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
@@ -494,7 +494,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                       column={column}
                       empty={drawn.length === 0}
                       key={id}
-                      {...arrangeOf.columnEnd(column)}
+                      target={arrangeOf.marksEnd(column)}
                     />
                   ),
                 },
@@ -517,7 +517,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               empty={answered ? <HomeNothing /> : undefined}
               main={last === main ? [...main, ...toConnect] : main}
               side={(last === side ? [...side, ...toConnect] : side).map(({ node }) => node)}
-              {...arrangeOf.ground}
+              drag={arrangeOf.drag}
               watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>
@@ -537,23 +537,17 @@ export function HomeSectionsView(props: HomeSectionsProps) {
   );
 }
 
-interface ColumnEndDrop {
-  readonly target: boolean;
-  readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
-  readonly onDrop: (event: DragEvent<HTMLElement>) => void;
-}
-
 /** The room under a column's last section, where one dropped goes to its end. */
-function HomeColumnEnd(
-  props: ColumnEndDrop & { readonly column: HomeSectionColumn; readonly empty: boolean },
-) {
+function HomeColumnEnd(props: {
+  readonly column: HomeSectionColumn;
+  readonly empty: boolean;
+  readonly target: boolean;
+}) {
   return (
     <div
       className="home-columns__end"
       data-drop-target={props.target ? "true" : undefined}
       data-empty={props.empty ? "" : undefined}
-      onDragOver={props.onDragOver}
-      onDrop={props.onDrop}
     >
       {props.empty
         ? props.column === "main"
@@ -566,17 +560,12 @@ function HomeColumnEnd(
 
 interface SectionArranger {
   (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined;
-  readonly columnEnd: (column: HomeSectionColumn) => ColumnEndDrop;
-  /**
-   * The main column's own ground. The room a line leaves at its end takes one
-   * beside the last on it, and between the lines the last mark stands.
-   */
-  readonly ground?: Omit<ColumnEndDrop, "target">;
+  /** Whether the section in hand would land at this column's end. */
+  readonly marksEnd: (column: HomeSectionColumn) => boolean;
+  readonly drag?: HomeColumnsDrag;
 }
 
-const NOT_ARRANGING: SectionArranger = Object.assign(() => undefined, {
-  columnEnd: () => ({ target: false, onDragOver: () => undefined, onDrop: () => undefined }),
-});
+const NOT_ARRANGING: SectionArranger = Object.assign(() => undefined, { marksEnd: () => false });
 
 /** What is being dragged, and where across the page it was picked up. */
 interface SectionInHand {
@@ -586,35 +575,58 @@ interface SectionInHand {
 
 /**
  * How far to the side a drag goes before a section's left or right part means
- * beside it. The grip stands at a section's left edge, so a drag straight down
+ * beside it. The grip hangs before a section's left edge, so a drag straight down
  * by it, which only changes the order, would stand every section beside another.
  */
 const STRAIGHT = 24;
 
-/** The part of a section the pointer is over: its two outer thirds are its sides. */
-function partUnder(event: DragEvent<HTMLElement>, hand: SectionInHand): HomeDropPart {
-  if (Math.abs(event.clientX - hand.from) < STRAIGHT) return "middle";
-  const { left, width } = event.currentTarget.getBoundingClientRect();
-  const along = (event.clientX - left) / width;
+/** The one the pointer is over or least outside of, by what `far` makes of its box. */
+function nearest(
+  elements: ReadonlyArray<HTMLElement>,
+  far: (box: DOMRect) => number,
+): HTMLElement | undefined {
+  const measured = elements.map((element) => far(element.getBoundingClientRect()));
+  return elements[measured.indexOf(Math.min(...measured))];
+}
+
+/**
+ * What the pointer is by over Home's columns: a section, or the end of a column,
+ * which stands after its last one. It is the nearest on the line the pointer is
+ * on, so the page's margins, the room a line leaves and the space over a line
+ * all count to one of them. Under the last line the column ends.
+ */
+function heldBy(event: DragEvent<HTMLElement>): HTMLElement | undefined {
+  const { clientX: x, clientY: y, currentTarget } = event;
+  const along = (box: DOMRect) => Math.max(box.left - x, x - box.right, 0);
+  const within = (element: HTMLElement | undefined, selector: string) => [
+    ...(element?.querySelectorAll<HTMLElement>(selector) ?? []),
+  ];
+  const column = nearest(
+    within(currentTarget, ".home-columns__main, .home-columns__side"),
+    (box) => along(box) + Math.max(box.top - y, y - box.bottom, 0),
+  );
+  const places = within(column, ".home-section[data-widget], .home-columns__end");
+  const ahead = places.filter((place) => place.getBoundingClientRect().bottom >= y);
+  const foot = ahead[0]?.getBoundingClientRect().bottom ?? 0;
+  const line = ahead.filter((place) => place.getBoundingClientRect().top < foot);
+  return nearest(line, along) ?? places.at(-1);
+}
+
+/** The part of a section the pointer is over: its two outer thirds are its sides, with the room beside them. */
+function partUnder(
+  { clientX }: DragEvent<HTMLElement>,
+  section: HTMLElement,
+  hand: SectionInHand,
+): HomeDropPart {
+  if (Math.abs(clientX - hand.from) < STRAIGHT) return "middle";
+  const { left, width } = section.getBoundingClientRect();
+  const along = (clientX - left) / width;
   return along < 1 / 3 ? "start" : along > 2 / 3 ? "end" : "middle";
 }
 
 /** The narrowest a line of so many sections draws. */
 function narrowestOf(holds: number): HomeNarrowestWidth {
   return holds === 1 ? "full" : holds === 2 ? "half" : "quarter";
-}
-
-/**
- * The section whose line has the room the pointer is over, to the right of it. A
- * page that draws one section to a line has no such room.
- */
-function besideRoom(event: DragEvent<HTMLElement>): HTMLElement | undefined {
-  const left = [...event.currentTarget.children].filter((part) => {
-    const box = part.getBoundingClientRect();
-    return box.top <= event.clientY && box.bottom >= event.clientY && box.right <= event.clientX;
-  });
-  const section = left.at(-1)?.querySelector<HTMLElement>(".home-section[data-widget]");
-  return section == null || homeLineHolds(section) === 1 ? undefined : section;
 }
 
 /**
@@ -629,8 +641,6 @@ function useSectionArrange(
 ): SectionArranger {
   const [dragging, setDragging] = useState<SectionInHand | undefined>(undefined);
   const [target, setTarget] = useState<HomeDropMark | undefined>(undefined);
-  /** What letting go does where the mark stands, also over the ground between the lines. */
-  const marked = useRef<HomeSectionDrop | undefined>(undefined);
   const focusNext = useRef<string | null | undefined>(undefined);
   useLayoutEffect(() => {
     const next = focusNext.current;
@@ -649,53 +659,43 @@ function useSectionArrange(
     setDragging(undefined);
     setTarget(undefined);
   };
-  /** Marks where the section in hand would land, or drops it there. */
-  const held = (
+  const inColumn = (column: HomeSectionColumn) =>
+    sections.filter((section) => section.column === column);
+  const landing = (
     event: DragEvent<HTMLElement>,
-    find: (hand: SectionInHand) => HomeSectionDrop | undefined,
-  ) => {
+    hand: SectionInHand,
+  ): HomeSectionDrop | undefined => {
+    const place = heldBy(event);
+    if (place === undefined) return undefined;
+    // What stands in a line says how many it holds: the column around it does not know.
+    const now = homeLineHolds(place);
+    // The last one out of the side column leaves its room to the main one.
+    const alone = inColumn("side").every(({ id }) => id === hand.id);
+    const after = alone ? homeLineHolds(place, true) : now;
+    const id = place.dataset.widget;
+    if (id === undefined) {
+      const column = place.closest(".home-columns__side") === null ? "main" : "side";
+      return dropHomeSectionAtEnd(sections, hand.id, column, narrowestOf(after));
+    }
+    // A page that draws one section to a line has nowhere to stand beside.
+    const part = after === 1 ? "middle" : partUnder(event, place, hand);
+    return dropHomeSection(sections, hand.id, { id, part }, narrowestOf(after), narrowestOf(now));
+  };
+  /** Marks where the section in hand would land, or drops it there. */
+  const held = (event: DragEvent<HTMLElement>) => {
     // Only a section of this page is taken here; text or a file dragged over
     // Home is not a move.
     if (dragging === undefined) return;
     event.preventDefault();
-    const found = find(dragging);
+    const found = landing(event, dragging);
     if (event.type === "drop") {
       settle();
       if (found !== undefined) arranging.onArrange(found.sections);
       return;
     }
     event.dataTransfer.dropEffect = "move";
-    marked.current = found;
-    if (target?.by !== found?.mark.by || target?.at !== found?.mark.at) setTarget(found?.mark);
-  };
-  const inColumn = (column: HomeSectionColumn) =>
-    sections.filter((section) => section.column === column);
-  /** How many a line holds where this stands, now and once the one in hand is let go in the main column. */
-  const lineHolds = (within: HTMLElement, hand: SectionInHand) => {
-    const now = homeLineHolds(within);
-    // The last one out of the side column leaves its room to the main one.
-    const alone = inColumn("side").every(({ id }) => id === hand.id);
-    return { now, after: alone ? homeLineHolds(within, true) : now };
-  };
-  /** `section` says how many its line holds: the column around it does not know. */
-  const heldOn = (
-    event: DragEvent<HTMLElement>,
-    section: HTMLElement,
-    id: string,
-    part: HomeDropPart | undefined,
-  ) =>
-    held(event, (hand) => {
-      const { now, after } = lineHolds(section, hand);
-      // A page that draws one section to a line has nowhere to stand beside.
-      const on = { id, part: after === 1 ? "middle" : (part ?? partUnder(event, hand)) } as const;
-      return dropHomeSection(sections, hand.id, on, narrowestOf(after), narrowestOf(now));
-    });
-  const onGround = (event: DragEvent<HTMLElement>) => {
-    if (event.target !== event.currentTarget) return;
-    const section = besideRoom(event);
-    const id = section?.dataset.widget;
-    if (section !== undefined && id !== undefined) heldOn(event, section, id, "end");
-    else if (target !== undefined) held(event, () => marked.current);
+    const mark = found?.mark;
+    setTarget((marked) => (marked?.by === mark?.by && marked?.at === mark?.at ? marked : mark));
   };
   return Object.assign(
     (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined => {
@@ -708,8 +708,6 @@ function useSectionArrange(
         focusNext.current = id;
         arranging.onArrange(moveHomeSection(sections, id, to));
       };
-      const onThis = (event: DragEvent<HTMLElement>) =>
-        heldOn(event, event.currentTarget, id, undefined);
       return {
         column,
         width:
@@ -739,30 +737,21 @@ function useSectionArrange(
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("text/plain", id);
           },
-          onDragOver: onThis,
-          onDrop: onThis,
           onDragEnd: settle,
         },
       };
     },
     {
-      columnEnd: (column: HomeSectionColumn): ColumnEndDrop => {
-        const onEnd = (event: DragEvent<HTMLElement>) =>
-          held(event, (hand) =>
-            dropHomeSectionAtEnd(
-              sections,
-              hand.id,
-              column,
-              narrowestOf(lineHolds(event.currentTarget, hand).after),
-            ),
-          );
-        return {
-          target: target?.at === "end" && target.by === column,
-          onDragOver: onEnd,
-          onDrop: onEnd,
-        };
+      marksEnd: (column: HomeSectionColumn) => target?.at === "end" && target.by === column,
+      drag: {
+        onDragOver: held,
+        onDrop: held,
+        // Outside the columns letting go does nothing, so nothing is marked there.
+        onDragLeave: (event: DragEvent<HTMLElement>) => {
+          const into = event.relatedTarget as Node | null;
+          if (!event.currentTarget.contains(into)) setTarget(undefined);
+        },
       },
-      ground: { onDragOver: onGround, onDrop: onGround },
     },
   );
 }

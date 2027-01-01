@@ -49,14 +49,12 @@ export interface HomeSectionWidthChoice {
   readonly onChange: (next: HomeSectionWidth) => void;
 }
 
-/** A section is picked up whole and dropped on the place of another, in either column, or beside it. */
+/** A section is picked up whole; the columns as one decide where it lands. */
 export interface HomeSectionDrag {
   readonly dragging: boolean;
   /** Where the one picked up would land by this one: on a side of it, over or under it, or in its place. */
   readonly target: Exclude<HomeDropMark["at"], "end"> | undefined;
   readonly onDragStart: (event: DragEvent<HTMLElement>) => void;
-  readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
-  readonly onDrop: (event: DragEvent<HTMLElement>) => void;
   readonly onDragEnd: () => void;
 }
 

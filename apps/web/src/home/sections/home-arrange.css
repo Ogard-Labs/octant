@@ -90,6 +90,13 @@
   outline-offset: var(--oct-space-1);
 }
 
+/* The grip hangs in the page's margin, and a drag straight down by it stays
+   there, so the margins take a drop as the columns do. */
+.home-columns:has(.home-columns__end) {
+  margin-inline: calc(var(--oct-surface-gutter) * -1) calc(var(--oct-surface-row-out) * -1);
+  padding-inline: var(--oct-surface-gutter) var(--oct-surface-row-out);
+}
+
 /* The room under a column's last section takes one dropped at its end, and an
    empty column says what goes there. */
 .home-columns__end {

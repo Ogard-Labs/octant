@@ -1,5 +1,5 @@
 import type { HomeSectionWidth } from "@octant/contracts/shell";
-import { useLayoutEffect, useRef, type DragEventHandler, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type DOMAttributes, type ReactNode } from "react";
 import { useBehindSettings } from "../shell/SettingsStage";
 
 /** What stands at one place in the main column: a section, and a line that says what it lacks. */
@@ -9,6 +9,12 @@ export interface HomeMainPart {
   readonly width?: HomeSectionWidth | undefined;
   readonly node: ReactNode;
 }
+
+/** A section dragged over the two columns and the page's margins beside them. */
+export type HomeColumnsDrag = Pick<
+  DOMAttributes<HTMLElement>,
+  "onDragLeave" | "onDragOver" | "onDrop"
+>;
 
 /**
  * Home's sections in their two columns, the side one under the main one where
@@ -25,9 +31,8 @@ export function HomeColumns(props: {
    * stylesheet have nothing to do.
    */
   readonly watchGround?: ((columns: HTMLElement) => () => void) | undefined;
-  /** While Home is arranged, a drag over the main column, in the room its lines leave too. */
-  readonly onDragOver?: DragEventHandler<HTMLElement> | undefined;
-  readonly onDrop?: DragEventHandler<HTMLElement> | undefined;
+  /** Present while Home is arranged. */
+  readonly drag?: HomeColumnsDrag | undefined;
   /** What a quiet page with nothing in either column says instead. */
   readonly empty?: ReactNode;
 }) {
@@ -57,9 +62,10 @@ export function HomeColumns(props: {
       data-columns={main.length === 0 ? "side" : side.length === 0 ? "main" : "both"}
       data-quiet={quiet}
       ref={columns}
+      {...props.drag}
     >
       {main.length === 0 ? null : (
-        <div className="home-columns__main" onDragOver={props.onDragOver} onDrop={props.onDrop}>
+        <div className="home-columns__main">
           {main.map(({ id, width, node }) => (
             <div className="home-columns__part" data-width={width} key={id}>
               {node}

@@ -575,6 +575,10 @@ async function openGallery(user: ReturnType<typeof userEvent.setup>): Promise<HT
 }
 
 describe("arranging Home", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("arranges the same page, with every section standing, and leaves by Done", async () => {
     const { user } = renderArranging();
     expect(sectionOrder()).toEqual([]);
@@ -647,118 +651,44 @@ describe("arranging Home", () => {
     );
   });
 
-  it("moves a section to the place of the one it is dropped on, in either column, or to a column's end", async () => {
-    const { onCustomizationChange, user } = renderArranging();
-    await customize(user);
-    const dataTransfer = { setData: vi.fn(), getData: () => "", effectAllowed: "", dropEffect: "" };
-    const drag = (from: string, onto: HTMLElement) => {
-      fireEvent.dragStart(sectionOf(from), { dataTransfer });
-      fireEvent.dragOver(onto, { dataTransfer });
-      fireEvent.drop(onto, { dataTransfer });
-    };
-
-    drag("activity", sectionOf("recent-work"));
-    expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "activity", column: "main", width: "quarter" },
-      { id: "recent-work", column: "main", width: "full" },
-      { id: "new-issues", column: "main", width: "full" },
-    ]);
-
-    const emptySide = screen.getByText("The side column is empty. Move a section here.");
-    drag("recent-work", emptySide);
-    expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "activity", column: "main", width: "quarter" },
-      { id: "new-issues", column: "main", width: "full" },
-      { id: "recent-work", column: "side" },
-    ]);
-  });
-
-  /** Gives every part of the page a box: the sections 1000px wide, the lines 100px high. */
-  function layOut() {
-    const box = vi.spyOn(Element.prototype, "getBoundingClientRect");
-    box.mockImplementation(function (this: Element) {
-      const parts = [...document.querySelectorAll(".home-columns__main > *")];
-      const line = parts.findIndex((part) => part === this || part.contains(this));
-      const width = this.matches(".home-columns__main") ? 2000 : 1000;
-      return DOMRect.fromRect({ x: 0, y: line * 100, width, height: 100 });
-    });
-    return box;
-  }
-
-  /** Drags a section by its grip, at the page's left edge, to a place across the page. */
-  function dragTo(from: string, onto: HTMLElement, clientX: number, clientY = 0) {
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
-    const event = (type: string, x: number) => {
-      const made = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY });
-      return Object.assign(made, { dataTransfer });
-    };
-    fireEvent(sectionOf(from), event("dragstart", 0));
-    fireEvent(onto, event("dragover", clientX));
-    const marked = document.querySelector<HTMLElement>("[data-drop-target]");
-    const mark = `${marked?.dataset.widget ?? "nothing"} ${marked?.dataset.dropTarget ?? ""}`;
-    fireEvent(onto, event("drop", clientX));
-    return mark;
-  }
-
-  const widths = (onCustomizationChange: ReturnType<typeof vi.fn>) =>
-    storedSections(onCustomizationChange)
-      ?.map(({ id, width }) => `${id}:${width ?? "side"}`)
-      .join(" ");
-
-  it("stands a section beside the one it is held over the side of, and marks that side", async () => {
-    const { onCustomizationChange, user } = renderArranging();
-    await customize(user);
-    const box = layOut();
-
-    expect(dragTo("activity", sectionOf("recent-work"), 950)).toBe("recent-work after");
-    expect(widths(onCustomizationChange)).toBe("recent-work:half activity:half new-issues:full");
-    expect(document.querySelector("[data-drop-target]")).toBeNull();
-    expect(dragTo("new-issues", sectionOf("recent-work"), 50)).toBe("recent-work before");
-    expect(widths(onCustomizationChange)).toBe(
-      "new-issues:quarter recent-work:quarter activity:half",
-    );
-    // The middle is that section's place, at the width the moved one has.
-    expect(dragTo("activity", sectionOf("new-issues"), 500)).toBe("new-issues place");
-    expect(widths(onCustomizationChange)).toBe(
-      "activity:half new-issues:quarter recent-work:quarter",
-    );
-    box.mockRestore();
-  });
-
-  it("only changes the order for a drag straight down by the grip, which stands at the left edge", async () => {
-    const { onCustomizationChange, user } = renderArranging();
-    await customize(user);
-    const box = layOut();
-    expect(dragTo("recent-work", sectionOf("new-issues"), 10)).toBe("new-issues place");
-    expect(widths(onCustomizationChange)).toBe("new-issues:full recent-work:full activity:side");
-    box.mockRestore();
-  });
-
-  it("takes a section into the room a line leaves at its end", async () => {
-    const { onCustomizationChange, user } = renderArranging({
-      customization: {
-        ...UNARRANGED,
-        sections: [
-          { id: "recent-work", column: "main", width: "half" },
-          { id: "new-issues", column: "main", width: "full" },
-        ],
-      },
-    });
-    await customize(user);
-    const box = layOut();
-    const main = document.querySelector<HTMLElement>(".home-columns__main") as HTMLElement;
-    expect(dragTo("new-issues", main, 1500, 50)).toBe("recent-work after");
-    expect(widths(onCustomizationChange)).toBe("recent-work:half new-issues:half");
-    box.mockRestore();
-  });
+  type Place = readonly [x: number, y: number];
 
   /**
-   * Says how many sections a line holds where the sections stand, as the stylesheet does for them
-   * alone, and how many it holds once nothing stands beside the main column.
+   * Gives Home the boxes the stylesheet does where a line holds so many sections: four tracks in the
+   * main column, which starts at 100, and the side column from 1700. Lines are 100px high, with 20px
+   * between any two sections. `alone` is what a line holds once nothing stands beside the main
+   * column. An empty side column stands under it, and so does any on the narrowest page, where two
+   * of its sections share a line.
    */
-  function drawToALine(holds: number, alone = holds) {
+  function layOut(holds = 4, alone = holds) {
+    const box = (x: number, y: number, width: number, height: number) =>
+      DOMRect.fromRect({ x, y, width, height });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const column = this.closest(".home-columns__main, .home-columns__side");
+      if (column === null) return box(0, 0, 0, 0);
+      const side = column.matches(".home-columns__side");
+      const empty = document.querySelector(".home-columns__side > [data-empty]") !== null;
+      const under = side && (empty || alone === 1);
+      const [start, top, track] = under ? [100, 1000, 400] : side ? [1700, 0, 100] : [100, 0, 400];
+      if (this === column) return box(start, top, 4 * track, 1000);
+      let at = 0;
+      for (const part of column.querySelectorAll<HTMLElement>(":scope > *")) {
+        const wanted = { half: 2, quarter: 1 }[part.dataset.width ?? ""] ?? 4;
+        const tracks = under ? 2 : side ? 4 : Math.max(wanted, 4 / holds);
+        const along = at % 4;
+        if (along + tracks > 4) at += 4 - along;
+        if (part.contains(this)) {
+          const line = Math.floor(at / 4);
+          return box(start + (at % 4) * track, top + line * 120, tracks * track - 20, 100);
+        }
+        at += tracks;
+      }
+      return box(0, 0, 0, 0);
+    });
     const real = window.getComputedStyle.bind(window);
-    return vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
       const style = real(element, pseudo);
       if (element.closest(".home-columns__part") === null) return style;
       const read = style.getPropertyValue.bind(style);
@@ -771,125 +701,232 @@ describe("arranging Home", () => {
     });
   }
 
-  it("marks the edge a section will stand by where the lines close up, not the place it is held over", async () => {
-    const { onCustomizationChange, user } = renderArranging({
-      customization: {
-        ...UNARRANGED,
-        sections: [
-          { id: "recent-work", column: "main", width: "half" },
-          { id: "needs-you", column: "main", width: "full" },
-          { id: "new-issues", column: "main", width: "half" },
-        ],
+  /** A place over a section, so far along it. */
+  function over(widget: string, along = 0.5): Place {
+    const { left, top, width } = sectionOf(widget).getBoundingClientRect();
+    return [left + width * along, top + 50];
+  }
+
+  /** Where a section's grip hangs: in the margin just before it. */
+  const gripX = (widget: string) => over(widget, 0)[0] - 6;
+
+  const columns = () => document.querySelector(".home-columns") as HTMLElement;
+
+  /** What is marked as the place a section would land. */
+  function marked(): string {
+    const marks = [...document.querySelectorAll<HTMLElement>("[data-drop-target]")].map((part) =>
+      part.matches(".home-columns__end")
+        ? `${part.closest(".home-columns__side") === null ? "main" : "side"} end`
+        : `${part.dataset.widget} ${part.dataset.dropTarget}`,
+    );
+    return marks.join(" and ") || "nothing";
+  }
+
+  /** Picks a section up by its grip and holds it over a place. Returns how to hold it elsewhere, or let go. */
+  function pickUp(widget: string) {
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const send = (type: string, onto: Element, [clientX, clientY]: Place, into?: Element) => {
+      const made = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        relatedTarget: into ?? null,
+      });
+      fireEvent(onto, Object.assign(made, { dataTransfer }));
+    };
+    const onPage = ([x, y]: Place) =>
+      [...document.querySelectorAll(".home-section[data-widget], .home-columns__end")].find(
+        (part) => {
+          const box = part.getBoundingClientRect();
+          return box.left <= x && x <= box.right && box.top <= y && y <= box.bottom;
+        },
+      ) ?? columns();
+    send("dragstart", sectionOf(widget), [gripX(widget), over(widget)[1]]);
+    return {
+      hold: (place: Place) => {
+        send("dragover", onPage(place), place);
+        return marked();
       },
+      leave: (from: Element, into: Element) => send("dragleave", from, [0, 0], into),
+      drop: (place: Place) => send("drop", onPage(place), place),
+    };
+  }
+
+  /** Drags a section by its grip to a place on the page, lets it go, and says what was marked there. */
+  function dragTo(widget: string, place: Place): string {
+    const { hold, drop } = pickUp(widget);
+    const mark = hold(place);
+    drop(place);
+    expect(marked()).toBe("nothing");
+    return mark;
+  }
+
+  const widths = (onCustomizationChange: ReturnType<typeof vi.fn>) =>
+    storedSections(onCustomizationChange)
+      ?.map(({ id, width }) => `${id}:${width ?? "side"}`)
+      .join(" ");
+
+  /** Customize Home with these sections, as "needs-you:half activity:side". */
+  async function arrange(said: string, holds?: number, alone?: number) {
+    const sections = said.split(" ").map((each) => {
+      const [id = "", width] = each.split(":");
+      return width === "side" ? { id, column: "side" } : { id, column: "main", width };
+    }) as HomeSections;
+    const { onCustomizationChange, user } = renderArranging({
+      customization: { ...UNARRANGED, sections },
     });
     await customize(user);
-    const box = layOut();
+    layOut(holds, alone);
+    return () => widths(onCustomizationChange);
+  }
+
+  it("moves a section to the place of the one it is dropped on, in either column, or to a column's end", async () => {
+    const stored = await arrange("recent-work:full new-issues:full activity:side");
+    expect(dragTo("activity", over("recent-work"))).toBe("recent-work place");
+    expect(stored()).toBe("activity:quarter recent-work:full new-issues:full");
+
+    expect(screen.getByText("The side column is empty. Move a section here.")).toBeVisible();
+    expect(dragTo("recent-work", [900, 1050])).toBe("side end");
+    expect(stored()).toBe("activity:quarter new-issues:full recent-work:side");
+    expect(dragTo("activity", over("recent-work"))).toBe("recent-work place");
+    expect(stored()).toBe("new-issues:full activity:side recent-work:side");
+  });
+
+  it("stands a section beside the one it is held over the side of, and marks that side", async () => {
+    const stored = await arrange("recent-work:full new-issues:full activity:side");
+    expect(dragTo("activity", over("recent-work", 0.95))).toBe("recent-work after");
+    expect(stored()).toBe("recent-work:half activity:half new-issues:full");
+    expect(dragTo("new-issues", over("recent-work", 0.1))).toBe("recent-work before");
+    expect(stored()).toBe("new-issues:quarter recent-work:quarter activity:half");
+    // The middle is that section's place, at the width the moved one has.
+    expect(dragTo("activity", over("new-issues"))).toBe("new-issues place");
+    expect(stored()).toBe("activity:half new-issues:quarter recent-work:quarter");
+  });
+
+  it("only changes the order for a drag straight down by the grip, which hangs before a section", async () => {
+    const stored = await arrange(
+      "recent-work:half new-issues:half needs-you:half usage:half pull-requests:full",
+    );
+    const down = (from: string, to: string): Place => [gripX(from), over(to)[1]];
+    // It hangs in the page's margin, or between two on a line.
+    expect(dragTo("new-issues", down("new-issues", "usage"))).toBe("usage place");
+    expect(stored()).toBe(
+      "recent-work:half needs-you:half usage:half new-issues:half pull-requests:full",
+    );
+    expect(dragTo("recent-work", down("recent-work", "usage"))).toBe("usage place");
+    expect(stored()).toBe(
+      "needs-you:half usage:half recent-work:half new-issues:half pull-requests:full",
+    );
+  });
+
+  it("makes nothing narrower for one held straight down over the room a line leaves", async () => {
+    const stored = await arrange("recent-work:half new-issues:half needs-you:half");
+    const place: Place = [gripX("new-issues"), over("needs-you")[1]];
+    expect(dragTo("new-issues", place)).toBe("needs-you place");
+    expect(stored()).toBe("recent-work:half needs-you:half new-issues:half");
+  });
+
+  it("takes a section by the nearest one where the pointer is over none", async () => {
+    const stored = await arrange(
+      "recent-work:half new-issues:full needs-you:full activity:side usage:side",
+    );
+    const { hold, drop } = pickUp("activity");
+    // The page's margin, the room a line leaves at its end, and the space over a line.
+    expect(hold([80, 50])).toBe("recent-work before");
+    expect(hold([1500, 50])).toBe("recent-work after");
+    expect(hold([900, 230])).toBe("needs-you place");
+    // Under its last line a column ends, and where the pointer is says which.
+    expect(hold([900, 800])).toBe("main end");
+    expect(hold([1900, 800])).toBe("side end");
+    drop([1900, 800]);
+    expect(stored()).toBe(
+      "recent-work:half new-issues:full needs-you:full usage:side activity:side",
+    );
+  });
+
+  it("has a column's end beside its last section too, where the page is narrow", async () => {
+    const stored = await arrange("recent-work:full new-issues:full activity:side", 1);
+    const { hold, drop } = pickUp("recent-work");
+    expect(hold(over("activity", 0.95))).toBe("activity place");
+    expect(hold([1300, 1050])).toBe("side end");
+    drop([1300, 1050]);
+    expect(stored()).toBe("new-issues:full activity:side recent-work:side");
+  });
+
+  it("takes only a section of its own: no text or file dragged over it", async () => {
+    await arrange("recent-work:full activity:side");
+    expect(fireEvent.dragOver(sectionOf("recent-work"))).toBe(true);
+    expect(fireEvent.drop(sectionOf("recent-work"))).toBe(true);
+    pickUp("activity");
+    expect(fireEvent.dragOver(sectionOf("recent-work"), { dataTransfer: {} })).toBe(false);
+  });
+
+  it("marks nothing once the section is held outside the columns", async () => {
+    await arrange("recent-work:full new-issues:full activity:side");
+    const { hold, leave } = pickUp("activity");
+    expect(hold(over("recent-work"))).toBe("recent-work place");
+    leave(sectionOf("recent-work"), sectionOf("new-issues"));
+    expect(marked()).toBe("recent-work place");
+    leave(sectionOf("recent-work"), pageHeader("Customize Home"));
+    expect(marked()).toBe("nothing");
+    expect(hold(over("recent-work"))).toBe("recent-work place");
+  });
+
+  it("marks the edge a section will stand by where the lines close up, not the place it is held over", async () => {
+    const stored = await arrange("recent-work:half needs-you:full new-issues:half");
     // The line over it has room for a half, which the lines fill first.
-    expect(dragTo("new-issues", sectionOf("needs-you"), 500)).toBe("recent-work after");
-    expect(widths(onCustomizationChange)).toBe("recent-work:half new-issues:half needs-you:full");
+    expect(dragTo("new-issues", over("needs-you"))).toBe("recent-work after");
+    expect(stored()).toBe("recent-work:half new-issues:half needs-you:full");
     // A full line gets one of its own, over the half whose place it was let go on.
-    expect(dragTo("needs-you", sectionOf("new-issues"), 500)).toBe("new-issues above");
-    expect(widths(onCustomizationChange)).toBe("recent-work:half needs-you:full new-issues:half");
+    expect(dragTo("needs-you", over("new-issues"))).toBe("new-issues above");
+    expect(stored()).toBe("recent-work:half needs-you:full new-issues:half");
     // The column's end is beside the last one while its line has room.
-    const end = document.querySelector<HTMLElement>(".home-columns__end") as HTMLElement;
-    expect(dragTo("recent-work", end, 500)).toBe("new-issues after");
-    expect(widths(onCustomizationChange)).toBe("needs-you:full new-issues:half recent-work:half");
-    box.mockRestore();
+    expect(dragTo("recent-work", [900, 800])).toBe("new-issues after");
+    expect(stored()).toBe("needs-you:full new-issues:half recent-work:half");
   });
 
   it.each([
-    ["the last section has left the side column, whose room goes too", ["activity"], "before"],
-    ["a section has left the side column, which has another", ["activity", "usage"], "place"],
-  ])("marks what the page draws once %s", async (_, side, at) => {
-    const { onCustomizationChange, user } = renderArranging({
-      customization: {
-        ...UNARRANGED,
-        sections: [
-          { id: "recent-work", column: "main", width: "quarter" },
-          { id: "new-issues", column: "main", width: "quarter" },
-          ...side.map((id) => ({ id, column: "side" }) as const),
-        ],
-      },
-    });
-    await customize(user);
-    const box = layOut();
+    [
+      "the last section has left the side column, whose room goes too",
+      "activity:side",
+      ["new-issues before", "new-issues after"],
+    ],
+    [
+      "a section has left the side column, which has another",
+      "activity:side usage:side",
+      ["new-issues place", "main end"],
+    ],
+  ])("marks what the page draws once %s", async (_, side, [byAnother, atTheEnd]) => {
     // Two to a line beside the side column, and four without it.
-    const beside = drawToALine(2, 4);
-    expect(dragTo("activity", sectionOf("new-issues"), 500)).toBe(`new-issues ${at}`);
-    expect(widths(onCustomizationChange)).toMatch(
-      /^recent-work:quarter activity:quarter new-issues:quarter/,
-    );
-    beside.mockRestore();
-    box.mockRestore();
+    const stored = await arrange(`recent-work:quarter new-issues:quarter ${side}`, 2, 4);
+    const { hold, drop } = pickUp("activity");
+    expect(hold([900, 800])).toBe(atTheEnd);
+    expect(hold(over("new-issues"))).toBe(byAnother);
+    drop(over("new-issues"));
+    expect(stored()).toMatch(/^recent-work:quarter activity:quarter new-issues:quarter/);
   });
 
-  it("only takes its place where the page draws one to a line, and stays as wide as it was", async () => {
-    const { onCustomizationChange, user } = renderArranging({
-      customization: {
-        ...UNARRANGED,
-        sections: [
-          { id: "recent-work", column: "main", width: "half" },
-          { id: "new-issues", column: "main", width: "full" },
-        ],
-      },
-    });
-    await customize(user);
-    const box = layOut();
-    const one = drawToALine(1);
-    expect(dragTo("new-issues", sectionOf("recent-work"), 950)).toBe("recent-work place");
-    expect(widths(onCustomizationChange)).toBe("new-issues:full recent-work:half");
-    one.mockRestore();
-    box.mockRestore();
+  it("has sides to stand by once that room makes one to a line two", async () => {
+    const stored = await arrange("recent-work:full new-issues:full activity:side", 1, 2);
+    expect(dragTo("activity", over("recent-work", 0.95))).toBe("recent-work after");
+    expect(stored()).toBe("recent-work:half activity:half new-issues:full");
   });
 
-  it("fills that room as the page draws it, two to a line, and leaves it alone at one", async () => {
-    const { onCustomizationChange, user } = renderArranging({
-      customization: {
-        ...UNARRANGED,
-        sections: [
-          { id: "recent-work", column: "main", width: "quarter" },
-          { id: "new-issues", column: "main", width: "full" },
-        ],
-      },
-    });
-    await customize(user);
-    const box = layOut();
-    const main = document.querySelector<HTMLElement>(".home-columns__main") as HTMLElement;
-    const one = drawToALine(1);
-    expect(dragTo("new-issues", main, 1500, 50)).toBe("nothing ");
-    expect(onCustomizationChange).not.toHaveBeenCalled();
-    one.mockRestore();
-
-    // Two quarters are drawn as halves, so what is left there is a half.
-    const two = drawToALine(2);
-    expect(dragTo("new-issues", main, 1500, 50)).toBe("recent-work after");
-    expect(widths(onCustomizationChange)).toBe("recent-work:quarter new-issues:half");
-    two.mockRestore();
-    box.mockRestore();
-  });
-
-  it("does what is marked when a section is let go between two lines", async () => {
-    const { onCustomizationChange, user } = renderArranging();
-    await customize(user);
-    const box = layOut();
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
-    const main = document.querySelector<HTMLElement>(".home-columns__main") as HTMLElement;
-    const send = (onto: HTMLElement, type: string, clientX: number, clientY: number) => {
-      const made = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY });
-      fireEvent(onto, Object.assign(made, { dataTransfer }));
-      return made.defaultPrevented;
-    };
-    send(sectionOf("activity"), "dragstart", 0, 0);
-    // With nothing marked there is nothing to do, and nothing is taken.
-    expect(send(main, "dragover", 500, 950)).toBe(false);
-    send(sectionOf("recent-work"), "dragover", 950, 50);
-    expect(send(main, "dragover", 950, 950)).toBe(true);
-    expect(sectionOf("recent-work").dataset.dropTarget).toBe("after");
-    send(main, "drop", 950, 950);
-    expect(widths(onCustomizationChange)).toBe("recent-work:half activity:half new-issues:full");
-    expect(document.querySelector("[data-drop-target]")).toBeNull();
-    box.mockRestore();
-  });
+  it.each([
+    // A quarter is drawn as a half there, so what is left is a half.
+    [2, 1.5, "recent-work after", "recent-work:quarter new-issues:half"],
+    // One to a line has nothing beside it, and stays as wide as it was.
+    [1, 0.95, "recent-work place", "new-issues:full recent-work:quarter"],
+    [1, 1.01, "recent-work place", "new-issues:full recent-work:quarter"],
+  ])(
+    "takes the room a line leaves as the page draws it, at %i to a line",
+    async (holds, along, mark, after) => {
+      const stored = await arrange("recent-work:quarter new-issues:full", holds);
+      expect(dragTo("new-issues", over("recent-work", along))).toBe(mark);
+      expect(stored()).toBe(after);
+    },
+  );
 
   it("chooses a section's width on its bar, by keyboard, and keeps the focus there", async () => {
     const { onCustomizationChange, user } = renderArranging();
