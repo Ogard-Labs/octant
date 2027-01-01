@@ -40,7 +40,7 @@ export const THREAD_MOVE_REQUEST_ROUTES = {
 const MAX_BODY_BYTES = 4_096;
 
 export interface ThreadMoveRequestRouteOptions {
-  readonly received?: (windowId: WindowId) => ReceivedMoves;
+  readonly received?: () => ReceivedMoves;
   readonly requestMove?: (thread: MovedThreadReference, deviceId: string) => boolean;
   readonly transfer?: Pick<PersonalThreadMoves, "command">;
   readonly phones?: Pick<
@@ -153,7 +153,7 @@ export function createThreadMoveRequestRouteHandler(options: ThreadMoveRequestRo
             origin,
           );
         if (url.search) return respond({ error: "Received threads take no scope." }, 400, origin);
-        return respond(options.received(context.scopeId), 200, origin);
+        return respond(options.received(), 200, origin);
       }
       if (transfer) {
         // A window here, or a device this host's person paired directly at

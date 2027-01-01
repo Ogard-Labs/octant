@@ -2559,11 +2559,12 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       repositoryBootstrapRoutes,
       repositoryBootstrapService,
       isCodeProviderModelAllowed,
-      // The host-owned repository scope a Code Home activity read may draw
-      // from: connected repositories of Projects the window admits now.
+      // The repositories Home's activity counts cover: every active Project's.
+      // Only the host's own person reaches that read, and a Project a window
+      // has not opened is as much theirs as the one it has.
       listActivityRepositories: async (windowId: WindowId) =>
         (await projectPullRequestService.listConnectedRepositories(windowId)).filter((repository) =>
-          canAccessCheckoutProject(windowId, repository.projectId),
+          codeProjectAccess.hasActiveCheckoutProject(repository.projectId),
         ),
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,

@@ -11,13 +11,12 @@ import {
   type UsagePurgeResult,
   type UsageQueryResponse,
   type UsageRecord,
-  type WindowId,
 } from "@octant/contracts";
 import { isLoopbackHostname } from "./shellRoutes";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { principalActsAsHostPerson } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
-import type { UsageProjectScope } from "./usageProjectScope";
+import { isOutsideUsageScope, type UsageProjectScope, type UsageReader } from "./usageProjectScope";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import {
   queryUsageRecords,
@@ -58,17 +57,16 @@ export interface UsageRouteDependencies {
   readonly connection: SqliteConnection;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * Resolve which Projects the authenticated window may read usage for.
+   * Resolve which Projects the authenticated reader may read usage for.
    *
-   * A window capability proves the caller is a live renderer of this host; it
-   * says nothing about which Project that renderer is in. The query and the
-   * export both name providers, models, threads, and token counts, and the
-   * export serializes that detail in bulk, so without this an empty request
-   * from any valid capability — including one forwarded by a remote client —
-   * would read the host-wide ledger. Required rather than optional: a host that
-   * cannot resolve the window's scope must not serve usage at all.
+   * The query and the export both name providers, models, threads, and token
+   * counts, and the export serializes that detail in bulk. A device held to a
+   * narrower level and an agent's grant reach this route too, so without this
+   * an empty request from any of them would read the host-wide ledger. Required
+   * rather than optional: a host that cannot resolve the reader's scope must
+   * not serve usage at all.
    */
-  readonly readWindowProjectScope: (windowId: WindowId) => UsageProjectScope;
+  readonly readUsageProjectScope: (reader: UsageReader) => UsageProjectScope;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
   readonly clock?: () => string;
@@ -104,7 +102,7 @@ export function createUsageRouteHandler(dependencies: UsageRouteDependencies) {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
-    let windowId: WindowId;
+    let reader: UsageReader;
     let actsAsHostPerson: boolean;
     let device: { readonly deviceId: string } | undefined;
     try {
@@ -113,7 +111,7 @@ export function createUsageRouteHandler(dependencies: UsageRouteDependencies) {
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
-      windowId = context.scopeId;
+      reader = context;
       actsAsHostPerson = principalActsAsHostPerson(context.principal);
       // The ledger's audit row is the only record of a purge, so it names the
       // device, under the id the journal's actor for that device carries.
@@ -136,7 +134,7 @@ export function createUsageRouteHandler(dependencies: UsageRouteDependencies) {
     if (url.pathname === "/api/usage/diagnostics") {
       let projectScope: UsageProjectScope;
       try {
-        projectScope = dependencies.readWindowProjectScope(windowId);
+        projectScope = dependencies.readUsageProjectScope(reader);
       } catch {
         return failureResponse("Usage is unavailable.", 503, origin);
       }
@@ -145,7 +143,7 @@ export function createUsageRouteHandler(dependencies: UsageRouteDependencies) {
     if (url.pathname === "/api/usage/query" || url.pathname === "/api/usage/export") {
       let projectScope: UsageProjectScope;
       try {
-        projectScope = dependencies.readWindowProjectScope(windowId);
+        projectScope = dependencies.readUsageProjectScope(reader);
       } catch {
         return failureResponse("Usage is unavailable.", 503, origin);
       }
@@ -169,17 +167,6 @@ export function createUsageRouteHandler(dependencies: UsageRouteDependencies) {
   };
 }
 
-/**
- * A Project the window is not in is refused rather than quietly filtered away,
- * so a caller learns its request was denied instead of reading an empty result
- * as if that Project had no usage. An unnamed Project is scoped instead, which
- * is what makes an empty request honest.
- */
-function isOutsideScope(scope: UsageProjectScope, projectId: string | undefined): boolean {
-  if (projectId === undefined) return false;
-  return scope.kind === "unfiled" || !scope.projectIds.includes(projectId);
-}
-
 async function handleQuery(
   request: Request,
   dependencies: UsageRouteDependencies,
@@ -199,7 +186,7 @@ async function handleQuery(
   try {
     const query = decodeUsageQueryRequest(decoded.value);
     const filter = mapFilter(query.filter);
-    if (isOutsideScope(projectScope, filter.projectId)) {
+    if (isOutsideUsageScope(projectScope, filter.projectId)) {
       return failureResponse("Usage query is not authorized for this Project.", 403, origin);
     }
     const limit = query.limit ?? DEFAULT_QUERY_LIMIT;
@@ -266,7 +253,7 @@ async function handleDiagnostics(
   try {
     const diagnosticsRequest = decodeUsageDiagnosticsRequest(decoded.value);
     const filter = mapFilter(diagnosticsRequest.filter);
-    if (isOutsideScope(projectScope, filter.projectId)) {
+    if (isOutsideUsageScope(projectScope, filter.projectId)) {
       return failureResponse("Usage diagnostics are not authorized for this Project.", 403, origin);
     }
     if (!turnsCarry(filter)) {
@@ -340,7 +327,7 @@ async function handleExport(
   try {
     const exportRequest = decodeUsageExportRequest(decoded.value);
     const filter = mapFilter(exportRequest.filter);
-    if (isOutsideScope(projectScope, filter.projectId)) {
+    if (isOutsideUsageScope(projectScope, filter.projectId)) {
       return failureResponse("Usage export is not authorized for this Project.", 403, origin);
     }
     // Scoping the query that feeds the serializer is what scopes the export:

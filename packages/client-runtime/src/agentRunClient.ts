@@ -162,6 +162,8 @@ export interface AgentRunCenterQueryInput {
   readonly search?: string;
   readonly limit?: number;
   readonly cursor?: string;
+  /** `host` asks for every thread's runs on this computer, as a list that only opens threads. */
+  readonly scope?: AgentRunCenterQuery["scope"];
 }
 
 export interface AgentRunClient {
@@ -253,6 +255,7 @@ export function createAgentRunClient(options: AgentRunClientOptions): AgentRunCl
       }
       if (input.limit !== undefined) url.searchParams.set("limit", String(input.limit));
       if (input.cursor !== undefined) url.searchParams.set("cursor", input.cursor);
+      if (input.scope !== undefined) url.searchParams.set("scope", input.scope);
       const body = await requestJson(options.fetch, url.toString(), { method: "GET", headers });
       try {
         return decodeHostAnswer(AgentRunCenterResponse)(body);

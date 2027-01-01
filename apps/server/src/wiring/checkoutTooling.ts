@@ -133,7 +133,6 @@ import { createCheckoutLocalServerScopeResolver } from "../localServers/localSer
 import { createRunningServiceScopeResolver } from "../localServers/runningServiceScopeResolver";
 import { LocalServerService } from "../localServers/localServerService";
 import { defaultShellSettings, enabledModes, projectExtraFolderRoots } from "@octant/domain";
-import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { pathIsProjectConfined } from "./providers";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -1163,21 +1162,21 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
       }),
     );
     // Repository activity history resolves through the source the bundled
-    // integration contributed; the host keeps the window's admitted
-    // repository scope and the source answers only account and per-repository
-    // record requests.
+    // integration contributed; the host keeps the repository scope and the
+    // source answers only account and per-repository record requests.
     const { forgeRead, forgeAccount, forgeRepositoryEpoch } = createCodeHomeForgeRead({
       source: repositoryActivitySource,
       listRepositories: listActivityRepositories,
       now: Date.now,
     });
-    // Code Home history reads authorized thread-by-thread against the same
-    // Project access the Code routes use: an admitted window sees a fact only
-    // while its witness thread still lives in a Project that window may read.
+    // Home's history is authorized thread by thread: a fact counts only while
+    // its Project is active here (`listProjects`) and the thread that witnessed
+    // it still stands and still names that Project. Which Projects a window has
+    // open narrows nothing, since the route admits only the host's own person.
     const codeHomeActivity = new CodeHomeActivityService({
       listProjects: async (windowId) =>
         (await projectService.bootstrap(windowId)).active.map((project) => String(project.id)),
-      canReadThread: async ({ windowId, mode, threadId, projectId }) => {
+      canReadThread: async ({ mode, threadId, projectId }) => {
         // A projection can still hold a purged thread's row, so the tombstone
         // — not the projection alone — is the purge authority, as the
         // AgentRun parent-thread check treats it.
@@ -1189,23 +1188,11 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
           return false;
         if (mode === THREAD_ROUTE.checkout) {
           const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
-          if (thread === undefined) return false;
-          return (
-            String(thread.projectId) === projectId &&
-            canAccessCheckoutProject(windowId, thread.projectId)
-          );
+          return thread !== undefined && String(thread.projectId) === projectId;
         }
         if (mode === THREAD_ROUTE.folder) {
           const thread = folderThreadProjection.read(decodeThreadId(threadId));
-          if (thread === undefined) return false;
-          return (
-            String(thread.projectId) === projectId &&
-            (personPairedDevice(windowId) ||
-              windowCanAccessFolderProject({
-                workspace: readWindowReach(windowId),
-                projectId: thread.projectId,
-              }))
-          );
+          return thread !== undefined && String(thread.projectId) === projectId;
         }
         const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
         if (
@@ -1214,16 +1201,10 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
           thread.lifecycle === "deleted"
         )
           return false;
-        // A projectless folderless turn is the person's own; the route already
-        // admits only the host person and paired devices acting as them.
-        if (thread.projectId === undefined) return projectId === null;
-        const workspace = readWindowReach(windowId);
-        return (
-          String(thread.projectId) === projectId &&
-          (personPairedDevice(windowId) ||
-            (workspace !== undefined &&
-              windowAdmitsProject(workspace, THREAD_ROUTE.text, thread.projectId)))
-        );
+        // A projectless folderless turn is the person's own too.
+        return thread.projectId === undefined
+          ? projectId === null
+          : String(thread.projectId) === projectId;
       },
       threadTitle: ({ mode, threadId }) => {
         const id = decodeThreadId(threadId);
@@ -1267,8 +1248,11 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
             ...(bindingRevisionId === undefined ? {} : { bindingRevisionId }),
           };
         }),
-      canAccessProject: async (windowId, projectId) =>
-        canAccessCheckoutProject(windowId, projectId),
+      // The route admits only a window on this computer, and the read names
+      // branches without touching one: it covers every active Code Project,
+      // whichever of them the window has open.
+      canAccessProject: async (_windowId, projectId) =>
+        codeProjectAccess.hasActiveCheckoutProject(projectId),
       listThreads: () => persistence.readThreadsWithCheckout(),
       isProjectConversation: (projectId, threadId) =>
         String(projectConversationId(persistence.journal, projectId)) === String(threadId),

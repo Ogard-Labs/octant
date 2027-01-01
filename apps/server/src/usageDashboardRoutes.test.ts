@@ -9,7 +9,14 @@ import {
 } from "@octant/contracts";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { createUsageDashboardRouteHandler } from "./usageDashboardRoutes";
-import { resolveWindowProjectScope, type UsageProjectScope } from "./usageProjectScope";
+import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
+import {
+  resolveUsageProjectScope,
+  resolveWorkspaceUsageScope,
+  type UsageProjectScope,
+  type UsageReader,
+} from "./usageProjectScope";
 import { Journal } from "./persistence/journal";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
@@ -43,7 +50,11 @@ afterEach(() => {
   }
 });
 
-function setup(projectScope: UsageProjectScope = { kind: "unfiled" }) {
+function setup(
+  projectScope: UsageProjectScope | ((reader: UsageReader) => UsageProjectScope) = {
+    kind: "unfiled",
+  },
+) {
   const directory = mkdtempSync(join(tmpdir(), "octant-usage-dashboard-"));
   directories.push(directory);
   const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -63,7 +74,8 @@ function setup(projectScope: UsageProjectScope = { kind: "unfiled" }) {
   const handler = createUsageDashboardRouteHandler({
     connection,
     windowAuthorityStore,
-    readWindowProjectScope: () => projectScope,
+    readUsageProjectScope:
+      typeof projectScope === "function" ? projectScope : () => projectScope,
     now: () => nowMs,
     clock: () => now,
   });
@@ -287,7 +299,7 @@ describe("usage dashboard route authority", () => {
     const handlerWithSmallBound = createUsageDashboardRouteHandler({
       connection,
       windowAuthorityStore,
-      readWindowProjectScope: () => ({ kind: "unfiled" }),
+      readUsageProjectScope: () => ({ kind: "unfiled" }),
       now: () => nowMs,
       clock: () => now,
       maxJsonBodySize: 4,
@@ -405,7 +417,47 @@ describe("usage dashboard route projection", () => {
 });
 
 describe("usage dashboard route Project scope", () => {
-  it("scopes an empty request to the Projects the window is bound to", async () => {
+  it("reads every Project for the host's own person, and a narrower device's own only", async () => {
+    const { handler, capability, connection } = setup(({ principal }) =>
+      resolveUsageProjectScope(principal, () => undefined),
+    );
+    seedProjectScopedUsage(connection);
+
+    const own = await handler(makeRequest({ body: {}, capability }));
+    expect(own?.status).toBe(200);
+    const body = decodeUsageDashboardResponse(await own!.json());
+    expect(body.summary.totals.totalRequests).toBe(3);
+    expect(body.detail.map((row) => row.projectId).sort()).toEqual(
+      [ids.projectA, ids.projectB, undefined].sort(),
+    );
+    const named = await handler(
+      makeRequest({ body: { filter: { projectId: ids.projectB } }, capability }),
+    );
+    expect(named?.status).toBe(200);
+
+    const request = makeRequest({ body: {} });
+    bindPrincipalRouteContext(request, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "11111111-1111-4111-8111-111111111111" as never,
+        deviceId: "22222222-2222-4222-8222-222222222222" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "33333333-3333-4333-8333-333333333333" as never,
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      }),
+      scopeId: ids.window as never,
+    });
+    const narrower = await handler(request);
+    expect(narrower?.status).toBe(200);
+    expect(decodeUsageDashboardResponse(await narrower!.json()).summary.totals.totalRequests).toBe(
+      1,
+    );
+  });
+
+  it("scopes an empty request to the Projects the reader is held to", async () => {
     const { handler, capability, connection } = setup({
       kind: "projects",
       projectIds: [ids.projectA],
@@ -417,7 +469,7 @@ describe("usage dashboard route Project scope", () => {
     const text = await response!.clone().text();
     const body = decodeUsageDashboardResponse(await response!.json());
 
-    // An empty request is scoped to the window's own Project, never widened to
+    // An empty request is scoped to the reader's own Project, never widened to
     // the host ledger.
     expect(body.summary.totals.totalRequests).toBe(1);
     expect(body.detail).toHaveLength(1);
@@ -430,7 +482,7 @@ describe("usage dashboard route Project scope", () => {
     expect(text).not.toContain("model-1");
   });
 
-  it("refuses an explicit request for a Project outside the window's scope", async () => {
+  it("refuses an explicit request for a Project outside the reader's scope", async () => {
     const { handler, capability, connection } = setup({
       kind: "projects",
       projectIds: [ids.projectA],
@@ -443,7 +495,7 @@ describe("usage dashboard route Project scope", () => {
     expect(refused?.status).toBe(403);
     expect(await refused!.text()).not.toContain(ids.threadB);
 
-    // The window's own Project stays answerable through the same filter.
+    // The reader's own Project stays answerable through the same filter.
     const allowed = await handler(
       makeRequest({ body: { filter: { projectId: ids.projectA } }, capability }),
     );
@@ -453,8 +505,8 @@ describe("usage dashboard route Project scope", () => {
     );
   });
 
-  // A window bound to nothing is in no Project. It must not read every
-  // Project's rows, and refusing it outright would break the default
+  // A reader held to a workspace bound to nothing is in no Project. It must not
+  // read every Project's rows, and refusing it outright would break the default
   // workspace, so it reads exactly the usage the host cannot place in any
   // Project — including its own.
   for (const [label, workspace] of [
@@ -464,8 +516,8 @@ describe("usage dashboard route Project scope", () => {
       defaultWindowWorkspace(decodeWindowId("00000000-0000-4000-8000-0000000000f1")),
     ],
   ] as const) {
-    it(`gives a window with ${label} only unfiled usage`, async () => {
-      const { handler, capability, connection } = setup(resolveWindowProjectScope(workspace));
+    it(`gives a reader with ${label} only unfiled usage`, async () => {
+      const { handler, capability, connection } = setup(resolveWorkspaceUsageScope(workspace));
       seedProjectScopedUsage(connection);
 
       const response = await handler(makeRequest({ body: {}, capability }));
@@ -482,8 +534,8 @@ describe("usage dashboard route Project scope", () => {
       expect(text).not.toContain(ids.threadB);
     });
 
-    it(`refuses an explicit Project request from a window with ${label}`, async () => {
-      const { handler, capability, connection } = setup(resolveWindowProjectScope(workspace));
+    it(`refuses an explicit Project request from a reader with ${label}`, async () => {
+      const { handler, capability, connection } = setup(resolveWorkspaceUsageScope(workspace));
       seedProjectScopedUsage(connection);
 
       const refused = await handler(

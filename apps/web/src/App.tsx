@@ -9018,7 +9018,6 @@ function LaunchedShell(
     actions,
     activeMode,
     allProjectNames: projectNamesById,
-    allProjects,
     threadBoardAvailable,
     activePaneId,
     agentRunClient,

@@ -12,7 +12,6 @@ import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-ac
 import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/sections/reads/sources";
 import { homeOutline, homeChoicesOf } from "../home/homeOutline";
 import { HomePage } from "../home/HomePage";
-import { openProjectsSentence } from "../projects/openProjectsSentence";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { GitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
@@ -79,7 +78,6 @@ export function HomePageContainer({
   onStartThread,
 }: HomePageContainerProps) {
   const {
-    allProjects,
     checkoutThreadNavigationRevision,
     counts,
     loadCodeBoard,
@@ -166,11 +164,6 @@ export function HomePageContainer({
       displayName={boardSources.settings?.userProfile.displayName}
       onCustomizationChange={changeCustomization}
       onNewThread={actions.startNewThread}
-      scope={openProjectsSentence(
-        "Turns, runs and questions in replies",
-        allProjects,
-        boardSources.workspace,
-      )}
       sources={homeSources}
     />
   );

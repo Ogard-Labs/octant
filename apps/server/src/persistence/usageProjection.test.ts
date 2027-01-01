@@ -1266,6 +1266,8 @@ describe("usage project scope", () => {
 
     expect(unfiled.filter((subject) => filed.includes(subject))).toEqual([]);
     expect([...unfiled, ...filed].sort()).toEqual([scopeIds.folderThread, ids.aggregate].sort());
+    // The host's own person reads both halves.
+    expect(subjectIds(connection, { kind: "host" }).sort()).toEqual([...unfiled, ...filed].sort());
   });
 
   it("places a child run's usage in its parent thread's Project and nowhere else", () => {

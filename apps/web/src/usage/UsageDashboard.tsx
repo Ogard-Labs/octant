@@ -3,7 +3,7 @@ import {
   UsageName,
   usageKindLabel,
   useUsageModelFilter,
-  useFilterableUsageNames,
+  useUsageNames,
 } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import type {
@@ -42,8 +42,6 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 export interface UsageDashboardProps {
   readonly client: UsageClient;
   readonly showHeading?: boolean;
-  /** Which Projects the numbers cover, when they do not cover them all. */
-  readonly scope?: string | undefined;
 }
 
 type DashboardStatus = "loading" | "ready" | "error";
@@ -295,8 +293,6 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </OctantButton>
       </UsageBarTools>
 
-      {props.scope === undefined ? null : <p className="usage-workspace__note">{props.scope}</p>}
-
       <UsageFilters
         key={cleared}
         filter={filter}
@@ -375,9 +371,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
           ) : props.showHeading === false ? (
             <div className="settings-card-section settings-card-section--open">
               <SettingsEmptyRow>
-                {props.scope === undefined
-                  ? "No usage recorded yet. It appears after an agent completes a provider request."
-                  : "No usage from the Projects open in this window."}
+                No usage recorded yet. It appears after an agent completes a provider request.
               </SettingsEmptyRow>
             </div>
           ) : (
@@ -569,10 +563,10 @@ interface UsageFiltersProps {
 }
 
 function UsageFilters({ filter, onChange, open, records }: UsageFiltersProps) {
-  const names = useFilterableUsageNames();
+  const names = useUsageNames();
   const display = useSettingsDisplay();
-  // What the fields offer: everything this window has a name for and may read,
-  // and the models and kinds of request in the records on screen.
+  // What the fields offer: everything this window has a name for, and the
+  // models and kinds of request in the records on screen.
   const providers = namedChoices(names, /^provider\//, display.label);
   const projects = namedChoices(names, /^project\//, display.label);
   const threads = namedChoices(names, /^thread\.[a-z]+\//, display.label);

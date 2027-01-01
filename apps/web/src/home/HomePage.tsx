@@ -34,8 +34,6 @@ export interface HomePageProps {
   readonly onNewThread: () => void;
   /** The person's name from their profile, which the greeting takes the first of. */
   readonly displayName?: string | undefined;
-  /** Which Projects the numbers cover, while the window leaves some out. */
-  readonly scope?: string | undefined;
 }
 
 function sameSections(left: HomeSections, right: HomeSections): boolean {
@@ -155,7 +153,7 @@ export function HomePage(props: HomePageProps) {
     <Surface
       ariaLabel="Home"
       className="home-page"
-      foot={arranging ? "Home shows a section when it has something in it." : props.scope}
+      foot={arranging ? "Home shows a section when it has something in it." : undefined}
       header={
         arranging ? (
           <>

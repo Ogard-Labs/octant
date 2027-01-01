@@ -18437,7 +18437,6 @@ describe("moving a personal conversation", () => {
       receivedMoves({
         persistence: box.persistence,
         self: destination,
-        workspace: undefined,
         sourceName: (peer) => (peer === source && access.receive ? "Laptop" : undefined),
         listsFolderless: (id) => visible && box.service.listsActiveThread(id),
       });

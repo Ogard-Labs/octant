@@ -2,10 +2,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { createUsageRouteHandler } from "./usageRoutes";
-import { resolveWindowProjectScope, type UsageProjectScope } from "./usageProjectScope";
+import {
+  resolveUsageProjectScope,
+  resolveWorkspaceUsageScope,
+  type UsageProjectScope,
+  type UsageReader,
+} from "./usageProjectScope";
 import { Journal } from "./persistence/journal";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { readUsageAuditEvents } from "./persistence/usageProjection";
@@ -44,7 +49,11 @@ afterEach(() => {
   }
 });
 
-function setup(projectScope: UsageProjectScope = { kind: "unfiled" }) {
+function setup(
+  projectScope: UsageProjectScope | ((reader: UsageReader) => UsageProjectScope) = {
+    kind: "unfiled",
+  },
+) {
   const directory = mkdtempSync(join(tmpdir(), "octant-usage-routes-"));
   directories.push(directory);
   const connection = openSqlite(join(directory, "octant.sqlite3"));
@@ -74,7 +83,8 @@ function setup(projectScope: UsageProjectScope = { kind: "unfiled" }) {
   const handler = createUsageRouteHandler({
     connection,
     windowAuthorityStore,
-    readWindowProjectScope: () => projectScope,
+    readUsageProjectScope:
+      typeof projectScope === "function" ? projectScope : () => projectScope,
     now: () => nowMs,
     clock: () => now,
     turnMetrics,
@@ -562,7 +572,7 @@ describe("usage export routes", () => {
 });
 
 describe("usage route Project scope", () => {
-  it("scopes an empty query to the Projects the window is bound to", async () => {
+  it("scopes an empty query to the Projects the reader is held to", async () => {
     const { handler, capability, connection } = setup({
       kind: "projects",
       projectIds: [ids.projectA],
@@ -574,7 +584,7 @@ describe("usage route Project scope", () => {
     const text = await response!.clone().text();
     const body = (await response!.json()) as UsageQueryResponse;
 
-    // An empty request reads the window's own Project, never the host ledger.
+    // An empty request reads the reader's own Project, never the host ledger.
     expect(body.records).toHaveLength(1);
     const first = body.records[0];
     expect(first?.subject).toHaveProperty("aggregateId");
@@ -589,7 +599,7 @@ describe("usage route Project scope", () => {
     expect(text).not.toContain("model-2");
   });
 
-  it("refuses an explicit query for a Project outside the window's scope", async () => {
+  it("refuses an explicit query for a Project outside the reader's scope", async () => {
     const { handler, capability, connection } = setup({
       kind: "projects",
       projectIds: [ids.projectA],
@@ -615,7 +625,7 @@ describe("usage route Project scope", () => {
     expect(((await allowed!.json()) as UsageQueryResponse).records).toHaveLength(1);
   });
 
-  it("scopes an empty export to the Projects the window is bound to", async () => {
+  it("scopes an empty export to the Projects the reader is held to", async () => {
     const { handler, capability, connection } = setup({
       kind: "projects",
       projectIds: [ids.projectA],
@@ -640,7 +650,7 @@ describe("usage route Project scope", () => {
     }
   });
 
-  it("refuses an explicit export for a Project outside the window's scope", async () => {
+  it("refuses an explicit export for a Project outside the reader's scope", async () => {
     const { handler, capability, connection } = setup({
       kind: "projects",
       projectIds: [ids.projectA],
@@ -668,7 +678,7 @@ describe("usage route Project scope", () => {
     expect(await allowed!.text()).toContain(ids.threadA);
   });
 
-  it("reads nothing for a window whose scope resolves to no Project", async () => {
+  it("reads nothing for a reader whose scope resolves to no Project", async () => {
     const { handler, capability, connection } = setup({ kind: "projects", projectIds: [] });
     seedProjectScopedUsage(connection);
 
@@ -678,9 +688,110 @@ describe("usage route Project scope", () => {
   });
 });
 
-describe("usage route scope for a window bound to no Project", () => {
-  // A window bound to nothing is in no Project. It must not read every
-  // Project's rows, and refusing it outright would break the default
+describe("usage route scope by who asks", () => {
+  const projectRow = (text: string) => ({
+    a: text.includes(ids.threadA),
+    b: text.includes(ids.threadB),
+    unfiled: text.includes(ids.unfiledThread),
+  });
+  /** The real resolver, over a workspace with Code open on Project A. */
+  const openOnProjectA = ({ principal }: UsageReader): UsageProjectScope => {
+    const workspace = defaultWindowWorkspace(decodeWindowId(ids.window));
+    return resolveUsageProjectScope(
+      principal,
+      () =>
+        ({
+          ...workspace,
+          contextByMode: {
+            ...workspace.contextByMode,
+            code: { ...workspace.contextByMode.code, projectId: ids.projectA },
+          },
+        }) as never,
+    );
+  };
+  const fromDevice = (
+    request: Request,
+    input: Partial<Parameters<typeof createRemoteDevicePrincipal>[0]>,
+  ) => {
+    bindPrincipalRouteContext(request, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "11111111-1111-4111-8111-111111111111" as never,
+        deviceId: "22222222-2222-4222-8222-222222222222" as never,
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "33333333-3333-4333-8333-333333333333" as never,
+        ...input,
+      }),
+      scopeId: ids.window as never,
+    });
+    return request;
+  };
+
+  it("answers the host's own person for every Project and for what is filed in none", async () => {
+    const { handler, capability, connection } = setup(openOnProjectA);
+    seedProjectScopedUsage(connection);
+
+    const query = await handler(makeRequest("/api/usage/query", { body: {}, capability }));
+    expect(query?.status).toBe(200);
+    expect(projectRow(await query!.text())).toEqual({ a: true, b: true, unfiled: true });
+
+    const exported = await handler(
+      makeRequest("/api/usage/export", { body: { format: "csv", confirm: true }, capability }),
+    );
+    expect(exported?.status).toBe(200);
+    expect(projectRow(await exported!.text())).toEqual({ a: true, b: true, unfiled: true });
+
+    // Project B is not open anywhere, and is answered by name as well.
+    const named = await handler(
+      makeRequest("/api/usage/query", {
+        body: { filter: { projectId: ids.projectB } },
+        capability,
+      }),
+    );
+    expect(named?.status).toBe(200);
+    expect(projectRow(await named!.text())).toEqual({ a: false, b: true, unfiled: false });
+
+    const paired = await handler(
+      fromDevice(makeRequest("/api/usage/query", { body: {} }), { admittedBy: "host-person" }),
+    );
+    expect(projectRow(await paired!.text())).toEqual({ a: true, b: true, unfiled: true });
+  });
+
+  for (const [label, input] of [
+    [
+      "a device the person lets approve and steer",
+      { admittedBy: "host-person", accessLevel: "approve-and-steer" },
+    ],
+    ["a device the person lets read", { admittedBy: "host-person", accessLevel: "read-only" }],
+    ["a device nothing proves the person paired", {}],
+    ["an agent's grant", { admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN }],
+  ] as const) {
+    it(`holds ${label} to the Projects of its own workspace`, async () => {
+      const { handler, connection } = setup(openOnProjectA);
+      seedProjectScopedUsage(connection);
+
+      const query = await handler(
+        fromDevice(makeRequest("/api/usage/query", { body: {} }), input),
+      );
+      expect(query?.status).toBe(200);
+      expect(projectRow(await query!.text())).toEqual({ a: true, b: false, unfiled: false });
+
+      const named = await handler(
+        fromDevice(
+          makeRequest("/api/usage/query", { body: { filter: { projectId: ids.projectB } } }),
+          input,
+        ),
+      );
+      expect(named?.status).toBe(403);
+    });
+  }
+});
+
+describe("usage route scope for a reader bound to no Project", () => {
+  // A reader held to a workspace bound to nothing is in no Project. It must not
+  // read every Project's rows, and refusing it outright would break the default
   // workspace, so it reads exactly the usage the host cannot place in any
   // Project — including its own.
   for (const [label, workspace] of [
@@ -690,8 +801,8 @@ describe("usage route scope for a window bound to no Project", () => {
       defaultWindowWorkspace(decodeWindowId("00000000-0000-4000-8000-0000000000f1")),
     ],
   ] as const) {
-    it(`gives a window with ${label} only unfiled usage from the query`, async () => {
-      const { handler, capability, connection } = setup(resolveWindowProjectScope(workspace));
+    it(`gives a reader with ${label} only unfiled usage from the query`, async () => {
+      const { handler, capability, connection } = setup(resolveWorkspaceUsageScope(workspace));
       seedProjectScopedUsage(connection);
 
       const response = await handler(makeRequest("/api/usage/query", { body: {}, capability }));
@@ -714,8 +825,8 @@ describe("usage route scope for a window bound to no Project", () => {
       expect(text).not.toContain("model-1");
     });
 
-    it(`gives a window with ${label} only unfiled usage from the export`, async () => {
-      const { handler, capability, connection } = setup(resolveWindowProjectScope(workspace));
+    it(`gives a reader with ${label} only unfiled usage from the export`, async () => {
+      const { handler, capability, connection } = setup(resolveWorkspaceUsageScope(workspace));
       seedProjectScopedUsage(connection);
 
       const response = await handler(
@@ -730,8 +841,8 @@ describe("usage route scope for a window bound to no Project", () => {
       expect(text).not.toContain("model-1");
     });
 
-    it(`refuses an explicit Project request from a window with ${label}`, async () => {
-      const { handler, capability, connection } = setup(resolveWindowProjectScope(workspace));
+    it(`refuses an explicit Project request from a reader with ${label}`, async () => {
+      const { handler, capability, connection } = setup(resolveWorkspaceUsageScope(workspace));
       seedProjectScopedUsage(connection);
 
       const query = await handler(
@@ -912,7 +1023,7 @@ describe("usage route turn metrics", () => {
     };
   };
 
-  it("returns every provider's turns beside the ledger, for the Projects the window is in", async () => {
+  it("returns every provider's turns beside the ledger, for the Projects the reader is held to", async () => {
     const fixture = setup({ kind: "projects", projectIds: [ids.projectA] });
     fixture.turnMetrics.record(turn());
     fixture.turnMetrics.record(
@@ -944,7 +1055,7 @@ describe("usage route turn metrics", () => {
     expect(body.turnMetrics?.turns[0]?.threadId).toBe(ids.threadA);
   });
 
-  it("gives an unfiled window only the turns no Project owns", async () => {
+  it("gives an unfiled reader only the turns no Project owns", async () => {
     const fixture = setup({ kind: "unfiled" });
     fixture.turnMetrics.record(turn());
     const { projectId: _projectId, ...unfiled } = turn({ mode: "chat" }) as Record<string, unknown>;
@@ -1003,7 +1114,23 @@ describe("usage route turn diagnostics", () => {
       }),
     );
 
-  it("reports failures and tools for the Projects the window is in, and nothing else", async () => {
+  it("counts every Project's turns for the host's own person", async () => {
+    const fixture = setup({ kind: "host" });
+    fixture.turnMetrics.record(turn());
+    fixture.turnMetrics.record(turn({ threadId: ids.threadB, projectId: ids.projectB }));
+    const { projectId: _projectId, ...unfiled } = turn({
+      threadId: ids.unfiledThread,
+      mode: "chat",
+    }) as Record<string, unknown>;
+    fixture.turnMetrics.record(unfiled as never);
+
+    const response = await diagnose(fixture, { bucket: "hour" }, fixture.capability);
+
+    expect(response?.status).toBe(200);
+    expect(decodeTurnDiagnosticsReport(await response!.json()).turns).toBe(3);
+  });
+
+  it("reports failures and tools for the Projects the reader is held to, and nothing else", async () => {
     const fixture = setup({ kind: "projects", projectIds: [ids.projectA] });
     fixture.turnMetrics.record(turn());
     fixture.turnMetrics.record(
@@ -1027,7 +1154,7 @@ describe("usage route turn diagnostics", () => {
     expect(text).not.toContain("model-2");
   });
 
-  it("refuses a Project outside the window's scope", async () => {
+  it("refuses a Project outside the reader's scope", async () => {
     const fixture = setup({ kind: "projects", projectIds: [ids.projectA] });
 
     const response = await diagnose(
@@ -1079,7 +1206,7 @@ describe("usage route host health", () => {
     const handler = createUsageRouteHandler({
       connection: fixture.connection,
       windowAuthorityStore,
-      readWindowProjectScope: () => ({ kind: "projects", projectIds: [ids.projectA] }),
+      readUsageProjectScope: () => ({ kind: "projects", projectIds: [ids.projectA] }),
       now: () => nowMs,
       hostHealth: { read } as never,
     });

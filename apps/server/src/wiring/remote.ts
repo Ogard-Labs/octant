@@ -2180,10 +2180,9 @@ export function wireRemote(deps: RemoteDependencies) {
         fromDevice: true,
       }),
     phones: moveApprovals,
-    received: (windowId) =>
+    received: () =>
       receivedMoves({
         persistence,
-        workspace: readWindowReach(windowId),
         self: movesTransport.self(),
         sourceName: directLinks.moveSourceName,
         listsFolderless: (id) => deps.folderlessThreadService.listsActiveThread(id),

@@ -186,8 +186,9 @@ export class TurnMetricsStore {
   }
 }
 
-/** The same boundary a usage read draws: Projects it is in, or the turns no Project owns. */
+/** The same boundary a usage read draws: every turn, the turns of its Projects, or those no Project owns. */
 function within(scope: UsageProjectScope, record: TurnMetricsRecord): boolean {
+  if (scope.kind === "host") return true;
   if (scope.kind === "unfiled") return record.projectId === undefined;
   return record.projectId !== undefined && scope.projectIds.includes(String(record.projectId));
 }

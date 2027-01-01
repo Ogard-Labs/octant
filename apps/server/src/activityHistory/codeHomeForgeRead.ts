@@ -9,6 +9,7 @@ import type {
   IntegrationActivityObservation,
   IntegrationActivitySource,
 } from "@octant/plugin-host/ports/integration";
+import { mapConcurrentOrdered } from "../checkout/boundedReads";
 import type {
   CodeHomeActivityForgeRecord,
   CodeHomeActivityForgeResult,
@@ -16,7 +17,10 @@ import type {
 } from "./codeHomeActivityService";
 
 const CACHE_TTL_MS = 60_000;
-const MAX_CACHE_ENTRIES = 32;
+/** Room for every Project's repository in each count, over more than one timeframe. */
+const MAX_CACHE_ENTRIES = 256;
+/** How many repositories one count asks about at once. */
+const REPOSITORY_READ_CONCURRENCY = 4;
 
 /**
  * The scope key one admitted Project/repository pair contributes. The read
@@ -49,6 +53,19 @@ interface CachedRepositoryRead {
   >;
 }
 
+/** What one repository came to: its rows, nothing it could add, or the end of the whole read. */
+type RepositoryRead =
+  | {
+      readonly kind: "rows";
+      readonly observed: CachedRepositoryRead;
+      readonly projectId: string;
+      readonly repositoryKey: string;
+      readonly accessAccount: string;
+      readonly repositoryEpoch: number;
+    }
+  | { readonly kind: "left-out" }
+  | { readonly kind: "ended"; readonly result: CodeHomeActivityForgeResult };
+
 export interface CodeHomeForgeReadPorts {
   /**
    * The registered repository activity source, or undefined while the
@@ -57,7 +74,7 @@ export interface CodeHomeForgeReadPorts {
    * disable or a re-registration — cannot serve the rows it gathered.
    */
   readonly source: () => IntegrationActivitySource | undefined;
-  /** Connected repositories named only by this window's admitted Projects. */
+  /** Connected repositories named only by the Projects this reader may browse. */
   readonly listRepositories: (windowId: WindowId) => Promise<
     ReadonlyArray<{
       readonly projectId: ProjectId;
@@ -281,8 +298,23 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
     let rateLimited = false;
     let checkedAt: string | undefined;
     const signedOutHosts = new Set<string>();
-    for (const repository of repositories) {
-      if (!admitted()) return { status: "unavailable", reason: "read-failed" };
+    const leftOut = (): RepositoryRead => {
+      partial = true;
+      return { kind: "left-out" };
+    };
+    // One answer ends the whole read, so no repository still waiting is asked.
+    let endedRead = false;
+    const ended = (result: CodeHomeActivityForgeResult): RepositoryRead => {
+      endedRead = true;
+      return { kind: "ended", result };
+    };
+    const refused = { status: "unavailable", reason: "read-failed" } as const;
+    // Two Projects on one repository share its answer.
+    const asked = new Map<string, Promise<IntegrationActivityObservation>>();
+    const readRepository = async (
+      repository: (typeof repositories)[number],
+    ): Promise<RepositoryRead> => {
+      if (endedRead || !admitted()) return ended(refused);
       const repositoryKey = `${repository.repositoryOwner.toLowerCase()}/${repository.repositoryName.toLowerCase()}`;
       const host = repository.host?.toLowerCase() ?? "github.com";
       // A host with no sign-in is one Home cannot read: its repositories are
@@ -290,8 +322,7 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       const readAs = host === "github.com" ? binding.github : binding.logins.get(host);
       if (readAs === undefined) {
         signedOutHosts.add(host);
-        partial = true;
-        continue;
+        return leftOut();
       }
       // The sign-in this repository is read under: the login alone on
       // github.com, as before, and host=login on another host, so two hosts'
@@ -312,23 +343,27 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
       if (observed === undefined) {
         let result: IntegrationActivityObservation;
         try {
-          result = await source.readRepository({
-            ...(host === "github.com" ? {} : { host }),
-            owner: repository.repositoryOwner,
-            name: repository.repositoryName,
-            card: input.card,
-            since,
-            until,
-            account: readAs,
-            signal,
-          });
+          const answer =
+            asked.get(cacheKey) ??
+            source.readRepository({
+              ...(host === "github.com" ? {} : { host }),
+              owner: repository.repositoryOwner,
+              name: repository.repositoryName,
+              card: input.card,
+              since,
+              until,
+              account: readAs,
+              signal,
+            });
+          asked.set(cacheKey, answer);
+          result = await answer;
         } catch {
           // A rejecting source read is a transient failure like any adapter
           // refusal: it falls back to cached rows when they are still
           // authorized rather than escaping to the caller.
           result = { status: "unavailable", reason: "read-failed" };
         }
-        if (ports.source() !== source || !bindingHolds()) return sourceLost();
+        if (ports.source() !== source || !bindingHolds()) return ended(sourceLost());
         if (result.status === "repository-missing") {
           // A confirmed access loss invalidates this repository's rows for
           // every window, so the purge and epoch bump run even when this
@@ -339,33 +374,25 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
             if (key.startsWith(prefix)) cache.delete(key);
           }
           epochs.set(epochKey, (epochs.get(epochKey) ?? 0) + 1);
-          partial = true;
-          if (!admitted()) return { status: "unavailable", reason: "read-failed" };
-          continue;
+          return admitted() ? leftOut() : ended(refused);
         }
-        if (!admitted()) return { status: "unavailable", reason: "read-failed" };
+        if (!admitted()) return ended(refused);
         // Any other answer that arrived across an epoch bump is as stale as
         // the revocation it raced: never cached, never served. That holds
         // for fresh rows and for the cached fallback a refused refresh
         // would otherwise resurrect.
-        if ((epochs.get(epochKey) ?? 0) !== repositoryEpoch) {
-          partial = true;
-          continue;
-        }
+        if ((epochs.get(epochKey) ?? 0) !== repositoryEpoch) return leftOut();
         if (result.status === "unavailable") {
           // A session-level refusal ends the read; a per-read transient
           // keeps the last good rows as partial coverage with their own
           // original observation time.
           if (result.reason === "not-connected" || result.reason === "not-checked") {
-            return { status: "unavailable", reason: result.reason };
+            return ended({ status: "unavailable", reason: result.reason });
           }
           if (result.reason === "rate-limited") rateLimited = true;
           partial = true;
-          if (cached !== undefined) {
-            observed = cached;
-          } else {
-            continue;
-          }
+          if (cached === undefined) return leftOut();
+          observed = cached;
         } else {
           observed = {
             storedAtMs: ports.now(),
@@ -380,21 +407,31 @@ export function createCodeHomeForgeRead(ports: CodeHomeForgeReadPorts): {
           }
         }
       }
+      return {
+        kind: "rows",
+        observed,
+        projectId: String(repository.projectId),
+        repositoryKey,
+        accessAccount,
+        repositoryEpoch,
+      };
+    };
+    const answers = await mapConcurrentOrdered(
+      repositories,
+      REPOSITORY_READ_CONCURRENCY,
+      readRepository,
+    );
+    for (const answer of answers) {
+      if (answer.kind === "ended") return answer.result;
+      if (answer.kind === "left-out") continue;
+      const { observed, kind: _rows, ...witness } = answer;
       if (observed.result.status === "partial") partial = true;
       if (checkedAt === undefined || observed.checkedAt < checkedAt) {
         checkedAt = observed.checkedAt;
       }
-      for (const record of observed.result.records) {
-        records.push({
-          record,
-          projectId: String(repository.projectId),
-          repositoryKey,
-          accessAccount,
-          repositoryEpoch,
-        });
-      }
+      for (const record of observed.result.records) records.push({ record, ...witness });
     }
-    if (!admitted()) return { status: "unavailable", reason: "read-failed" };
+    if (!admitted()) return refused;
     // Every repository on a signed-out host is still an answer: an empty
     // partial view that says where to sign in, not a failed read.
     if (checkedAt === undefined && signedOutHosts.size > 0) {

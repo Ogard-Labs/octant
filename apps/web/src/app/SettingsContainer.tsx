@@ -11,7 +11,6 @@ import type { FolderlessThreadController } from "../folderless/useFolderlessThre
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { useHostFederationLifecycle } from "../host/useHostFederationLifecycle";
 import type { useProjectController } from "../projects/useProjectController";
-import { openProjectsSentence } from "../projects/openProjectsSentence";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import type { useDiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
@@ -27,7 +26,6 @@ import type { useShellController } from "../shell/useShellController";
 import type { useBackgroundImageLibrary } from "../shell/useShellPresentation";
 import type { useThemeController } from "../theme/useThemeController";
 import { UsageNamesProvider } from "../usage/UsageName";
-import { usageReach } from "../usage/usageReach";
 import type { useFolderSettings } from "../folder/useFolderSettings";
 import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
@@ -237,39 +235,24 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
-  const workspace = controller.workspace;
-  const { usageNames, filterableUsageNames } = useMemo(() => {
+  const usageNames = useMemo(() => {
     const names = new Map<string, string>();
-    const filterable = new Map<string, string>();
-    const reads = usageReach(workspace);
-    const add = (key: string, name: string, readable: boolean) => {
-      names.set(key, name);
-      if (readable) filterable.set(key, name);
-    };
     for (const instance of providerController.instances)
-      add(`provider/${instance.id}`, instance.displayName, true);
+      names.set(`provider/${instance.id}`, instance.displayName);
     for (const project of allProjects) {
-      add(
+      names.set(
         `project/${project.id}`,
         isScratchProject(project) ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
-        reads(String(project.id)),
       );
     }
     for (const thread of folderlessThreads ?? [])
-      add(`thread.text/${thread.id}`, thread.title, reads(thread.projectId));
+      names.set(`thread.text/${thread.id}`, thread.title);
     for (const thread of folderThreads ?? [])
-      add(`thread.folder/${thread.id}`, thread.title, reads(thread.projectId));
+      names.set(`thread.folder/${thread.id}`, thread.title);
     for (const thread of checkoutThreads ?? [])
-      add(`thread.checkout/${thread.id}`, thread.title, reads(thread.projectId));
-    return { usageNames: names, filterableUsageNames: filterable };
-  }, [
-    allProjects,
-    folderlessThreads,
-    checkoutThreads,
-    providerController.instances,
-    folderThreads,
-    workspace,
-  ]);
+      names.set(`thread.checkout/${thread.id}`, thread.title);
+    return names;
+  }, [allProjects, folderlessThreads, checkoutThreads, providerController.instances, folderThreads]);
 
   // Only threads can be opened from Usage; any other subject stays put.
   const openUsageSubject = (subjectType: string, subjectId: string) => {
@@ -466,7 +449,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       linearProjects={allProjects}
       onProjectLinearTargetChange={actions.setProjectLinearTarget}
       usageClient={usageClient}
-      usageScope={openProjectsSentence("Requests and turns", allProjects, workspace)}
       checkoutProjects={checkoutProjects}
       onOpenUsageSubject={openUsageSubject}
       onOpenWorkflowHistory={props.onOpenWorkflowHistory}
@@ -477,7 +459,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   );
 
   return (
-    <UsageNamesProvider filterable={filterableUsageNames} names={usageNames}>
+    <UsageNamesProvider names={usageNames}>
       {props.surface === "settings" ? (
         <SidebarRowPreviewSourceContext.Provider value={sidebarRowPreview}>
           {settingsSurface}

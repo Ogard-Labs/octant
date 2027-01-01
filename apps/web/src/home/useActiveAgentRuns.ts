@@ -9,10 +9,9 @@ const ACTIVE_RUN_LIMIT = 50;
 type ActiveRuns = ReadonlyArray<AgentRunCenterSummary>;
 
 /**
- * The one read this window shares between every start-screen surface that
- * lists runs: Home's Working and Computers, and the Running tab.
- * Each of them used to read on its own, so one change to the thread lists cost
- * the host up to three AgentRun center reads.
+ * The one read this window shares between the Home sections that list runs,
+ * Working and Computers. Each of them used to read on its own, so one change to
+ * the thread lists cost the host an AgentRun center read for each.
  */
 interface SharedActiveRunRead {
   readonly listeners: Set<(runs: ActiveRuns) => void>;
@@ -44,7 +43,7 @@ function runSharedRead(client: AgentRunClient, read: SharedActiveRunRead): void 
   read.inFlight = true;
   read.pending = false;
   client
-    .center({ status: "active", mode: "all", limit: ACTIVE_RUN_LIMIT })
+    .center({ status: "active", mode: "all", limit: ACTIVE_RUN_LIMIT, scope: "host" })
     .then(
       (response) => {
         if (read.closed) return;
@@ -66,8 +65,9 @@ function runSharedRead(client: AgentRunClient, read: SharedActiveRunRead): void 
 }
 
 /**
- * The agent runs in progress, from the AgentRun projection the Agents Center
- * reads. One read when the first surface mounts, and one more whenever the
+ * The agent runs in progress in every Project, whichever the window has open,
+ * from the AgentRun projection the Agents Center reads. Home only opens their
+ * threads. One read when the first surface mounts, and one more whenever the
  * thread lists change (`revision`), which is the cadence the sidebar already
  * follows: this adds no timer. `undefined` until the first answer, and a
  * refused read keeps the last answer, so the card keeps listing what it can see,

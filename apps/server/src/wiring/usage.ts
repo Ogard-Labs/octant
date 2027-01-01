@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
-import type { DiagnosticLanguageServers, WindowId } from "@octant/contracts";
+import type { DiagnosticLanguageServers } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { createUsageRouteHandler } from "../usageRoutes";
 import { SpendCeilingService } from "../spendCeilingService";
 import { createSpendCeilingRouteHandler } from "../spendCeilingRoutes";
 import { createUsageDashboardRouteHandler } from "../usageDashboardRoutes";
-import { resolveWindowProjectScope, type UsageProjectScope } from "../usageProjectScope";
+import {
+  resolveUsageProjectScope,
+  type UsageProjectScope,
+  type UsageReader,
+} from "../usageProjectScope";
 import { createDiagnosticsExportRouteHandler } from "../diagnosticsExportRoutes";
 import { ValidationEventStore } from "../validation/validationEventStore";
 import { ZenEventStore } from "../zen/zenEventStore";
@@ -44,12 +48,15 @@ export function wireUsage(deps: UsageDependencies) {
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     clock: () => new Date().toISOString(),
   });
-  // Same shape as the Goal and AgentRun checks: read the window's own
-  // workspace, never a scope the caller supplied. Every usage surface —
-  // dashboard, query, and export — shares this one resolver so they cannot
-  // disagree about what a window may see.
-  const readWindowUsageProjectScope = (windowId: WindowId): UsageProjectScope =>
-    resolveWindowProjectScope(persistence.readWindowWorkspace(windowId)?.workspace);
+  // From who asks and the workspace the host keeps for them, never a scope the
+  // caller supplied. Every usage surface — dashboard, query, turn diagnostics
+  // and export — shares this one resolver so they cannot disagree about what a
+  // reader may see.
+  const readUsageProjectScope = ({ principal, scopeId }: UsageReader): UsageProjectScope =>
+    resolveUsageProjectScope(
+      principal,
+      () => persistence.readWindowWorkspace(scopeId)?.workspace,
+    );
   const spendCeilingRoutes = createSpendCeilingRouteHandler({
     service: {
       snapshot: (input) => spendCeilingHolder.service!.snapshot(input),
@@ -60,14 +67,14 @@ export function wireUsage(deps: UsageDependencies) {
   const usageDashboardRoutes = createUsageDashboardRouteHandler({
     connection: persistence.connection,
     windowAuthorityStore,
-    readWindowProjectScope: readWindowUsageProjectScope,
+    readUsageProjectScope,
     cacheStats,
     latencyStats: () => latencyStats.read(),
   });
   const usageRoutes = createUsageRouteHandler({
     connection: persistence.connection,
     windowAuthorityStore,
-    readWindowProjectScope: readWindowUsageProjectScope,
+    readUsageProjectScope,
     maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     latencyStats: () => latencyStats.read(),
     turnMetrics,

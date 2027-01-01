@@ -496,9 +496,9 @@ Home is where the person sees what waits, from every Project and every kind of
 thread.
 
 There is one Home. Chat, Work and Code open the same page in the same
-arrangement, and the Project the window has open changes nothing on it. It is
-read and not written in: **New thread** opens the [page to write
-on](#new-thread).
+arrangement, and the Project the window has open changes nothing on it: what it
+lists and counts comes from every active Project on the computer. It is read and
+not written in: **New thread** opens the [page to write on](#new-thread).
 
 ### Opening Home
 
@@ -889,9 +889,11 @@ the list is empty.
 
 #### Today and this week
 
-Turns, runs and questions found in replies come from the Projects this window
-has open, not every Project on the computer. While others exist, Home names the
-ones counted, so a number is never read as the whole computer's.
+Turns, runs and questions found in replies are counted for every Project on the
+computer, as the merged, closed and released counts are, and for the threads
+with No Project. The same numbers stand in every window. Each repository
+connected to an active Code Project is read once for each GitHub count, four at
+a time, and its answer serves every window for a minute.
 
 The strip holds today's turns ("9 turns today, 1 failed"), then four counts over
 the chosen period: **pull requests merged**, **issues closed**, **releases
@@ -982,8 +984,8 @@ gathered.
 
 **Handovers** offers **Continue from checkpoint** with the local time,
 thread title, mode and source for [enabled checkpoints](hub-and-spokes.md#moving-a-personal-conversation)
-in Projects the window can access. Show these only while the source
-does not answer. Check again before opening a new paused thread.
+in Projects the window has open, the ones it may continue in. Show these only
+while the source does not answer. Check again before opening a new paused thread.
 A failed check leaves the checkpoint available for retry.
 
 The section offers incoming [Git handovers](code-worktrees.md#git-handover)
@@ -997,10 +999,9 @@ The section also shows recent [received threads](hub-and-spokes.md#moving-a-pers
 on this computer. Each row names the source computer and opens the existing
 local thread without starting a turn. The desktop window reads up to 32
 active receipts from the latest 64 incoming events and displays the ones in
-its current navigation. Match both the thread kind and id on the receiving
-computer. Require a current receive grant
-and the window's current Project access. Omit hidden, completed, snoozed,
-purged and subsequently moved threads. Refresh on request, on a workspace
+its current navigation, in any active Project. Match both the thread kind and id
+on the receiving computer. Require a current receive grant. Omit hidden,
+completed, snoozed, purged and subsequently moved threads. Refresh on request, on a workspace
 change, when the window becomes visible and each minute while visible.
 The heading opens the matching rows over Home. Outside the desktop app there
 is no section, and Customize says "Handovers continue in the desktop app."
@@ -1125,8 +1126,8 @@ pages are known to be local, **Browse repositories** still opens the catalogue.
 
 **Branches with work to push** runs one bounded, local-only host Git read with
 zero network calls (`GET /api/code/branches-to-push`, local window only) over
-this computer's authorized active Code Projects' main checkouts and active Code
-threads' available checkouts, counting `@{upstream}..HEAD` inside confined
+every active Code Project's main checkout and active Code threads' available
+checkouts, whichever Projects the window has open, counting `@{upstream}..HEAD` inside confined
 local Git. Only named branches with a remote tracking upstream and at least one
 commit ahead are returned. Each row shows the branch name, commits ahead (for
 example, "2 commits ahead"), the Project name (and thread title when an active

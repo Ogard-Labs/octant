@@ -2114,10 +2114,9 @@ its end, and each opens on its figures in columns parted by room, on an
 880px column. The last column holds what is
 left of the plan where a provider has reported it: the account closest to
 running out, a meter for each window, from the reading the app already has.
-Spending and Requests stay separate. Requests and Turn health cover the Projects
-open in the window. When that is not all of them, one line over the figures
-names those they cover, or says that none is open, and an empty Requests page
-never says that nothing was recorded. Their totals are never added. Spending
+Spending and Requests stay separate. Requests and Turn health cover every
+Project on the computer and the threads with No Project, and their filters offer
+each of them by name. Their totals are never added. Spending
 opens on Tokens when no model used in the period has a price Octant knows, and
 says once that the cost is unknown. A measure the person picks stays. The
 chart's heading then offers **See plan limits**, which such an account is billed

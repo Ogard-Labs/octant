@@ -347,20 +347,14 @@ describe("UsageDashboard", () => {
     expect(within(table).queryByText("thread.text")).not.toBeInTheDocument();
   });
 
-  it("names the Projects it covers instead of saying that nothing was recorded", async () => {
-    const scope = "Requests are not counted here, because this window has no Project open.";
-    render(
-      <UsageDashboard
-        client={createMockClient(emptyResponse())}
-        scope={scope}
-        showHeading={false}
-      />,
-    );
+  it("says in one line that nothing is recorded, on the page that has its own title", async () => {
+    render(<UsageDashboard client={createMockClient(emptyResponse())} showHeading={false} />);
     expect(
-      await screen.findByText("No usage from the Projects open in this window."),
+      await screen.findByText(
+        "No usage recorded yet. It appears after an agent completes a provider request.",
+      ),
     ).toBeVisible();
-    expect(screen.getByText(scope)).toBeVisible();
-    expect(screen.queryByText(/No usage recorded yet/)).toBeNull();
+    expect(screen.queryByText(/open in this window/)).toBeNull();
   });
 
   it("shows an empty state when no records match", async () => {
@@ -578,19 +572,17 @@ describe("UsageDashboard", () => {
     expect(screen.getByLabelText("Filter by measurement quality")).toBeInTheDocument();
   });
 
-  it("filters by the name of a Project, a thread and a provider, and only by what it may read", async () => {
+  it("filters by the name of any Project, thread and provider", async () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
-    const readable = new Map([
+    const names = new Map([
       ["provider/claude-1", "Claude"],
       ["project/project-1", "Board papers"],
+      ["project/project-2", "harbor"],
       ["thread.checkout/thread-7", "Describe the tag filter"],
     ]);
     render(
-      <UsageNamesProvider
-        filterable={readable}
-        names={new Map([...readable, ["project/project-2", "harbor"]])}
-      >
+      <UsageNamesProvider names={names}>
         <UsageDashboard client={client} />
       </UsageNamesProvider>,
     );
@@ -600,7 +592,7 @@ describe("UsageDashboard", () => {
       [...(document.getElementById(field.getAttribute("list") ?? "")?.children ?? [])].map(
         (option) => option.getAttribute("value"),
       );
-    expect(offered(project)).toEqual(["Board papers"]);
+    expect(offered(project)).toEqual(["Board papers", "harbor"]);
     expect(offered(screen.getByLabelText("Filter by thread id"))).toEqual([
       "Describe the tag filter",
     ]);
@@ -618,9 +610,9 @@ describe("UsageDashboard", () => {
         filter: { projectId: "project-1", subjectAggregateId: "thread-7" },
       }),
     );
-    // The host refuses a Project this window is not in, so it is never asked for.
+    // A name no Project has is said so, and never asked for.
     await user.clear(project);
-    await user.type(project, "harbor{Enter}");
+    await user.type(project, "lighthouse{Enter}");
     expect(project).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("No Project here has that name.");
     expect(client.query).toHaveBeenLastCalledWith({ filter: { subjectAggregateId: "thread-7" } });

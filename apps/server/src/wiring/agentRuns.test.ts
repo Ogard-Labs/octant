@@ -168,6 +168,32 @@ describe("AgentRun route authority", () => {
     ).toBe(false);
   });
 
+  it("tells the host's own person of a run in any active Project, whatever a window shows", () => {
+    const run = codeRun() as {
+      readonly routingReceipt: Record<string, unknown>;
+      readonly workspaceReceipt: Record<string, unknown>;
+    };
+    // No window shows this thread, and stopping its run still needs one that does.
+    const routes = authority({ workspace: defaultWindowWorkspace(ids.window) });
+    expect(routes.hostPersonReachesRun(run as never)).toBe(true);
+    expect(routes.authorizeCancellation({ run: run as never, windowId: String(ids.window) })).toBe(
+      false,
+    );
+
+    expect(authority({ projectLifecycle: "archived" }).hostPersonReachesRun(run as never)).toBe(
+      false,
+    );
+    expect(
+      routes.hostPersonReachesRun({
+        ...run,
+        routingReceipt: {
+          ...run.routingReceipt,
+          projectId: decodeProjectId("00000000-0000-4000-8000-00000000b041"),
+        },
+      } as never),
+    ).toBe(false);
+  });
+
   it("refuses a restricted device every subagent read and stop", async () => {
     const routes = authority({});
     expect(
