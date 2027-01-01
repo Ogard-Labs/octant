@@ -13,7 +13,7 @@ import { Plus, SlidersHorizontal, SquarePen } from "../ui/icons";
 import { ActivityTimeframeField } from "./CodeHomeActivity";
 import { homeDetail, homeGreeting, type HomeThreadCounts } from "./homeCounts";
 import { waitingRequestCount } from "./homeOutline";
-import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
+import { HomeSectionsView, type HomeAge, type HomeArranging } from "./sections/HomeSectionsView";
 import { HomeWidgetGallery } from "./sections/HomeWidgetGallery";
 import type { HomeReadSources } from "./sections/reads/sources";
 import { HomeScenery } from "../theme/Scenery";
@@ -85,17 +85,10 @@ export function HomePage(props: HomePageProps) {
   const [arranging, setArranging] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
-  // What the page still shows after a refresh that failed is from before it,
-  // whatever else that refresh did bring in. A fetch that fails says itself how
-  // old the rows are that it leaves.
-  const [updatedBefore, setUpdatedBefore] = useState<number | undefined>(undefined);
-  const [fetchFailed, setFetchFailed] = useState(false);
+  const [age, setAge] = useState<HomeAge>({ at: undefined, stale: false });
   const [refreshing, setRefreshing] = useState(false);
-  const [stale, setStale] = useState(false);
   const refresh = () => {
     setRefreshing(true);
-    if (!stale) setUpdatedBefore(updatedAt);
     setGeneration((count) => count + 1);
     props.sources.board.reread();
   };
@@ -244,9 +237,9 @@ export function HomePage(props: HomePageProps) {
             detail={homeDetail(now, props.counts, requests)}
             refresh={{
               label: "Refresh Home",
-              updatedAt: stale && !fetchFailed ? updatedBefore : updatedAt,
+              updatedAt: age.at,
               busy: refreshing,
-              failed: stale,
+              failed: age.stale,
               onRefresh: refresh,
             }}
             title={homeGreeting(now, props.displayName)}
@@ -261,12 +254,8 @@ export function HomePage(props: HomePageProps) {
         counts={props.counts}
         {...(choices.customWidgets === undefined ? {} : { customWidgets: choices.customWidgets })}
         generation={generation}
-        onAnswered={(at, kept) => {
-          setRefreshing(false);
-          setFetchFailed(kept);
-          setUpdatedAt(at);
-        }}
-        onStale={setStale}
+        onAge={setAge}
+        onAnswered={() => setRefreshing(false)}
         onRefresh={refresh}
         sections={sections}
         sources={props.sources}

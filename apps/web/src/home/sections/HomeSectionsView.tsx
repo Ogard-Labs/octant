@@ -61,6 +61,14 @@ import { HOME_READS, homeReadSeeAll, type HomeReadHook } from "./reads";
 import { useHomeSharedReads, type HomeReadSources, type HomeSharedReads } from "./reads/sources";
 import "./home-sections.css";
 
+/** How old what Home shows is. */
+export interface HomeAge {
+  /** When the oldest answer it shows came; undefined until every fetch has come back. */
+  readonly at: number | undefined;
+  /** Whether it shows anything a later read could not bring up to date. */
+  readonly stale: boolean;
+}
+
 export interface HomeSectionsProps {
   /** The sections in reading order within their columns. */
   readonly sections: HomeSections;
@@ -72,14 +80,9 @@ export interface HomeSectionsProps {
   readonly generation: number;
   /** Makes every read look again: what Try again does. */
   readonly onRefresh: () => void;
-  /**
-   * Told whenever Home's fetches have all come back, on opening and after a
-   * Refresh: when the oldest answer it shows came, and whether that is one a
-   * fetch that failed left standing.
-   */
-  readonly onAnswered?: (at: number, kept: boolean) => void;
-  /** Told whether Home shows anything a later read could not bring up to date. */
-  readonly onStale?: (stale: boolean) => void;
+  /** Told whenever Home's fetches have all come back, on opening and after a Refresh. */
+  readonly onAnswered?: () => void;
+  readonly onAge?: (age: HomeAge) => void;
   /** The activity counts' timeframe, at their section's heading. */
   readonly timeframe?: ReactNode;
   /** Present while the person arranges Home. */
@@ -279,7 +282,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
   const shared = useHomeSharedReads(props.sources, props.generation);
   const readsItself =
     reads.includes("activity") || placed.some(({ placed: found }) => found.kind === "canvas-block");
-  const staleFetch = useAnswered(shared, reads, readsItself, props.onAnswered);
+  const fetched = useAnswered(shared, reads, readsItself, props.onAnswered);
   const arrangeOf = useSectionArrange(props.sections, props.arranging);
   // The read whose whole list is open over Home, for a list with no page.
   const [wholeList, setWholeList] = useState<
@@ -502,17 +505,14 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         const last = side.length === 0 ? main : side;
         // Said once every read has answered, so nothing arrives in its place.
         const answered = [...readings.values()].every(({ status }) => status !== "loading");
-        const stale =
-          staleFetch ||
-          [...readings.values()].some((reading) => reading.status === "ready" && reading.stale) ||
-          (props.sources.board.status === "failed" &&
-            BOARD_READS.some((read) => {
-              const reading = readings.get(read);
-              return reading?.status === "ready" && reading.rows.length > 0;
-            }));
+        const kept = keptSince(readings, props.sources.board);
         return (
           <>
-            <StaleReport onStale={props.onStale} stale={stale} />
+            <AgeReport
+              at={fetched.at === undefined ? undefined : Math.min(fetched.at, ...kept)}
+              onAge={props.onAge}
+              stale={fetched.stale || kept.length > 0}
+            />
             <HomeColumns
               empty={answered ? <HomeNothing /> : undefined}
               main={last === main ? [...main, ...toConnect] : main}
@@ -768,25 +768,43 @@ function useSectionArrange(
 }
 
 /**
- * Says when Home's fetches have all answered, and when the oldest of those
- * answers came, so the page can say how old it is: coming back to the window
- * reads the pull requests again and nothing else. Reads that live in the
- * window's memory (what waits, what works) are current already. A section that
- * reads for itself (the period's counts, a block of an artifact) does so with
- * the page and on Refresh. A fetch that fails after it once answered leaves its
- * old rows drawn: then the page is no newer than they are, and this returns
- * true. One that fails the first time says so where its section stands.
+ * When each answer came that a failed read has left standing, for the reads that
+ * are no fetch of the page's: the period's counts, and the host's board, which is
+ * read again as threads change. A board that never answered has filled nothing in.
+ */
+function keptSince(
+  readings: ReadonlyMap<HomeWidgetRead, HomeWidgetReading>,
+  board: HomeReadSources["board"],
+): ReadonlyArray<number> {
+  const kept = [...readings.values()].flatMap((reading) =>
+    reading.status === "ready" ? (reading.keptFrom ?? []) : [],
+  );
+  const showsBoard = BOARD_READS.some((read) => {
+    const reading = readings.get(read);
+    return reading?.status === "ready" && reading.rows.length > 0;
+  });
+  return board.status === "failed" && showsBoard ? [...kept, board.readAt ?? Infinity] : kept;
+}
+
+/**
+ * Says when Home's fetches have all answered, and how old the oldest of those
+ * answers is: coming back to the window reads the pull requests again and nothing
+ * else. Reads that live in the window's memory (what waits, what works) are
+ * current already. A section that reads for itself (the period's counts, a block
+ * of an artifact) does so with the page and on Refresh. A fetch that fails after
+ * it once answered leaves its old rows drawn, so the page is no newer than they
+ * are. One that fails the first time says so where its section stands.
  */
 function useAnswered(
   shared: HomeSharedReads,
   reads: ReadonlyArray<HomeWidgetRead>,
   readsItself: boolean,
   onAnswered: HomeSectionsProps["onAnswered"],
-): boolean {
+): HomeAge {
   const told = useRef(onAnswered);
   told.current = onAnswered;
   const answers = useRef(new Map<string, { readonly fetch: unknown; readonly at: number }>());
-  const [stale, setStale] = useState(false);
+  const [age, setAge] = useState<HomeAge>({ at: undefined, stale: false });
   const { generation } = shared;
   const withThePage = useMemo(() => async () => generation, [generation]);
   const shown = new Set(reads);
@@ -822,24 +840,20 @@ function useAnswered(
     };
     void Promise.all(latest.current.map(keepsOld)).then((kept) => {
       if (!active) return;
-      const old = kept.includes(true);
-      setStale(old);
       const times = latest.current.flatMap(([name]) => answers.current.get(name)?.at ?? []);
-      told.current?.(Math.min(Date.now(), ...times), old);
+      setAge({ at: Math.min(Date.now(), ...times), stale: kept.includes(true) });
+      told.current?.();
     });
     return () => {
       active = false;
     };
   }, [shared, key]);
-  return stale;
+  return age;
 }
 
-/** Tells the page's head, which stands above the reads, what they found. */
-function StaleReport(props: {
-  readonly stale: boolean;
-  readonly onStale: HomeSectionsProps["onStale"];
-}) {
-  const { onStale, stale } = props;
-  useEffect(() => onStale?.(stale), [onStale, stale]);
+/** Tells the page's head, which stands above the reads, how old they are. */
+function AgeReport(props: HomeAge & { readonly onAge: HomeSectionsProps["onAge"] }) {
+  const { at, onAge, stale } = props;
+  useEffect(() => onAge?.({ at, stale }), [at, onAge, stale]);
   return null;
 }

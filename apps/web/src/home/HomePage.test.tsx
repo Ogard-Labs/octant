@@ -269,10 +269,20 @@ describe("the Home page", () => {
       await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     };
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-    const HOUR = 60 * 60_000;
+    // The page's clock goes a minute at a time, so each wait ends well past the age it gives.
+    const THREE_HOURS = 181.5 * 60_000;
+    const TEN_MINUTES = 10.5 * 60_000;
     const refresh = () => screen.getByRole("button", { name: "Refresh Home" });
     const isNew = () =>
       waitFor(() => expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now"));
+    /** A refresh failed, and the head says how old what it left is. */
+    const failedFrom = (ago: string) =>
+      waitFor(() => {
+        const said = screen.getByText(/^Couldn't refresh/);
+        expect(said).toHaveTextContent(ago);
+        expect(refresh().title).toBe(said.textContent?.replace("Couldn't refresh", "Refresh Home"));
+      });
+    const offline = new Error("offline");
     /** Home with pull requests and one section more, and what reads the two. */
     const withPullRequests = (
       other: string,
@@ -302,6 +312,24 @@ describe("the Home page", () => {
       const client = { list } as unknown as AutomationClient;
       return { list, sources: { automations: { client, onOpen: vi.fn(), onOpenAll: vi.fn() } } };
     };
+    /** A section the person made themselves. */
+    const ownWidget = (widget: object) =>
+      ({
+        ...widget,
+        id: "custom:own",
+        title: "My own",
+        icon: "gauge",
+        sizes: ["small"],
+        defaultSize: "small",
+      }) as unknown as HomeCustomWidget;
+    const OWN_COUNTS = { kind: "read", read: "activity" } as const;
+    /** Home with pull requests and the person's own counts, and what reads the two. */
+    const withOwnCounts = () => {
+      const read = vi.fn(async () => activityView());
+      const activity = { read, choice: WEEK, onOpenThread: vi.fn() };
+      const load = withPullRequests("custom:own", { activity }, [ownWidget(OWN_COUNTS)]);
+      return { load, read };
+    };
 
     it("is as old as the oldest it shows when coming back reads only pull requests again", async () => {
       const { list, sources } = routines();
@@ -309,7 +337,7 @@ describe("the Home page", () => {
       await isNew();
 
       await show("hidden");
-      await pass(3 * HOUR);
+      await pass(THREE_HOURS);
       load.mockClear();
       await show("visible");
       await pass(61_000);
@@ -318,13 +346,10 @@ describe("the Home page", () => {
       expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated 3h ago");
 
       // A look that fails leaves the rows, and the page says from when they are.
-      load.mockRejectedValue(new Error("offline"));
+      load.mockRejectedValue(offline);
       await show("hidden");
       await show("visible");
-      await pass(0);
-      expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
-        "Couldn't refresh · Updated 3h ago",
-      );
+      await failedFrom("Updated 3h ago");
     });
 
     it("is no older than the rows a failed refresh left, whichever list failed before", async () => {
@@ -332,32 +357,79 @@ describe("the Home page", () => {
       const load = withPullRequests("routines-due-today", sources);
       await isNew();
 
-      await pass(3 * HOUR);
-      load.mockRejectedValueOnce(new Error("offline"));
+      await pass(THREE_HOURS);
+      load.mockRejectedValueOnce(offline);
       fireEvent.click(refresh());
-      await waitFor(() =>
-        expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
-          "Couldn't refresh · Updated 3h ago",
-        ),
-      );
+      await failedFrom("Updated 3h ago");
 
       // Now the pull requests come, and the routines kept are those of a while ago.
-      await pass(10 * 60_000);
-      list.mockRejectedValueOnce(new Error("offline"));
+      await pass(TEN_MINUTES);
+      list.mockRejectedValueOnce(offline);
       fireEvent.click(refresh());
-      // The page's clock goes a minute at a time.
-      await waitFor(() =>
-        expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
-          /^Couldn't refresh · Updated (9|10)m ago$/,
-        ),
-      );
+      await failedFrom("Updated 10m ago");
+    });
+
+    it("is as old as the counts a refresh could not bring, and no older", async () => {
+      const { load, read } = withOwnCounts();
+      await isNew();
+
+      await pass(THREE_HOURS);
+      load.mockRejectedValueOnce(offline);
+      fireEvent.click(refresh());
+      await failedFrom("Updated 3h ago");
+
+      // The counts came with that refresh, and only they are missing from the next.
+      await pass(TEN_MINUTES);
+      read.mockRejectedValue(offline);
+      fireEvent.click(refresh());
+      await failedFrom("Updated 10m ago");
+
+      // They stay that old while the page asks again.
+      read.mockReturnValue(new Promise(() => undefined));
+      fireEvent.click(refresh());
+      await pass(0);
+      expect(refresh().title).toContain("Updated 10m ago");
+    });
+
+    it("is as old as the counts when nothing came, though coming back had read pull requests", async () => {
+      const { load, read } = withOwnCounts();
+      await isNew();
+
+      await show("hidden");
+      await pass(THREE_HOURS);
+      await show("visible");
+      await pass(6 * 60_000);
+      load.mockRejectedValue(offline);
+      read.mockRejectedValue(offline);
+      fireEvent.click(refresh());
+      await failedFrom("Updated 3h ago");
+    });
+
+    it("is as old as the board's last answer once the board fails by itself", async () => {
+      const finished = homeSources({
+        finished: { ...homeSources().finished, threads: [listedThread(1)] },
+      });
+      const home = (board: Partial<HomeReadSources["board"]>) =>
+        homePage({ sources: { ...finished, board: { ...finished.board, ...board } } });
+      const opened = Date.now();
+      const { rerender } = render(home({ readAt: opened }));
+      await isNew();
+
+      await pass(THREE_HOURS);
+      fireEvent.click(refresh());
+      await isNew();
+      const refreshed = Date.now();
+      await pass(TEN_MINUTES);
+      rerender(home({ status: "failed", readAt: refreshed }));
+      await failedFrom("Updated 10m ago");
+
+      // Had that refresh not brought the board either, its rows were still the first ones.
+      rerender(home({ status: "failed", readAt: opened }));
+      await failedFrom("Updated 3h ago");
     });
 
     it.each([
-      [
-        "counts of the person's own section",
-        { kind: "read", read: "activity", view: { piece: "figures" } },
-      ],
+      ["counts of the person's own section", OWN_COUNTS],
       [
         "a block pinned from an artifact",
         {
@@ -367,20 +439,11 @@ describe("the Home page", () => {
         },
       ],
     ] as const)("is as old as %s, which coming back does not read again", async (_, widget) => {
-      const id = "custom:own";
-      const own = {
-        ...widget,
-        id,
-        title: "My own",
-        icon: "gauge",
-        sizes: ["small"],
-        defaultSize: "small",
-      } as unknown as HomeCustomWidget;
-      const load = withPullRequests(id, {}, [own]);
+      const load = withPullRequests("custom:own", {}, [ownWidget(widget)]);
       await isNew();
 
       await show("hidden");
-      await pass(3 * HOUR);
+      await pass(THREE_HOURS);
       load.mockClear();
       await show("visible");
       await pass(61_000);
@@ -412,6 +475,20 @@ describe("the Home page", () => {
 
     rerender(home("ready"));
     await waitFor(() => expect(said()).toBeEmptyDOMElement());
+  });
+
+  it("says nothing of a board that fails with none of its rows on the page", async () => {
+    const quiet = homeSources();
+    const home = (status: "ready" | "failed") =>
+      homePage({ sources: { ...quiet, board: { ...quiet.board, status } } });
+    const { rerender } = render(home("ready"));
+    const refresh = () => within(pageHeader()).getByRole("button", { name: "Refresh Home" });
+    await waitFor(() =>
+      expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now"),
+    );
+    rerender(home("failed"));
+    await act(async () => undefined);
+    expect(within(pageHeader()).getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("leaves a read that never answered to its own section", async () => {

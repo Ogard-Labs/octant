@@ -21,10 +21,12 @@ export interface HomeBoard {
   /** `failed` keeps whatever entries were read before. */
   readonly status: "loading" | "ready" | "failed";
   readonly entries: ReadonlyArray<BoardEntry>;
+  /** When those entries came; absent until the board has answered. */
+  readonly readAt?: number;
   readonly reread: () => void;
 }
 
-type BoardRead = Pick<HomeBoard, "status" | "entries">;
+type BoardRead = Omit<HomeBoard, "reread">;
 
 const UNREAD: BoardRead = { status: "loading", entries: [] };
 
@@ -50,17 +52,15 @@ export function useHomeBoard(source: HomeBoardSource): HomeBoard {
     readThreadBoard({ version: 1 }, loadCheckout, loadFolder, "any").then(
       (answer) => {
         if (!active) return;
+        const now = { entries: latestFirst(answer.cards), readAt: Date.now() };
         setRead((previous) =>
           answer.partial
-            ? {
-                status: "failed",
-                entries: previous.entries.length > 0 ? previous.entries : latestFirst(answer.cards),
-              }
-            : { status: "ready", entries: latestFirst(answer.cards) },
+            ? { ...(previous.entries.length > 0 ? previous : now), status: "failed" }
+            : { ...now, status: "ready" },
         );
       },
       () => {
-        if (active) setRead((previous) => ({ status: "failed", entries: previous.entries }));
+        if (active) setRead((previous) => ({ ...previous, status: "failed" }));
       },
     );
     return () => {

@@ -80,7 +80,7 @@ function sectionsView(
     readonly customWidgets?: ReadonlyArray<HomeCustomWidget>;
     readonly arranged?: boolean;
     readonly onRefresh?: () => void;
-    readonly onAnswered?: (at: number | undefined) => void;
+    readonly onAnswered?: () => void;
   } = {},
 ) {
   return (
