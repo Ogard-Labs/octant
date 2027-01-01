@@ -77,8 +77,8 @@ describe("CodeGitPane", () => {
       name: "Show the changes in src/changed.ts (changed)",
     });
     const row = chosen.closest("li");
-    expect(row).toHaveTextContent(/^M/);
-    expect(row).toHaveTextContent(/\+1−1$/);
+    expect(row).toHaveTextContent(/\+1−1M$/);
+    expect(row?.querySelector("[data-file-mark]")).toHaveAttribute("data-file-mark", "typescript");
     await user.click(
       screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
     );

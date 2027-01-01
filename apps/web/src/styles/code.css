@@ -539,6 +539,10 @@
   background: var(--oct-fill-2);
 }
 
+.code-diff-pane__file > .file-glyph {
+  align-self: center;
+}
+
 /* One line high, with the lines after it out of sight below. A folder with no
    room for a few letters beside the name wraps, and the reversed order leaves
    the name on the line that shows: squeezed further, its "…" was cut in half

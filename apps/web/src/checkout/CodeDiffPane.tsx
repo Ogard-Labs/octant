@@ -4,6 +4,7 @@ import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import { FileChangeCounts, FileChangeMark } from "./FileChangeMark";
+import { FileGlyph } from "./FileGlyph";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
@@ -1243,12 +1244,13 @@ function ChangedFiles(props: {
                   type="button"
                   variant="bare"
                 >
-                  <FileChangeMark change={file.change} />
+                  <FileGlyph path={path} />
                   <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
                   <DiffPath path={path} />
                   {file.binary ? null : (
                     <FileChangeCounts additions={file.additions} deletions={file.deletions} />
                   )}
+                  <FileChangeMark change={file.change} />
                 </OctantButton>
               </OctantTooltip>
             </li>

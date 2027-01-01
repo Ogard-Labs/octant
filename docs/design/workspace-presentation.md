@@ -1622,8 +1622,8 @@ commit after it fails, the branch stays, the changes stay uncommitted on it,
 and the phone says both. The desktop has no control for it yet.
 
 **The Git pane.** Commit or push opens one pane for the checkout's changes, headed by the
-branch, **Pull** and **Refresh changes**. Each changed file is a row with a checkbox, its change,
-its name, its folder and its line counts. The word for the change ("partly included" when only
+branch, **Pull** and **Refresh changes**. Each changed file is a row with a checkbox, its type's mark,
+its name, its folder, its line counts and its change's letter, as in Files. The word for the change ("partly included" when only
 some of the file is staged) is in a tooltip and in the row's accessible name. A file Git gives no
 lines for (an untracked or binary one) has no counts,
 and so has the last file of a diff the host cut short, whose count would be

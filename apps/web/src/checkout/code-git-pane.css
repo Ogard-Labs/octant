@@ -90,10 +90,10 @@
 .code-git-pane__changes-head,
 .code-git-pane__file {
   display: grid;
-  /* Checkbox, the change's letter, the file. The line counts and Discard
-     share the last column, so they, the head's count and the buttons above
-     all end on one edge. */
-  grid-template-columns: 16px 12px minmax(0, 1fr) minmax(var(--oct-rail-button-h), auto);
+  /* Checkbox, the file's mark, the file, its line counts and the change's
+     letter. Discard shares the counts' column. The letters, the head's count
+     and the buttons above all end on one edge. */
+  grid-template-columns: 16px 16px minmax(0, 1fr) minmax(var(--oct-rail-button-h), auto) 12px;
   align-items: center;
   gap: var(--oct-space-2);
   padding-inline: var(--oct-space-4);
@@ -119,8 +119,8 @@
 }
 
 .code-git-pane__included {
-  /* The rows' line counts, and the buttons above, end on this edge too. */
-  grid-column: 4;
+  /* The rows' letters, and the buttons above, end on this edge too. */
+  grid-column: 4 / -1;
   justify-self: end;
 }
 
@@ -210,10 +210,15 @@ button.code-git-pane__path {
   text-align: start;
 }
 
-/* Fixed columns: under Plan a row has no checkbox, and the letter must not
-   fall into its 16px column. */
-.code-git-pane__file > .code-diff-pane__file-status {
+/* Fixed columns: under Plan a row has no checkbox, and the mark must not
+   fall into its column. */
+.code-git-pane__file > .file-glyph {
   grid-column: 2;
+  grid-row: 1;
+}
+
+.code-git-pane__file > .code-diff-pane__file-status {
+  grid-column: 5;
   grid-row: 1;
   font-size: var(--oct-text-xs);
 }
