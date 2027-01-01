@@ -208,14 +208,19 @@ export function decideExtensionToolGrant(
 }
 
 /**
- * An app can initiate a call from script. Only a tool explicitly marked
- * read-only can run without the person's approval. The thread's access
- * level and any remembered approvals belong to the agent alone.
+ * An app can initiate a call from script. Outside Plan only a tool explicitly
+ * marked read-only can run without the person's approval. The mark is the
+ * server's own claim, so in Plan it spares nothing: every call asks, as the
+ * agent's does. The thread's other levels and any remembered approvals belong
+ * to the agent alone.
  */
 export function decideConnectorAppToolCall(facts: {
   readonly readOnly: boolean;
+  readonly planTurn: boolean;
 }): { readonly kind: "covered" } | { readonly kind: "ask"; readonly answerCovers: "call" } {
-  return facts.readOnly ? { kind: "covered" } : { kind: "ask", answerCovers: "call" };
+  return facts.readOnly && !facts.planTurn
+    ? { kind: "covered" }
+    : { kind: "ask", answerCovers: "call" };
 }
 
 /**

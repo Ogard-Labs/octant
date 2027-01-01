@@ -234,8 +234,9 @@
   reports what it retained. A retention window (host default, Project
   override, or thread override) never deletes on its own; only a confirmed
   purge erases a thread's bulk content, derived projections, attachments,
-  canvases authored in that thread (including their comments, shares,
-  refreshes, actions, and mirrored files), agent-run session and content
+  review comments, feedback notes with their pictures, goal and its loop, plan,
+  to-dos, agent requests, canvases authored in that thread (including their
+  comments, shares, refreshes, actions, and mirrored files), agent-run session and content
   stores, the thread's provider runtime scratch folder, harness sessions, the Octant Harness transcript (with its
   compaction summaries), Ollama session history, and Claude resume identity
   of every provider session
@@ -248,7 +249,16 @@
   managed worktree directory: a receipt that names any other path, or one
   the sweep cannot read, leaves every owned worktree in place and keeps
   its file so the leftover is visible. It then records a tombstone so a
-  rebuild cannot resurrect the transcript. Usage records are de-linked,
+  rebuild cannot resurrect the transcript. Code text (messages, answers,
+  reasoning, diffs, terminal and test output) is stored once however many
+  threads hold the same text. The host keeps which threads a text was sent
+  for, because no record names a typed answer, or a message that was reworded
+  or refused before its turn. A purge therefore erases the text that only the
+  purged thread uses, and keeps text another thread still uses until that
+  thread is purged too. Not built: erasing what a purge left before this rule,
+  which is such a thread's Code text and its comments, notes, goal, plan,
+  to-dos and requests, and an answer, or a message reworded or refused before
+  its turn, sent before it, which nothing ties to its thread. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the
   thread's identity leaves them (`subject_id` becomes NULL, modelled as a
   `deLinked` usage subject), and replay never re-links a purged thread.

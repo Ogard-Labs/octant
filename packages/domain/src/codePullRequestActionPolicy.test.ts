@@ -17,16 +17,14 @@ describe("push branch policy", () => {
     ).toEqual({ decision: "allow" });
   });
 
-  it("lets a force-with-lease replace only the expected head of its own branch", () => {
+  it("lets an approved force-with-lease replace only the expected head of its own branch", () => {
     const force = { mode: "with-lease", expectedRemoteOid: "a".repeat(40) } as const;
-    expect(
-      decidePushBranch({
-        ...branches,
-        remoteBranch: "feature/a",
-        force,
-        approvedForThisAct: false,
-      }),
-    ).toEqual({ decision: "allow" });
+    const own = { ...branches, remoteBranch: "feature/a", force };
+    expect(decidePushBranch({ ...own, approvedForThisAct: true })).toEqual({ decision: "allow" });
+    expect(decidePushBranch({ ...own, approvedForThisAct: false })).toEqual({
+      decision: "refuse",
+      reason: "needs-the-persons-request",
+    });
     expect(
       decidePushBranch({
         ...branches,

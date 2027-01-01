@@ -355,6 +355,43 @@ describe("GitService", () => {
     expect(unbornMutation.push).not.toHaveBeenCalled();
   });
 
+  // The person decides while other threads commit in their own worktrees of the
+  // same repository, and each of those changes the repository's state token.
+  it("force-pushes the allowed commit after other work in the repository, never another commit", async () => {
+    const observation = readyObservation();
+    let current: GitObservation & { readonly status: "ready" } = observation;
+    const mutation = mutationPort();
+    const service = new GitService({ observe: vi.fn(async () => current) }, mutation);
+    const ordinary = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      remote: "origin",
+      localRef: "refs/heads/main",
+      remoteRef: "refs/heads/main",
+      confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+      expectedHeadOid: headOid,
+      expectedStateToken: observation.stateToken,
+      authority: "approved",
+    } as const;
+    const forced = {
+      ...ordinary,
+      force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
+    } as const;
+    const stale = { status: "rejected", reason: "stale-state" };
+
+    current = { ...observation, stateToken: "0".repeat(64) };
+    await expect(service.push(forced)).resolves.toEqual({ status: "applied" });
+    await expect(service.push(ordinary)).resolves.toEqual(stale);
+
+    current = { ...current, head: { kind: "branch", name: "main", oid: "f".repeat(40) } };
+    await expect(service.push(forced)).resolves.toEqual(stale);
+    current = { ...current, head: { kind: "branch", name: "other", oid: headOid } };
+    await expect(service.push(forced)).resolves.toMatchObject({ reason: "branch-mismatch" });
+    current = { ...observation, remotes: [] };
+    await expect(service.push(forced)).resolves.toMatchObject({ reason: "remote-unavailable" });
+    expect(mutation.push).toHaveBeenCalledOnce();
+  });
+
   it("pushes a named branch only while its own worktree still holds the confirmed commit", async () => {
     const observation = readyObservation();
     const otherOid = "f".repeat(40);

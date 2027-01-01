@@ -115,13 +115,25 @@ hold for every action in it:
   Watching its own pull request below). The tool's `help` operation is not an
   action: it returns the tool's own usage text in any posture, asks nothing,
   and reaches no forge.
-- **Force-push.** Rewriting the thread's own branch uses force-with-lease
-  (`push-git` with `force`), which names the remote head it replaces, so a
-  branch someone else moved is refused by Git. The host accepts a force only on
-  the thread's own delivery branch. A plain force-push
-  happens only with the person's approval for that one act,
-  which a standing Full access grant does not stand in for; the person's own
-  click in a window is that approval. A push to the default branch follows a
+- **Force-push.** Replacing the thread's own branch on the remote is a
+  force-push, also after a rebase, with a lease, and when nobody else pushed
+  (maintainer decision, 2027-01-01). It uses force-with-lease (`push-git` with
+  `force`), which names the remote head it replaces, so a branch someone else
+  moved is refused by Git. The host accepts a force only on the thread's own
+  delivery branch. Every force-push, with or without a lease, happens only with
+  the person's approval for that one act, which a standing Full access grant
+  does not stand in for; the person's own click in a window is that approval.
+  It covers the branch, the commit it replaces, the new head and the remote's
+  address, so other work in the repository while the card waits does not take it
+  back, and a new commit on the branch does. The thread's journal keeps the card
+  and who answered it. `octant_pull_request` never force-pushes the repository's
+  default branch. Where neither Git nor the forge names it, a thread's branch
+  that is also its base, as on the Project's own checkout, counts as it. A provider runtime's own shell is
+  the exception: it follows that runtime's permission mode, and Octant records
+  the push and says so ([below](#local-actions)). Not built, and asking each
+  time until then: taking the person's own words in the thread as the request,
+  and a Project switch that lets agents replace their own branch without a card.
+  A push to the default branch follows a
   Project setting (maintainer request, 2026-11-12). Built: the Code Project
   setting **Agents may push to the default branch** (`agentDefaultBranchPush`
   on the Project, `change-code-project-agent-default-branch-push`, journaled
@@ -137,9 +149,11 @@ hold for every action in it:
   asks below Full access and does not ask at Full access. The switch never
   covers a force of either kind onto the default branch. `push-git` is where
   Octant decides a push before it runs: a paired device's push arrives there
-  gated as an agent's. The one agent tool that sends it is `octant_pull_request`
-  `create`, which pushes the thread's own branch, fast-forward only, before it
-  opens the pull request (see the authority table). When that branch is the
+  gated as an agent's. The one agent tool that sends it is
+  `octant_pull_request`: `create` pushes the thread's own branch, fast-forward
+  only, before it opens the pull request, and `force-push` replaces that branch
+  on the remote after the person allows it on a card, at every level (see the
+  authority table). When that branch is the
   base it pushes nothing: a pull request merges one branch into a different
   base, so there is no head to push, and this is what a pull request is rather
   than a refusal. A `create` that names `head` pushes and opens from that local
@@ -1016,8 +1030,8 @@ hold for every action in it:
 | Open a draft pull request                  | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | As for opening                                                                                                                                                                  | Yes (`create-pull-request` with `draft`)                                                                                                                                                                                                                                                                                              |
 | Mark ready for review                      | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread does not own                                                                                                                                          | Yes (`update-pull-request`, `draft: false`)                                                                                                                                                                                                                                                                                           |
 | Stacked pull request on its parent         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A parent branch no thread or linked thread of this one owns                                                                                                                     | Yes (`create-pull-request` with `base`; the parent branch needs an open pull request)                                                                                                                                                                                                                                                 |
-| Amend and push with force-with-lease       | Agent or person, own branch only                                                                                | As for push                                                                                                                                                                                                                                                                                                                                                                        | A protected or a shared branch; any other thread's branch                                                                                                                       | Yes (`push-git` with `force: with-lease`)                                                                                                                                                                                                                                                                                             |
-| Plain force-push, or to the default branch | Agent or person, when the person asks in that turn                                                              | The person's approval for this one act, at every level; a push to the default branch follows the Project switch "Agents may push to the default branch"                                                                                                                                                                                                                            | Without that approval; another thread's branch                                                                                                                                  | Yes (`push-git`; a standing Full access grant does not cover it, and the Project switch covers only an ordinary push to the default branch)                                                                                                                                                                                           |
+| Amend and push with force-with-lease       | Agent or person, own branch only                                                                                | The person's approval for this one act, at every level; their own click is that approval                                                                                                                                                                                                                                                                                           | A protected or a shared branch; any other thread's branch                                                                                                                       | Yes (`octant_pull_request` `force-push`, which sends `push-git` with `force: with-lease`; a standing Full access grant does not cover it)                                                                                                                                                                                             |
+| Plain force-push, or to the default branch | Agent or person, when the person asks in that turn                                                              | The person's approval for this one act, at every level; a push to the default branch follows the Project switch "Agents may push to the default branch"                                                                                                                                                                                                                            | Without that approval; another thread's branch                                                                                                                                  | Yes (`push-git`; a standing Full access grant does not cover it, and the Project switch covers only an ordinary push to the default branch; no agent tool sends a plain force)                                                                                                                                                        |
 | Edit title or body                         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread did not open and is not linked to                                                                                                                     | Yes (`update-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                             |
 | Add or remove labels                       | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | Creating repository-wide labels                                                                                                                                                 | Yes (`update-pull-request` with labels; the person's `actions` route)                                                                                                                                                                                                                                                                 |
 | Review replies and comments                | Agent or person                                                                                                 | None at Full access; below it the Project switch "Agents may comment on pull requests" (on when never set) on a thread that has read no outside content under Strict, else each post asks                                                                                                                                                                                          | An approving review, which has its own row                                                                                                                                      | Yes (`comment-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                            |
@@ -1065,9 +1079,9 @@ Which path reaches the forge depends on the thread's
   are the person's choice, as they would be outside Octant. Octant journals
   each push or pull-request change it observes (a shell command whose
   activity the provider reports), with the actor and the command, and the
-  hard lines still hold: Octant refuses a plain force-push the person did not
-  ask for and a push to another thread's branch when it can see them before they
-  run, and records what it could not see. A merge from the shell follows the
+  hard lines still hold: Octant refuses a force-push, with or without a lease,
+  and a push to another thread's branch when it can see them before they run,
+  and records what it could not see. A merge from the shell follows the
   Project's Agents may merge switch (maintainer decision, 2026-12-07): while the
   switch is on, as it is by default, the merge runs and is journaled; where the
   person turned it off, Octant refuses the merge before it runs, and the agent
@@ -1107,14 +1121,20 @@ Which path reaches the forge depends on the thread's
   usable call id.
 
   An Octant Harness command is read before it
-  runs: at Full access one that force-pushes plainly, forces or deletes a branch
-  other than the thread's own, names another active Code thread's branch in the
+  runs: at Full access one that force-pushes, with or without a lease, deletes a
+  branch other than the thread's own, names another active Code thread's branch in the
   same Project (`--all` and `--mirror` count when there is one), or merges where
   the Project's Agents may merge switch is off or cannot be read, is refused as
-  `forge-<line>` with a message that names the
-  merge or push tool, which asks the person for that act (a merge while Agents
-  may merge is off, a plain force-push at every level), and journaled
-  `refused`; every
+  `forge-<line>` with a message that names the merge tool or
+  `octant_pull_request` `force-push`, which ask the person for that act (a merge
+  while Agents may merge is off, a force-push at every level), and journaled
+  `refused`. A Work thread, a child run, a workflow command step and Windows
+  under Strict have no such tool, so there the push is left to the person, as is
+  a branch that is not the thread's own. Not read as a force-push yet: a command
+  typed in `octant_terminal` or in the terminal Octant runs for an ACP agent, a
+  command on a server Project, a branch moved through `gh api`, deleting the
+  branch and pushing it again, and a rebase the forge makes (`gh pr
+  update-branch --rebase`, `glab mr rebase`). Every
   other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
   is also refused when the branches other threads own cannot be read;
@@ -1278,8 +1298,8 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     person paired at Full access. Any other device is refused before the
     service runs (hard line: authority is checked on the host). Not built for
     agents: this is a window action only, no agent tool sends it, and an
-    agent-grant session is refused; an agent rebases a stack through the
-    shell under the shell's rules. Not built for server Projects, which
+    agent-grant session is refused; an agent rebases its own branch in the
+    shell and replaces it on the remote with `force-push`, which asks. Not built for server Projects, which
     answer `unavailable`.
   - **What a stack is.** A line of open pull requests, bottom first, each based
     on the head branch of the one below, on the named base, with the

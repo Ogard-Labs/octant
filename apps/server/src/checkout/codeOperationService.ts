@@ -451,7 +451,7 @@ export interface CodeOperationAuthorityPort {
 export interface CodeOperationEvidencePort {
   readonly put: (
     content: string,
-    metadata?: { readonly truncated?: boolean },
+    metadata?: { readonly truncated?: boolean; readonly sentFor?: ThreadId },
   ) => CodeEvidenceReference;
   readonly read?: (reference: CodeEvidenceReference) => Awaitable<string | undefined>;
   /**
@@ -5352,7 +5352,8 @@ export class CodeOperationService {
     try {
       return {
         kind: "rewritten",
-        prompt: evidence.put(prompt),
+        // No event names it when its turn is then refused.
+        prompt: evidence.put(prompt, { sentFor: command.threadId }),
         sent: text,
         rewritten: prompt,
       };
@@ -8231,6 +8232,8 @@ export class CodeOperationService {
         readonly oid: string;
         readonly worktreeRoot: string;
         readonly defaultBranch: boolean;
+        /** Neither Git nor the forge could tell, so it counts as the default branch. */
+        readonly defaultBranchUnknown?: true;
       }
     | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   > {
@@ -8241,16 +8244,18 @@ export class CodeOperationService {
     });
     if (held === undefined) return { status: "unavailable" };
     if (held.status !== "checked-out") return held;
-    const defaultBranch =
-      held.defaultBranch === "yes" ||
-      ((await this.#options.pullRequests.actions
-        ?.defaultBranch?.({ threadId: thread.id }, signal)
-        .catch(() => undefined)) ?? branch) === branch;
+    const named =
+      held.defaultBranch === "yes"
+        ? branch
+        : await this.#options.pullRequests.actions
+            ?.defaultBranch?.({ threadId: thread.id }, signal)
+            .catch(() => undefined);
     return {
       status: "checked-out",
       oid: held.oid,
       worktreeRoot: held.worktreeRoot,
-      defaultBranch,
+      defaultBranch: named === undefined || named === branch,
+      ...(named === undefined ? { defaultBranchUnknown: true as const } : {}),
     };
   }
 
@@ -10865,7 +10870,7 @@ function pushRefusalText(reason: PushBranchRefusal): string {
     case "not-own-branch":
       return "A thread pushes only its own branch. This branch is not this thread's, so nothing was pushed.";
     case "needs-the-persons-request":
-      return "A plain force-push needs the person's approval for this one act, and so does a push to the default branch unless this Project allows it. A standing grant does not cover either, so nothing was pushed.";
+      return "A force-push needs the person's approval for this one act, and so does a push to the default branch unless this Project allows it. A standing grant does not cover either, so nothing was pushed.";
     case "lease-missing":
       return "A force-with-lease must name the remote head it replaces, so nothing was pushed.";
   }

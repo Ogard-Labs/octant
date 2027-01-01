@@ -418,7 +418,7 @@ The one card every ask is drawn on, in the stack [above the composer](#cards-abo
 - **A menu fits the window.** It scrolls past the room it has and keeps a greatest width (maintainer request, 2026-11-16). It hangs a small step from its trigger and never covers it, opens to the side with room, and does not change side while open. One opened from another float stands a step in front of it.
 - **A popup the composer opens** stays inside that composer's pane. A chosen Project is a check, and a refused row gives its whole reason (maintainer request, 2026-11-16). Actions that add something stay pinned under the list.
 - **The `/`, `@` and `#` lists** come out of the box as its drawer and never grow it (maintainer request, 2026-11-29). Names, descriptions and keys each keep one edge.
-- **The command palette** opens on the person's own work: what needs them, what they worked in last, the acts on the thread in front, then places. Each is one line. A search covers every command and every listed thread, and a thread is listed once.
+- **The command palette** opens on the person's own work: what needs them, what they worked in last, the acts on the thread in front, then places. Each is one line, except a row that approves: it wraps, so what it allows is never cut. A search covers every command and every listed thread, and a thread is listed once.
 - A long menu names its groups. One that is read at a glance has none. Meta on a lit row steps up, so it keeps its contrast.
 
 ### Window row and stage headers
