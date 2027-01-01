@@ -1,3 +1,4 @@
+import { hasStorageOriginal, storageDraftRefusal } from "../storage/storageDraft";
 import { TEXT_WELCOME_KEY } from "../composer/threadDraftScopes";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
@@ -253,6 +254,12 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
     (props.status === "loading" || props.status === "conflict-reload");
 
   const renewFailure = failure.renew;
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    remote: (props.fixedHostId ?? props.selectedHostId ?? "local") !== "local",
+  };
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -276,12 +283,17 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
         return;
       }
       const sentFiles = stagedRef.current;
+      const storageIssue = storageDraftRefusal(sentFiles, storageTarget);
+      if (storageIssue) {
+        setAttachmentNotice(storageIssue);
+        return;
+      }
       const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
         receipt.selection === undefined ? [] : [receipt.selection],
       );
       const options = Object.keys(modelOptionValues).length === 0 ? undefined : modelOptionValues;
       const submitted = sentFiles.length > 0 ? sentFiles : undefined;
-      const stays = startsInBackground && how === "stay";
+      const stays = startsInBackground && !hasStorageOriginal(sentFiles) && how === "stay";
       if (!stays) {
         renewFailure();
         const onCreateFolderlessThread = withTypedSend(
@@ -546,6 +558,7 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={storageTarget}
                   busy={!ready || props.creating === true}
                   onRefused={setAttachmentNotice}
                   onFileSelected={stageFile}

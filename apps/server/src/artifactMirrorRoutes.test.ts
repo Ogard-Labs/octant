@@ -19,6 +19,8 @@ const settings = {
 };
 
 function route() {
+  const deliveryView = vi.fn(() => ({ rules: [] }));
+  const deliver = vi.fn(async () => ({ rules: [] }));
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   const execute = vi.fn(
@@ -27,11 +29,14 @@ function route() {
   );
   return {
     execute,
+    deliveryView,
+    deliver,
     handler: createArtifactMirrorRouteHandler({
       mirror: {
         view: () => ({ settings, projects: [] }),
         execute,
       } as unknown as ArtifactMirrorService,
+      delivery: { ready: async () => undefined, view: deliveryView, execute: deliver } as never,
       windowAuthorityStore: store,
       now: () => 1,
     }),
@@ -50,6 +55,28 @@ function request(method: string, body?: unknown, target = url) {
 }
 
 describe("settling where artifacts are mirrored", () => {
+  it("lets the local packaged window review rules and rejects paired devices including the host person", async () => {
+    const { handler, deliveryView, deliver } = route();
+    const path = url.replace("mirror", "destinations");
+    const local = request("GET", undefined, path);
+    local.headers.set("origin", "null");
+    expect((await handler(local))?.status).toBe(200);
+    expect(deliveryView).toHaveBeenCalledOnce();
+    const command = { kind: "pause", index: 0, version: 1 };
+    const paired = request("POST", command, path);
+    bindPrincipalRouteContext(paired, {
+      principal: { kind: "remote-device", admittedBy: "host-person" } as never,
+      scopeId: windowId,
+    });
+    expect((await handler(paired))?.status).toBe(403);
+    expect((await handler(request("POST", { ...command, authority: true }, path)))?.status).toBe(
+      400,
+    );
+    expect(deliver).not.toHaveBeenCalled();
+    expect((await handler(request("POST", command, path)))?.status).toBe(200);
+    expect(deliver).toHaveBeenCalledExactlyOnceWith(command, windowId, expect.any(Function));
+  });
+
   it("reads the setting for the local window", async () => {
     const response = await route().handler(request("GET"));
 

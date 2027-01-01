@@ -1,3 +1,4 @@
+import { hasStorageOriginal, storageDraftRefusal } from "../../storage/storageDraft";
 import { defaultDraftScope } from "../../composer/threadDraftScopes";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
@@ -1216,6 +1217,18 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     agentsModelSettings?.perThread === true ? agentsChoice?.choice : undefined;
   const failure = useDismissibleMessage(props.errorMessage);
   const renewFailure = failure.renew;
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    createsScratchProject: isScratch,
+    remote:
+      isServer ||
+      serverCheckoutProject !== undefined ||
+      props.fixedPrompt !== undefined ||
+      (props.fixedHostId ?? props.selectedHostId ?? "local") !== "local",
+    projectId: props.projectId,
+  };
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -1244,7 +1257,13 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
         return;
       }
       const staged = images.filesForSend();
-      const stays = startsInBackground && (how === "stay" || fanningOut);
+      const storageIssue = storageDraftRefusal(staged, storageTarget, fanningOut);
+      if (storageIssue) {
+        images.refuse(storageIssue);
+        return;
+      }
+      const stays =
+        startsInBackground && !hasStorageOriginal(staged) && (how === "stay" || fanningOut);
       const sentPrompt = sent;
       const draftGeneration = drafts?.generation(
         draftScope ?? defaultDraftScope(THREAD_ROUTE.checkout),
@@ -2049,6 +2068,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={storageTarget}
                   busy={props.creating === true}
                   onRefused={images.refuse}
                   onFileSelected={(file) =>

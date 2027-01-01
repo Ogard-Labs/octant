@@ -13,6 +13,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -244,6 +245,8 @@ import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSea
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
 import { settingsPageScope } from "../settings/pageScope";
 import { useSettingsRoute } from "../settings/useSettingsRoute";
+import { StorageHostContext } from "../storage/storageHost";
+import { StorageSettings } from "../settings/StorageSettings";
 import { CloudDocumentSettings } from "../settings/CloudDocumentSettings";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { McpServersSettings } from "../extensions/McpServersSettings";
@@ -536,6 +539,7 @@ function settingLabel(
 
 export function SettingsView(props: SettingsViewProps) {
   const capabilities: SettingsNativeCapabilities = {
+    storageAvailable: useContext(StorageHostContext) !== undefined,
     nativeBoundsAvailable: props.nativeBoundsAvailable,
     sidebarVibrancySupported: props.sidebarVibrancySupported,
     envFileCloningOffered:
@@ -2209,6 +2213,8 @@ function ActiveSectionContent({
           view={props}
         />
       );
+    case "storage":
+      return <StorageSettings />;
     case "memory":
       return (
         <div className="settings-section-stack" id="settings-memory">

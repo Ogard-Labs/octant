@@ -130,7 +130,7 @@ describe("SettingsNavigation", () => {
           .map((button) => button.textContent),
       }));
     const specified = table("Group +\\| Pages, in order");
-    expect(specified.flatMap(({ list }) => list)).toHaveLength(15);
+    expect(specified.flatMap(({ list }) => list)).toHaveLength(16);
     expect(drawn).toEqual(specified);
 
     const tabs = SETTINGS_PAGE_GROUPS.flatMap(({ pages }) => pages)

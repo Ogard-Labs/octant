@@ -1,3 +1,8 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -2292,6 +2297,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       releaseCaptured();
       return false;
     }
+    let cancelLinks: CancelStorageLinks;
+    const linkCaptured = () =>
+      bindStorageFiles(
+        captured.map((entry) => entry.file),
+        originThreadKey,
+        captured.map((entry) => entry.reference.attachmentId),
+        thread,
+      );
     if (plan.kind === "enqueue") {
       let accepted = false;
       queuePreparingRef.current = true;
@@ -2303,6 +2316,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           return false;
         }
         const computerUseDestination = desktopDestination.selectionForSend;
+        if (captured.length) cancelLinks = await linkCaptured();
+        if (cancelLinks && (!mountedRef.current || activeOriginRef.current !== originKey)) {
+          releaseCaptured();
+          return false;
+        }
         await messageQueue.enqueue(
           {
             mode: THREAD_ROUTE.checkout,
@@ -2345,10 +2363,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           { text: written, revision: draftRevision },
           plan.timing,
         );
-      } catch {
+      } catch (error) {
         releaseCaptured();
-        setSendNotice("This message could not be queued. Your draft is kept.");
+        setSendNotice(
+          error instanceof StorageSelectionError
+            ? error.message
+            : "This message could not be queued. Your draft is kept.",
+        );
       } finally {
+        if (!accepted && cancelLinks) await cancelLinks();
         queuePreparingRef.current = false;
         if (mountedRef.current) setQueuePreparing(false);
       }
@@ -2380,6 +2403,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
       const computerUseDestination = desktopDestination.selectionForSend;
       if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
+      if (captured.length) cancelLinks = await linkCaptured();
+      if (cancelLinks && (!mountedRef.current || activeOriginRef.current !== originKey)) {
+        releaseCaptured();
+        return false;
+      }
       sent = (await props.controller.sendFollowUp(...sendArguments)) === true;
       if (sent) {
         retireStashRecovery?.();
@@ -2411,7 +2439,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       }
     } catch (error) {
       releaseCaptured();
+      if (error instanceof StorageSelectionError) {
+        setSendNotice(error.message);
+        return false;
+      }
       throw error;
+    } finally {
+      if (!sent && cancelLinks) await cancelLinks();
     }
     return sent;
   }
@@ -4727,6 +4761,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 <AttachmentStrip
                   attachments={attachments.staged.map(({ file, previewUrl, reference }) => ({
                     id: String(reference.attachmentId),
+                    stagedFile: file,
                     name: reference.displayName,
                     mediaType: reference.mediaType,
                     ...(previewUrl === "" ? {} : { url: previewUrl }),
@@ -4868,6 +4903,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={
+                    anotherComputer || serverCheckout || readOnly
+                      ? undefined
+                      : {
+                          threadId: thread.id,
+                          groups: props.providerGroups,
+                          projectId: thread.projectId,
+                          model: thread.modelId,
+                          provider: thread.providerInstanceId,
+                        }
+                  }
                   busy={attachments.busy}
                   refusedReason={
                     props.attachmentClient === undefined

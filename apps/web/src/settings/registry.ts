@@ -26,6 +26,7 @@ export interface SettingsNativeCapabilities {
   /** The disk-cleanup lists ("Worktrees on this computer", Xcode builds). */
   readonly diskCleanupAvailable?: boolean;
   readonly cloudDocumentsAvailable?: boolean;
+  readonly storageAvailable?: boolean;
 }
 
 /**

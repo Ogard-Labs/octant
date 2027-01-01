@@ -190,7 +190,7 @@ pages, in order:
 | Octant    | General · Appearance · Notifications · Keybindings          | Who you are, how it looks, what it tells you and its keys     |
 | Threads   | Models · Threads · Agents & limits · Code & worktrees       | Which model answers, and how a thread starts, runs and ends   |
 | Tools     | Skills & connectors · Browser & apps · Permissions · Memory | What a running agent may use, reach and remember              |
-| Computers | Computers & devices · This computer · Usage                 | Which computers it talks to, what it stores and what it costs |
+| Computers | Computers & devices · Storage · This computer · Usage       | Which computers it talks to, what it stores and what it costs |
 
 A page read in one part has that part's name. A page of several has a name of its
 own and shows its parts as tabs under its title, each with the name, the link and

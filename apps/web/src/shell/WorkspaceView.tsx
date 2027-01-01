@@ -557,6 +557,7 @@ export interface WorkspaceViewProps {
     projectId: ProjectId,
     draft: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
+    images?: ReadonlyArray<File>,
   ) => boolean | Promise<boolean>;
   readonly onOpenFolderlessThread?: (
     threadId: ThreadId,
@@ -3913,11 +3914,12 @@ function renderNonCodeTab(
                       props.folderlessThreadController.status === "ready" &&
                       props.onCreateMemoryProjectThread !== undefined
                         ? {
-                            onCreateThread: (draft, modelOptionValues) =>
+                            onCreateThread: (draft, modelOptionValues, images) =>
                               props.onCreateMemoryProjectThread?.(
                                 project.id,
                                 draft,
                                 modelOptionValues,
+                                ...(images ? [images] : []),
                               ) ?? false,
                           }
                         : {})}

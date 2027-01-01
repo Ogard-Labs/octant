@@ -1,3 +1,8 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
@@ -717,7 +722,7 @@ function WorkSentAttachments(props: {
       }),
     [attachments, client, threadId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={threadId} />;
 }
 
 /**
@@ -3119,6 +3124,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           ),
         );
       };
+      let cancelLinks: CancelStorageLinks;
       const pendingTurnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
@@ -3169,6 +3175,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           await discardUploadedAttachments();
           return false;
         }
+        if (staged.length)
+          cancelLinks = await bindStorageFiles(
+            staged,
+            targetThreadId,
+            orderedAttachmentIds,
+            thread,
+          );
+        if (cancelLinks && (!mountedRef.current || currentOriginRef.current !== sendingOrigin)) {
+          await discardUploadedAttachments();
+          return false;
+        }
         if (enqueue) {
           const result = await messageQueue.enqueue(
             {
@@ -3212,6 +3229,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             { text: promptText, revision: draftRevision },
             timing,
           );
+          if (result === "accepted") cancelLinks = undefined;
           return result === "accepted";
         }
         const started = await turnClient.startFirstTurn({
@@ -3253,6 +3271,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           }
           return false;
         }
+        cancelLinks = undefined;
         rememberSentResultQuotes(typedScope, `${started.turn.turnId}:0`, draft, resultQuotes);
         retireStashRecovery?.();
         continuation.reset();
@@ -3289,7 +3308,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             error instanceof FolderTurnClientFailure && error.category === "tools-changed",
           );
           setErrorMessage(
-            error instanceof FolderTurnClientFailure
+            error instanceof FolderTurnClientFailure || error instanceof StorageSelectionError
               ? error.message
               : "The turn could not be started.",
             answeredTurn(error, pendingTurnId),
@@ -3297,6 +3316,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         }
         return false;
       } finally {
+        if (cancelLinks) await cancelLinks();
         setPendingUserTurn((current) =>
           current?.turnId === String(pendingTurnId) ? undefined : current,
         );
@@ -5279,6 +5299,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 props.turnClient === undefined &&
                 (thread?.lifecycle !== "active" || completionLocked) ? undefined : (
                   <ComposerAttachButton
+                    storage={
+                      !thread || anotherComputer || serverFolderProject || readOnly
+                        ? undefined
+                        : {
+                            threadId: thread.id,
+                            groups: props.providerGroups,
+                            projectId: thread.projectId,
+                            model: thread.modelId,
+                            provider: thread.providerInstanceId,
+                          }
+                    }
                     busy={creating || completionLocked}
                     refusedReason={
                       props.turnClient === undefined

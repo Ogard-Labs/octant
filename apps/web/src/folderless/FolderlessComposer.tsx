@@ -133,6 +133,7 @@ export interface FolderlessComposerProps {
   readonly stash?: ComposerStashBinding | undefined;
   readonly readOnly?: boolean;
   /** A side conversation has no agent tools. */
+  readonly storage?: import("../storage/StoragePicker").StorageTarget | undefined;
   readonly agentThreadId?: string | null;
   /** Caller-owned pending text. The component never persists or clears this value itself. */
   readonly draft: string;
@@ -747,6 +748,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
 
   const rowAttach = (
     <ComposerAttachButton
+      storage={props.storage}
       busy={props.attachmentBusy}
       refusedReason={attachment.kind === "unavailable" ? attachment.reason : undefined}
       onRefused={setAttachmentNotice}
