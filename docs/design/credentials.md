@@ -290,11 +290,18 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     `octant.onepassword-service-accounts.v1`, dedicated Windows Credential
     Manager purpose; excluded from Octant Nightly key import, and never
     returned on any generic credential route). Non-secret account metadata and
-    named opaque bindings live separately in
-    `secret-stores/managed-onepassword.json` (mode `0600`), completely apart
-    from `linked-secret-stores.json` so a managed failure never falls back to
-    the interactive `op` CLI and a legacy link never quietly launches a desktop
-    prompt.
+    named opaque bindings (up to 16 per host, matching the card contract) live
+    separately in `secret-stores/managed-onepassword.json` (mode `0600`,
+    cleaned up with complete local-data removal), completely apart from
+    `linked-secret-stores.json` so a managed failure never falls back to the
+    interactive `op` CLI and a legacy link never quietly launches a desktop
+    prompt. When an OS credential deletion fails during account removal or
+    replacement (for example, because Keychain is locked), Octant immediately
+    clears the active connection and records the pending token identifier in
+    `managed-onepassword.json` so the failure is reported and retried rather
+    than leaving an orphaned secret behind. Offline or `5xx` 1Password errors
+    surface `unavailable`, while HTTP `401`/`403` or unparseable tokens surface
+    `invalid-token` rather than `locked`.
     - **Scope and read-only enforcement.** Configuration requires explicit
       owner attestation that the 1Password Service Account overview grants
       read-only access to the single dedicated vault with no Environments,

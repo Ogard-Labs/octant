@@ -26,6 +26,13 @@ type ManagedOperationReceipt = Extract<
   { readonly name: "managed-onepassword.operation-recorded" }
 >;
 
+interface ManagedReceiptContext {
+  readonly bindingId?: string | undefined;
+  readonly bindingRevision?: string | undefined;
+  readonly windowId?: string | undefined;
+  readonly actor?: EventActor | undefined;
+}
+
 interface Pending {
   readonly windowId: string;
   readonly ownerVisible: boolean;
@@ -38,6 +45,9 @@ interface Pending {
   readonly finish: (result: Result) => void;
   state: State;
   failure?: CredentialRequestFailure;
+  hadManagedChoice: boolean;
+  managedReceipt?: ManagedReceiptContext;
+  receiptEmitted: boolean;
 }
 
 export interface CredentialRequestsViewOptions {
@@ -60,6 +70,7 @@ function mapReceiptFailure(
   failure: CredentialRequestFailure | undefined,
 ): ManagedOnePasswordFailureReason | undefined {
   switch (failure) {
+    case "invalid-token":
     case "host-unlock-required":
     case "unverified-scope":
     case "write-access-refused":
@@ -73,7 +84,7 @@ function mapReceiptFailure(
     case "invalid-reference":
       return "operation-not-allowed";
     case "locked":
-      return "invalid-token";
+      return "unavailable";
     case undefined:
       return undefined;
   }
@@ -192,6 +203,8 @@ export class CredentialRequests {
         expires: this.#now() + 10 * 60_000,
         controller,
         state: "pending",
+        hadManagedChoice: false,
+        receiptEmitted: false,
         card: {
           id,
           threadId: input.threadId,
@@ -253,8 +266,11 @@ export class CredentialRequests {
           this.#listManagedBindings !== undefined &&
           (entry.windowId === windowId || (entry.ownerVisible && options.ownerAuthorized === true))
         ) {
-          const choices = await this.#listManagedBindings(entry.operation.id).catch(() => []);
+          const choices = (
+            await this.#listManagedBindings(entry.operation.id).catch(() => [])
+          ).slice(0, 16);
           if (choices.length > 0) {
+            entry.hadManagedChoice = true;
             managedBindings = choices.map((choice) => ({
               ...choice,
               ...(this.#hostLabel === undefined ? {} : { hostLabel: this.#hostLabel }),
@@ -284,44 +300,29 @@ export class CredentialRequests {
       entry.windowId === windowId || (entry.ownerVisible && options.ownerAuthorized === true);
     if (!authorized) return false;
     if (answer.action === "decline") {
-      this.#settle(entry, "declined");
-      if (this.#resolveManaged !== undefined) {
-        this.#emitReceipt({
-          entry,
-          outcome: "declined",
-          windowId,
-          actor: options.actor,
-        });
+      if (entry.hadManagedChoice) {
+        entry.managedReceipt = { windowId, actor: options.actor };
       }
+      this.#settle(entry, "declined");
       return true;
     }
     // Invalid manual values leave the card available without starting a lookup.
     if (answer.action === "allow" && !validSecret(answer.secret)) return false;
     // Synchronous claim precedes every await, including lookup and network launch.
     entry.state = "using";
+    if (answer.action === "allow-managed") {
+      entry.managedReceipt = {
+        bindingId: answer.bindingId,
+        bindingRevision: answer.bindingRevision,
+        windowId,
+        actor: options.actor,
+      };
+    }
     this.#onChanged();
     const timeout = setTimeout(() => this.#settle(entry, "failed"), 15_000);
-    const managedBinding =
-      answer.action === "allow-managed"
-        ? {
-            bindingId: answer.bindingId,
-            bindingRevision: answer.bindingRevision,
-            operationId: entry.operation.id,
-          }
-        : undefined;
     try {
       if (!entry.current()) {
         this.#settle(entry, "cancelled");
-        if (managedBinding !== undefined) {
-          this.#emitReceipt({
-            entry,
-            outcome: "cancelled",
-            bindingId: managedBinding.bindingId,
-            bindingRevision: managedBinding.bindingRevision,
-            windowId,
-            actor: options.actor,
-          });
-        }
         return false;
       }
       let secret: string;
@@ -341,28 +342,11 @@ export class CredentialRequests {
           !entry.current()
         ) {
           if (this.#stateOf(entry) === "using") this.#settle(entry, "cancelled");
-          this.#emitReceipt({
-            entry,
-            outcome: this.#stateOf(entry) === "expired" ? "expired" : "cancelled",
-            bindingId: answer.bindingId,
-            bindingRevision: answer.bindingRevision,
-            windowId,
-            actor: options.actor,
-          });
           return true;
         }
         if (result.status !== "read") {
           entry.failure = result.status;
           this.#settle(entry, "failed");
-          this.#emitReceipt({
-            entry,
-            outcome: "failed",
-            failure: result.status,
-            bindingId: answer.bindingId,
-            bindingRevision: answer.bindingRevision,
-            windowId,
-            actor: options.actor,
-          });
           return true;
         }
         if (this.#verifyManagedBindingCurrent !== undefined) {
@@ -381,28 +365,11 @@ export class CredentialRequests {
             !entry.current()
           ) {
             if (this.#stateOf(entry) === "using") this.#settle(entry, "cancelled");
-            this.#emitReceipt({
-              entry,
-              outcome: this.#stateOf(entry) === "expired" ? "expired" : "cancelled",
-              bindingId: answer.bindingId,
-              bindingRevision: answer.bindingRevision,
-              windowId,
-              actor: options.actor,
-            });
             return true;
           }
           if (!stillCurrent) {
             entry.failure = "changed";
             this.#settle(entry, "failed");
-            this.#emitReceipt({
-              entry,
-              outcome: "failed",
-              failure: "changed",
-              bindingId: answer.bindingId,
-              bindingRevision: answer.bindingRevision,
-              windowId,
-              actor: options.actor,
-            });
             return true;
           }
         }
@@ -410,15 +377,6 @@ export class CredentialRequests {
         if (!validSecret(secret)) {
           entry.failure = "invalid-reference";
           this.#settle(entry, "failed");
-          this.#emitReceipt({
-            entry,
-            outcome: "failed",
-            failure: "invalid-reference",
-            bindingId: answer.bindingId,
-            bindingRevision: answer.bindingRevision,
-            windowId,
-            actor: options.actor,
-          });
           return true;
         }
       } else if (answer.action === "allow-linked") {
@@ -450,16 +408,6 @@ export class CredentialRequests {
       this.#sweep();
       if (this.#stateOf(entry) !== "using" || entry.controller.signal.aborted || !entry.current()) {
         if (this.#stateOf(entry) === "using") this.#settle(entry, "cancelled");
-        if (managedBinding !== undefined) {
-          this.#emitReceipt({
-            entry,
-            outcome: this.#stateOf(entry) === "expired" ? "expired" : "cancelled",
-            bindingId: managedBinding.bindingId,
-            bindingRevision: managedBinding.bindingRevision,
-            windowId,
-            actor: options.actor,
-          });
-        }
         return true;
       }
 
@@ -481,20 +429,9 @@ export class CredentialRequests {
       );
       if (response.status === 429) {
         await response.body?.cancel().catch(() => undefined);
-        if (entry.state !== "using") return true;
+        if (this.#stateOf(entry) !== "using") return true;
         entry.failure = "rate-limited";
         this.#settle(entry, "failed");
-        if (managedBinding !== undefined) {
-          this.#emitReceipt({
-            entry,
-            outcome: "failed",
-            failure: "rate-limited",
-            bindingId: managedBinding.bindingId,
-            bindingRevision: managedBinding.bindingRevision,
-            windowId,
-            actor: options.actor,
-          });
-        }
         return true;
       }
       let body: unknown;
@@ -503,38 +440,16 @@ export class CredentialRequests {
       } else {
         body = await boundedJson(response);
       }
-      if (entry.state !== "using") return true;
+      if (this.#stateOf(entry) !== "using") return true;
       const outcome: Result["status"] = !entry.current()
         ? "cancelled"
         : response.ok && entry.operation.accepted(body)
           ? "used"
           : "failed";
       this.#settle(entry, outcome);
-      if (managedBinding !== undefined) {
-        this.#emitReceipt({
-          entry,
-          outcome,
-          ...(outcome === "failed" ? { failure: "unavailable" as const } : {}),
-          bindingId: managedBinding.bindingId,
-          bindingRevision: managedBinding.bindingRevision,
-          windowId,
-          actor: options.actor,
-        });
-      }
     } catch {
       // Network errors can contain request headers or response data. Never forward them.
       this.#settle(entry, "failed");
-      if (managedBinding !== undefined) {
-        this.#emitReceipt({
-          entry,
-          outcome: "failed",
-          failure: "unavailable",
-          bindingId: managedBinding.bindingId,
-          bindingRevision: managedBinding.bindingRevision,
-          windowId,
-          actor: options.actor,
-        });
-      }
     } finally {
       clearTimeout(timeout);
     }
@@ -601,6 +516,18 @@ export class CredentialRequests {
     if (entry.state !== "pending" && entry.state !== "using") return;
     entry.state = state;
     entry.controller.abort();
+    if (entry.managedReceipt !== undefined && !entry.receiptEmitted) {
+      entry.receiptEmitted = true;
+      this.#emitReceipt({
+        entry,
+        outcome: state,
+        failure: state === "failed" ? (entry.failure ?? "unavailable") : undefined,
+        bindingId: entry.managedReceipt.bindingId,
+        bindingRevision: entry.managedReceipt.bindingRevision,
+        windowId: entry.managedReceipt.windowId,
+        actor: entry.managedReceipt.actor,
+      });
+    }
     entry.finish({ status: state });
     this.#onChanged();
   }

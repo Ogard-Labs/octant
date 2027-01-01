@@ -283,15 +283,20 @@ const PRIVATE_LISTENER_HOST_IDENTITY_ARTIFACTS = [
   // Which secret stores the person linked. It names no item and holds no
   // value, but it is local data and goes with the rest.
   join("secret-stores", "linked-secret-stores.json"),
+  // Non-secret metadata and opaque bindings for a managed 1Password Service
+  // Account (vault title, item IDs, pending-deletion IDs). Local data that
+  // goes with the rest.
+  join("secret-stores", "managed-onepassword.json"),
 ] as const;
 
+const LOCAL_ARTIFACT_SUBDIRECTORIES = ["remote", "secret-stores"] as const;
+
 // A write that stopped between creating its staging file and renaming it
-// leaves `<file>.<pid>.tmp` beside the key, certificate, setting, or push
-// registrations or push gateway setting; a staged key or registration holds
-// secret material, so removal takes those with the rest. The pattern names
-// exactly those five files and a numeric process id.
+// leaves `<file>.<pid>.tmp` (or `<file>.<pid>.<uuid>.tmp` for the managed
+// 1Password metadata file) beside the key, certificate, setting, push
+// registrations or secret-store state; removal takes those with the rest.
 const PRIVATE_LISTENER_STAGING_LEFTOVER =
-  /^(?:remote[\\/](?:private-listener-(?:tls-key\.pem|tls-cert\.pem|setting\.json)|push-(?:registrations|sender-setting|gateway-setting)\.json)|secret-stores[\\/]linked-secret-stores\.json)\.\d+\.tmp$/;
+  /^(?:remote[\\/](?:private-listener-(?:tls-key\.pem|tls-cert\.pem|setting\.json)|push-(?:registrations|sender-setting|gateway-setting)\.json)\.\d+|secret-stores[\\/](?:linked-secret-stores\.json\.\d+|managed-onepassword\.json\.\d+(?:\.[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?))\.tmp$/;
 
 /**
  * A regular file, or a link standing in for a listener file. The link is
@@ -615,15 +620,19 @@ function readExistingStagedStoreArtifacts(
         artifacts.push(entry);
         continue;
       }
-      if (entry !== "remote") {
+      if (
+        !LOCAL_ARTIFACT_SUBDIRECTORIES.includes(
+          entry as (typeof LOCAL_ARTIFACT_SUBDIRECTORIES)[number],
+        )
+      ) {
         throw new DataLifecycleOperationFailed({ operation: "remove-all" });
       }
-      const stagedRemoteDirectory = join(stagingDirectory, entry);
-      if (!lstatSync(stagedRemoteDirectory).isDirectory()) {
+      const stagedSubdirectory = join(stagingDirectory, entry);
+      if (!lstatSync(stagedSubdirectory).isDirectory()) {
         throw new DataLifecycleOperationFailed({ operation: "remove-all" });
       }
-      for (const remoteEntry of readdirSync(stagedRemoteDirectory).sort()) {
-        const artifact = join("remote", remoteEntry);
+      for (const childEntry of readdirSync(stagedSubdirectory).sort()) {
+        const artifact = join(entry, childEntry);
         if (!isPrivateListenerArtifact(artifact)) {
           throw new DataLifecycleOperationFailed({ operation: "remove-all" });
         }
@@ -779,22 +788,24 @@ function localDataRemovalArtifacts(
   entries: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
   const artifacts = entries.filter((entry) => isStoreArtifact(entry, databaseBaseName));
-  const remoteDirectory = join(dataDirectory, "remote");
-  try {
-    if (lstatSync(remoteDirectory).isDirectory()) {
-      for (const entry of readdirSync(remoteDirectory)) {
-        const artifact = join("remote", entry);
-        if (isPrivateListenerArtifact(artifact)) {
-          artifacts.push(artifact);
+  for (const subdirectory of LOCAL_ARTIFACT_SUBDIRECTORIES) {
+    const targetDirectory = join(dataDirectory, subdirectory);
+    try {
+      if (lstatSync(targetDirectory).isDirectory()) {
+        for (const entry of readdirSync(targetDirectory)) {
+          const artifact = join(subdirectory, entry);
+          if (isPrivateListenerArtifact(artifact)) {
+            artifacts.push(artifact);
+          }
         }
       }
-    }
-  } catch (error) {
-    if (
-      !(typeof error === "object" && error !== null && "code" in error) ||
-      (error as { readonly code?: unknown }).code !== "ENOENT"
-    ) {
-      throw new DataLifecycleOperationFailed({ operation: "remove-all" });
+    } catch (error) {
+      if (
+        !(typeof error === "object" && error !== null && "code" in error) ||
+        (error as { readonly code?: unknown }).code !== "ENOENT"
+      ) {
+        throw new DataLifecycleOperationFailed({ operation: "remove-all" });
+      }
     }
   }
   const sorted = artifacts.sort();

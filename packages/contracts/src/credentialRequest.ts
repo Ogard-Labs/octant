@@ -19,6 +19,7 @@ export const CredentialRequestFailure = Schema.Literals([
   "unavailable",
   "not-linked",
   "invalid-reference",
+  "invalid-token",
   "changed",
   "rate-limited",
   "host-unlock-required",

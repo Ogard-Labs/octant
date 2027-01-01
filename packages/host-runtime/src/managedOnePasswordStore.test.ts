@@ -109,11 +109,25 @@ describe("managed 1Password token and vault scope validation", () => {
     });
     expect(
       validateManagedOnePasswordToken(
-        makeServiceAccountToken({ signInAddress: "team.1password.eu" }),
+        makeServiceAccountToken({
+          signInAddress: "team.1password.eu",
+          email: "octant-sa@1passwordserviceaccounts.eu",
+        }),
       ),
     ).toEqual({
       ok: true,
       signInHost: "team.1password.eu",
+    });
+    expect(
+      validateManagedOnePasswordToken(
+        makeServiceAccountToken({
+          signInAddress: "corp.1password.ca",
+          email: "octant-sa@1passwordserviceaccounts.lcl",
+        }),
+      ),
+    ).toEqual({
+      ok: true,
+      signInHost: "corp.1password.ca",
     });
     expect(validateManagedOnePasswordToken("not-a-service-account-token")).toEqual({ ok: false });
     expect(
@@ -122,7 +136,10 @@ describe("managed 1Password token and vault scope validation", () => {
       ),
     ).toEqual({ ok: false });
     expect(
-      validateManagedOnePasswordToken(makeServiceAccountToken({ email: "human@example.com" })),
+      validateManagedOnePasswordToken(makeServiceAccountToken({ email: "not-an-email" })),
+    ).toEqual({ ok: false });
+    expect(
+      validateManagedOnePasswordToken(makeServiceAccountToken({ email: "bad email@example.com" })),
     ).toEqual({ ok: false });
     const oversized = makeServiceAccountToken({
       pad: "x".repeat(MANAGED_ONEPASSWORD_MAX_TOKEN_BYTES),
@@ -487,5 +504,159 @@ describe("managed 1Password store and broker routes", () => {
       await broker.close();
       expect(disposed()).toBeGreaterThan(beforeClose);
     }
+  });
+
+  it("retains pending deletion IDs when OS token deletion fails during remove or replace and retries cleanly once unlocked", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-managed-delete-retry-"));
+    const statePath = managedOnePasswordStatePath(dir);
+    const { store: tokenStore, values: osTokens, setMode } = memoryCredentialStore();
+    const { backend } = fakeBackend();
+    const managed = makeManagedOnePasswordStore({ statePath, tokenStore, backend });
+
+    const configured = await managed.configure({
+      displayName: "Work",
+      token: makeServiceAccountToken(),
+      ownerConfirmedReadOnlyScope: true,
+    });
+    if (configured.status !== "configured") throw new Error("expected configured");
+    const firstAccountId = configured.account.accountId;
+
+    // Lock OS store before remove -> active account cleared, failure reported, token ID retained for retry.
+    setMode("locked");
+    const failedRemove = await managed.remove();
+    expect(failedRemove).toEqual({
+      status: "host-unlock-required",
+      accountId: firstAccountId,
+      pendingDeletion: true,
+    });
+    expect(await managed.status()).toEqual({
+      configured: false,
+      bindings: [],
+      pendingDeletion: true,
+    });
+    expect(osTokens.has(firstAccountId)).toBe(true);
+
+    // Unlock OS store and retry remove -> stranded token deleted and pending state cleared.
+    setMode("ok");
+    const retriedRemove = await managed.remove();
+    expect(retriedRemove).toEqual({ status: "removed" });
+    expect(osTokens.size).toBe(0);
+    expect(await managed.status()).toEqual({ configured: false, bindings: [] });
+
+    // Replacing an account when deleting the old token fails retains the old ID until next cleanup.
+    let failDeleteOnce = false;
+    const flakyStore: CredentialStore = {
+      ...tokenStore,
+      delete: async (id) => {
+        if (failDeleteOnce) {
+          failDeleteOnce = false;
+          throw new CredentialStoreFailure("unavailable", "locked");
+        }
+        await tokenStore.delete(id);
+      },
+    };
+    const replacingStore = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(
+        mkdtempSync(join(tmpdir(), "octant-managed-replace-")),
+      ),
+      tokenStore: flakyStore,
+      backend,
+    });
+    const first = await replacingStore.configure({
+      displayName: "First",
+      token: makeServiceAccountToken(),
+      ownerConfirmedReadOnlyScope: true,
+    });
+    if (first.status !== "configured") throw new Error("expected first configured");
+    failDeleteOnce = true;
+    const second = await replacingStore.configure({
+      displayName: "Second",
+      token: makeServiceAccountToken(),
+      ownerConfirmedReadOnlyScope: true,
+    });
+    expect(second.status).toBe("configured");
+    expect(osTokens.has(first.account.accountId)).toBe(true);
+    expect((await replacingStore.status()).pendingDeletion).toBe(true);
+
+    expect((await replacingStore.remove()).status).toBe("removed");
+    expect(osTokens.size).toBe(0);
+    expect((await replacingStore.status()).pendingDeletion).toBeUndefined();
+  });
+
+  it("enforces the 16-binding limit matching CredentialRequestCard and surfaces invalid-token separately from locked", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-managed-limit-"));
+    const { store: tokenStore } = memoryCredentialStore();
+    let readBehavior: "ok" | "invalid-token" = "ok";
+    const { backend } = fakeBackend({
+      readField: async () =>
+        readBehavior === "ok" ? { status: "read", value: "token-ok" } : { status: "invalid-token" },
+    });
+    const managed = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(dir),
+      tokenStore,
+      backend,
+    });
+    await managed.configure({
+      displayName: "Work",
+      token: makeServiceAccountToken(),
+      ownerConfirmedReadOnlyScope: true,
+    });
+
+    let firstBindingId = "";
+    let firstBindingRevision = "";
+    for (let i = 0; i < 16; i += 1) {
+      const saved = await managed.saveBinding({
+        displayName: `Binding ${i + 1}`,
+        itemId: ITEM_ID,
+        fieldId: "credential",
+        allowedOperationIds: ["linear-account-check"],
+      });
+      expect(saved.status).toBe("saved");
+      if (i === 0 && saved.status === "saved") {
+        firstBindingId = saved.binding.bindingId;
+        firstBindingRevision = saved.binding.revision;
+      }
+    }
+    // 17th binding is refused.
+    expect(
+      await managed.saveBinding({
+        displayName: "Binding 17",
+        itemId: ITEM_ID,
+        fieldId: "credential",
+        allowedOperationIds: ["linear-account-check"],
+      }),
+    ).toEqual({ status: "unavailable" });
+    expect(await managed.bindingsForOperation("linear-account-check")).toHaveLength(16);
+
+    // Updating an existing binding at capacity still works.
+    const updated = await managed.saveBinding({
+      bindingId: firstBindingId,
+      displayName: "Binding 1 updated",
+      itemId: ITEM_ID,
+      fieldId: "credential",
+      allowedOperationIds: ["linear-account-check"],
+    });
+    expect(updated.status).toBe("saved");
+    if (updated.status === "saved") firstBindingRevision = updated.binding.revision;
+
+    // Invalid token maps to invalid-token (not locked).
+    readBehavior = "invalid-token";
+    expect(
+      await managed.readForOperation({
+        bindingId: firstBindingId,
+        bindingRevision: firstBindingRevision,
+        operationId: "linear-account-check",
+      }),
+    ).toEqual({ status: "invalid-token" });
+
+    // close() is permanent: subsequent reads return unavailable without invoking backend.
+    managed.close();
+    expect(
+      await managed.readForOperation({
+        bindingId: firstBindingId,
+        bindingRevision: firstBindingRevision,
+        operationId: "linear-account-check",
+      }),
+    ).toEqual({ status: "unavailable" });
   });
 });

@@ -33,7 +33,18 @@ export class ManagedOnePasswordDestinationRefusedError extends Error {
 export interface BoundedOnePasswordFetchOptions {
   readonly maxResponseBytes?: number;
   readonly onRateLimited?: () => void;
+  readonly onHttpStatus?: (status: number) => void;
+  readonly onNetworkError?: () => void;
 }
+
+export interface ManagedOnePasswordFetchTelemetry {
+  readonly sawRateLimit: boolean;
+  readonly sawAuthFailureStatus: boolean;
+  readonly sawNotFoundStatus: boolean;
+  readonly sawServerOrNetworkFailure: boolean;
+}
+
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 /**
  * Wraps `fetch` for the `@1password/sdk` WASM client:
@@ -59,7 +70,14 @@ export function createBoundedOnePasswordFetch(
     if (!isAllowedOnePasswordApiUrl(requestUrl)) {
       throw new ManagedOnePasswordDestinationRefusedError();
     }
-    const response = await baseFetch(input, { ...init, redirect: "error" });
+    let response: Response;
+    try {
+      response = await baseFetch(input, { ...init, redirect: "error" });
+    } catch (error) {
+      options.onNetworkError?.();
+      throw error;
+    }
+    options.onHttpStatus?.(response.status);
     if (response.status === 429) {
       await response.body?.cancel().catch(() => undefined);
       options.onRateLimited?.();
@@ -70,8 +88,12 @@ export function createBoundedOnePasswordFetch(
       await response.body?.cancel().catch(() => undefined);
       throw new ManagedOnePasswordDestinationRefusedError();
     }
-    const bytes = await readBoundedBytes(response, maxBytes);
-    const reconstructed = new Response(bytes, {
+    const isNullBody = NULL_BODY_STATUSES.has(response.status);
+    if (isNullBody) {
+      await response.body?.cancel().catch(() => undefined);
+    }
+    const body = isNullBody ? null : await readBoundedBytes(response, maxBytes);
+    const reconstructed = new Response(body, {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
@@ -129,9 +151,27 @@ async function readBoundedBytes(
   return output;
 }
 
-function classifySdkError(error: unknown, sawRateLimit: boolean): ManagedHelperErrorCode {
-  if (sawRateLimit || error instanceof ManagedOnePasswordRateLimitedError) {
+/**
+ * Classifies `@1password/sdk` errors using the actual HTTP/network observations
+ * captured by `createBoundedOnePasswordFetch` first so offline or 5xx errors
+ * prefixed with "authentication error:" by the SDK never masquerade as an
+ * invalid token.
+ */
+export function classifyManagedOnePasswordSdkError(
+  error: unknown,
+  telemetry: ManagedOnePasswordFetchTelemetry,
+): ManagedHelperErrorCode {
+  if (telemetry.sawRateLimit || error instanceof ManagedOnePasswordRateLimitedError) {
     return "rate-limited";
+  }
+  if (telemetry.sawAuthFailureStatus) {
+    return "invalid-token";
+  }
+  if (telemetry.sawServerOrNetworkFailure) {
+    return "unavailable";
+  }
+  if (telemetry.sawNotFoundStatus) {
+    return "missing";
   }
   const message =
     error instanceof Error
@@ -142,10 +182,14 @@ function classifySdkError(error: unknown, sawRateLimit: boolean): ManagedHelperE
   if (/\b429\b|rate[- ]?limit|too many requests/i.test(message)) {
     return "rate-limited";
   }
-  if (/invalid.*token|unauthorized|authentication|401|forbidden|403/i.test(message)) {
+  if (
+    /invalid.*token|malformed.*token|token.*(?:invalid|malformed|format|decode)|invalid.*service account|unauthorized|\b401\b|forbidden|\b403\b|revoked/i.test(
+      message,
+    )
+  ) {
     return "invalid-token";
   }
-  if (/not found|404|isn't an item|isn't a vault|does not exist/i.test(message)) {
+  if (/not found|\b404\b|isn't an item|isn't a vault|does not exist/i.test(message)) {
     return "missing";
   }
   return "unavailable";
@@ -210,11 +254,31 @@ function parseRequest(line: string): ManagedHelperRequest | undefined {
  * Exposes zero write/create/update/delete/share operations.
  */
 export async function runManagedOnePasswordHelperMain(): Promise<void> {
-  let sawRateLimit = false;
+  const telemetry = {
+    sawRateLimit: false,
+    sawAuthFailureStatus: false,
+    sawNotFoundStatus: false,
+    sawServerOrNetworkFailure: false,
+  };
+  const resetTelemetry = () => {
+    telemetry.sawRateLimit = false;
+    telemetry.sawAuthFailureStatus = false;
+    telemetry.sawNotFoundStatus = false;
+    telemetry.sawServerOrNetworkFailure = false;
+  };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = createBoundedOnePasswordFetch(originalFetch, {
     onRateLimited: () => {
-      sawRateLimit = true;
+      telemetry.sawRateLimit = true;
+    },
+    onNetworkError: () => {
+      telemetry.sawServerOrNetworkFailure = true;
+    },
+    onHttpStatus: (status) => {
+      if (status === 429) telemetry.sawRateLimit = true;
+      else if (status === 401 || status === 403) telemetry.sawAuthFailureStatus = true;
+      else if (status === 404) telemetry.sawNotFoundStatus = true;
+      else if (status >= 500) telemetry.sawServerOrNetworkFailure = true;
     },
   });
 
@@ -225,7 +289,7 @@ export async function runManagedOnePasswordHelperMain(): Promise<void> {
   let closing = false;
 
   const handle = async (request: ManagedHelperRequest): Promise<void> => {
-    sawRateLimit = false;
+    resetTelemetry();
     try {
       if (request.op === "close") {
         closing = true;
@@ -322,7 +386,7 @@ export async function runManagedOnePasswordHelperMain(): Promise<void> {
       writeResponse({
         id: request.id,
         ok: false,
-        error: classifySdkError(error, sawRateLimit),
+        error: classifyManagedOnePasswordSdkError(error, telemetry),
       });
     }
   };

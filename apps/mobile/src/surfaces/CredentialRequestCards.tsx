@@ -55,7 +55,10 @@ const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
   "invalid-reference": t(
     "Use a valid 1Password field reference containing a token, then request a new card.",
   ),
-  "rate-limited": t("1Password rate-limited the request. Wait a moment, then request a new card."),
+  "invalid-token": t(
+    "The connected 1Password service account token was rejected or revoked on the computer. Replace it in Settings › Password manager, then request a new card.",
+  ),
+  "rate-limited": t("The request was rate-limited. Wait a moment, then request a new card."),
   "host-unlock-required": t(
     "Host unlock required on the computer before reading its credential store, then request a new card.",
   ),

@@ -58,22 +58,27 @@ interface PersistedManagedState {
   readonly version: typeof STATE_VERSION;
   readonly account?: StoredManagedAccount;
   readonly bindings: ReadonlyArray<StoredManagedBinding>;
+  readonly pendingDeleteAccountIds?: ReadonlyArray<string>;
 }
 
 export interface ManagedOnePasswordStatus {
   readonly configured: boolean;
   readonly account?: ManagedOnePasswordAccountSummary;
   readonly bindings: ReadonlyArray<ManagedOnePasswordBindingSummary>;
+  readonly pendingDeletion?: boolean;
 }
 
 export type ManagedOnePasswordConfigureResult =
   | { readonly status: "configured"; readonly account: ManagedOnePasswordAccountSummary }
   | { readonly status: ManagedOnePasswordFailureReason };
 
-export type ManagedOnePasswordRemoveResult = {
-  readonly status: "removed";
-  readonly accountId?: string;
-};
+export type ManagedOnePasswordRemoveResult =
+  | { readonly status: "removed"; readonly accountId?: string }
+  | {
+      readonly status: "host-unlock-required" | "unavailable";
+      readonly accountId?: string;
+      readonly pendingDeletion: true;
+    };
 
 export type ManagedOnePasswordListItemsResult =
   | {
@@ -97,21 +102,27 @@ export type ManagedOnePasswordRemoveBindingResult =
 
 export interface ManagedOnePasswordStore {
   readonly status: () => Promise<ManagedOnePasswordStatus>;
-  readonly configure: (input: {
-    readonly displayName: string;
-    readonly token: string;
-    readonly ownerConfirmedReadOnlyScope: boolean;
-  }) => Promise<ManagedOnePasswordConfigureResult>;
+  readonly configure: (
+    input: {
+      readonly displayName: string;
+      readonly token: string;
+      readonly ownerConfirmedReadOnlyScope: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordConfigureResult>;
   readonly remove: () => Promise<ManagedOnePasswordRemoveResult>;
   readonly listItems: (signal?: AbortSignal) => Promise<ManagedOnePasswordListItemsResult>;
-  readonly saveBinding: (input: {
-    readonly bindingId?: string;
-    readonly displayName: string;
-    readonly itemId: string;
-    readonly fieldId: string;
-    readonly otp?: boolean;
-    readonly allowedOperationIds: ReadonlyArray<string>;
-  }) => Promise<ManagedOnePasswordSaveBindingResult>;
+  readonly saveBinding: (
+    input: {
+      readonly bindingId?: string;
+      readonly displayName: string;
+      readonly itemId: string;
+      readonly fieldId: string;
+      readonly otp?: boolean;
+      readonly allowedOperationIds: ReadonlyArray<string>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordSaveBindingResult>;
   readonly removeBinding: (bindingId: string) => Promise<ManagedOnePasswordRemoveBindingResult>;
   /** Opaque choices for an authorized owner card; never exposes vault addresses or tokens. */
   readonly bindingsForOperation: (
@@ -155,8 +166,10 @@ export function managedOnePasswordStatePath(dataDirectory: string): string {
 function normalizeDisplayName(raw: string): string | undefined {
   const trimmed = raw.trim();
   if (trimmed.length === 0 || trimmed.length > 80) return undefined;
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return undefined;
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const code = trimmed.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f) return undefined;
+  }
   return trimmed;
 }
 
@@ -225,6 +238,9 @@ export function makeManagedOnePasswordStore(
   const uuid = options.uuid ?? randomUUID;
   const sessionToken = uuid();
   let generation = 0;
+  let closed = false;
+  const isClosed = (): boolean => closed;
+  const isSignalAborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
 
   const load = async (): Promise<PersistedManagedState> => {
     try {
@@ -242,10 +258,14 @@ export function makeManagedOnePasswordStore(
       }
       const account = parseStoredAccount(record["account"]);
       const bindings = parseStoredBindings(record["bindings"], account?.accountId);
+      const pendingDeleteAccountIds = parsePendingDeleteAccountIds(
+        record["pendingDeleteAccountIds"],
+      );
       return {
         version: STATE_VERSION,
         ...(account === undefined ? {} : { account }),
         bindings,
+        ...(pendingDeleteAccountIds.length === 0 ? {} : { pendingDeleteAccountIds }),
       };
     } catch {
       return { version: STATE_VERSION, bindings: [] };
@@ -273,6 +293,62 @@ export function makeManagedOnePasswordStore(
     return run;
   };
 
+  const tryDeleteToken = async (
+    accountId: string,
+  ): Promise<"deleted" | "host-unlock-required" | "unavailable"> => {
+    try {
+      await options.tokenStore.delete(accountId);
+      return "deleted";
+    } catch (error) {
+      if (error instanceof CredentialStoreFailure && error.category === "missing") {
+        return "deleted";
+      }
+      return mapTokenStoreReadError(error) === "host-unlock-required"
+        ? "host-unlock-required"
+        : "unavailable";
+    }
+  };
+
+  const drainPendingDeletes = async (
+    candidateIds: ReadonlyArray<string>,
+  ): Promise<{
+    readonly deletedIds: ReadonlySet<string>;
+    readonly remainingIds: ReadonlyArray<string>;
+    readonly failure: "host-unlock-required" | "unavailable" | undefined;
+  }> => {
+    const deletedIds = new Set<string>();
+    const remainingIds: string[] = [];
+    let failure: "host-unlock-required" | "unavailable" | undefined;
+    for (const id of new Set(candidateIds)) {
+      const outcome = await tryDeleteToken(id);
+      if (outcome === "deleted") {
+        deletedIds.add(id);
+      } else {
+        remainingIds.push(id);
+        failure ??= outcome;
+      }
+    }
+    return { deletedIds, remainingIds, failure };
+  };
+
+  const pruneDeletedPendingIds = async (deletedIds: ReadonlySet<string>): Promise<void> => {
+    if (deletedIds.size === 0) return;
+    await update((current) => {
+      const nextPending = (current.pendingDeleteAccountIds ?? []).filter(
+        (id) => !deletedIds.has(id),
+      );
+      return {
+        state: {
+          version: STATE_VERSION,
+          ...(current.account === undefined ? {} : { account: current.account }),
+          bindings: current.bindings,
+          ...(nextPending.length === 0 ? {} : { pendingDeleteAccountIds: nextPending }),
+        },
+        value: undefined,
+      };
+    });
+  };
+
   const sessionKeyFor = (account: StoredManagedAccount): string =>
     `${sessionToken}:${generation}:${account.accountId}:${account.revision}`;
 
@@ -283,10 +359,12 @@ export function makeManagedOnePasswordStore(
         configured: state.account !== undefined,
         ...(state.account === undefined ? {} : { account: toAccountSummary(state.account) }),
         bindings: state.bindings.map(toBindingSummary),
+        ...((state.pendingDeleteAccountIds?.length ?? 0) > 0 ? { pendingDeletion: true } : {}),
       };
     },
 
-    configure: async (input) => {
+    configure: async (input, signal) => {
+      if (isClosed() || isSignalAborted(signal)) return { status: "unavailable" };
       const displayName = normalizeDisplayName(input.displayName);
       if (displayName === undefined) return { status: "invalid-token" };
       const validated = validateManagedOnePasswordToken(input.token);
@@ -294,7 +372,11 @@ export function makeManagedOnePasswordStore(
       if (!input.ownerConfirmedReadOnlyScope) return { status: "unverified-scope" };
 
       const probeKey = `${sessionToken}:probe:${uuid()}`;
-      const inspected = await backend.inspectVaults({ key: probeKey, token: input.token });
+      const inspected = await backend.inspectVaults({ key: probeKey, token: input.token }, signal);
+      if (isClosed() || isSignalAborted(signal)) {
+        backend.dispose();
+        return { status: "unavailable" };
+      }
       if (inspected.status !== "ok") {
         backend.dispose();
         return { status: inspected.status };
@@ -317,6 +399,11 @@ export function makeManagedOnePasswordStore(
         backend.dispose();
         return { status: mapTokenStoreWriteError(error) };
       }
+      if (isClosed()) {
+        await options.tokenStore.delete(accountId).catch(() => undefined);
+        backend.dispose();
+        return { status: "unavailable" };
+      }
 
       const nextAccount: StoredManagedAccount = {
         accountId,
@@ -330,10 +417,16 @@ export function makeManagedOnePasswordStore(
         revision,
       };
 
-      let previousAccountId: string | undefined;
+      let idsToDelete: ReadonlyArray<string> = [];
       try {
-        await update((current) => {
-          previousAccountId = current.account?.accountId;
+        idsToDelete = await update((current) => {
+          const previousAccountId = current.account?.accountId;
+          const pending = mergePendingDeleteIds(
+            current.pendingDeleteAccountIds,
+            previousAccountId !== undefined && previousAccountId !== accountId
+              ? [previousAccountId]
+              : [],
+          ).filter((id) => id !== accountId);
           generation += 1;
           // Replacing the managed account drops old bindings tied to the prior account.
           return {
@@ -341,8 +434,9 @@ export function makeManagedOnePasswordStore(
               version: STATE_VERSION,
               account: nextAccount,
               bindings: [],
+              ...(pending.length === 0 ? {} : { pendingDeleteAccountIds: pending }),
             },
-            value: undefined,
+            value: pending,
           };
         });
       } catch {
@@ -353,8 +447,9 @@ export function makeManagedOnePasswordStore(
 
       // Immediately kill the probe helper so warm reuse keys cleanly to the persisted account.
       backend.dispose();
-      if (previousAccountId !== undefined && previousAccountId !== accountId) {
-        await options.tokenStore.delete(previousAccountId).catch(() => undefined);
+      if (idsToDelete.length > 0) {
+        const drained = await drainPendingDeletes(idsToDelete);
+        await pruneDeletedPendingIds(drained.deletedIds).catch(() => undefined);
       }
       return { status: "configured", account: toAccountSummary(nextAccount) };
     },
@@ -362,20 +457,54 @@ export function makeManagedOnePasswordStore(
     remove: async () => {
       generation += 1;
       backend.dispose();
-      const removedAccountId = await update((current) => ({
-        state: { version: STATE_VERSION, bindings: [] },
-        value: current.account?.accountId,
-      }));
-      if (removedAccountId !== undefined) {
-        await options.tokenStore.delete(removedAccountId).catch(() => undefined);
+      const recorded = await update((current) => {
+        const removedAccountId = current.account?.accountId;
+        const pending = mergePendingDeleteIds(
+          current.pendingDeleteAccountIds,
+          removedAccountId === undefined ? [] : [removedAccountId],
+        );
+        generation += 1;
+        return {
+          state: {
+            version: STATE_VERSION,
+            bindings: [],
+            ...(pending.length === 0 ? {} : { pendingDeleteAccountIds: pending }),
+          },
+          value: { removedAccountId, pending },
+        };
+      });
+      // Dispose again after state persistence so any read that was in-flight
+      // before state updated cannot leave a warm helper behind.
+      backend.dispose();
+      if (recorded.pending.length === 0) {
+        return {
+          status: "removed",
+          ...(recorded.removedAccountId === undefined
+            ? {}
+            : { accountId: recorded.removedAccountId }),
+        };
+      }
+      const drained = await drainPendingDeletes(recorded.pending);
+      await pruneDeletedPendingIds(drained.deletedIds);
+      if (drained.remainingIds.length > 0) {
+        return {
+          status: drained.failure ?? "unavailable",
+          ...(recorded.removedAccountId === undefined
+            ? {}
+            : { accountId: recorded.removedAccountId }),
+          pendingDeletion: true,
+        };
       }
       return {
         status: "removed",
-        ...(removedAccountId === undefined ? {} : { accountId: removedAccountId }),
+        ...(recorded.removedAccountId === undefined
+          ? {}
+          : { accountId: recorded.removedAccountId }),
       };
     },
 
     listItems: async (signal) => {
+      if (isClosed() || isSignalAborted(signal)) return { status: "unavailable" };
       const startGeneration = generation;
       const state = await load();
       const account = state.account;
@@ -387,18 +516,19 @@ export function makeManagedOnePasswordStore(
         const mapped = mapTokenStoreReadError(error);
         return { status: mapped === "not-linked" ? "not-configured" : mapped };
       }
-      if (generation !== startGeneration) return { status: "changed" };
+      if (isClosed() || generation !== startGeneration) return { status: "changed" };
       const listed = await backend.listItems(
         { key: sessionKeyFor(account), token },
         account.vaultId,
         signal,
       );
-      if (generation !== startGeneration) return { status: "changed" };
+      if (isClosed() || generation !== startGeneration) return { status: "changed" };
       if (listed.status !== "ok") return { status: listed.status };
       return { status: "listed", items: listed.items, truncated: listed.truncated };
     },
 
-    saveBinding: async (input) => {
+    saveBinding: async (input, signal) => {
+      if (isClosed() || isSignalAborted(signal)) return { status: "unavailable" };
       const displayName = normalizeDisplayName(input.displayName);
       const allowedOperationIds = normalizeOperationIds(input.allowedOperationIds);
       if (
@@ -427,7 +557,7 @@ export function makeManagedOnePasswordStore(
         const mapped = mapTokenStoreReadError(error);
         return { status: mapped === "not-linked" ? "not-configured" : mapped };
       }
-      if (generation !== startGeneration) return { status: "changed" };
+      if (isClosed() || generation !== startGeneration) return { status: "changed" };
       // Verify the referenced field resolves right now without exposing its value.
       const check = await backend.readField(
         { key: sessionKeyFor(account), token },
@@ -437,9 +567,10 @@ export function makeManagedOnePasswordStore(
           fieldId: input.fieldId,
           ...(input.otp === true ? { otp: true } : {}),
         },
+        signal,
       );
       if (check.status !== "read") return { status: check.status };
-      if (generation !== startGeneration) return { status: "changed" };
+      if (isClosed() || generation !== startGeneration) return { status: "changed" };
 
       const bindingId = input.bindingId ?? uuid();
       const nextBinding: StoredManagedBinding = {
@@ -512,6 +643,7 @@ export function makeManagedOnePasswordStore(
       if (state.account === undefined) return [];
       return state.bindings
         .filter((binding) => binding.allowedOperationIds.includes(operationId))
+        .slice(0, MANAGED_ONEPASSWORD_MAX_BINDINGS)
         .map((binding) => ({
           bindingId: binding.bindingId,
           displayName: binding.displayName,
@@ -535,6 +667,7 @@ export function makeManagedOnePasswordStore(
     },
 
     readForOperation: async (input, signal) => {
+      if (isClosed()) return { status: "unavailable" };
       if (!UUID_PATTERN.test(input.bindingId) || !OPERATION_ID_PATTERN.test(input.operationId)) {
         return { status: "invalid-reference" };
       }
@@ -553,14 +686,14 @@ export function makeManagedOnePasswordStore(
         return { status: "invalid-reference" };
       }
 
-      const isAborted = (): boolean => signal?.aborted === true;
+      const isAborted = (): boolean => isSignalAborted(signal);
       let token: string;
       try {
         token = await options.tokenStore.resolve(account.accountId);
       } catch (error) {
         return { status: mapTokenStoreReadError(error) };
       }
-      if (isAborted() || generation !== startGeneration) {
+      if (isClosed() || isAborted() || generation !== startGeneration) {
         return { status: "changed" };
       }
 
@@ -577,7 +710,7 @@ export function makeManagedOnePasswordStore(
 
       // Post-lookup recheck: an unlink, account replacement, or binding edit
       // during the helper read MUST discard the resolved value.
-      if (isAborted() || generation !== startGeneration) {
+      if (isClosed() || isAborted() || generation !== startGeneration) {
         return { status: "changed" };
       }
       const after = await load();
@@ -597,7 +730,7 @@ export function makeManagedOnePasswordStore(
 
       if (result.status !== "read") {
         if (result.status === "rate-limited") return { status: "rate-limited" };
-        if (result.status === "invalid-token") return { status: "locked" };
+        if (result.status === "invalid-token") return { status: "invalid-token" };
         if (result.status === "missing") return { status: "missing" };
         return { status: "unavailable" };
       }
@@ -611,10 +744,38 @@ export function makeManagedOnePasswordStore(
     },
 
     close: () => {
+      closed = true;
       generation += 1;
+      backend.close?.();
       backend.dispose();
     },
   };
+}
+
+function mergePendingDeleteIds(
+  existing: ReadonlyArray<string> | undefined,
+  added: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const unique = new Set<string>();
+  for (const id of existing ?? []) {
+    if (UUID_PATTERN.test(id)) unique.add(id);
+  }
+  for (const id of added) {
+    if (UUID_PATTERN.test(id)) unique.add(id);
+  }
+  return [...unique].slice(0, 16);
+}
+
+function parsePendingDeleteAccountIds(raw: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set<string>();
+  for (const entry of raw) {
+    if (typeof entry === "string" && UUID_PATTERN.test(entry)) {
+      unique.add(entry);
+      if (unique.size >= 16) break;
+    }
+  }
+  return [...unique];
 }
 
 function parseStoredAccount(raw: unknown): StoredManagedAccount | undefined {

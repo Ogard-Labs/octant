@@ -389,6 +389,16 @@ export async function startCredentialBroker(
         };
   let brokerUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
+    const abortController = new AbortController();
+    const onDisconnect = () => {
+      if (!outgoing.writableEnded) abortController.abort();
+    };
+    incoming.once("aborted", onDisconnect);
+    outgoing.once("close", onDisconnect);
+    const cleanupDisconnect = () => {
+      incoming.off("aborted", onDisconnect);
+      outgoing.off("close", onDisconnect);
+    };
     void handleIncoming(
       incoming,
       brokerUrl,
@@ -411,8 +421,11 @@ export async function startCredentialBroker(
       cloudMachineCredentials,
       connectKeys,
       managedOnePassword,
+      abortController.signal,
     ).then(
       ({ destroyIncoming, response }) => {
+        cleanupDisconnect();
+        if (outgoing.destroyed || outgoing.writableEnded) return;
         const headers: Record<string, string> = {};
         response.headers.forEach((value, name) => {
           headers[name] = value;
@@ -423,6 +436,8 @@ export async function startCredentialBroker(
         });
       },
       () => {
+        cleanupDisconnect();
+        if (outgoing.destroyed || outgoing.writableEnded) return;
         outgoing.writeHead(500, { "content-type": "application/json" });
         outgoing.end(JSON.stringify({ error: "credential-broker-unavailable" }));
       },
@@ -529,6 +544,7 @@ async function handleIncoming(
   cloudMachineCredentials: CredentialStore | undefined,
   connectKeys: CredentialStore | undefined,
   managedOnePassword: ManagedOnePasswordStore | undefined,
+  signal: AbortSignal,
 ): Promise<{ destroyIncoming: boolean; response: ResponseData }> {
   if (brokerUrl === undefined) throw new Error("unavailable");
   const headers = requestHeaders(incoming.headers);
@@ -546,6 +562,7 @@ async function handleIncoming(
   const request = new Request(new URL(incoming.url ?? "/", brokerUrl), {
     method,
     headers,
+    signal,
     ...(method === "GET" || method === "HEAD" ? {} : { body: Uint8Array.from(body.value) }),
   });
   return {
@@ -635,6 +652,7 @@ async function handleBrokerRequest(
       url.pathname.slice(MANAGED_ONEPASSWORD_PREFIX.length),
       body.value,
       managedOnePassword,
+      request.signal,
     );
   }
 
@@ -1248,6 +1266,7 @@ async function handleManagedOnePasswordRoute(
   operation: string,
   value: Record<string, unknown>,
   managed: ManagedOnePasswordStore,
+  signal?: AbortSignal,
 ): Promise<Response> {
   const keys = Object.keys(value).sort().join(",");
   if (operation === "status") {
@@ -1264,11 +1283,14 @@ async function handleManagedOnePasswordRoute(
       return failure("invalid-request", 400);
     }
     return Response.json(
-      await managed.configure({
-        displayName: value.displayName,
-        token: value.token,
-        ownerConfirmedReadOnlyScope: value.ownerConfirmedReadOnlyScope,
-      }),
+      await managed.configure(
+        {
+          displayName: value.displayName,
+          token: value.token,
+          ownerConfirmedReadOnlyScope: value.ownerConfirmedReadOnlyScope,
+        },
+        signal,
+      ),
       { headers: { "cache-control": "no-store" } },
     );
   }
@@ -1278,7 +1300,9 @@ async function handleManagedOnePasswordRoute(
   }
   if (operation === "list-items") {
     if (keys !== "") return failure("invalid-request", 400);
-    return Response.json(await managed.listItems(), { headers: { "cache-control": "no-store" } });
+    return Response.json(await managed.listItems(signal), {
+      headers: { "cache-control": "no-store" },
+    });
   }
   if (operation === "save-binding") {
     const allowedKeys = new Set([
@@ -1302,14 +1326,17 @@ async function handleManagedOnePasswordRoute(
       return failure("invalid-request", 400);
     }
     return Response.json(
-      await managed.saveBinding({
-        ...(value.bindingId === undefined ? {} : { bindingId: value.bindingId }),
-        displayName: value.displayName,
-        itemId: value.itemId,
-        fieldId: value.fieldId,
-        ...(value.otp === undefined ? {} : { otp: value.otp }),
-        allowedOperationIds: value.allowedOperationIds,
-      }),
+      await managed.saveBinding(
+        {
+          ...(value.bindingId === undefined ? {} : { bindingId: value.bindingId }),
+          displayName: value.displayName,
+          itemId: value.itemId,
+          fieldId: value.fieldId,
+          ...(value.otp === undefined ? {} : { otp: value.otp }),
+          allowedOperationIds: value.allowedOperationIds,
+        },
+        signal,
+      ),
       { headers: { "cache-control": "no-store" } },
     );
   }
@@ -1353,7 +1380,7 @@ async function handleManagedOnePasswordRoute(
     } catch {
       return failure("invalid-request", 400);
     }
-    return Response.json(await managed.readForOperation(request), {
+    return Response.json(await managed.readForOperation(request, signal), {
       headers: { "cache-control": "no-store" },
     });
   }

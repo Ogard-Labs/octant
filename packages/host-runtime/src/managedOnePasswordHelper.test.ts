@@ -1,17 +1,25 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { startCredentialBroker } from "./credentialBroker";
+import { CredentialStoreFailure, type CredentialStore } from "./credentialStore";
 import { createWarmOnePasswordHelperBackend } from "./managedOnePasswordHelperClient";
 import {
+  classifyManagedOnePasswordSdkError,
   createBoundedOnePasswordFetch,
   ManagedOnePasswordDestinationRefusedError,
   ManagedOnePasswordRateLimitedError,
 } from "./managedOnePasswordHelperMain";
 import {
   isAllowedOnePasswordApiUrl,
+  ONEPASSWORD_PERMISSION,
   sanitizedManagedHelperEnv,
 } from "./managedOnePasswordProtocol";
+import {
+  makeManagedOnePasswordStore,
+  managedOnePasswordStatePath,
+} from "./managedOnePasswordStore";
 
 describe("managed 1Password fetch guard and environment isolation", () => {
   it("allows only HTTPS *.1password.{com,eu,ca} URLs and refuses everything else", () => {
@@ -69,6 +77,129 @@ describe("managed 1Password fetch guard and environment isolation", () => {
     await expect(oversizedFetch("https://my.1password.com/api/v1/item")).rejects.toThrow(
       "byte limit",
     );
+
+    // Null-body statuses (204, 304) reconstruct cleanly without TypeError.
+    for (const status of [204, 304] as const) {
+      const emptyFetch = createBoundedOnePasswordFetch(
+        vi.fn(async () => new Response(null, { status })) as unknown as typeof fetch,
+      );
+      const reply = await emptyFetch("https://my.1password.com/api/v1/ping");
+      expect(reply.status).toBe(status);
+      expect(reply.url).toBe("https://my.1password.com/api/v1/ping");
+    }
+  });
+
+  it("classifies offline and HTTP 503 SDK failures as unavailable rather than invalid-token", async () => {
+    expect(
+      classifyManagedOnePasswordSdkError(
+        new Error("authentication error: error sending request for url"),
+        {
+          sawRateLimit: false,
+          sawAuthFailureStatus: false,
+          sawNotFoundStatus: false,
+          sawServerOrNetworkFailure: true,
+        },
+      ),
+    ).toBe("unavailable");
+    expect(
+      classifyManagedOnePasswordSdkError(new Error("authentication error: 401"), {
+        sawRateLimit: false,
+        sawAuthFailureStatus: true,
+        sawNotFoundStatus: false,
+        sawServerOrNetworkFailure: false,
+      }),
+    ).toBe("invalid-token");
+
+    // Verify against the real @1password/sdk WASM client with a stubbed global fetch.
+    const { createClient } = await import("@1password/sdk");
+    const fakeToken = `ops_${Buffer.from(
+      JSON.stringify({
+        email: "synthetic@1passwordserviceaccounts.com",
+        muk: {
+          alg: "A256GCM",
+          ext: true,
+          k: Buffer.alloc(32, 1).toString("base64url"),
+          key_ops: ["encrypt", "decrypt"],
+          kty: "oct",
+          kid: "mp",
+        },
+        secretKey: "A3-AAAAAA-BBBBBB-CCCCC-DDDDD-EEEEE-FFFFF",
+        srpX: "11".repeat(32),
+        signInAddress: "my.1password.com",
+        userAuth: {
+          method: "SRPg-4096",
+          alg: "PBES2g-HS256",
+          iterations: 100000,
+          salt: Buffer.alloc(16, 2).toString("base64url"),
+        },
+        throttleSecret: {
+          seed: "22".repeat(32),
+          uuid: "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+        },
+        deviceUuid: "bbbbbbbbbbbbbbbbbbbbbbbbbb",
+      }),
+      "utf8",
+    ).toString("base64url")}`;
+
+    const runWithBaseFetch = async (baseFetch: typeof globalThis.fetch) => {
+      const telemetry = {
+        sawRateLimit: false,
+        sawAuthFailureStatus: false,
+        sawNotFoundStatus: false,
+        sawServerOrNetworkFailure: false,
+      };
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = createBoundedOnePasswordFetch(baseFetch, {
+        onRateLimited: () => {
+          telemetry.sawRateLimit = true;
+        },
+        onNetworkError: () => {
+          telemetry.sawServerOrNetworkFailure = true;
+        },
+        onHttpStatus: (status) => {
+          if (status === 429) telemetry.sawRateLimit = true;
+          else if (status === 401 || status === 403) telemetry.sawAuthFailureStatus = true;
+          else if (status === 404) telemetry.sawNotFoundStatus = true;
+          else if (status >= 500) telemetry.sawServerOrNetworkFailure = true;
+        },
+      });
+      try {
+        await createClient({
+          auth: fakeToken,
+          integrationName: "Octant",
+          integrationVersion: "1.0.0",
+        });
+        return "unexpected-ok";
+      } catch (error) {
+        return classifyManagedOnePasswordSdkError(error, telemetry);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    };
+
+    const offlineBase = vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    expect(await runWithBaseFetch(offlineBase)).toBe("unavailable");
+    expect(offlineBase).toHaveBeenCalledTimes(1);
+
+    const outageBase = vi.fn(
+      async () => new Response("service unavailable", { status: 503 }),
+    ) as unknown as typeof fetch;
+    expect(await runWithBaseFetch(outageBase)).toBe("unavailable");
+    expect(outageBase).toHaveBeenCalledTimes(1);
+
+    const unauthorizedBase = vi.fn(
+      async () => new Response("unauthorized", { status: 401 }),
+    ) as unknown as typeof fetch;
+    expect(await runWithBaseFetch(unauthorizedBase)).toBe("invalid-token");
+    expect(unauthorizedBase).toHaveBeenCalledTimes(1);
+
+    const rateLimitBase = vi.fn(
+      async () => new Response("too many requests", { status: 429 }),
+    ) as unknown as typeof fetch;
+    expect(await runWithBaseFetch(rateLimitBase)).toBe("rate-limited");
+    expect(rateLimitBase).toHaveBeenCalledTimes(1);
   });
 
   it("strips OP_* and OCTANT_* variables from the managed helper environment", () => {
@@ -166,8 +297,286 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
       if (third.status === "read" && fourth.status === "read") {
         expect(fourth.value).not.toBe(third.value);
       }
+
+      // A helper killed out-of-band right before stdin.write must not crash the host with EPIPE.
+      if (fourth.status === "read") {
+        const deadPid = Number(fourth.value.split(":")[0]);
+        process.kill(deadPid, "SIGKILL");
+        const busyUntil = Date.now() + 60;
+        while (Date.now() < busyUntil) {
+          // Keep event loop busy so close is delayed until after stdin.write attempts EPIPE.
+        }
+        const afterDeath = await backend.readField(session, {
+          vaultId,
+          itemId,
+          fieldId: "credential",
+        });
+        expect(["unavailable", "read"]).toContain(afterDeath.status);
+        const recovered = await backend.readField(session, {
+          vaultId,
+          itemId,
+          fieldId: "credential",
+        });
+        expect(recovered.status).toBe("read");
+      }
     } finally {
       backend.dispose();
+    }
+  });
+
+  it("cancels queued reads without spawning on dispose() or close() and SIGKILLs helper on HTTP broker abort", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-warm-helper-abort-"));
+    const spawnLogPath = join(dir, "spawns.log");
+    const activePidPath = join(dir, "active.pid");
+    const scriptPath = join(dir, "fake-helper-abort.mjs");
+    writeFileSync(
+      scriptPath,
+      [
+        'import { appendFileSync, writeFileSync } from "node:fs";',
+        'import { createInterface } from "node:readline";',
+        `appendFileSync(${JSON.stringify(spawnLogPath)}, String(process.pid) + "\\n");`,
+        "const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });",
+        'rl.on("line", (line) => {',
+        "  const req = JSON.parse(line);",
+        '  if (req.op === "init") {',
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "init" }) + "\\n");',
+        "    return;",
+        "  }",
+        '  if (req.op === "inspect-vaults") {',
+        `    const vaultId = ${JSON.stringify("v".repeat(26))};`,
+        `    const readOnly = ${JSON.stringify(ONEPASSWORD_PERMISSION.READ_ITEMS | ONEPASSWORD_PERMISSION.REVEAL_ITEM_PASSWORD)};`,
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "inspect-vaults", inspection: { vaults: [{ id: vaultId, title: "Octant", vaultType: "userCreated", activeItemCount: 1 }], detail: { id: vaultId, title: "Octant", vaultType: "userCreated", activeItemCount: 1, access: [{ accessorType: "user", permissions: readOnly }] } } }) + "\\n");',
+        "    return;",
+        "  }",
+        '  if (req.op === "read-field") {',
+        '    if (req.fieldId === "setup") {',
+        '      process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "read-field", value: "setup-ok" }) + "\\n");',
+        "      return;",
+        "    }",
+        `    writeFileSync(${JSON.stringify(activePidPath)}, String(process.pid));`,
+        "    // Deliberately hang until SIGKILL.",
+        "  }",
+        "});",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const isPidAlive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const vaultId = "v".repeat(26);
+    const itemId = "i".repeat(26);
+    const session = { key: "acct-q:rev-1", token: "ops_token" };
+
+    // 1. Queued reads + dispose() must not spawn a second helper.
+    const backend = createWarmOnePasswordHelperBackend({
+      entryPoint: scriptPath,
+      runtimeExecutable: process.execPath,
+      runtimeArgs: [scriptPath],
+      requestTimeoutMs: 10_000,
+      idleTimeoutMs: 60_000,
+    });
+    const first = backend.readField(session, { vaultId, itemId, fieldId: "hang" });
+    const second = backend.readField(session, { vaultId, itemId, fieldId: "hang" });
+    await vi.waitFor(() => expect(existsSync(activePidPath)).toBe(true));
+    const firstPid = Number(readFileSync(activePidPath, "utf8"));
+    backend.dispose();
+    expect(await first).toEqual({ status: "unavailable" });
+    expect(await second).toEqual({ status: "unavailable" });
+    const spawnsAfterDispose = readFileSync(spawnLogPath, "utf8").trim().split("\n");
+    expect(spawnsAfterDispose).toHaveLength(1);
+    await vi.waitFor(() => expect(isPidAlive(firstPid)).toBe(false));
+
+    // 2. Permanent close() prevents future spawns too.
+    backend.close?.();
+    expect(await backend.readField(session, { vaultId, itemId, fieldId: "setup" })).toEqual({
+      status: "unavailable",
+    });
+    expect(readFileSync(spawnLogPath, "utf8").trim().split("\n")).toHaveLength(1);
+
+    // 3. Aborting an HTTP broker /v1/managed-onepassword/read-operation SIGKILLs the helper immediately.
+    const abortPidPath = join(dir, "broker-active.pid");
+    const abortScriptPath = join(dir, "fake-helper-broker-abort.mjs");
+    writeFileSync(
+      abortScriptPath,
+      readFileSync(scriptPath, "utf8").replace(activePidPath, abortPidPath),
+      "utf8",
+    );
+    const tokens = new Map<string, string>();
+    const tokenStore: CredentialStore = {
+      set: async (id, value) => {
+        tokens.set(id, value);
+      },
+      has: async (id) => tokens.has(id),
+      resolve: async (id) => {
+        const value = tokens.get(id);
+        if (value === undefined) throw new CredentialStoreFailure("missing");
+        return value;
+      },
+      delete: async (id) => {
+        tokens.delete(id);
+      },
+    };
+    const brokerBackend = createWarmOnePasswordHelperBackend({
+      entryPoint: abortScriptPath,
+      runtimeExecutable: process.execPath,
+      runtimeArgs: [abortScriptPath],
+      requestTimeoutMs: 10_000,
+      idleTimeoutMs: 60_000,
+    });
+    const managed = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(dir),
+      tokenStore,
+      backend: brokerBackend,
+    });
+    const broker = await startCredentialBroker(
+      tokenStore,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      managed,
+    );
+    try {
+      const saToken = `ops_${Buffer.from(
+        JSON.stringify({
+          signInAddress: "my.1password.com",
+          email: "sa@1passwordserviceaccounts.com",
+          deviceUuid: "dev-1",
+        }),
+        "utf8",
+      ).toString("base64")}`;
+      const configured = await managed.configure({
+        displayName: "Work",
+        token: saToken,
+        ownerConfirmedReadOnlyScope: true,
+      });
+      expect(configured.status).toBe("configured");
+      const saved = await managed.saveBinding({
+        displayName: "Slow field",
+        itemId,
+        fieldId: "setup",
+        allowedOperationIds: ["linear-account-check"],
+      });
+      if (saved.status !== "saved") throw new Error("expected saved binding");
+      // Replace fieldId on disk so read-operation triggers the hanging branch.
+      const stateFile = managedOnePasswordStatePath(dir);
+      writeFileSync(stateFile, readFileSync(stateFile, "utf8").replace('"setup"', '"hang"'));
+
+      const controller = new AbortController();
+      const httpCall = fetch(new URL("/v1/managed-onepassword/read-operation", broker.url), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-credential-broker-token": broker.token,
+        },
+        body: JSON.stringify({
+          bindingId: saved.binding.bindingId,
+          bindingRevision: saved.binding.revision,
+          operationId: "linear-account-check",
+        }),
+        signal: controller.signal,
+      });
+      await vi.waitFor(() => expect(existsSync(abortPidPath)).toBe(true));
+      const helperPid = Number(readFileSync(abortPidPath, "utf8"));
+      expect(isPidAlive(helperPid)).toBe(true);
+
+      const startedAbort = Date.now();
+      controller.abort();
+      await expect(httpCall).rejects.toThrow();
+      await vi.waitFor(() => expect(isPidAlive(helperPid)).toBe(false), { timeout: 3_000 });
+      expect(Date.now() - startedAbort).toBeLessThan(3_000);
+
+      // 4. Queued reads during managed.remove() and managed.close() never spawn a helper with the old token.
+      const removeSpawnLog = join(dir, "remove-spawns.log");
+      const removePidPath = join(dir, "remove-active.pid");
+      const removeScriptPath = join(dir, "fake-helper-remove.mjs");
+      writeFileSync(
+        removeScriptPath,
+        readFileSync(scriptPath, "utf8")
+          .replace(spawnLogPath, removeSpawnLog)
+          .replace(activePidPath, removePidPath),
+        "utf8",
+      );
+      const removeDir = mkdtempSync(join(tmpdir(), "octant-managed-remove-queue-"));
+      const removeBackend = createWarmOnePasswordHelperBackend({
+        entryPoint: removeScriptPath,
+        runtimeExecutable: process.execPath,
+        runtimeArgs: [removeScriptPath],
+        requestTimeoutMs: 10_000,
+        idleTimeoutMs: 60_000,
+      });
+      const removeStore = makeManagedOnePasswordStore({
+        statePath: managedOnePasswordStatePath(removeDir),
+        tokenStore,
+        backend: removeBackend,
+      });
+      expect(
+        (
+          await removeStore.configure({
+            displayName: "Work",
+            token: saToken,
+            ownerConfirmedReadOnlyScope: true,
+          })
+        ).status,
+      ).toBe("configured");
+      const removeBinding = await removeStore.saveBinding({
+        displayName: "Slow",
+        itemId,
+        fieldId: "setup",
+        allowedOperationIds: ["linear-account-check"],
+      });
+      if (removeBinding.status !== "saved") throw new Error("expected saved binding");
+      const removeStateFile = managedOnePasswordStatePath(removeDir);
+      writeFileSync(
+        removeStateFile,
+        readFileSync(removeStateFile, "utf8").replace('"setup"', '"hang"'),
+      );
+      const spawnsBeforeReads = readFileSync(removeSpawnLog, "utf8").trim().split("\n").length;
+
+      const r1 = removeStore.readForOperation({
+        bindingId: removeBinding.binding.bindingId,
+        bindingRevision: removeBinding.binding.revision,
+        operationId: "linear-account-check",
+      });
+      const r2 = removeStore.readForOperation({
+        bindingId: removeBinding.binding.bindingId,
+        bindingRevision: removeBinding.binding.revision,
+        operationId: "linear-account-check",
+      });
+      await vi.waitFor(() => expect(existsSync(removePidPath)).toBe(true));
+      const activePidBeforeRemove = Number(readFileSync(removePidPath, "utf8"));
+      expect((await removeStore.remove()).status).toBe("removed");
+      expect(await r1).toEqual({ status: "changed" });
+      expect(await r2).toEqual({ status: "changed" });
+      await vi.waitFor(() => expect(isPidAlive(activePidBeforeRemove)).toBe(false));
+      // Exactly one warm helper spawned for the reads (not a second one after remove).
+      const allPidsAfterRemove = readFileSync(removeSpawnLog, "utf8").trim().split("\n");
+      expect(allPidsAfterRemove.length).toBeLessThanOrEqual(spawnsBeforeReads + 1);
+      for (const pidText of allPidsAfterRemove) {
+        expect(isPidAlive(Number(pidText))).toBe(false);
+      }
+      removeStore.close();
+    } finally {
+      await broker.close();
     }
   });
 });

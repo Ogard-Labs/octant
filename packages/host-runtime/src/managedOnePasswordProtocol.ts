@@ -14,7 +14,7 @@ export const MANAGED_ONEPASSWORD_MAX_IPC_LINE_BYTES = 256 * 1_024;
 export const MANAGED_ONEPASSWORD_REQUEST_TIMEOUT_MS = 15_000;
 export const MANAGED_ONEPASSWORD_IDLE_TIMEOUT_MS = 5 * 60_000;
 export const MANAGED_ONEPASSWORD_MAX_ITEMS = 1_000;
-export const MANAGED_ONEPASSWORD_MAX_BINDINGS = 64;
+export const MANAGED_ONEPASSWORD_MAX_BINDINGS = 16;
 
 /** Permission bitmasks published by `@1password/sdk`. */
 export const ONEPASSWORD_PERMISSION = {
@@ -76,6 +76,20 @@ export function isManagedOnePasswordFieldId(value: string): boolean {
   return FIELD_ID_PATTERN.test(value);
 }
 
+function hasWhitespaceOrControlChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return /\s/.test(value);
+}
+
+function isServiceAccountEmail(value: string): boolean {
+  if (value.length === 0 || value.length > 254 || hasWhitespaceOrControlChar(value)) return false;
+  const atIndex = value.indexOf("@");
+  return atIndex > 0 && atIndex === value.lastIndexOf("@") && atIndex < value.length - 1;
+}
+
 /**
  * Validates the local shape of a 1Password Service Account token (`ops_...`)
  * without touching the network or retaining the token. Enforces the Win32
@@ -86,7 +100,7 @@ export function validateManagedOnePasswordToken(
 ): { readonly ok: true; readonly signInHost: string } | { readonly ok: false } {
   if (typeof token !== "string" || token.length === 0) return { ok: false };
   if (Buffer.byteLength(token, "utf8") > MANAGED_ONEPASSWORD_MAX_TOKEN_BYTES) return { ok: false };
-  if (/[\s\u0000-\u001f\u007f]/.test(token) || !token.startsWith("ops_")) return { ok: false };
+  if (hasWhitespaceOrControlChar(token) || !token.startsWith("ops_")) return { ok: false };
   const encoded = token.slice(4);
   if (encoded.length === 0 || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded)) return { ok: false };
   let parsed: unknown;
@@ -110,7 +124,7 @@ export function validateManagedOnePasswordToken(
   ) {
     return { ok: false };
   }
-  if (!email.toLowerCase().endsWith("@1passwordserviceaccounts.com")) return { ok: false };
+  if (!isServiceAccountEmail(email.trim())) return { ok: false };
   const signInHost = extractSignInHost(signInAddress);
   if (signInHost === undefined) return { ok: false };
   return { ok: true, signInHost };

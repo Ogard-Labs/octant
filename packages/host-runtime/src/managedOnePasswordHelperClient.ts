@@ -54,8 +54,10 @@ export interface ManagedOnePasswordBackend {
     },
     signal?: AbortSignal,
   ) => Promise<ManagedHelperReadFieldResult>;
-  /** Immediately SIGKILLs any warm helper process and drops session state. */
+  /** Immediately SIGKILLs any warm helper process and cancels queued work. */
   readonly dispose: () => void;
+  /** Permanently closes the backend so no future or queued work can spawn a helper. */
+  readonly close?: () => void;
 }
 
 export interface WarmOnePasswordHelperOptions {
@@ -143,6 +145,8 @@ export function createWarmOnePasswordHelperBackend(
   let active: ActiveHelperProcess | undefined;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
+  let disposalGeneration = 0;
+  let closed = false;
 
   const clearIdleTimer = (): void => {
     if (idleTimer !== undefined) {
@@ -202,6 +206,8 @@ export function createWarmOnePasswordHelperBackend(
       pending = undefined;
       waiter?.reject(new Error(reason));
     };
+
+    child.stdin?.on("error", () => failPendingAndKill("Managed 1Password helper stdin error."));
 
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
@@ -264,7 +270,13 @@ export function createWarmOnePasswordHelperBackend(
       kill: () => failPendingAndKill("Managed 1Password helper terminated."),
       send: (request, timeoutMs, signal) =>
         new Promise<ManagedHelperResponse>((resolve, reject) => {
-          if (!alive || pending !== undefined || child.stdin === null) {
+          if (
+            !alive ||
+            pending !== undefined ||
+            child.stdin === null ||
+            child.stdin.destroyed ||
+            !child.stdin.writable
+          ) {
             reject(new Error("Managed 1Password helper is unavailable."));
             return;
           }
@@ -324,12 +336,20 @@ export function createWarmOnePasswordHelperBackend(
     onError: (code: ManagedHelperErrorCode) => T,
     signal?: AbortSignal,
   ): Promise<T> => {
+    if (closed || signal?.aborted === true) {
+      return onError("unavailable");
+    }
+    const startDisposalGeneration = disposalGeneration;
+    const isCancelled = (): boolean =>
+      closed || disposalGeneration !== startDisposalGeneration || signal?.aborted === true;
+
     const task = queue.then(async (): Promise<T> => {
-      if (signal?.aborted === true) return onError("unavailable");
+      if (isCancelled()) return onError("unavailable");
       clearIdleTimer();
       try {
         if (active === undefined || !active.isAlive() || active.sessionKey !== session.key) {
           killActive();
+          if (isCancelled()) return onError("unavailable");
           const fresh = spawnHelper(session.key);
           active = fresh;
           const initResponse = await fresh.send(
@@ -337,14 +357,25 @@ export function createWarmOnePasswordHelperBackend(
             requestTimeoutMs,
             signal,
           );
+          if (isCancelled()) {
+            killActive();
+            return onError("unavailable");
+          }
           if (!initResponse.ok) {
             killActive();
             return onError(initResponse.error);
           }
         }
         const current = active;
-        if (current === undefined) return onError("unavailable");
+        if (current === undefined || isCancelled()) {
+          killActive();
+          return onError("unavailable");
+        }
         const result = await execute(current);
+        if (isCancelled()) {
+          killActive();
+          return onError("unavailable");
+        }
         scheduleIdleTimer();
         return result;
       } catch {
@@ -416,6 +447,12 @@ export function createWarmOnePasswordHelperBackend(
         signal,
       ),
     dispose: () => {
+      disposalGeneration += 1;
+      killActive();
+    },
+    close: () => {
+      closed = true;
+      disposalGeneration += 1;
       killActive();
     },
   };

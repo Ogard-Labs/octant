@@ -1,6 +1,10 @@
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { CredentialRequests } from "./credentialRequests";
-import type { CredentialRequestReference } from "@octant/contracts/credential-request";
+import {
+  CredentialRequestView,
+  type CredentialRequestReference,
+} from "@octant/contracts/credential-request";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 
@@ -458,14 +462,20 @@ describe("managed 1Password one-use approvals", () => {
   });
 
   it.each([
+    "invalid-token",
     "rate-limited",
     "host-unlock-required",
     "unverified-scope",
     "write-access-refused",
   ] as const)("surfaces %s with zero retries and zero destination dispatches", async (failure) => {
+    const receipts: Array<unknown> = [];
     const resolveManaged = vi.fn(async () => ({ status: failure }));
     const fetch = vi.fn(async (_request: Request) => new Response('{"ok":true}'));
-    const service = new CredentialRequests({ fetch, resolveManaged });
+    const service = new CredentialRequests({
+      fetch,
+      resolveManaged,
+      recordReceipt: (receipt) => receipts.push(receipt),
+    });
     try {
       const pending = service.request({
         windowId: "desktop",
@@ -486,6 +496,8 @@ describe("managed 1Password one-use approvals", () => {
       expect(service.view("desktop", `thread-${failure}`).requests[0]?.failure).toBe(failure);
       expect(resolveManaged).toHaveBeenCalledTimes(1);
       expect(fetch).not.toHaveBeenCalled();
+      expect(receipts).toHaveLength(1);
+      expect(receipts[0]).toMatchObject({ outcome: "failed", failure });
     } finally {
       service.close();
     }
@@ -518,6 +530,165 @@ describe("managed 1Password one-use approvals", () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     } finally {
       service.close();
+    }
+  });
+
+  it("caps managedBindings at 16 so CredentialRequestView always decodes cleanly", async () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({
+      bindingId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      displayName: `Binding ${index + 1}`,
+      bindingRevision: `rev-${index + 1}`,
+    }));
+    const service = new CredentialRequests({
+      listManagedBindings: async () => many,
+    });
+    try {
+      void service.request({
+        windowId: "desktop",
+        threadId: "thread-cap",
+        threadRoute: THREAD_ROUTE.text,
+        ownerVisible: true,
+        operation,
+        current: () => true,
+        signal: new AbortController().signal,
+      });
+      const view = await service.viewAsync("desktop", "thread-cap", { ownerAuthorized: true });
+      expect(view.requests[0]?.managedBindings).toHaveLength(16);
+      expect(() =>
+        Schema.decodeUnknownSync(CredentialRequestView, { onExcessProperty: "error" })(view),
+      ).not.toThrow();
+    } finally {
+      service.close();
+    }
+  });
+
+  it("emits zero managed receipts on non-managed declines and exactly one accurate receipt on cancel-during-dispatch or 15s lookup timeout", async () => {
+    // 1. Non-managed decline emits zero managed receipts even when resolveManaged & recordReceipt are wired.
+    const declineReceipts: Array<unknown> = [];
+    const noManagedService = new CredentialRequests({
+      resolveManaged: async () => ({ status: "not-linked" }),
+      listManagedBindings: async () => [],
+      recordReceipt: (receipt) => declineReceipts.push(receipt),
+    });
+    try {
+      const pending = noManagedService.request({
+        windowId: "desktop",
+        threadId: "thread-plain-decline",
+        threadRoute: THREAD_ROUTE.checkout,
+        ownerVisible: true,
+        operation,
+        current: () => true,
+        signal: new AbortController().signal,
+      });
+      const view = await noManagedService.viewAsync("desktop", "thread-plain-decline", {
+        ownerAuthorized: true,
+      });
+      await noManagedService.answer(
+        "desktop",
+        { id: view.requests[0]?.id ?? "", action: "decline" },
+        { ownerAuthorized: true },
+      );
+      expect(await pending).toEqual({ status: "declined" });
+      expect(declineReceipts).toHaveLength(0);
+    } finally {
+      noManagedService.close();
+    }
+
+    // 2. Cancel after destination dispatch — both when fetch rejects on abort AND when fetch ignores abort.
+    for (const fetchIgnoresAbort of [false, true]) {
+      const receipts: Array<unknown> = [];
+      const fetchGate = Promise.withResolvers<Response>();
+      const service = new CredentialRequests({
+        resolveManaged: async () => ({ status: "read", value: "secret-in-flight" }),
+        fetch: (request) => {
+          if (!fetchIgnoresAbort) {
+            request.signal.addEventListener("abort", () =>
+              fetchGate.reject(new DOMException("aborted", "AbortError")),
+            );
+          }
+          return fetchGate.promise;
+        },
+        recordReceipt: (receipt) => receipts.push(receipt),
+      });
+      try {
+        const abort = new AbortController();
+        const pending = service.request({
+          windowId: "desktop",
+          threadId: `thread-cancel-${String(fetchIgnoresAbort)}`,
+          threadRoute: THREAD_ROUTE.text,
+          ownerVisible: true,
+          operation,
+          current: () => true,
+          signal: abort.signal,
+        });
+        const id =
+          service.view("desktop", `thread-cancel-${String(fetchIgnoresAbort)}`).requests[0]?.id ??
+          "";
+        const answerPromise = service.answer(
+          "desktop",
+          { id, action: "allow-managed", bindingId, bindingRevision: "rev-1" },
+          { ownerAuthorized: true },
+        );
+        await vi.waitFor(() =>
+          expect(
+            service.view("desktop", `thread-cancel-${String(fetchIgnoresAbort)}`).requests[0]
+              ?.state,
+          ).toBe("using"),
+        );
+        // Yield once so resolveManaged resolves and fetch is invoked.
+        await Promise.resolve();
+        await Promise.resolve();
+        abort.abort();
+        if (fetchIgnoresAbort) {
+          fetchGate.resolve(new Response('{"ok":true}'));
+        }
+        await answerPromise;
+        expect(await pending).toEqual({ status: "cancelled" });
+        expect(receipts).toHaveLength(1);
+        expect(receipts[0]).toMatchObject({ outcome: "cancelled" });
+        expect((receipts[0] as { failure?: unknown }).failure).toBeUndefined();
+      } finally {
+        service.close();
+      }
+    }
+
+    // 3. 15-second timeout during managed lookup settles as failed and emits a matching failed receipt.
+    vi.useFakeTimers();
+    try {
+      const timeoutReceipts: Array<unknown> = [];
+      const stuckLookup = Promise.withResolvers<{ status: "read"; value: string }>();
+      const service = new CredentialRequests({
+        resolveManaged: () => stuckLookup.promise,
+        recordReceipt: (receipt) => timeoutReceipts.push(receipt),
+      });
+      try {
+        const pending = service.request({
+          windowId: "desktop",
+          threadId: "thread-timeout",
+          threadRoute: THREAD_ROUTE.text,
+          ownerVisible: true,
+          operation,
+          current: () => true,
+          signal: new AbortController().signal,
+        });
+        const id = service.view("desktop", "thread-timeout").requests[0]?.id ?? "";
+        const answerPromise = service.answer(
+          "desktop",
+          { id, action: "allow-managed", bindingId, bindingRevision: "rev-1" },
+          { ownerAuthorized: true },
+        );
+        await vi.advanceTimersByTimeAsync(15_001);
+        stuckLookup.resolve({ status: "read", value: "too-late-secret" });
+        await answerPromise;
+        expect(await pending).toEqual({ status: "failed" });
+        expect(service.view("desktop", "thread-timeout").requests[0]?.state).toBe("failed");
+        expect(timeoutReceipts).toHaveLength(1);
+        expect(timeoutReceipts[0]).toMatchObject({ outcome: "failed", failure: "unavailable" });
+      } finally {
+        service.close();
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
