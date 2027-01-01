@@ -47,6 +47,8 @@ export interface SubscriptionOAuthHost {
          * distinction.
          */
         readonly subscriptionUsageGranted?: boolean;
+        /** Verified OAuth scopes granted by the issuer, when reported by the broker. */
+        readonly grantedScopes?: ReadonlyArray<string>;
       }
     | { readonly kind: "sign-in-again"; readonly reason: SubscriptionOAuthSignInAgainReason }
     | { readonly kind: "unavailable" }
@@ -64,6 +66,8 @@ export type SubscriptionOAuthResolution =
        * the subscription. Absent when the provider makes no such distinction.
        */
       readonly subscriptionUsageGranted?: boolean;
+      /** Verified OAuth scopes granted by the issuer, when reported by the broker. */
+      readonly grantedScopes?: ReadonlyArray<string>;
     }
   | { readonly kind: "unauthenticated"; readonly reason: "missing" | "expired" | "revoked" }
   | { readonly kind: "unavailable" }
@@ -199,6 +203,7 @@ async function accessOrRefresh(
     ...(granted.subscriptionUsageGranted === undefined
       ? {}
       : { subscriptionUsageGranted: granted.subscriptionUsageGranted }),
+    ...(granted.grantedScopes === undefined ? {} : { grantedScopes: granted.grantedScopes }),
   };
 }
 

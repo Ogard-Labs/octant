@@ -803,7 +803,26 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("synthesis"),
           label: "Speech",
           scope: "app",
-          keywords: "voice speech text to speech read aloud tts model voice",
+          keywords:
+            "voice speech text to speech read aloud tts model voice speed rate pause system voice sample brief short",
+        },
+        {
+          id: settingId("system-voice"),
+          label: "This computer's voice",
+          scope: "app",
+          keywords: "voice speech system local voice language accent sample read aloud",
+        },
+        {
+          id: settingId("read-aloud-speed"),
+          label: "Reading speed",
+          scope: "app",
+          keywords: "voice speech read aloud speed rate playback pace",
+        },
+        {
+          id: settingId("read-aloud-style"),
+          label: "Read aloud style",
+          scope: "app",
+          keywords: "voice speech read aloud full reply short version brief summary",
         },
         {
           id: settingId("custom-image-sources"),

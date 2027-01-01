@@ -2261,6 +2261,35 @@ added.
   service, which the store answers name. The microphone never uses either: it
   records in the foreground only (P8).
 
+#### Foreground voice calls on paired phones and tablets
+
+- Paired phones and tablets offer bounded turn-by-turn voice calls
+  (`apps/mobile/src/voice/mobileVoiceCall.ts`, `useMobileVoiceCall.ts`,
+  `MobileVoiceCallBar.tsx`) only on active permitted threads when the device is
+  paired by the host's person at Full access and the host reports both paired
+  transcription and paired synthesis `ready` (excluding Mac-local STT, limited
+  devices, and unverified ElevenLabs paired routes). Ordinary editable dictation
+  and independent background read-aloud continue unaffected when calls are
+  unavailable.
+- Calls reuse the host's existing paired transcription and synthesis routes and
+  rolling budgets (at most 30 clips/hour, 60 seconds and 1 MB per clip, one at
+  a time; 120,000 characters/hour under Strict in 4,096-character pieces), warn
+  before exhaustion, never disguise streaming as many clips, take recorder
+  ownership before awaiting start (always discarding late starts on end, mute,
+  interruption, pending decisions, or quick hold-to-talk release), defer
+  incoming assistant replies while recording so capture is never stranded open,
+  generate globally unique utterance IDs, check `queueMobileMessage` outcomes
+  before reporting sent (`typedByPerson: false`) without touching the keyboard
+  draft, speak newly committed assistant replies, translate call-bar labels
+  through the mobile catalogue layer, and pause capture while blocking spoken
+  approval phrases whenever decision cards wait on screen.
+- Leaving the thread, app backgrounding, locking, host changes, expired proofs,
+  or revoked access end the call and capture immediately in the app, and OS
+  audio session interruptions stop recording; temporary audio is discarded and
+  a fresh explicit user action is required to start again while leaving
+  independent read-aloud lock-screen controls undisturbed when no call is
+  active.
+
 #### How the phone records
 
 - The microphone is drawn only while the host answers `ready`, the composer

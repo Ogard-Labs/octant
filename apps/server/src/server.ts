@@ -62,7 +62,11 @@ import {
   MAX_CODE_OPERATION_REPLAY_LIMIT,
 } from "@octant/contracts";
 import { randomUUID } from "node:crypto";
-import { resolveSpeechEndpoint, resolveTranscriptionEndpoint } from "@octant/domain";
+import {
+  isElevenLabsApiBaseUrl,
+  resolveSpeechEndpoint,
+  resolveTranscriptionEndpoint,
+} from "@octant/domain";
 import {
   makeOpenAiCompatibleSpeechAdapter,
   transcriptionPreferencesOf,
@@ -888,6 +892,7 @@ export function startOctantServer(
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
+      subscriptionOAuth,
       discoveryRoutes,
       extensionActivationService,
       extensionApiService,
@@ -987,17 +992,31 @@ export function startOctantServer(
         strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
-        endpoint: () =>
-          resolveSpeechEndpoint(
+        endpoint: () => {
+          const resolved = resolveSpeechEndpoint(
             persistence.readShellSettings()?.settings.voice.synthesis,
             persistence.readProviderInstances(),
             { now: Date.now() },
-          ),
+          );
+          if (
+            resolved.status === "ready" &&
+            isElevenLabsApiBaseUrl(resolved.instance.configuration.baseUrl)
+          ) {
+            return {
+              status: "unavailable",
+              reason: "ElevenLabs file narration stays off until separately verified.",
+            };
+          }
+          return resolved;
+        },
         adapter: ({ instance }) =>
           makeOpenAiCompatibleSpeechAdapter({
             instance,
             now: Date.now,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
+            ...(subscriptionOAuth === undefined
+              ? {}
+              : { subscriptionOAuthHost: subscriptionOAuth }),
           }),
       });
     const transcriptionForTurn: TranscriptionForTurn = (turn) =>
@@ -1022,6 +1041,9 @@ export function startOctantServer(
             transcriptionPreferences: preferences,
             now: Date.now,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
+            ...(subscriptionOAuth === undefined
+              ? {}
+              : { subscriptionOAuthHost: subscriptionOAuth }),
           }),
       });
     const commandBroker =
@@ -2849,12 +2871,14 @@ export function startOctantServer(
       canOpenWorkspaceThread,
       codeOperationRuntime,
       checkoutThreadService,
+      coordinatorService,
       codeSessionAuthority,
       completeRepoLesson,
       isAuthenticatedPairedDeviceSessionCurrent,
       localSpeechEngine,
       speechGates,
       credentialResolver,
+      subscriptionOAuth,
       serviceOffers,
       keptImageChoices,
       keptVideoChoices,
@@ -2880,6 +2904,9 @@ export function startOctantServer(
       folderThreadService,
       folderTurnService,
       folderTurnProjection,
+      workCoordinatorService,
+      sendThreadTurn,
+      threadMessageQueue,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
     const {

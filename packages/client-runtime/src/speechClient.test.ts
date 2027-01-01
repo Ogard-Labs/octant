@@ -193,4 +193,110 @@ describe("createSpeechClient", () => {
     expect(failure).toBeInstanceOf(SpeechClientFailure);
     expect((failure as SpeechClientFailure).category).toBe("interrupted");
   });
+
+  it("serializes streaming audio frames in sequence order, drains before finish, and surfaces upload failures", async () => {
+    const order: Array<string> = [];
+    let releaseFirstFrame!: () => void;
+    const firstFrameGate = new Promise<void>((resolve) => {
+      releaseFirstFrame = resolve;
+    });
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/speech/transcriptions/streams")) {
+        return Response.json(
+          { sessionId: "s-ord", route: "cloud", captureRevision: 1 },
+          { status: 201 },
+        );
+      }
+      if (url.endsWith("/events")) {
+        return new Response(new ReadableStream({ start() {} }), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      }
+      if (url.endsWith("/frames")) {
+        const seq = ((init?.headers ?? {}) as Record<string, string>)["x-octant-frame-seq"];
+        order.push(`start:${seq}`);
+        if (seq === "1") await firstFrameGate;
+        order.push(`done:${seq}`);
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/finish")) {
+        order.push("finish");
+        return Response.json({ text: "ordered transcript" }, { status: 200 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    const client = createSpeechClient({
+      baseUrl: "http://127.0.0.1:3100",
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      windowCapability: "cap",
+    });
+
+    const handle = await client.startTranscriptionStream!({
+      captureRevision: 1,
+      onEvent: () => undefined,
+    });
+    const f1 = handle.sendFrame(new Uint8Array([1, 2]));
+    const f2 = handle.sendFrame(new Uint8Array([3, 4]));
+    const finishing = handle.finish();
+
+    await Promise.resolve();
+    expect(order).toEqual(["start:1"]);
+    releaseFirstFrame();
+    await Promise.all([f1, f2]);
+    const transcript = await finishing;
+    expect(transcript).toEqual({ text: "ordered transcript" });
+    expect(order).toEqual(["start:1", "done:1", "start:2", "done:2", "finish"]);
+  });
+
+  it("surfaces frame upload failures via onEvent and refuses to report finish as completed", async () => {
+    const events: Array<string> = [];
+    let deleteCalled = false;
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/speech/transcriptions/streams")) {
+        return Response.json(
+          { sessionId: "s-fail", route: "cloud", captureRevision: 1 },
+          { status: 201 },
+        );
+      }
+      if (url.endsWith("/events")) {
+        return new Response(new ReadableStream({ start() {} }), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      }
+      if (url.endsWith("/frames")) {
+        return Response.json(
+          { error: "Frame delivery failed.", category: "unavailable" },
+          { status: 502 },
+        );
+      }
+      if (init?.method === "DELETE") {
+        deleteCalled = true;
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ text: "should never finish" }, { status: 200 });
+    });
+
+    const client = createSpeechClient({
+      baseUrl: "http://127.0.0.1:3100",
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      windowCapability: "cap",
+    });
+
+    const handle = await client.startTranscriptionStream!({
+      captureRevision: 1,
+      onEvent: (event) => events.push(event.kind),
+    });
+
+    await expect(handle.sendFrame(new Uint8Array([1, 2]))).rejects.toMatchObject({
+      category: "unavailable",
+    });
+    await expect(handle.finish()).rejects.toMatchObject({ category: "unavailable" });
+    expect(events).toContain("failed");
+    expect(deleteCalled).toBe(true);
+  });
 });

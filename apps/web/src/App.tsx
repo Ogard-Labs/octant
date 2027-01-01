@@ -114,6 +114,8 @@ import {
   listEligibleImageProfiles,
 } from "@octant/domain";
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
+import { useActiveReadAloud } from "./voice/useReadAloud";
+import { useVoiceCall } from "./voice/VoiceCallContext";
 import { providerTerminalOffer } from "./checkout/providerTerminalOffer";
 import { threadAccessOf, folderAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
@@ -1086,6 +1088,33 @@ const PromoteScratchProjectDialog = lazy(() =>
     default: PromoteScratchProjectDialog,
   })),
 );
+const LazyReadAloudBar = lazy(() =>
+  import("./voice/ReadAloudBar").then((module) => ({ default: module.ReadAloudBar })),
+);
+const LazyVoiceCallPanel = lazy(() =>
+  import("./voice/VoiceCallPanel").then((module) => ({ default: module.VoiceCallPanel })),
+);
+
+function ReadAloudBarSlot() {
+  const { snapshot } = useActiveReadAloud();
+  if (snapshot === undefined || snapshot.phase === "idle") return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyReadAloudBar />
+    </Suspense>
+  );
+}
+
+function VoiceCallPanelSlot() {
+  const call = useVoiceCall();
+  if (call?.activeCall === undefined) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyVoiceCallPanel />
+    </Suspense>
+  );
+}
+
 const WorktreePreparationDialog = lazy(() =>
   import("./projects/WorktreePreparationDialog").then(({ WorktreePreparationDialog }) => ({
     default: WorktreePreparationDialog,
@@ -14668,6 +14697,8 @@ function LaunchedShell(
             {...(windowNotice.tone === undefined ? {} : { tone: windowNotice.tone })}
           />
         )}
+        <ReadAloudBarSlot />
+        <VoiceCallPanelSlot />
         <ComputerUseActivitySurface
           changeRevision={machineChanges.computerUse}
           client={computerUseClient}
@@ -14708,6 +14739,29 @@ function LaunchedShell(
                                       providerController.snapshot?.instances ??
                                       NO_PROVIDER_INSTANCES
                                     }
+                                    onInspectThread={(mode, threadId, label) => {
+                                      const normalizedMode =
+                                        mode === THREAD_ROUTE.folder || mode === "work"
+                                          ? THREAD_ROUTE.folder
+                                          : mode === THREAD_ROUTE.text ||
+                                              mode === "chat" ||
+                                              mode === "folderless"
+                                            ? THREAD_ROUTE.text
+                                            : THREAD_ROUTE.checkout;
+                                      const match = navigationThreads.find(
+                                        (entry) =>
+                                          entry.threadId === threadId &&
+                                          entry.mode === normalizedMode,
+                                      );
+                                      openCommandThread({
+                                        threadId,
+                                        title: match?.title ?? label ?? "Thread",
+                                        mode: normalizedMode,
+                                        ...(match?.projectId === undefined
+                                          ? {}
+                                          : { projectId: match.projectId }),
+                                      });
+                                    }}
                                     onOpenSettings={openNavigatorSettings}
                                     settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                   >

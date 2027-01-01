@@ -3,7 +3,13 @@ import {
   decodeSubscriptionOAuthOffer,
 } from "@octant/contracts/host-oauth";
 import { describe, expect, it } from "vitest";
-import { subscriptionOAuthOffers } from "./subscriptionOAuthCatalog";
+import {
+  HUGGING_FACE_INFERENCE_SCOPE,
+  HUGGING_FACE_ROUTER_ENDPOINT,
+  huggingFaceSubscriptionOAuthOffer,
+  isHuggingFaceOAuthGrantSufficientForSpeech,
+  subscriptionOAuthOffers,
+} from "./subscriptionOAuthCatalog";
 
 describe("subscription OAuth catalog", () => {
   it("offers OpenRouter as the first catalog entry", () => {
@@ -62,5 +68,50 @@ describe("subscription OAuth catalog", () => {
       expect(decodeSubscriptionOAuthOffer(offer)).toEqual(offer);
       expect(decodeHostOAuthDescriptor(offer.descriptor)).toEqual(offer.descriptor);
     }
+  });
+
+  it("offers Hugging Face PKCE only when a registered client id exists, and rejects missing inference-api scope or wrong origin", () => {
+    expect(huggingFaceSubscriptionOAuthOffer(undefined)).toBeUndefined();
+    expect(huggingFaceSubscriptionOAuthOffer("   ")).toBeUndefined();
+
+    const hf = huggingFaceSubscriptionOAuthOffer("hf-public-client-123");
+    if (hf === undefined) throw new Error("expected Hugging Face offer");
+    expect(decodeSubscriptionOAuthOffer(hf)).toEqual(hf);
+    expect(decodeHostOAuthDescriptor(hf.descriptor)).toEqual(hf.descriptor);
+    expect(hf.descriptor.flow).toBe("authorization-code-pkce");
+    expect(hf.descriptor.scopes).toEqual(["openid", "profile", HUGGING_FACE_INFERENCE_SCOPE]);
+    expect(hf.allowedEndpoint).toBe(HUGGING_FACE_ROUTER_ENDPOINT);
+    expect(
+      subscriptionOAuthOffers({ huggingFaceClientId: "hf-public-client-123" }).map(
+        (offer) => offer.descriptor.descriptorId,
+      ),
+    ).toEqual(["openrouter", "chatgpt-plan", "huggingface"]);
+
+    // Identity-only login is refused.
+    expect(
+      isHuggingFaceOAuthGrantSufficientForSpeech({
+        descriptorId: "huggingface",
+        baseUrl: HUGGING_FACE_ROUTER_ENDPOINT,
+        grantedScopes: ["openid", "profile"],
+      }).ok,
+    ).toBe(false);
+
+    // Wrong origin is refused.
+    expect(
+      isHuggingFaceOAuthGrantSufficientForSpeech({
+        descriptorId: "huggingface",
+        baseUrl: "https://evil.example/v1",
+        grantedScopes: ["openid", "profile", HUGGING_FACE_INFERENCE_SCOPE],
+      }).ok,
+    ).toBe(false);
+
+    // Valid grant bound to official router passes.
+    expect(
+      isHuggingFaceOAuthGrantSufficientForSpeech({
+        descriptorId: "huggingface",
+        baseUrl: HUGGING_FACE_ROUTER_ENDPOINT,
+        grantedScopes: ["openid", "profile", HUGGING_FACE_INFERENCE_SCOPE],
+      }),
+    ).toEqual({ ok: true });
   });
 });
