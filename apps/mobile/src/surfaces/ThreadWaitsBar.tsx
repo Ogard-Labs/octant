@@ -217,7 +217,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
           paddingHorizontal: 12,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           backgroundColor: colors.surfaceElevatedSolid,
         },
         line: {
@@ -239,7 +239,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
           minHeight: transcriptTarget,
           paddingVertical: mobileSpacing.sm,
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.hairline,
+          borderTopColor: colors.edge,
         },
         first: { borderTopWidth: 0 },
         rowHead: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
@@ -278,7 +278,6 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
       label={action.label}
       onPress={() => void act(action.command)}
       testID={testID}
-      tonal
     />
   );
   const only = entries.length === 1 ? entries[0] : undefined;

@@ -125,6 +125,30 @@ describe("the ground under a short thread", () => {
     expect(everywhere.marked).toBe(false);
   });
 
+  it("tells the light over a card that asks how much of the room there is empty", () => {
+    const view = thread();
+    const stack = document.createElement("div");
+    stack.className = "ask-stack";
+    stack.innerHTML = '<div class="scenery"></div>';
+    view.scroll.after(stack);
+    const light = () =>
+      stack.querySelector<HTMLElement>(".scenery")!.style.getPropertyValue("--oct-light-room");
+    const stop = watchShortThread(view.scroll, [view.list, null]);
+    expect(light()).toBe("156px");
+
+    // The last line keeps 24px of it, and the rest is read in 12px steps.
+    view.grow(650);
+    resized?.();
+    expect(light()).toBe("60px");
+    view.grow(710);
+    resized?.();
+    expect(light()).toBe("0px");
+    view.grow(2_000);
+    resized?.();
+    expect(light()).toBe("0px");
+    stop();
+  });
+
   it("follows a ground chosen while the thread is open", async () => {
     const view = thread();
     document.querySelector(".app-backdrop")?.remove();

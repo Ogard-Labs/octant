@@ -82,7 +82,7 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
           disabled={props.submitting}
           onClick={props.onClose}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Cancel
         </OctantButton>

@@ -46,7 +46,7 @@ export function EarlierConversationSheet(props: {
                   ? null
                   : {
                       borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: colors.hairline,
+                      borderBottomColor: colors.edge,
                     },
               ]}
             >

@@ -273,7 +273,7 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
                 ),
               })}
         >
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton type="submit" variant="solid">

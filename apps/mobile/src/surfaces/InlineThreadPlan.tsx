@@ -18,7 +18,7 @@ import { Icon } from "../ui/Icon";
 import type { MobileIconName } from "../ui/symbols";
 import { Text } from "../ui/Text";
 import { transcriptTarget } from "../ui/transcriptLayout";
-import { AskCard, AskCardHead } from "./AskCard";
+import { AskAnswers, AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { t, tShared } from "../language/translate";
 
@@ -294,21 +294,25 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
             ))}
           </View>
           {props.canMutate ? (
-            <View style={styles.actions}>
+            <AskAnswers
+              wayOut={
+                <ToolButton
+                  label={t("Withdraw")}
+                  disabled={busy}
+                  onPress={() => void withdraw()}
+                  quiet
+                  testID="mobile-thread-plan-withdraw"
+                />
+              }
+            >
               <ToolButton
-                label={t("Withdraw")}
-                disabled={busy}
-                onPress={() => void withdraw()}
-                testID="mobile-thread-plan-withdraw"
-              />
-              <ToolButton
+                ask
                 label={t("Approve plan")}
                 disabled={busy}
                 onPress={() => void approve()}
-                primary
                 testID="mobile-thread-plan-approve"
               />
-            </View>
+            </AskAnswers>
           ) : null}
           {notice === undefined ? null : (
             <Text style={[styles.notice, { color: colors.textSecondary }]}>{tShared(notice)}</Text>
@@ -372,7 +376,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
             const state = MOBILE_COPY.threadPlanStepState[step.status];
             const expanded = props.canMutate && chosen === id;
             return (
-              <View key={id} style={[styles.sheetStep, { borderTopColor: colors.hairline }]}>
+              <View key={id} style={[styles.sheetStep, { borderTopColor: colors.edge }]}>
                 <Pressable
                   accessibilityLabel={`${state}, ${title}`}
                   accessibilityRole={props.canMutate ? "button" : "text"}
@@ -394,7 +398,6 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
                         label={action.label}
                         onPress={() => void setStepStatus(step, action.status)}
                         testID={`mobile-thread-plan-step-${id}-${action.status}`}
-                        tonal={action.status !== "dropped"}
                       />
                     ))}
                   </View>

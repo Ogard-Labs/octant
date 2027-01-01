@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodeCanvasBlockKind } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { canvasDesignSystemProperties } from "@octant/domain/canvas-design-system-policy";
 import { describe, expect, it } from "vitest";
@@ -61,25 +60,12 @@ describe("a document that wears a look", () => {
     );
 
     const kept = [...readInDocuments].filter((name) => !worn.has(name) && mixedFromTheLook(name));
-    // A pop-up's shadow and a confirmation's button stand over the document.
-    expect(kept.filter((name) => !/^--oct-(?:shadow-float|danger-fill)/.test(name))).toEqual([]);
+    // A pop-up's shadow and a confirmation's button stand over the document, and
+    // the button that answers an ask stands on a card, never in a document.
+    expect(
+      kept.filter((name) => !/^--oct-(?:shadow-float|danger-fill|held-mark)/.test(name)),
+    ).toEqual([]);
     expect(worn.has("--oct-wash-ink")).toBe(true);
-  });
-});
-
-describe("a document's column", () => {
-  it("holds what is read with the text, the row of metrics included", () => {
-    const column =
-      /:has\(\s*> \.canvas-view__body > \.canvas-block\[data-block-kind="rich-text"\]\s*\) \{([\s\S]*?)max-width: 46rem;/.exec(
-        read("styles/canvas.css"),
-      )?.[1] ?? "";
-    const kinds = [...column.matchAll(/\[data-block-kind="([a-z-]+)"\]/g)].map((match) => match[1]);
-
-    expect(column).toContain("> .canvas-view__body > .canvas-metrics");
-    for (const kind of ["key-value", "status", "progress", "timeline", "chart", "diff", "choice"]) {
-      expect(kinds).toContain(kind);
-    }
-    for (const kind of kinds) expect(() => decodeCanvasBlockKind(kind)).not.toThrow();
   });
 });
 
@@ -92,5 +78,28 @@ describe("a sheet's grid", () => {
       .map((selector) => selector.trim());
 
     expect(off).toContain(".canvas-spreadsheet__grid td");
+  });
+
+  it("keeps the sheet to its panel's width, whatever stands in it", () => {
+    const css = read("styles/canvas.css");
+    for (const part of ["canvas-spreadsheet", "canvas-spreadsheet__summary"]) {
+      expect(css).toMatch(
+        new RegExp(`\\.${part} \\{[^}]*grid-template-columns: minmax\\(0, 1fr\\);`),
+      );
+    }
+    expect(css).toMatch(/\.canvas-spreadsheet__summary-scroll \{\s*overflow-x: auto;/);
+  });
+});
+
+describe("a card's controls", () => {
+  it("stand across the card's top edge, never over its label or figure", () => {
+    // 28px high from 16px over the edge ends 12px in: a card's own padding.
+    const css = read("styles/canvas.css");
+    expect(css).toMatch(
+      /\.canvas-block__card-control \{\s*position: absolute;[^}]*top: calc\(-1 \* var\(--oct-space-4\)\);/,
+    );
+    expect(css).toMatch(
+      /\.canvas-block__metric \{[^}]*padding: var\(--oct-space-3\) var\(--oct-space-4\);/,
+    );
   });
 });

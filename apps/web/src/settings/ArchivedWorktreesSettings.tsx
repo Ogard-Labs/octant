@@ -67,13 +67,17 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
 
   const body =
     client === undefined ? (
-      <SettingsState kind="empty">
-        Worktrees are managed on the computer running Octant.
-      </SettingsState>
+      <div className="setgroup">
+        <SettingsState kind="empty">
+          Worktrees are managed on the computer running Octant.
+        </SettingsState>
+      </div>
     ) : worktrees === undefined ? (
-      <SettingsState kind={loadFailed ? "error" : "loading"}>
-        {loadFailed ? "Worktrees could not be read from this computer." : "Reading worktrees…"}
-      </SettingsState>
+      <div className="setgroup">
+        <SettingsState kind={loadFailed ? "error" : "loading"}>
+          {loadFailed ? "Worktrees could not be read from this computer." : "Reading worktrees…"}
+        </SettingsState>
+      </div>
     ) : worktrees.length === 0 ? (
       <div className="setgroup">
         <SettingsState kind="empty">No archived thread keeps a worktree.</SettingsState>

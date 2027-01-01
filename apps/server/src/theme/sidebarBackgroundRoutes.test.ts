@@ -242,6 +242,7 @@ describe("sidebar background routes", () => {
     ["a photo", { kind: "photo" }, 409],
     ["pixels that print it", { kind: "pixels", scene: "picture" }, 409],
     ["pixels in another scene", { kind: "pixels", scene: "ridges" }, 204],
+    ["characters that are drawn as pixels now", { kind: "characters", scene: "picture" }, 409],
   ])("keeps a photo the application background shows, with %s", async (_, ground, status) => {
     const png = makePng(2, 2, 48);
     const uploadRes = await handler(
@@ -258,7 +259,12 @@ describe("sidebar background routes", () => {
       store,
       windowAuthorityStore,
       currentSidebarBackground: () => DEFAULT_SIDEBAR_BACKGROUND,
-      currentAppBackground: () => decodeAppBackground({ ...ground, backgroundId: uploaded.id }),
+      currentAppBackground: () =>
+        decodeAppBackground(
+          ground.kind === "characters"
+            ? { ...ground, remembered: { pixels: { backgroundId: uploaded.id, print: {} } } }
+            : { ...ground, backgroundId: uploaded.id },
+        ),
       now: () => 1_000,
     });
     const delRes = await guarded(

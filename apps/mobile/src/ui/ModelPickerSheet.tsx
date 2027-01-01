@@ -466,7 +466,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                 <View
                   style={[
                     styles.search,
-                    { borderColor: colors.border, backgroundColor: colors.control },
+                    { borderColor: colors.edge, backgroundColor: colors.control },
                   ]}
                 >
                   <Icon color={colors.textSecondary} name="search" size={18} />
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingHorizontal: 12,
     minHeight: target,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
   },
   input: { flex: 1, fontSize: typography.detail.fontSize, paddingVertical: space.sm },

@@ -2,7 +2,7 @@ import type { AgentRunCenterSummary } from "@octant/contracts";
 import type { AgentRunForest, AgentRunForestRun, AgentRunForestThread } from "@octant/domain";
 
 export const AGENT_RUN_GRAPH_RUN_CARD_WIDTH = 260;
-export const AGENT_RUN_GRAPH_RUN_CARD_HEIGHT = 168;
+export const AGENT_RUN_GRAPH_RUN_CARD_HEIGHT = 148;
 export const AGENT_RUN_GRAPH_THREAD_CARD_WIDTH = 260;
 /** A thread over several runs is as wide as two of them, so its whole title fits. */
 export const AGENT_RUN_GRAPH_THREAD_CARD_MAX_WIDTH = 548;

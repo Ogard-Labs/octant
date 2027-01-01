@@ -22,6 +22,7 @@ import "../styles/checkout-workspace.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ARCHIVED_THREAD_SEND_REASON,
+  archivedComposerInput,
   archivedThreadNotice,
   useArchivedThreadRestore,
 } from "../composer/archivedThreadNotice";
@@ -188,7 +189,7 @@ import type { TurnSubagentWindow } from "../agents/threadSubagents";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import type { CitedFile } from "../markdown/citedFile";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
-import { CodeCheckoutBar } from "./CodeCheckoutBar";
+import { ServerThreadPlace } from "./ServerThreadPlace";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { serverCheckoutThreadProviderGroups } from "./composer/serverCheckoutComposer";
@@ -281,7 +282,8 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
-import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
+import { ThreadFoot } from "../transcript/ThreadFoot";
+import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
@@ -299,7 +301,7 @@ import {
   forkMergeBackDisclosure,
   forkMergeBackOutcomeMessage,
 } from "./providerSwitchHandoff";
-import { TurnActions } from "../transcript/TurnActions";
+import { FINISHED_OUTCOMES, TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
@@ -1452,6 +1454,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? () => workflowRuns.openRun({ runId: turnOwner.runId, projectId: turnOwner.projectId })
       : undefined;
   const ownedWorkflow = turnOwner.status === "owned" ? turnOwner.workflow : undefined;
+  useThreadRestartOwner(
+    turnOwner.status === "loading"
+      ? { status: "pending" }
+      : openOwnedRun === undefined
+        ? undefined
+        : { status: "owned", onOpenRun: openOwnedRun },
+    turnOwner.status === "owned" ? `owned:${turnOwner.runId}` : turnOwner.status,
+  );
   const connectionLost = props.controller.status === "disconnected";
   const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
@@ -1593,7 +1603,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const waitingState =
     openAsk === undefined
       ? THREAD_STATUS_PRESENTATION[parkedTurn ? "failed" : "waiting"]
-      : NEEDS_YOU_PRESENTATION[openAsk];
+      : NEEDS_YOU_PRESENTATION;
   const newestMessage = props.controller.conversation.at(-1);
   const waitingLine =
     props.controller.providerRequests.length === 0 &&
@@ -1711,8 +1721,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     onSnoozeAtReset: snoozeAtUsageReset,
                   }),
         });
+  // An approval the restart left behind says the same on its own card.
   const workflowCutOffNotice =
-    cutOff && openOwnedRun !== undefined && ownedWorkflow !== undefined
+    cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
   // The host owns follow-ups while a turn or queue is active, and refuses a
@@ -3441,7 +3452,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             ? waitingState
                             : THREAD_STATUS_PRESENTATION.waiting
                           : message.status === "incomplete" && heldOn !== undefined
-                            ? NEEDS_YOU_PRESENTATION[heldOn]
+                            ? NEEDS_YOU_PRESENTATION
                             : undefined;
                       const workedFor =
                         message.role === "assistant" &&
@@ -3624,6 +3635,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   void copyText(message.text);
                                 }
                               }}
+                              words={
+                                message.role === "user"
+                                  ? hostDelivered || sentBy !== undefined
+                                    ? undefined
+                                    : { kind: "prompt", text: message.text }
+                                  : FINISHED_OUTCOMES.has(turnHeaderOutcome(message.status))
+                                    ? { kind: "note", text: replyText, steps: activity?.rows }
+                                    : undefined
+                              }
                             >
                               {delivered ? (
                                 <ChildResultCards
@@ -3678,11 +3698,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                           : turnHeaderOutcome(message.status)
                                     }
                                     held={stopped ? undefined : held}
+                                    askedByCard={!readOnly && held === NEEDS_YOU_PRESENTATION}
                                     {...(message.startedAt === undefined
                                       ? {}
                                       : { startedAt: message.startedAt })}
                                     step={runningStepTitle(activity)}
-                                    {...(message.failureReason === undefined
+                                    {...(message.failureReason === undefined || levelChanged
                                       ? {}
                                       : { reason: message.failureReason })}
                                   />
@@ -3824,6 +3845,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       This reply was cut short: only its first parts are kept.
                                     </p>
                                   ) : null}
+                                  {/* The person's yes ended the turn, so its sentence
+                            follows the plan it answers. */}
+                                  {levelChanged && message.failureReason !== undefined ? (
+                                    <p className="turn-header__reason turn-header__reason--after">
+                                      {message.failureReason}
+                                    </p>
+                                  ) : null}
                                   {turnTasks.length === 0 ? null : (
                                     <ThreadTasksPanel
                                       tasks={{
@@ -3852,7 +3880,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       onResend={() => {
                                         const next = composerAfterRewind(
                                           turnUserMessage.text,
-                                          draft,
+                                          draftRef.current,
                                         );
                                         draftRevisionRef.current += 1;
                                         setDraft(next);
@@ -4215,7 +4243,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined || view === undefined ? null : (
-            <div className="thread-column thread-foot">
+            <ThreadFoot>
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4223,7 +4251,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 error={threadCanvases.error}
                 {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
               />
-            </div>
+            </ThreadFoot>
           )}
 
           <InlineThreadPlan
@@ -4235,7 +4263,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (
-            <div className="thread-column thread-foot thread-foot--images">
+            <ThreadFoot images>
               <GeneratedImageJobs
                 canSaveToProject
                 client={imageClient}
@@ -4247,9 +4275,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 scopeId={decodeImageGenerationScopeId(String(thread.id))}
                 threadKind="thread.checkout"
               />
-            </div>
+            </ThreadFoot>
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             {!displayReady || props.browserAutomationClient === undefined ? null : (
               <BrowserCaptureList
                 client={props.browserAutomationClient}
@@ -4260,7 +4288,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="thread.checkout"
             />
-          </div>
+          </ThreadFoot>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}
@@ -4279,7 +4307,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               one order: the provider's own asks, then the tool, sign-in and
               proposal cards. It draws nothing while nothing asks. */}
           <PendingRequests>
-            {readOnly
+            {readOnly || archived
               ? null
               : props.controller.providerRequests.map((request) =>
                   request.kind === "approval" ? (
@@ -4482,7 +4510,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       ?.stoppedByPerson === true
                   }
                   connectionLost={connectionLost}
-                  foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   showUnavailable={queueFollowUp}
@@ -4652,17 +4679,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 </ThreadInfoGroup>
               </ThreadInfo>
             }
-            context={
-              <CodeCheckoutBar
-                serverLocation={serverProject?.location}
-                {...(serverProject === undefined
-                  ? {}
-                  : {
-                      onCreatePullRequest: props.onCreatePullRequest,
-                      onOpenServerGit: props.onOpenGit,
-                    })}
-              />
-            }
+            {...(serverProject === undefined || props.pairedDevice !== true
+              ? {}
+              : {
+                  context: (
+                    <ServerThreadPlace
+                      location={serverProject.location}
+                      onCreatePullRequest={props.onCreatePullRequest}
+                      onOpenGit={props.onOpenGit}
+                    />
+                  ),
+                })}
             className="thread-composer checkout-workspace__composer thread-column"
             chips={
               <>
@@ -4795,6 +4822,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
                 suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
+                {...archivedComposerInput(archived)}
                 ref={textareaRef}
                 value={draft}
               />
@@ -4992,6 +5020,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               ...[
                 archivedThreadNotice({
                   archived,
+                  awaitingAnswer: shownRequest !== undefined,
                   busy: archiveRestore.busy,
                   onRestore: restoreThread,
                 }),

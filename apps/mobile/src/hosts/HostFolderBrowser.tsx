@@ -186,7 +186,7 @@ export function HostFolderBrowser(props: {
           paddingLeft: space.md,
           paddingRight: space.sm,
           minHeight: 52,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
           gap: space.sm,
         },
         folder: {

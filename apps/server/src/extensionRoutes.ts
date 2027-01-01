@@ -1,7 +1,9 @@
+import type { MarkAnsweredElsewhere } from "./automation/turnsAnsweredElsewhere";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
   principalAuthorityKind,
+  principalAnswererKind,
 } from "./clientPrincipal";
 import { actsAsHostPerson, type PrincipalKind } from "@octant/domain/remote-access-policy";
 import type { GoogleWorkspaceAccess } from "@octant/domain";
@@ -242,7 +244,7 @@ export function createExtensionRouteHandler(options: {
    * Records that someone other than a local window answered a prompt in this
    * thread's running turn, so the turn's finish-wait keeps its card.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
   /**
    * Remembered tool approvals, for a local window to read and take away.
    * There is deliberately no way to add one here: a grant is recorded only
@@ -537,7 +539,10 @@ export function createExtensionRouteHandler(options: {
           .list(answerer)
           .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (prompt !== undefined && answerer.kind !== "local-window") {
-          options.answeredElsewhere?.(String(prompt.threadId));
+          options.answeredElsewhere?.(
+            String(prompt.threadId),
+            principalAnswererKind(principalContext.principal),
+          );
         }
         const accepted = options.toolApprovals.decide(answerer, decision);
         return response({ accepted }, accepted ? 200 : 409, origin);

@@ -11,6 +11,7 @@ import {
   workflowRevisionFixture,
   workflowRunFixture,
 } from "../automation/workflows/workflowTestFixtures";
+import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { automationCatalog, automationClient } from "./fixtures";
 
 /**
@@ -55,7 +56,11 @@ function page(props: {
   readonly platform?: "darwin" | "win32";
 }): ReactNode {
   return (
-    <div className="visual-check__pane visual-check__pane--padded">
+    <Surface
+      ariaLabel="Workflows"
+      className="visual-check__pane"
+      header={<SurfaceHeader title="Workflows" />}
+    >
       <WorkflowsView
         client={props.client}
         now={() => NOW}
@@ -68,7 +73,7 @@ function page(props: {
         settings={props.settings}
         threadsAwaitingPerson={none}
       />
-    </div>
+    </Surface>
   );
 }
 

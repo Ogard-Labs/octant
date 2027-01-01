@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { AppBackdrop } from "./AppBackdrop";
-import { acceptsRipple } from "./appBackdropCharacters";
 import { ThemeSettingsProvider } from "./ThemeSettingsProvider";
 
 afterEach(cleanup);
@@ -284,12 +283,7 @@ describe("the veil a ground is read under", () => {
     backgroundStillUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
     effect: { kind: "none", cell: 3, levels: 8 },
   } as const;
-  const wood = {
-    ...night,
-    backgroundId: "weathered-ash-planks",
-    backgroundUrl: "zen-backgrounds/weathered-ash-planks.jpg",
-    backgroundStillUrl: "zen-backgrounds/weathered-ash-planks.jpg",
-  } as const;
+  const drawn = { ...dials, kind: "pixels", scene: "burst", backgroundId: null } as const;
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -300,14 +294,15 @@ describe("the veil a ground is read under", () => {
   });
 
   it("is said to the whole window while the ground is behind everything, and is gone with it", () => {
-    const show = (resolved: typeof night | typeof wood) => (
+    const show = (resolved: typeof night | typeof drawn) => (
       <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={resolved} />
     );
-    const { rerender, unmount } = render(show(night));
-    const thin = Number.parseInt(published() ?? "", 10);
-    rerender(show(wood));
+    const { rerender, unmount } = render(show(drawn));
+    expect(published()).toBe("90%");
+    // A picture nobody has read yet has no frost, and the page is thick over it.
+    rerender(show(night));
     expect(published()).toBe("82%");
-    expect(thin).toBeLessThan(82);
+    expect(document.documentElement.style.getPropertyValue("--octant-frost")).toBe("");
     unmount();
     expect(published()).toBeUndefined();
   });
@@ -319,16 +314,14 @@ describe("the veil a ground is read under", () => {
         settings={{ ...DEFAULT_THEME_SETTINGS, mode, reducedTransparency: true }}
       >
         <ThemeSettingsProvider>
-          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={night} />
+          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={drawn} />
         </ThemeSettingsProvider>
       </ThemeSettingsProvider>
     );
     const { rerender } = render(show("dark"));
-    const underDark = Number.parseInt(published() ?? "", 10);
-    // A dusk picture stays close to a dark page and far from a light one.
+    expect(published()).toBe("90%");
     rerender(show("light"));
-    expect(published()).toBe("82%");
-    expect(underDark).toBeLessThan(82);
+    expect(published()).toBe("80%");
   });
 
   it.each(["welcome", "sample", "zen"] as const)(
@@ -348,29 +341,5 @@ describe("the veil a ground is read under", () => {
       />,
     );
     expect(published()).toBeUndefined();
-  });
-});
-
-describe("which clicks send a ring", () => {
-  it("answers a click on a start screen's empty space and ignores one in a thread when limited to start screens", () => {
-    document.body.innerHTML =
-      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="checkout-workspace"><p id="reply">Reply</p></div>';
-    const within = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
-    expect(acceptsRipple(document.getElementById("start"), within)).toBe(true);
-    expect(acceptsRipple(document.getElementById("reply"), within)).toBe(false);
-    expect(acceptsRipple(document.getElementById("reply"), undefined)).toBe(true);
-  });
-
-  it("sends no ring for a click on a control or anywhere in the composer's box, on any ground", () => {
-    document.body.innerHTML =
-      '<div class="draft-thread"><button id="send">Send</button>' +
-      '<div class="thread-composer__surface"><div id="padding"></div><textarea id="prompt"></textarea></div>' +
-      '<a id="link" href="#x">Open</a><p id="space">Empty</p></div>';
-    const within = ".draft-thread";
-    for (const id of ["send", "padding", "prompt", "link"]) {
-      expect(acceptsRipple(document.getElementById(id), within), id).toBe(false);
-      expect(acceptsRipple(document.getElementById(id), undefined), id).toBe(false);
-    }
-    expect(acceptsRipple(document.getElementById("space"), within)).toBe(true);
   });
 });

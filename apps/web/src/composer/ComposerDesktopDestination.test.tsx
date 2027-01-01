@@ -68,7 +68,7 @@ async function openDestinations(user: ReturnType<typeof userEvent.setup>) {
 
 /** What the strip says about the destination, or nothing at the default. */
 function strip() {
-  return within(screen.getByRole("group", { name: "Where and how the thread runs" }));
+  return within(screen.getByRole("group", { name: "How the thread runs" }));
 }
 
 describe("ComposerDesktopDestination", () => {

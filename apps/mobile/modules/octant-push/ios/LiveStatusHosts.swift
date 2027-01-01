@@ -6,14 +6,13 @@
 // writes the followed computers here each time they change, and a card for
 // any other computer is ended as soon as the app next runs.
 //
-// Until the list has been written once, nothing is ended: an app that has not
-// yet said what it follows has not said that it follows nothing. Host ids are
-// not secret; the forgotten-host list keeps them the same way.
+// The old list included computers the person never chose. Ignore it at launch
+// until the app can write a new list from explicit choices in the vault.
 
 import Foundation
 
 enum LiveStatusHosts {
-  static let key = "octant.live-status.followed-hosts"
+  static let key = "octant.live-status.followed-hosts.v2"
   private static let maxEntries = 256
 
   static func write(_ hostIds: [String], to defaults: UserDefaults = .standard) {
@@ -22,14 +21,11 @@ enum LiveStatusHosts {
     defaults.set(Array(list.prefix(maxEntries)), forKey: key)
   }
 
-  /// Nil until the app has written the list once.
-  static func read(from defaults: UserDefaults = .standard) -> Set<String>? {
-    guard let list = defaults.stringArray(forKey: key) else { return nil }
-    return Set(list)
+  static func read(from defaults: UserDefaults = .standard) -> Set<String> {
+    Set(defaults.stringArray(forKey: key) ?? [])
   }
 
   static func follows(_ hostId: String, in defaults: UserDefaults = .standard) -> Bool {
-    guard let followed = read(from: defaults) else { return true }
-    return followed.contains(hostId)
+    read(from: defaults).contains(hostId)
   }
 }

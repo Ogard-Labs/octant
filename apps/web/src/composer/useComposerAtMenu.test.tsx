@@ -159,6 +159,7 @@ describe("composer / menu", () => {
         action: { kind: "address", reference: "/review " },
       },
     ],
+    prompts: [],
   } satisfies Parameters<typeof slashCommandRows>[0];
   const listed = (query: string, from: Parameters<typeof slashCommandRows>[0] = sources) =>
     slashCommandRows(from, query).map(({ group, commands }) => [
@@ -186,7 +187,7 @@ describe("composer / menu", () => {
 
   it("lists what there is where a composer has no commands of its own", () => {
     const window = sources.window.filter(({ group }) => group === "Go to");
-    expect(listed("", { thread: [], window, artifacts: [], provider: [] })).toEqual([
+    expect(listed("", { thread: [], window, artifacts: [], provider: [], prompts: [] })).toEqual([
       ["Go to", "Reports"],
     ]);
   });
@@ -665,7 +666,9 @@ describe("composer @ menu", () => {
       "ReviewSkill",
       "review.tssrc",
     ]);
-    await user.click(screen.getByRole("option", { name: /src\/review.ts/ }));
+    const file = screen.getByRole("option", { name: /src\/review.ts/ });
+    expect(file.querySelector("[data-file-mark]")).toHaveAttribute("data-file-mark", "typescript");
+    await user.click(file);
     expect(choose).toHaveBeenCalledExactlyOnceWith({ path: "src/review.ts", kind: "file" });
   });
 

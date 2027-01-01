@@ -1,13 +1,11 @@
 import type { MobilePushStatusResult } from "@octant/client-runtime";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
-import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import type { PushRegistrationBookStorage } from "./pushRegistrationBook";
 
 /**
  * Per-computer display and live-status preferences on the phone:
  * - `liveStatus`: the person's own choice for the iOS Live Activity / Android
- *   ongoing notification of that computer. Absent until they make one; live
- *   status is then on wherever something can show it (`liveStatusByDefault`).
+ *   ongoing notification of that computer. Only an explicit yes enables it.
  * - `offWithNotifications`: set beside an off that Turn off for this computer
  *   stored along with the alerts, so Turn on for this computer gives back
  *   only that off. An off chosen with the switch never carries it.
@@ -22,33 +20,11 @@ export interface HostLiveStatusPreference {
   readonly threadTitles: boolean;
 }
 
-/**
- * Whether this phone follows a computer's live status: the person's choice
- * when they made one, otherwise the default. Undefined while there is no
- * choice and the computer has not answered yet.
- */
+/** Pairing, ordinary alerts and thread names never opt a computer in. */
 export function followsLiveStatus(
   preference: Pick<HostLiveStatusPreference, "liveStatus"> | undefined,
-  byDefault: boolean | undefined,
-): boolean | undefined {
-  return preference?.liveStatus ?? byDefault;
-}
-
-/**
- * Live status with no choice made. An iPhone that shows Live Activities draws
- * the card itself while Octant is open, so it follows a computer that cannot
- * send too. Android's ongoing notification waits for one that can.
- */
-export function liveStatusByDefault(
-  permission: Pick<
-    MobileNotificationPermissionPort,
-    "available" | "liveStatusSupported" | "platform"
-  >,
-  canSend: boolean | undefined,
-): boolean | undefined {
-  if (!permission.available) return false;
-  if (canSend === undefined) return undefined;
-  return canSend || (permission.platform === "ios" && permission.liveStatusSupported === true);
+): boolean {
+  return preference?.liveStatus === true;
 }
 
 /**
@@ -75,8 +51,8 @@ export interface LiveStatusPreferencesStore {
   readonly list: () => Promise<ReadonlyArray<HostLiveStatusPreference>>;
   readonly get: (hostId: string) => Promise<HostLiveStatusPreference>;
   /**
-   * A `liveStatus` of null takes the person's choice back, so the default
-   * applies again. A patch that sets `liveStatus` and not
+   * A null liveStatus clears the choice and leaves the computer off.
+   * A patch that sets liveStatus and not
    * `offWithNotifications` makes the result the person's own choice.
    */
   readonly set: (

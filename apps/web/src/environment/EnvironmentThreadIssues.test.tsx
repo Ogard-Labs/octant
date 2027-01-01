@@ -35,7 +35,7 @@ const issues = decodeThreadTouchedIssues({
   hiddenCount: 0,
 });
 
-/** The state, reference and place read together under an issue's title. */
+/** What stands in words under an issue's title. */
 function meta(text: string): HTMLElement {
   return screen.getByText(
     (_, element) =>
@@ -73,6 +73,8 @@ const ports: TrackerReferenceResolvePorts = {
       state: "open",
       issueState: "open",
       stateName: "In Review",
+      priority: "high",
+      assignees: ["Ada Berg"],
     }),
   },
   github: {
@@ -94,12 +96,16 @@ describe("EnvironmentThreadIssues", () => {
     render(<EnvironmentThreadIssues issues={issues} onOpen={onOpen} />);
 
     expect(screen.getByRole("group", { name: "Issues" })).toBeVisible();
-    expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    expect(meta("In Progress · ENG-991")).toBeVisible();
-    expect(screen.getByText("In Progress")).toHaveAttribute("data-forge-state", "open");
+    // What is still open stands in view; the closed one is a press away.
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(meta("ENG-991")).toBeVisible();
     expect(meta("ENG-12")).toBeVisible();
-    expect(meta("Closed · #3 · site")).toBeVisible();
-    expect(screen.getByText("Closed")).toHaveAttribute("data-forge-state", "closed");
+    const more = screen.getByRole("button", { name: "Show 1 more issue" });
+    await user.click(more);
+    expect(more).toHaveFocus();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    // One repository needs no name on its rows.
+    expect(meta("#3")).toBeVisible();
 
     await user.click(
       screen.getByRole("button", { name: "Linear issue ENG-991, Hover card, In Progress" }),
@@ -118,7 +124,8 @@ describe("EnvironmentThreadIssues", () => {
     expect(screen.queryByRole("button", { name: /ENG-12/ })).toBeNull();
   });
 
-  it("lists the linked issues first with the title and state their trackers give", async () => {
+  it("lists the linked issues first with what their trackers say of them", async () => {
+    const user = userEvent.setup();
     render(
       <TrackerReferenceProvider ports={ports}>
         <EnvironmentThreadIssues
@@ -129,22 +136,33 @@ describe("EnvironmentThreadIssues", () => {
       </TrackerReferenceProvider>,
     );
     await screen.findByText("Title of OCT-7");
-    expect(meta("In Review · OCT-7 · Linked")).toBeVisible();
+    const first = screen.getByRole("button", {
+      name: "Linear issue OCT-7, Title of OCT-7, In Review, high priority, assigned to Ada Berg, linked to this thread",
+    });
+    expect(first).toHaveAttribute(
+      "title",
+      "Title of OCT-7 · In Review · High priority · Assigned to Ada Berg · Linked to this thread",
+    );
+    // The marks are drawn from the same facts: a priority, and who has it.
+    const [row, other] = screen.getAllByRole("listitem");
+    expect(row?.querySelector("[data-priority='high']")).not.toBeNull();
+    expect(row?.querySelector(".environment-issue-person")).toHaveTextContent(/^A$/);
+    expect(other?.querySelector("[data-priority], .environment-issue-person")).toBeNull();
     // Linked and written to is one row, and the tracker's word is the newer one.
-    expect(meta("Closed · #3 · site · Linked")).toBeVisible();
+    expect(
+      screen.getByRole("button", {
+        name: "GitHub issue #3, Issue 3, acme/site, Closed, linked to this thread",
+      }),
+    ).toBeVisible();
     expect(screen.queryByText("Docs are stale")).toBeNull();
-    expect(meta("Not planned · #9 · site · Linked")).toBeVisible();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    await user.click(screen.getByRole("button", { name: "Show 2 more issues" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     // GitHub's own colours: finished purple, given up grey.
     const states = [...document.querySelectorAll(".environment-thread-pr__state")].map((mark) =>
       mark.getAttribute("data-forge-state"),
     );
     expect(states).toEqual(["open", "completed", "not-planned", "open", "unknown"]);
-    expect(
-      screen.getByRole("button", {
-        name: "Linear issue OCT-7, Title of OCT-7, In Review, linked to this thread",
-      }),
-    ).toBeVisible();
   });
 
   it("names a linked issue by its reference where no tracker answers, and never asks github.com for another host's", async () => {
@@ -200,7 +218,11 @@ describe("EnvironmentThreadIssues", () => {
     await waitFor(() => expect(getIssue).toHaveBeenCalledTimes(1));
     stateName = "In Review";
     rerender(list("2026-11-24T10:00:00.000Z"));
-    await waitFor(() => expect(meta("In Review · ENG-991 · Linked")).toBeVisible());
+    await waitFor(() =>
+      expect(
+        screen.getByRole("group", { name: /^Linear issue ENG-991, .*In Review/ }),
+      ).toBeVisible(),
+    );
     expect(getIssue).toHaveBeenCalledTimes(2);
   });
 
@@ -228,6 +250,40 @@ describe("EnvironmentThreadIssues", () => {
     answer.resolve();
     expect(await screen.findByText("Title of ENG-7")).toBeVisible();
     expect(getIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the repository only where the issues come from more than one, and keeps the newest of closed ones", () => {
+    const item = (repository: string, number: number, state: string) => ({
+      forge: "github",
+      owner: "acme",
+      repository,
+      number,
+      title: `${repository} ${String(number)}`,
+      state,
+      observedAt: "2026-11-24T08:00:00.000Z",
+    });
+    const { rerender } = render(
+      <EnvironmentThreadIssues
+        issues={decodeThreadTouchedIssues({
+          items: [item("site", 3, "open"), item("api", 4, "open")],
+          hiddenCount: 1,
+        })}
+      />,
+    );
+    expect(meta("#3 · site")).toBeVisible();
+    expect(meta("#4 · api")).toBeVisible();
+    expect(screen.getByText("1 more not shown")).toBeVisible();
+    rerender(
+      <EnvironmentThreadIssues
+        issues={decodeThreadTouchedIssues({
+          items: [item("site", 6, "closed"), item("site", 5, "closed")],
+          hiddenCount: 0,
+        })}
+      />,
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("site 6")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show 1 more issue" })).toBeVisible();
   });
 
   it("draws nothing for a thread that touched no issues", () => {

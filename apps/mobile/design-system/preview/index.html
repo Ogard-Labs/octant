@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Octant — Mobile concepts</title>
+    <title>Octant — Mobile design preview</title>
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="settings-review.css" />
     <link rel="stylesheet" href="panes.css" />
@@ -11,8 +11,8 @@
   <body>
     <div class="stage">
       <aside class="panel">
-        <h1>Octant · phone mockup</h1>
-        <div class="sub">Clickable prototype of the mobile redesign. Dark theme by default.</div>
+        <h1>Octant · mobile preview</h1>
+        <div class="sub">The app's current layout as clickable screens, with fictional data.</div>
 
         <div class="ctl">
           <div class="ctl-label">Theme</div>
@@ -23,10 +23,21 @@
         </div>
 
         <div class="ctl">
-          <label class="checkline">
-            <input type="checkbox" id="before-toggle" />
-            <span>Before Bots and PRs ship</span>
-          </label>
+          <div class="ctl-label">Window</div>
+          <div class="devrow">
+            <select id="device-select" class="devsel" aria-label="Device">
+              <option value="phone">iPhone</option>
+              <option value="ipad">iPad</option>
+              <option value="android">Android</option>
+              <option value="duo">iPhone Duo</option>
+              <option value="androidfold">Android foldable</option>
+            </select>
+            <select id="posture-select" class="devsel" aria-label="Posture"></select>
+          </div>
+          <div class="sub" id="device-note"></div>
+        </div>
+
+        <div class="ctl">
           <label class="checkline">
             <input type="checkbox" id="empty-toggle" />
             <span>Nothing waiting (empty counts)</span>
@@ -35,49 +46,42 @@
             <input type="checkbox" id="keyboard-toggle" />
             <span>On-screen keyboard while typing</span>
           </label>
-        </div>
-
-        <div class="ctl">
           <label class="checkline">
             <input type="checkbox" id="names-toggle" />
-            <span>Show thread names</span>
+            <span>Show thread names on the Lock Screen</span>
           </label>
-          <div style="display: flex; gap: 8px; margin-top: 8px">
-            <select id="device-select" class="devsel">
-              <option value="phone">iPhone</option>
-              <option value="ipad">iPad</option>
-              <option value="android">Android</option>
-              <option value="duo">iPhone Duo</option>
-              <option value="androidfold">Android foldable</option>
-            </select>
-            <select id="posture-select" class="devsel" style="display: none"></select>
-          </div>
-          <div class="sub" id="device-note" style="margin: 8px 0 0"></div>
+          <label class="checkline">
+            <input type="checkbox" id="bots-toggle" />
+            <span>Bots (planned, not in the app)</span>
+          </label>
         </div>
 
         <div class="ctl">
           <div class="ctl-label">Screens</div>
           <ul class="plinks">
             <li>
-              <a href="#/home">Home <span class="kind">tab</span></a>
+              <a href="#/threads">Threads <span class="kind">place</span></a>
             </li>
             <li>
-              <a href="#/threads">Threads <span class="kind">tab</span></a>
+              <a href="#/inbox">Inbox <span class="kind">place</span></a>
             </li>
             <li>
-              <a href="#/list/review">To review <span class="kind">count</span></a>
+              <a href="#/prs">Pull requests <span class="kind">place</span></a>
             </li>
             <li>
-              <a href="#/inbox">Inbox <span class="kind">tab</span></a>
+              <a href="#/settings">Settings <span class="kind">place</span></a>
             </li>
             <li>
-              <a href="#/prs">Pull requests <span class="kind">tab</span></a>
+              <a href="#/overview">Overview <span class="kind">page</span></a>
             </li>
             <li>
-              <a href="#/bots">Bots <span class="kind">tab</span></a>
+              <a href="#/list/finished">Finished <span class="kind">count</span></a>
             </li>
             <li>
-              <a href="#/thread/sync">Thread · sync worker <span class="kind">pushed</span></a>
+              <a href="#/new">New thread <span class="kind">page</span></a>
+            </li>
+            <li>
+              <a href="#/thread/sync">Thread · sync worker <span class="kind">working</span></a>
             </li>
             <li>
               <a href="#/thread/pairing"
@@ -88,25 +92,24 @@
               <a href="#/thread/s4">Thread · settings search <span class="kind">settled</span></a>
             </li>
             <li>
-              <a href="#/thread/release">Thread · release notes <span class="kind">stale</span></a>
+              <a href="#/thread/release"
+                >Thread · release notes <span class="kind">offline</span></a
+              >
             </li>
             <li>
-              <a href="#/pr/2864">Pull request #2864 <span class="kind">pushed</span></a>
+              <a href="#/pr/2864">Pull request #2864 <span class="kind">page</span></a>
             </li>
             <li>
-              <a href="#/bot/bugscout">Bot · Bug Scout <span class="kind">pushed</span></a>
+              <a href="#/computer/studio">Computer · Studio Mac <span class="kind">page</span></a>
             </li>
             <li>
-              <a href="#/bot/navigator">Bot · Navigator <span class="kind">pushed</span></a>
+              <a href="#/pair">Add computer <span class="kind">page</span></a>
             </li>
             <li>
-              <a href="#/settings">Settings <span class="kind">pushed</span></a>
+              <a href="#/bots">Bots <span class="kind">planned</span></a>
             </li>
             <li>
-              <a href="#/computer/studio">Computer · Studio Mac <span class="kind">pushed</span></a>
-            </li>
-            <li>
-              <a href="#/pair">Pair a computer <span class="kind">pushed</span></a>
+              <a href="#/bot/bugscout">Bot · Bug Scout <span class="kind">planned</span></a>
             </li>
             <li>
               <a href="#/lock">Lock Screen <span class="kind">device</span></a>
@@ -126,17 +129,20 @@
       </aside>
 
       <div class="phone" data-theme="dark">
-        <div class="statusbar">
+        <div class="viewport" id="viewport"></div>
+        <div class="tabbar" id="tabbar"></div>
+        <div class="statusbar" aria-hidden="true">
           <div class="time">9:41</div>
           <div class="island"></div>
           <div class="sysicons">
-            <svg viewBox="0 0 18 12" fill="currentColor">
+            <svg class="cell" viewBox="0 0 18 12" fill="currentColor">
               <rect x="0" y="7" width="3" height="5" rx="1" />
               <rect x="5" y="5" width="3" height="7" rx="1" />
               <rect x="10" y="2.5" width="3" height="9.5" rx="1" />
               <rect x="15" y="0" width="3" height="12" rx="1" opacity=".35" />
             </svg>
             <svg
+              class="wifi"
               viewBox="0 0 16 12"
               fill="none"
               stroke="currentColor"
@@ -163,9 +169,8 @@
             </svg>
           </div>
         </div>
-        <div class="viewport" id="viewport"></div>
-        <div class="tabbar" id="tabbar"></div>
         <div class="keyboard" id="keyboard" aria-hidden="true"></div>
+        <div class="homebar" aria-hidden="true"></div>
         <div class="sheet-root" id="sheet-root"></div>
         <div class="menu-root" id="menu-root"></div>
         <div class="alert-root" id="alert-root"></div>

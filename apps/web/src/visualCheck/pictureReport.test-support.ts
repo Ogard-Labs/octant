@@ -18,17 +18,10 @@ export interface PictureReport {
   readonly part?: string;
   /** What the pictures were compared with and whether any changed, or why nothing was compared. */
   readonly comparison: string;
-  /** Faults no label accepts. */
+  /** Faults: a screen that did not draw, or a measured one. Only these fail the run. */
   readonly broken: ReadonlyArray<string>;
   readonly changes: ReadonlyArray<PictureChange>;
-  /** The pull request carries the `design change` label. */
-  readonly accepted: boolean;
 }
-
-/** What a person does on the pull request about a visible difference. */
-const CHANGE_STEPS = `1. Download the \`visual-check\` artifact from this run's summary page and open \`index.html\` in it. It shows before, after and difference for each picture.
-2. Intended? Add the \`design change\` label to the pull request. The check runs again and accepts the pictures. There is nothing to commit.
-3. Not intended? Fix the change and push.`;
 
 const SIDES = {
   changed: ["before", "after", "difference"],
@@ -41,19 +34,11 @@ export function pictureFile(name: string, side: "before" | "after" | "difference
   return `${name}.${side}.png`;
 }
 
-/** Why the run fails, or nothing: a fault always does, a difference until it is accepted. */
+/** Why the run fails, or nothing. A picture that looks different is for a person to judge. */
 export function failureOf(report: PictureReport): string | undefined {
-  const problems = [
-    ...(report.broken.length === 0
-      ? []
-      : [`These screens are broken, and no label accepts that:\n  ${report.broken.join("\n  ")}`]),
-    ...(report.changes.length === 0 || report.accepted
-      ? []
-      : [
-          `Pictures that changed visibly: ${String(report.changes.length)}.\n${CHANGE_STEPS}\n\n  ${report.changes.map(lineOf).join("\n  ")}`,
-        ]),
-  ];
-  return problems.length === 0 ? undefined : problems.join("\n\n");
+  return report.broken.length === 0
+    ? undefined
+    : `These screens are broken:\n  ${report.broken.join("\n  ")}`;
 }
 
 export function reportMarkdown(report: PictureReport): string {
@@ -65,16 +50,14 @@ export function reportMarkdown(report: PictureReport): string {
       ? []
       : [
           "### Broken screens",
-          "These block the pull request with or without a label.",
+          "These stop the pull request.",
           broken.map((fault) => `- ${fault.replaceAll("\n", " ")}`).join("\n"),
         ]),
     ...(changes.length === 0
       ? []
       : [
           "### Pictures that changed",
-          report.accepted
-            ? "The `design change` label accepts these. Look at them in the `visual-check` artifact."
-            : CHANGE_STEPS,
+          "They stop nothing. Open `index.html` in the `visual-check` artifact to see each one before and after, and what differs.",
           [
             "| Picture | | What differs |",
             "| --- | --- | --- |",

@@ -16,6 +16,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import type { AutomationPermissionsPart } from "./BrowserAutomationPermissionsSection";
+import { absoluteTimeFormatter, exactTime } from "../lib/relativeTime";
 
 export function BrowserSessionGrantsSection(props: {
   readonly client: Pick<BrowserAutomationClient, "manageSessionGrants">;
@@ -183,7 +184,7 @@ export function BrowserSessionGrantsSection(props: {
       settingId="browser-session-permissions"
       key={grant.grantId}
       label={`${grant.target.label} · ${grant.profileLabel}`}
-      description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : grant.target.grantee.kind === "terminal" ? " · Ends when the terminal closes, or the window where you let it use the Browser" : " · Needs a window on this computer with this Project open"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
+      description={`${grant.origins.join(", ")} · Expires ${absoluteTimeFormatter.format(grant.expiresAt)} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : grant.target.grantee.kind === "terminal" ? " · Ends when the terminal closes, or the window where you let it use the Browser" : " · Needs a window on this computer with this Project open"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
       scope="host"
     >
       <OctantButton
@@ -320,7 +321,7 @@ export function BrowserSessionGrantsSection(props: {
                   <dt>Computer</dt>
                   <dd>This computer</dd>
                   <dt>Expires</dt>
-                  <dd>{new Date(review.grant.expiresAt).toLocaleString()}</dd>
+                  <dd>{exactTime(review.grant.expiresAt)}</dd>
                 </dl>
               )}
               {error === undefined ? null : (

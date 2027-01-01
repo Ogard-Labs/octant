@@ -91,6 +91,11 @@ export function modelNameIn(
     );
 }
 
+/** Whether the person keeps provider marks on, for a row that gives them a column. */
+export function useProviderMarksShown(): boolean {
+  return useContext(SubagentProvidersContext).showMarks;
+}
+
 /**
  * The provider's logo for a subagent row, drawn only for a provider the host
  * reported and the surface knows, and only while the person keeps provider
@@ -103,7 +108,7 @@ export function SubagentProviderMark(props: {
   readonly size: 12 | 16;
   readonly className?: string;
 }) {
-  const showMarks = useContext(SubagentProvidersContext).showMarks;
+  const showMarks = useProviderMarksShown();
   if (!showMarks || props.driverKind === undefined) return null;
   return (
     <ProviderGlyph

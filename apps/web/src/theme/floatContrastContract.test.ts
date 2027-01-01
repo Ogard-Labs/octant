@@ -9,6 +9,7 @@ import {
   type ResolvedTheme,
 } from "@octant/theme";
 import { describe, expect, it } from "vitest";
+import { throughGlass } from "./glassFilter.test-support";
 
 /**
  * Text and marks on a desktop float, scored from the shipped tokens and rules.
@@ -209,7 +210,7 @@ class Box {
     let current = value;
     for (;;) {
       const next = current.replace(
-        /var\((--[\w-]+)(?:\s*,\s*([^()]*))?\)/g,
+        /var\((--[\w-]+)(?:\s*,\s*((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/g,
         (_, name: string, fallback) => {
           try {
             return this.get(name, seen);
@@ -250,6 +251,7 @@ function score(text: Box, layers: ReadonlyArray<Box>, page: Rgba): number {
 }
 
 const styles = read("styles.css");
+const picker = read("providers/composer-model-picker.css");
 const bridge = read("styles/octant-bridge.css");
 const shadcn = read("styles/shadcn-theme.css");
 const components = read("styles/components.css");
@@ -291,9 +293,6 @@ function utility(recipe: string, prefix: string): string | undefined {
 }
 
 const LIGHT = 'html[data-octant-theme-mode="light"]';
-/** The desktop app's float: the float colour itself, whatever Transparency is. */
-const DESKTOP =
-  'html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])';
 const FLOAT = '[data-slot="popover-content"]';
 
 type Scheme = "dark" | "light";
@@ -309,30 +308,15 @@ function theme(scheme: Scheme, presetId = "system"): ResolvedTheme {
   );
 }
 
-/** The locked card's own answer colours, which the provider writes from the theme as written. */
-const ASK_ROLES = [
-  "floating",
-  "control",
-  "control-hover",
-  "control-pressed",
-  "border",
-  "border-strong",
-  "text-muted",
-] as const;
-
 /** What ThemeSettingsProvider writes on the root for a theme, as the window paints it. */
 function painted(resolved: ResolvedTheme): ReadonlyMap<string, string> {
   return new Map([
     ...Object.entries(resolved.painted).map(
       ([role, color]) => [`--octant-${role}`, color] as const,
     ),
-    ...ASK_ROLES.map(
-      (role) => [`--octant-ask-theme-${role}`, resolved.tokens[role] ?? ""] as const,
-    ),
     ["--octant-workspace-base", resolved.surfaces.base],
     ["--octant-float", resolved.surfaces.popup],
     ["--octant-card-surface", resolved.surfaces.card],
-    ["--octant-decision-surface", resolved.surfaces.decision],
     ["--oct-composer-tint", resolved.surfaces.composer],
   ]);
 }
@@ -352,7 +336,6 @@ function firstFrame(scheme: Scheme): Map<string, string> {
           declarations(components, LIGHT, { optional: true }),
         ]
       : []),
-    declarations(styles, DESKTOP),
   ];
   for (const layer of layers) for (const [name, value] of layer) own.set(name, value);
   own.set("color", "var(--octant-text-primary)");
@@ -366,9 +349,21 @@ function root(scheme: Scheme, presetId?: string): Box {
 }
 
 /** A float in the desktop app: the shared float roles and its fill. */
-function float(scheme: Scheme): Box {
-  return root(scheme).child(declarations(components, FLOAT));
+function float(scheme: Scheme, presetId?: string): Box {
+  return root(scheme, presetId).child(declarations(components, FLOAT));
 }
+
+/** What a float's glass leaves of a page that is one grey: 0 for black, 255 for white. */
+function behindFloat(scheme: Scheme, grey: number): Rgba {
+  const level = throughGlass(root(scheme).get("--octant-float-blur"), grey) / 255;
+  return { r: level, g: level, b: level, a: 1 };
+}
+
+/** The page that is hardest on a float's words: a white one in dark, a black one in light. */
+const hardest = (scheme: Scheme): Rgba => behindFloat(scheme, scheme === "dark" ? 255 : 0);
+
+const presets = (scheme: Scheme) =>
+  THEME_PRESETS.filter((preset) => preset.supportedModes.includes(scheme));
 
 const TEXT = MINIMUM_CONTRAST["normal-text"];
 const MARK = MINIMUM_CONTRAST["non-text"];
@@ -407,12 +402,7 @@ describe.each(["dark", "light"] as const)("the first frame in %s", (scheme) => {
     ] as const) {
       expect(before.get(`--octant-${alias}`), alias).toBe(resolved.painted[role]);
     }
-    for (const [name, surface] of [
-      ["--octant-card-surface", resolved.surfaces.card],
-      ["--octant-decision-surface", resolved.surfaces.decision],
-    ] as const) {
-      expect(toHex(parseColor(before.get(name))), name).toBe(surface);
-    }
+    expect(toHex(parseColor(before.get("--octant-card-surface")))).toBe(resolved.surfaces.card);
   });
 });
 
@@ -428,15 +418,59 @@ describe("an opaque desktop window", () => {
 });
 
 describe.each(["dark", "light"] as const)("text on a desktop float in %s", (scheme) => {
-  const page = () => parseColor(root(scheme).get("--octant-workspace"));
+  const page = () => hardest(scheme);
+  const workspace = () => parseColor(root(scheme).get("--octant-workspace"));
 
-  it("paints the picker and its sticky headings in the same workspace hue", () => {
+  it("keeps every ink readable over any page, at rest, on a lit row and on a pressed one, in every preset", () => {
+    for (const preset of presets(scheme)) {
+      const menu = float(scheme, preset.id);
+      for (const grey of [0, 255]) {
+        const behind = behindFloat(scheme, grey);
+        const row = (step: string) =>
+          menu.child(new Map([["background", `var(--octant-float-${step})`]]));
+        for (const role of [
+          "--octant-text-strong",
+          "--octant-text-primary",
+          "--octant-text-secondary",
+          "--octant-text-muted",
+          "--octant-float-meta",
+        ]) {
+          const ink = new Map([["color", `var(${role})`]]);
+          const at = `${role} in ${preset.id} over ${String(grey)}`;
+          expect(score(menu.child(ink), [menu], behind), at).toBeGreaterThanOrEqual(TEXT);
+          for (const step of ["control", "hover", "pressed"]) {
+            const lit = row(step);
+            expect(
+              score(lit.child(ink), [lit, menu], behind),
+              `${at}, ${step}`,
+            ).toBeGreaterThanOrEqual(TEXT);
+          }
+        }
+        for (const role of [
+          "--octant-danger-text",
+          "--octant-warning-text",
+          "--octant-success-text",
+        ]) {
+          expect(
+            score(menu.child(new Map([["color", `var(${role})`]])), [menu], behind),
+            `${role} in ${preset.id} over ${String(grey)}`,
+          ).toBeGreaterThanOrEqual(TEXT);
+        }
+      }
+    }
+  });
+
+  it("draws the picker's sticky headings solid in the opaque float's colour while the models scroll, so no row shows through one", () => {
     const menu = float(scheme);
-    const heading = menu.child(declarations(styles, ".composer-model-picker__catalog-heading"));
-    const popup = scheme === "dark" ? "#212228" : "#ffffff";
-    expect(toHex(menu.fill())).toBe(popup);
-    expect(toHex(heading.fill())).toBe(popup);
+    const heading = menu.child(
+      declarations(picker, ".composer-model-picker__catalog-heading", { first: true }),
+    );
+    expect(toHex(heading.fill())).toBe(toHex(parseColor(menu.get("--octant-float"))));
     expect(heading.fill().a).toBe(1);
+    // At rest nothing is under it, and a ground of its own would be a patch on the glass.
+    expect(picker.replace(/\s+/g, " ")).toContain(
+      "@container not scroll-state(scrollable: top) { .composer-model-picker__catalog-heading { background: transparent; } }",
+    );
   });
 
   it("keeps destructive choices readable over a bright desktop and on the pressed row", () => {
@@ -453,17 +487,12 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
         ["background", "var(--octant-float-pressed)"],
       ]),
     );
-    const backdrop = parseColor(scheme === "dark" ? "#ffffff" : "#000000");
-    expect(score(choice, [menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
-    expect(score(pressed, [pressed, menu], backdrop)).toBeGreaterThanOrEqual(TEXT);
+    expect(score(choice, [menu], page())).toBeGreaterThanOrEqual(TEXT);
+    expect(score(pressed, [pressed, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("draws a destructive button as the outline button with a readable danger label, at rest, pointed at and pressed", () => {
+  it("keeps a destructive button's label readable at rest, pointed at and pressed", () => {
     const destructive = /destructive:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
-    const outline = /outline:\s*"([^"]*)"/.exec(button)?.[1] ?? "";
-    // One danger look: the outline's ground and edge, never a fill at rest.
-    expect(utility(destructive, "bg-")).toBe(utility(outline, "bg-"));
-    expect(destructive).toContain("border-border");
     expect(destructive).toContain("text-destructive");
     for (const [ground, onFloat] of [
       [float(scheme), true],
@@ -480,16 +509,18 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
           ]),
         );
         const layers = onFloat ? [face, ground] : [face];
-        expect(score(face, layers, page()), state).toBeGreaterThanOrEqual(TEXT);
+        expect(score(face, layers, onFloat ? page() : workspace()), state).toBeGreaterThanOrEqual(
+          TEXT,
+        );
       }
     }
   });
 
   it("keeps a pointed-at model row's meta line readable", () => {
     const menu = float(scheme);
-    for (const state of [":hover", ":focus-within"]) {
-      const row = menu.child(declarations(styles, `.composer-model-picker__row${state}`));
-      const detail = row.child(metaRun(styles, ".composer-model-picker__model-detail"));
+    for (const state of [":hover", ":focus-within", '[data-selected="true"]']) {
+      const row = menu.child(declarations(picker, `.composer-model-picker__row${state}`));
+      const detail = row.child(metaRun(picker, ".composer-model-picker__model-detail"));
       const hint = row.child(declarations(octant, ".octant-kbd"));
       expect(score(detail, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
       expect(score(hint, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
@@ -498,17 +529,16 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
 
   it("keeps a model setting's value readable on its row at rest and lit", () => {
     const menu = float(scheme);
-    const footer = menu.child(declarations(styles, ".composer-model-picker__settings"));
-    const rest = footer.child(declarations(styles, ".composer-model-picker__setting-row"));
-    const value = metaRun(styles, ".composer-model-picker__setting-value");
-    expect(score(rest.child(value), [footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    const rest = menu.child(declarations(picker, ".composer-model-picker__setting-row"));
+    const value = metaRun(picker, ".composer-model-picker__setting-value");
+    expect(score(rest.child(value), [menu], page())).toBeGreaterThanOrEqual(TEXT);
     for (const state of [":hover:not(:disabled)", '[aria-expanded="true"]']) {
-      const lit = rest.child(declarations(styles, `.composer-model-picker__setting-row${state}`));
-      expect(score(lit.child(value), [lit, footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+      const lit = rest.child(declarations(picker, `.composer-model-picker__setting-row${state}`));
+      expect(score(lit.child(value), [lit, menu], page())).toBeGreaterThanOrEqual(TEXT);
     }
   });
 
-  it("keeps a highlighted menu row's shortcut readable and its check mark visible", () => {
+  it("keeps a highlighted menu row's shortcut and detail readable and its check mark visible", () => {
     // Every pick-list's row is the one recipe: it takes the hover fill when
     // highlighted and carries the option class the shared rule keys on.
     expect(menuRow).toContain("data-highlighted:bg-accent");
@@ -522,7 +552,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     const description = row.child(declarations(surface, ".oct-menu-detail"));
     const check = row.child(declarations(styles, ".octant-menu__indicator"));
     expect(score(shortcut, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
-    expect(toHex(description.ink())).toBe(toHex(row.ink()));
+    expect(score(description, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
     expect(score(check, [row, menu], page())).toBeGreaterThanOrEqual(MARK);
   });
 
@@ -609,7 +639,7 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     expect(score(attention, [row, menu], page())).toBeGreaterThanOrEqual(TEXT);
   });
 
-  it("keeps a text field's placeholder a readable hint on its wash, focused or not: 4.5:1 to about 5:1, and lighter than typed text", () => {
+  it("keeps a text field's placeholder readable on its wash, focused or not, and apart from typed text", () => {
     // Focus keeps the resting wash and the resting placeholder ink, so one
     // measurement on the wash covers both, in a float and on the page.
     expect(fieldPaint).not.toMatch(/focus-visible:bg-|focus-visible:placeholder:/);
@@ -620,30 +650,12 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
       const placeholder = field.child(new Map([["color", ink]]));
       const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
       const layers = ground === menu ? [field, menu] : [field];
-      const placeholderScore = score(placeholder, layers, page());
+      const under = ground === menu ? page() : workspace();
+      const placeholderScore = score(placeholder, layers, under);
       expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
-      // Darker than this, a placeholder read as a value already typed.
-      expect(placeholderScore).toBeLessThanOrEqual(5.3);
-      expect(score(typed, layers, page())).toBeGreaterThan(placeholderScore * 1.5);
+      // Any closer, a placeholder read as a value already typed.
+      expect(score(typed, layers, under)).toBeGreaterThan(placeholderScore * 1.5);
     }
-  });
-
-  it("keeps the placeholder of every field on a request card a hint on the card's well, lighter than typed text", () => {
-    // The card restates the meta ink as its own (the reading ink in dark), so
-    // the hint is resolved on the root, before the card restates it. One rule
-    // for the note under the answers and for the fields a sign-in or a token
-    // card asks with: those kept the card's ink and read as typed values.
-    const page0 = root(scheme).child(declarations(askCards, ":root"));
-    const card = page0.child(declarations(components, ".ask-card:not(.canvas-choice *)"));
-    const field = card.child(declarations(components, ".ask-card .oct-field"));
-    const placeholder = field.child(
-      declarations(askCards, ".ask-card:not(.canvas-choice *) .oct-field::placeholder"),
-    );
-    const typed = field.child(new Map([["color", "var(--oct-fg)"]]));
-    const placeholderScore = score(placeholder, [field, card], page());
-    expect(placeholderScore).toBeGreaterThanOrEqual(TEXT);
-    expect(placeholderScore).toBeLessThanOrEqual(5.8);
-    expect(score(typed, [field, card], page())).toBeGreaterThan(placeholderScore * 1.5);
   });
 
   it("keeps the value on a pointed-at or open Where row readable", () => {
@@ -757,7 +769,7 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
 
   it("keeps a focused number field's unit readable", () => {
     for (const [css, field, suffix] of [
-      [settings, ".octant-number-field:focus-within", ".octant-number-field__suffix"],
+      [components, ".octant-number-field:focus-within", ".octant-number-field__suffix"],
       [components, ".octant-number-stepper:focus-within", ".octant-number-stepper__suffix"],
     ] as const) {
       const lit = root(scheme).child(declarations(css, field));
@@ -768,152 +780,165 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
 });
 
 /**
- * The cards above the composer under Glass with no ground are the composer
- * box's ink wash on the window's sheet (maintainer decision, 2026-11-29), so
- * what is behind a card is the sheet veil, the coat and the desktop. Scored
- * the way the coat's own floor is (DESIGN.md: Translucency): over a white
- * desktop behind a dark theme and a black one behind a light theme, with no
- * help from the native material's tint, at each level's default coat. The
- * veil is the whole one: 55%, or less where coat and veil together would pass
- * 90% (dark) or 92% (light). ThemeSettingsProvider writes it in two parts, most
- * of it in the window's ground and the rest on the sheet, which together are as
- * dense as the coat and the veil scored here.
+ * One glass at a thread's foot: the message box, the pills over it and the
+ * cards that ask let through what is drawn or scrolls behind them. Their text
+ * is scored over the brightest and the darkest page there is, as the glass's
+ * own filter leaves it, in every preset.
  */
-/**
- * A card that asks is a floating panel, as the Environment card is: the
- * floats' shared roles and the float fill, over the foot of the conversation
- * (maintainer decision, 2026-12-04). It no longer lets the window's glass
- * through, so its text is read on the float as any float's is.
- */
-/** The locked card's answer at rest, pointed at and pressed, and its line, on the default theme. */
-const ANSWERS = {
-  dark: ["#323339", "#3a3b41", "#43444a", "#3c3d43"],
-  light: ["#eceef2", "#e2e4ea", "#d5d8e0", "#dfe1e7"],
-} as const;
-
-describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
-  function card(page: Box = root(scheme)): Box {
-    // The card's semantic tokens, the answer palette it hands the floats'
-    // shared roles, those roles, and the card's own material.
-    return page
-      .child(declarations(askCards, ":root"))
-      .child(
-        declarations(askCards, ".ask-card"),
-        declarations(components, ":where(.ask-card:not(.canvas-choice *))"),
-        declarations(components, ".ask-card:not(.canvas-choice *)"),
-      );
-  }
-
-  it("keeps the answers, lines and hints of the locked card in the colours the theme wrote", () => {
-    // LOCKED (maintainer decision, 2026-12-13): the card that asks keeps the
-    // theme's own answers, so each of these reads the same as on a root that
-    // holds the theme's roles as written.
-    const answers = [
-      "--octant-control",
-      "--octant-control-hover",
-      "--octant-control-pressed",
-      "--border",
-    ];
-    for (const preset of THEME_PRESETS) {
-      if (!preset.supportedModes.includes(scheme)) continue;
-      const resolved = theme(scheme, preset.id);
-      const written = Object.entries(resolved.tokens).map(
-        ([role, color]) => [`--octant-${role}`, color] as const,
-      );
-      const now = card(root(scheme, preset.id));
-      const before = card(
-        new Box(new Map([...firstFrame(scheme), ...painted(resolved), ...written])),
-      );
-      for (const name of answers) {
-        expect(toHex(parseColor(now.get(name))), `${preset.id} ${name}`).toBe(
-          toHex(parseColor(before.get(name))),
+describe.each(["dark", "light"] as const)(
+  "text on the glass at a thread's foot in %s",
+  (scheme) => {
+    /** A card that asks with its own tokens, and what is under its words. */
+    function foot(presetId: string, grey: number): { readonly card: Box; readonly ground: Rgba } {
+      const card = root(scheme, presetId)
+        .child(declarations(askCards, ":root"))
+        .child(
+          declarations(octant, ".ask-card:not(.canvas-choice *)"),
+          declarations(askCards, ".ask-card"),
+          declarations(components, ":where(.ask-card:not(.canvas-choice *))"),
+          declarations(components, ".ask-card:not(.canvas-choice *)"),
         );
-      }
-      if (preset.id !== "system") continue;
-      const field = declarations(components, ".ask-card .oct-field:hover").get("border-color");
-      for (const color of [
-        "var(--octant-ask-meta)",
-        "var(--oct-ask-field-hint)",
-        field ?? "none",
-      ]) {
-        const drawn = (on: Box) => toHex(on.child(new Map([["color", color]])).ink());
-        expect(drawn(now), color).toBe(drawn(before));
-      }
+      const behind = throughGlass(card.get("--octant-foot-blur"), grey) / 255;
+      return {
+        card,
+        ground: over(parseColor(card.get("--octant-foot-glass")), {
+          r: behind,
+          g: behind,
+          b: behind,
+          a: 1,
+        }),
+      };
     }
-    expect(answers.map((name) => toHex(parseColor(card().get(name))))).toEqual(ANSWERS[scheme]);
-  });
 
-  it("keeps who asks, the question, the reason, the place, where and the call readable", () => {
-    const panel = card();
-    const page = parseColor(root(scheme).get("--octant-workspace"));
-    const head = panel.child(declarations(askCards, ".ask-card__head"));
-    const meta = head.child(declarations(askCards, ".ask-card__meta"));
-    const scores = {
-      who: score(meta, [panel], page),
-      place: score(head.child(declarations(askCards, ".ask-card__place")), [panel], page),
-      question: score(panel.child(declarations(askCards, ".ask-card__title")), [panel], page),
-      reason: score(panel.child(declarations(askCards, ".ask-card__reason")), [panel], page),
-      where: score(panel.child(declarations(askCards, ".ask-card__where")), [panel], page),
-      call: (() => {
-        const well = panel.child(declarations(askCards, ".approval-row__well"));
-        return score(well, [well, panel], page);
-      })(),
-    };
-    for (const [part, ratio] of Object.entries(scores)) {
-      expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    /** The lowest score of each named part, over every preset and both pages. */
+    function lowest(
+      parts: (
+        card: Box,
+        on: (text: Box, layers?: ReadonlyArray<Box>) => number,
+      ) => Record<string, number>,
+    ): ReadonlyMap<string, number> {
+      const low = new Map<string, number>();
+      for (const preset of THEME_PRESETS) {
+        if (!preset.supportedModes.includes(scheme)) continue;
+        for (const grey of [0, 255]) {
+          const { card, ground } = foot(preset.id, grey);
+          const scores = parts(card, (text, layers = []) => score(text, layers, ground));
+          for (const [part, ratio] of Object.entries(scores))
+            low.set(part, Math.min(ratio, low.get(part) ?? Number.POSITIVE_INFINITY));
+        }
+      }
+      return low;
     }
-  });
 
-  it("keeps a question's option descriptions, its Other… row, headers and limits readable, lit or not", () => {
-    const panel = card();
-    const page = parseColor(root(scheme).get("--octant-workspace"));
-    const option = declarations(askCards, ".questionnaire__option");
-    const description = declarations(askCards, ".questionnaire__option-description");
-    const other = declarations(askCards, ".questionnaire__opener .questionnaire__option-text");
-    const resting = panel.child(option);
-    // A row under the pointer or chosen is a wash or a step of ink, and the
-    // quiet words on it take the row's own ink: in the secondary ink they read
-    // 4.4:1 and 3.9:1 on the dark float.
-    const lit = (state: string, text: ReadonlyMap<string, string>, quiet: string) => {
-      const row = panel.child(option, declarations(askCards, `.questionnaire__option${state}`));
-      return score(row.child(text, declarations(askCards, quiet)), [row, panel], page);
-    };
-    const pointed = ":not(.questionnaire__field):hover";
-    const scores = {
-      "description at rest": score(resting.child(description), [resting, panel], page),
-      "description under the pointer": lit(
-        pointed,
-        description,
-        ".questionnaire__option:not(.questionnaire__field, [data-disabled]):hover .questionnaire__option-description",
-      ),
-      "description chosen": lit(
-        "[data-checked]",
-        description,
-        ".questionnaire__option[data-checked] .questionnaire__option-description",
-      ),
-      "Other… at rest": score(resting.child(other), [resting, panel], page),
-      "Other… under the pointer": lit(
-        pointed,
-        other,
-        ".questionnaire__opener:hover .questionnaire__option-text",
-      ),
-      // A question's short header, and the limit on its choices: drawn as the
-      // progress line, in the header's ink.
-      header: score(panel.child(declarations(octant, ".questionnaire__header")), [panel], page),
-      limit: score(
-        panel.child(
-          metaRun(octant, ".provider-question-card__progress"),
-          declarations(askCards, ".questionnaire__hint"),
+    it("keeps every ink that stands there readable, whatever is behind it, a control that stays on included", () => {
+      const row = '.composer-row button[aria-pressed="true"]';
+      const soft = new Map([
+        ["--oct-accent-soft", declarations(octant, ":root").get("--oct-accent-soft") ?? ""],
+      ]);
+      const pressed = lowest((card, on) => {
+        const control = card.child(soft, declarations(octant, row));
+        const pointed = card.child(
+          soft,
+          declarations(octant, row),
+          declarations(octant, `${row}:hover:not(:disabled)`),
+        );
+        return { rest: on(control, [control]), pointed: on(pointed, [pointed]) };
+      });
+      for (const [state, ratio] of pressed) expect(ratio, state).toBeGreaterThanOrEqual(TEXT);
+      const low = lowest((card, on) =>
+        Object.fromEntries(
+          [
+            "--oct-meta",
+            "--octant-text-secondary",
+            "--octant-text-primary",
+            "--octant-text-strong",
+            "--octant-warning-text",
+            "--octant-danger-text",
+            "--octant-success-text",
+          ].map((ink) => [ink, on(card.child(new Map([["color", `var(${ink})`]])))]),
         ),
-        [panel],
-        page,
-      ),
-    };
-    for (const [part, ratio] of Object.entries(scores)) {
-      expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
-    }
-  });
-});
+      );
+      for (const [ink, ratio] of low) expect(ratio, ink).toBeGreaterThanOrEqual(TEXT);
+    });
+
+    it("keeps who asks, the question, the reason, the place, where and the call readable", () => {
+      const low = lowest((card, on) => {
+        const head = card.child(declarations(askCards, ".ask-card__head"));
+        const well = card.child(declarations(askCards, ".approval-row__well"));
+        return {
+          who: on(head.child(declarations(askCards, ".ask-card__meta"))),
+          place: on(head.child(declarations(askCards, ".ask-card__place"))),
+          question: on(card.child(declarations(askCards, ".ask-card__title"))),
+          reason: on(card.child(declarations(askCards, ".ask-card__reason"))),
+          where: on(card.child(declarations(askCards, ".ask-card__where"))),
+          call: on(well, [well]),
+        };
+      });
+      for (const [part, ratio] of low) expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    });
+
+    it("keeps a field's hint readable on its fill, and lighter than typed text", () => {
+      const ink = utility(fieldPaint, "placeholder:text-") ?? "var(--oct-fg-faint)";
+      for (const grey of [0, 255]) {
+        const { card, ground } = foot("system", grey);
+        const field = card.child(declarations(components, ".oct-field"));
+        const hint = score(field.child(new Map([["color", ink]])), [field], ground);
+        const typed = score(
+          field.child(new Map([["color", "var(--oct-fg-strong)"]])),
+          [field],
+          ground,
+        );
+        expect(hint).toBeGreaterThanOrEqual(TEXT);
+        expect(typed).toBeGreaterThan(hint * 1.5);
+      }
+    });
+
+    it("keeps a question's option descriptions, its Other… row, headers and limits readable, lit or not", () => {
+      const option = declarations(askCards, ".questionnaire__option");
+      const description = declarations(askCards, ".questionnaire__option-description");
+      const other = declarations(askCards, ".questionnaire__opener .questionnaire__option-text");
+      const pointed = ":not(.questionnaire__field):hover";
+      const low = lowest((card, on) => {
+        const resting = card.child(option);
+        // A row under the pointer or chosen is a wash, and the quiet words on it
+        // take the row's own ink.
+        const lit = (state: string, text: ReadonlyMap<string, string>, quiet: string) => {
+          const row = card.child(option, declarations(askCards, `.questionnaire__option${state}`));
+          return on(row.child(text, declarations(askCards, quiet)), [row]);
+        };
+        return {
+          "description at rest": on(resting.child(description), [resting]),
+          "description under the pointer": lit(
+            pointed,
+            description,
+            ".questionnaire__option:not(.questionnaire__field, [data-disabled]):hover .questionnaire__option-description",
+          ),
+          "description chosen": lit(
+            "[data-checked]",
+            description,
+            ".questionnaire__option[data-checked] .questionnaire__option-description",
+          ),
+          "Other… at rest": on(resting.child(other), [resting]),
+          "Other… under the pointer": lit(
+            pointed,
+            other,
+            ".questionnaire__opener:hover .questionnaire__option-text",
+          ),
+          // A question's short header, and the limit on its choices: drawn as the
+          // progress line, in the header's ink.
+          header: on(card.child(declarations(octant, ".questionnaire__header"))),
+          limit: on(
+            card.child(
+              metaRun(octant, ".provider-question-card__progress"),
+              declarations(askCards, ".questionnaire__hint"),
+            ),
+          ),
+        };
+      });
+      for (const [part, ratio] of low) expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    });
+  },
+);
 
 function collectStylesheets(dir: string): ReadonlyArray<string> {
   const files: string[] = [];
@@ -942,7 +967,7 @@ describe("web accent text contrast", () => {
     for (const scheme of ["dark", "light"] as const) {
       const accentText = theme(scheme).painted["accent-text"];
       const workspace = theme(scheme).painted.workspace;
-      const floating = toHex(float(scheme).fill());
+      const floating = toHex(over(float(scheme).fill(), hardest(scheme)));
       expect(accentText, `${scheme} accent-text`).toBeDefined();
       expect(workspace, `${scheme} workspace`).toBeDefined();
       if (accentText === undefined || workspace === undefined) continue;

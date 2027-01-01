@@ -46,6 +46,7 @@ import { useSelectedTabStrip } from "./PanelTabs";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 import type { DockToolStates } from "./useDockToolStates";
 import { fitSidePanelTabs, shownSidePanelTabs, type SidePanelTabFit } from "./sidePanelTabFit";
+import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 
 /** One tab in the side panel's bar. */
 export interface SidePanelTabEntry {
@@ -219,6 +220,7 @@ function useSidePanelTabFit(
   activeTabId: string | undefined,
 ) {
   const bar = useRef<HTMLDivElement>(null);
+  const touch = useMediaQueryMatches("(hover: none)");
   const [room, setRoom] = useState(0);
   const [font, setFont] = useState("");
   useLayoutEffect(() => {
@@ -258,6 +260,7 @@ function useSidePanelTabFit(
     available: labelWidths.length === tabs.length ? room : 0,
     labelWidths,
     selectedIndex: tabs.findIndex((tab) => tab.id === activeTabId),
+    touch,
   });
   return { bar, fit };
 }
@@ -400,7 +403,11 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
             </>
           )}
         </span>
-        {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+        {key === undefined ? null : (
+          <OctantKbd decorative form="bare">
+            {key}
+          </OctantKbd>
+        )}
       </OctantButton>
     );
   }
@@ -554,7 +561,7 @@ function SidePanelTab(props: {
   return (
     <OctantContextMenuRoot>
       <OctantContextMenuTrigger
-        className="content-tab panel-tab side-panel-tab window-no-drag"
+        className="content-tab content-tab--tool panel-tab side-panel-tab window-no-drag"
         data-drop={props.dropSide}
         data-face={props.face}
         data-shown={props.shownBeside ? "true" : undefined}

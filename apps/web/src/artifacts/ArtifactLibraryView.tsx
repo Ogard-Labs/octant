@@ -11,15 +11,16 @@ import type {
 import type { CanvasId, MediaArtifactTagTarget, ThreadRoute, ProjectId } from "@octant/contracts";
 import { useId, type ReactNode } from "react";
 import { CanvasMiniature, KIND_BLOCKS } from "../canvas/CanvasMiniature";
-import { ChevronDown, Layers, Plus, Search } from "../ui/icons";
-import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
+import { ChevronDown, Plus, Search } from "../ui/icons";
+import { PageSection } from "../surface/PageSection";
+import { SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ArtifactCard, KIND_LABEL } from "./ArtifactCard";
-import { ArtifactTableHead, ArtifactTableRow } from "./ArtifactTableRow";
+import { artifactColumns, ArtifactTableRow, type ArtifactColumns } from "./ArtifactTableRow";
 import { ArtifactTags } from "./ArtifactTags";
 import { artifactStarts, type ArtifactStartHandlers } from "./artifactStarts";
 import { ClaudePageCard, type ClaudePageActions } from "./ClaudePageCard";
@@ -137,7 +138,7 @@ export function ArtifactLibraryHeader(props: ArtifactStartHandlers) {
                     <ChevronDown aria-hidden="true" size={12} />
                   </>
                 }
-                triggerClassName={octantButtonClassName({ variant: "default" })}
+                triggerClassName={octantButtonClassName({ variant: "secondary" })}
                 triggerLabel="New"
                 value=""
               />
@@ -233,6 +234,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
   const videos = listing?.videos ?? [];
   const synced = listing?.synced ?? [];
   const claudePages = listing?.claude ?? [];
+  const columns = artifactColumns(entries);
   const syncActions = {
     ...(props.onSync === undefined ? {} : { onSync: props.onSync }),
     ...(props.onRestore === undefined ? {} : { onRestore: props.onRestore }),
@@ -298,7 +300,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
 
       {nothingMade ? null : (
         <>
-          <div className="surface-toolbar surface-toolbar--table">
+          <SurfaceTools label="Artifact controls">
             <label className="surface-toolbar__search">
               <span className="sr-only">Search artifacts</span>
               <Search aria-hidden="true" size={16} />
@@ -440,7 +442,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               <OctantToggleGroupItem value="gallery">Grid</OctantToggleGroupItem>
               <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
             </OctantToggleGroup>
-          </div>
+          </SurfaceTools>
         </>
       )}
 
@@ -458,6 +460,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         <GroupedArtifacts
           entries={entries}
           groupOf={(entry) => entry.projectName ?? NO_PROJECT}
+          columns={columns}
           observedAt={props.observedAt}
           onOpen={props.onOpen}
           view={props.view}
@@ -468,6 +471,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       ) : filters.tab === "by-tag" ? (
         <ArtifactsByTag
           entries={entries}
+          columns={columns}
           observedAt={props.observedAt}
           onOpen={props.onOpen}
           view={props.view}
@@ -479,6 +483,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
         <ArtifactEntries
           className="artifact-library__grid"
           entries={entries}
+          columns={columns}
           observedAt={props.observedAt}
           onOpen={props.onOpen}
           view={props.view}
@@ -489,7 +494,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
       )}
 
       {images.length === 0 ? null : (
-        <SurfaceSection label="Generated images">
+        <PageSection count={listing?.imageMatchCount ?? images.length} label="Generated images">
           <ul className="artifact-library__grid artifact-library__grid--grouped">
             {images.map((image) => (
               <MediaArtifactCard
@@ -515,11 +520,11 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               Narrow the search to see the rest.
             </p>
           ) : null}
-        </SurfaceSection>
+        </PageSection>
       )}
 
       {videos.length === 0 ? null : (
-        <SurfaceSection label="Generated videos">
+        <PageSection count={listing?.videoMatchCount ?? videos.length} label="Generated videos">
           <ul className="artifact-library__grid artifact-library__grid--grouped">
             {videos.map((video) => (
               <MediaArtifactCard
@@ -547,11 +552,14 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               Narrow the search to see the rest.
             </p>
           ) : null}
-        </SurfaceSection>
+        </PageSection>
       )}
 
       {claudePages.length === 0 ? null : (
-        <SurfaceSection label="Claude hosted artifacts">
+        <PageSection
+          count={listing?.claudeMatchCount ?? claudePages.length}
+          label="Claude hosted artifacts"
+        >
           <ul className="artifact-library__claude">
             {claudePages.map((page) => (
               <ClaudePageCard entry={page} key={page.url} {...props.claudePageActions} />
@@ -564,11 +572,11 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               hosted artifacts. Narrow the search to see the rest.
             </p>
           ) : null}
-        </SurfaceSection>
+        </PageSection>
       )}
 
       {synced.length === 0 || props.onSync === undefined || props.onRestore === undefined ? null : (
-        <SurfaceSection label="From your other computers">
+        <PageSection count={synced.length} label="From your other computers">
           <ul className="artifact-library__grid artifact-library__grid--grouped">
             {synced.map((entry) => (
               <SyncedArtifactCard
@@ -580,7 +588,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
               />
             ))}
           </ul>
-        </SurfaceSection>
+        </PageSection>
       )}
 
       {/* A search or filter with no match keeps the header, the search and the
@@ -632,14 +640,13 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                   <OctantButton
                     onClick={() => props.onFiltersChange({ tab: "all", query: "" })}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     View all artifacts
                   </OctantButton>
                 ),
               }
             : {})}
-          icon={<Layers size={24} />}
           detail={
             filters.tab === "shared"
               ? "Artifacts you share will appear here."
@@ -661,6 +668,8 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
 
 interface EntryActions {
   readonly observedAt: string;
+  /** The list's columns, one set for every group so they stand under each other. */
+  readonly columns: ArtifactColumns;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
   readonly onExport?: (entry: ArtifactLibraryEntry) => void;
   readonly onSync?: (canvasId: CanvasId) => void;
@@ -675,19 +684,22 @@ function ArtifactEntries(
     readonly className: string;
     readonly entries: ReadonlyArray<ArtifactLibraryEntry>;
     readonly view: LibraryViewMode;
+    readonly withoutProject?: boolean;
   },
 ) {
-  const { className, entries, view, ...actions } = props;
+  const { className, columns, entries, view, ...actions } = props;
   if (view === "list") {
     return (
-      <div className="artifact-table">
-        <ArtifactTableHead />
-        <ul className="surface-table__rows">
-          {entries.map((entry) => (
-            <ArtifactTableRow entry={entry} key={String(entry.canvasId)} {...actions} />
-          ))}
-        </ul>
-      </div>
+      <ul className="page-list artifact-list">
+        {entries.map((entry) => (
+          <ArtifactTableRow
+            columns={columns}
+            entry={entry}
+            key={String(entry.canvasId)}
+            {...actions}
+          />
+        ))}
+      </ul>
     );
   }
   return (
@@ -720,14 +732,15 @@ function GroupedArtifacts(
       {[...grouped.entries()]
         .sort((left, right) => left[0].localeCompare(right[0], "en-US"))
         .map(([label, groupEntries]) => (
-          <SurfaceSection key={label} label={label}>
+          <PageSection count={groupEntries.length} key={label} label={label}>
             <ArtifactEntries
               className="artifact-library__grid artifact-library__grid--grouped"
               entries={groupEntries}
+              withoutProject
               view={view}
               {...actions}
             />
-          </SurfaceSection>
+          </PageSection>
         ))}
     </div>
   );
@@ -764,24 +777,24 @@ function ArtifactsByTag(
       {[...sections.entries()]
         .sort((left, right) => left[0].localeCompare(right[0], "en-US"))
         .map(([label, sectionEntries]) => (
-          <SurfaceSection key={label} label={label}>
+          <PageSection count={sectionEntries.length} key={label} label={label}>
             <ArtifactEntries
               className="artifact-library__grid artifact-library__grid--grouped"
               entries={sectionEntries}
               view={view}
               {...actions}
             />
-          </SurfaceSection>
+          </PageSection>
         ))}
       {untagged.length === 0 ? null : (
-        <SurfaceSection label={NO_TAG}>
+        <PageSection count={untagged.length} label={NO_TAG}>
           <ArtifactEntries
             className="artifact-library__grid artifact-library__grid--grouped"
             entries={untagged}
             view={view}
             {...actions}
           />
-        </SurfaceSection>
+        </PageSection>
       )}
     </div>
   );
@@ -797,15 +810,17 @@ function MediaArtifactCard(props: {
   readonly onTagRemove?: (target: MediaArtifactTagTarget, tag: string) => void;
 }) {
   return (
-    <li className="artifact-card artifact-card--canvas" data-media-kind={props.kind}>
-      <span className="artifact-card__preview">
+    <li className="artifact-card" data-media-kind={props.kind}>
+      <span aria-hidden="true" className="artifact-card__picture">
         <CanvasMiniature blocks={KIND_BLOCKS[props.kind]} />
       </span>
-      <span className="artifact-card__body artifact-card__body--media">
-        <strong className="artifact-card__title">{props.title}</strong>
-        <span className="artifact-card__meta">
-          {props.meta} · {props.kind === "image" ? "Image" : "Video"}
+      <span className="artifact-card__line">
+        <span className="artifact-card__title" title={props.title}>
+          {props.title}
         </span>
+      </span>
+      <span className="oct-meta artifact-card__meta">
+        {props.kind === "image" ? "Image" : "Video"} · {props.meta}
       </span>
       <ArtifactTags
         {...(props.onTagAdd === undefined

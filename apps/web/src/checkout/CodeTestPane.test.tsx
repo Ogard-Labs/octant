@@ -602,6 +602,50 @@ describe("CodeTestPane", () => {
     expect(screen.getByText(/Added to your message/)).toBeVisible();
   });
 
+  it("cuts long values and opens the output at the failure for the rest", async () => {
+    const long = "b".repeat(400);
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    render(
+      <CodeTestPane
+        client={checkoutThreadClient({
+          evidence: [
+            " ✓ src/round.test.ts (6 tests) 14ms",
+            " FAIL  src/total.test.ts > total > rounds once",
+            `Expected: "${long}1"`,
+            `Received: "${long}2"`,
+            "      Tests  1 failed | 6 passed (7)",
+          ].join("\n"),
+        })}
+        createOperationId={() => ids.operation as never}
+        createTestRunId={() => ids.testRun as never}
+        definitions={[testDefinition]}
+        executionPolicy="full-access"
+        result={
+          {
+            kind: "repository-test-state",
+            operationId: ids.operation,
+            testRunId: ids.testRun,
+            state: "completed",
+            verdict: "failed",
+            evidence: evidence(false),
+            concerns: [],
+          } as never
+        }
+        scope={scope}
+      />,
+    );
+
+    const failed = await screen.findByRole("region", { name: "Failed" });
+    expect(failed).toHaveTextContent(/Expected …b+1"/);
+    expect(failed).not.toHaveTextContent(long);
+    fireEvent.click(screen.getByRole("button", { name: "See all in Output" }));
+    expect(screen.getByRole("button", { name: "Output" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Output" })).toHaveTextContent(`${long}1`);
+    expect(scrolled.mock.contexts[0]).toHaveTextContent(/^FAIL src\/total\.test\.ts/);
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  });
+
   it.each([
     { state: "completed", verdict: "failed", title: "Failed, 2 passed", says: /Tests failed/ },
     { state: "completed", verdict: "cancelled", title: "Cancelled, 2 passed", says: /cancelled/ },

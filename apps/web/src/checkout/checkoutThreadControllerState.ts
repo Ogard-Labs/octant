@@ -428,8 +428,9 @@ export function conversationFallback(
       return "The provider turn was interrupted.";
     case "failed":
       return "The provider turn failed.";
+    // No words yet: the turn's own line says that it works or what it waits for.
     case "incomplete":
-      return "Working…";
+      return "";
     case "completed":
       return "The provider turn finished without a visible reply.";
   }

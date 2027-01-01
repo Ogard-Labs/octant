@@ -116,7 +116,9 @@ public class OctantPushModule: Module {
         if #available(iOS 16.2, *) {
           for activity in Activity<AgentActivityAttributes>.activities {
             let state = activity.activityState
-            guard state == .active || state == .stale, let token = activity.pushToken else {
+            guard state == .active || state == .stale,
+              LiveStatusHosts.follows(activity.attributes.hostId), let token = activity.pushToken
+            else {
               continue
             }
             tokens[activity.attributes.hostId] = token.map { String(format: "%02x", $0) }.joined()
@@ -179,39 +181,47 @@ public class OctantPushModule: Module {
     AsyncFunction("updateLiveStatus") { (hostId: String, payloadJson: String) async -> Bool in
       #if canImport(ActivityKit)
         guard #available(iOS 16.2, *),
+          LiveStatusHosts.follows(hostId),
           let data = payloadJson.data(using: .utf8),
-          let props = try? JSONDecoder().decode(LiveStatusProps.self, from: data)
+          let props = try? JSONDecoder().decode(LiveStatusProps.self, from: data),
+          props.hostId == hostId
         else { return false }
 
         let state = AgentActivityAttributes.ContentState(name: "AgentActivity", props: props)
         let staleDate = WidgetSnapshotStore.parseISO(props.staleAt)
         let content = ActivityContent(state: state, staleDate: staleDate)
 
+        let activity: Activity<AgentActivityAttributes>
         if let existing = Activity<AgentActivityAttributes>.activities.first(where: {
           $0.attributes.hostId == hostId
             && ($0.activityState == .active || $0.activityState == .stale)
         }) {
           await existing.update(content)
-          self.watchActivityToken(hostId: hostId, activity: existing)
-          return true
+          activity = existing
+        } else {
+          // Rested work alone starts no card, as on the computer: one the
+          // computer ended, or the person swiped away, does not come back for it.
+          guard props.counts.working > 0 || props.counts.needsYou > 0 else { return false }
+          guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+          let attributes = AgentActivityAttributes(hostId: hostId)
+          do {
+            activity = try Activity<AgentActivityAttributes>.request(
+              attributes: attributes,
+              content: content,
+              pushType: .token
+            )
+          } catch {
+            return false
+          }
         }
 
-        // Rested work alone starts no card, as on the computer: one the
-        // computer ended, or the person swiped away, does not come back for it.
-        guard props.counts.working > 0 || props.counts.needsYou > 0 else { return false }
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
-        let attributes = AgentActivityAttributes(hostId: hostId)
-        do {
-          let activity = try Activity<AgentActivityAttributes>.request(
-            attributes: attributes,
-            content: content,
-            pushType: .token
-          )
-          self.watchActivityToken(hostId: hostId, activity: activity)
-          return true
-        } catch {
+        // The person may have turned this computer off while ActivityKit worked.
+        guard LiveStatusHosts.follows(hostId) else {
+          await activity.end(nil, dismissalPolicy: .immediate)
           return false
         }
+        self.watchActivityToken(hostId: hostId, activity: activity)
+        return true
       #else
         return false
       #endif
@@ -322,6 +332,7 @@ public class OctantPushModule: Module {
       guard tokenWatchTasks[hostId] == nil else { return }
       tokenWatchTasks[hostId] = Task { [weak self] in
         for await tokenData in activity.pushTokenUpdates {
+          guard LiveStatusHosts.follows(hostId) else { break }
           let hex = tokenData.map { String(format: "%02x", $0) }.joined()
           self?.sendEvent("onLiveStatusPushToken", ["hostId": hostId, "token": hex])
         }

@@ -237,7 +237,7 @@ export function ProjectActionRunDialog(props: {
         </>
       )}
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Close
         </OctantButton>
         {terminalId === undefined ? (
@@ -254,7 +254,7 @@ export function ProjectActionRunDialog(props: {
               disabled={busy || run?.terminal.state !== "running"}
               onClick={() => void stop()}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Stop action
             </OctantButton>

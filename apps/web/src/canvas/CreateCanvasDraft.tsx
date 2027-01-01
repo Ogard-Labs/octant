@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import type {
   CanvasCreateRequest,
@@ -166,7 +167,7 @@ export function CreateCanvasDraft({
         <div data-testid="receipt-canvas-id">{String(receipt.canvasId)}</div>
         <div data-testid="receipt-status">{receipt.outcome}</div>
         {fillOutcome === null ? null : (
-          <p className="canvas-start-from__note" role="status">
+          <p className="artifact-panel__note" role="status">
             {fillOutcome === "asked"
               ? "Asked this thread's agent to fill it in."
               : "The artifact is ready, but the agent could not be asked. Ask in the thread."}
@@ -178,7 +179,8 @@ export function CreateCanvasDraft({
 
   return (
     <form
-      className="canvas-revise-form"
+      className="artifact-panel canvas-create-form"
+      data-dialog-body="true"
       data-testid="canvas-create-form"
       noValidate
       onSubmit={(e) => {
@@ -187,26 +189,29 @@ export function CreateCanvasDraft({
       }}
     >
       <CanvasStartChooser onChange={setStartFrom} sources={sources} value={startFrom} />
-      <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
-        Title
-      </label>
-      <OctantInput
-        data-testid="title-input"
-        id={`${fieldId}-title`}
-        placeholder={recipe?.title ?? quickStart?.untitled ?? libraryTemplate?.title ?? "Untitled"}
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
+      <div className="artifact-fields">
+        <ArtifactField htmlFor={`${fieldId}-title`} label="Title">
+          <OctantInput
+            data-testid="title-input"
+            id={`${fieldId}-title`}
+            placeholder={
+              recipe?.title ?? quickStart?.untitled ?? libraryTemplate?.title ?? "Untitled"
+            }
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </ArtifactField>
+      </div>
       {/* What follows Title changes with the choice; the dialog holds room for
           the tallest, so choosing a template does not resize it. */}
-      <div className="canvas-create__details">
+      <div className="canvas-create-form__details">
         {quickStart !== undefined ? (
-          <p className="canvas-start-from__note">
+          <p className="artifact-panel__note">
             Opens at once, ready to edit by hand or to hand to the thread's agent.
           </p>
         ) : libraryTemplate !== undefined ? (
           <>
-            <p className="canvas-start-from__note">{libraryTemplateNote(libraryTemplate)}</p>
+            <p className="artifact-panel__note">{libraryTemplateNote(libraryTemplate)}</p>
             {onRemoveLibraryTemplate === undefined ? null : (
               <span>
                 <OctantButton
@@ -224,12 +229,12 @@ export function CreateCanvasDraft({
             )}
           </>
         ) : onAskAgentToFill === undefined ? (
-          <p className="canvas-start-from__note">
+          <p className="artifact-panel__note">
             Opens with the recipe's sections, each marked with what belongs there.
           </p>
         ) : (
           <>
-            <label className="canvas-start-from__ask">
+            <label className="artifact-tick">
               <OctantCheckbox
                 checked={askAgent}
                 onChange={(event) => setAskAgent(event.target.checked)}
@@ -245,7 +250,7 @@ export function CreateCanvasDraft({
                 onChange={(e) => setNotes(e.target.value)}
               />
             ) : (
-              <p className="canvas-start-from__note">
+              <p className="artifact-panel__note">
                 Opens with the recipe's sections, each marked with what belongs there.
               </p>
             )}
@@ -257,12 +262,9 @@ export function CreateCanvasDraft({
           {denial}
         </div>
       ) : null}
-      <OctantDialogFooter
-        className="canvas-create__actions"
-        {...(leadingAction === undefined ? {} : { leading: leadingAction })}
-      >
+      <OctantDialogFooter {...(leadingAction === undefined ? {} : { leading: leadingAction })}>
         {onCancel === undefined ? null : (
-          <OctantButton onClick={onCancel} type="button" variant="outline">
+          <OctantButton onClick={onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
         )}

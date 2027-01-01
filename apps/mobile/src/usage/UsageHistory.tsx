@@ -21,6 +21,7 @@ import {
   type UsageHistoryRange,
 } from "@octant/domain/usage-history-presentation";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { EmptyPlace } from "../ui/EmptyPlace";
@@ -77,7 +78,7 @@ export function UsageHistory(props: {
   if (host === undefined) {
     return (
       <View testID="mobile-usage-history-no-computer">
-        <EmptyPlace icon="speedometer-outline" text={COPY.noComputer} />
+        <EmptyPlace text={COPY.noComputer} />
       </View>
     );
   }
@@ -336,7 +337,6 @@ function Overview(props: {
               label={COPY.chartWholePeriod}
               onPress={() => setSelectedDay(undefined)}
               testID="mobile-usage-history-whole-period"
-              tonal
             />
           )}
         </View>
@@ -415,7 +415,7 @@ function Overview(props: {
               : `${row.name}, ${row.value}`
           }
           key={row.key}
-          style={[styles.provider, { borderTopColor: colors.hairline }]}
+          style={[styles.provider, { borderTopColor: colors.edge }]}
           testID={`mobile-usage-history-provider-${row.key}`}
         >
           <View style={[styles.swatch, { backgroundColor: series.get(row.key) }]} />
@@ -619,7 +619,7 @@ function Coverage(props: { readonly data: LocalUsageHistoryResponse }) {
     ),
   );
   const row = (key: string, name: string, status: string, detail: string): ReactNode => (
-    <View key={key} style={[styles.source, { borderBottomColor: colors.hairline }]}>
+    <View key={key} style={[styles.source, { borderBottomColor: colors.edge }]}>
       <View style={styles.sourceHead}>
         <Text style={[styles.providerName, { color: colors.textPrimary }]}>{name}</Text>
         <Text style={[styles.detail, { color: colors.textSecondary }]}>{status}</Text>
@@ -653,7 +653,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     paddingHorizontal: space.md,
     paddingBottom: space.md,
@@ -663,7 +663,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.sm,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     paddingHorizontal: space.xl,
     paddingBottom: space.md,
@@ -671,7 +671,7 @@ const styles = StyleSheet.create({
   statusText: { ...typography.detail, flexShrink: 1 },
   statusAction: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     alignItems: "flex-start",
     paddingHorizontal: space.md,

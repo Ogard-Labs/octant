@@ -18,7 +18,8 @@ const project = { id: projectId, type: "code", name: "Notes", lifecycle: "active
 const model = {
   providerInstanceId: decodeProviderInstanceId("11111111-1111-4111-8111-111111111111"),
   modelId: decodeProviderModelId("local-model"),
-  label: "Local model",
+  name: "Local model",
+  provider: { name: "Ollama", driverKind: "ollama" as const },
 };
 const handoff = { mode: "code", project, model } satisfies FirstRunCapabilityChecksProps["handoff"];
 const capabilities = {

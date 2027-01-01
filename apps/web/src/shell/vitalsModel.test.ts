@@ -6,7 +6,6 @@ import {
   formatRate,
   historySpanLabel,
   rateCeiling,
-  sparklinePoints,
   VITALS_HISTORY_LIMIT,
 } from "./vitalsModel";
 
@@ -73,14 +72,5 @@ describe("vitals history", () => {
     expect(historySpanLabel("2026-11-09T12:00:00.000Z", "2026-11-09T12:04:55.000Z")).toBe(
       "5 min ago",
     );
-  });
-
-  it("draws the newest sample at the right edge and the maximum at the top", () => {
-    expect(sparklinePoints([100], 100, 59, 10)).toBe("59.0,0.0");
-    expect(sparklinePoints([], 100, 59, 10)).toBe("");
-  });
-
-  it("spreads a short history across the whole width instead of a stub at its end", () => {
-    expect(sparklinePoints([0, 100], 100, 240, 20)).toBe("0.0,20.0 240.0,0.0");
   });
 });

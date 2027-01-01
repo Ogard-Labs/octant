@@ -11,21 +11,31 @@ import {
   type ThemeSettings,
   type ThemeStyle,
 } from "@octant/contracts/theme";
+import { resolveAppBackground } from "@octant/domain/theme-policy";
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
+import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { offerUndo } from "../app/threadRestUndoStore";
 import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import type { GlassArea } from "../settings/GlassSettings";
 import type { ThemeController } from "./useThemeController";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "../settings/primitives";
 import { SliderField } from "../settings/SliderField";
+import { Check } from "../ui/icons";
+import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
 import { FontFamilyPicker } from "./FontFamilyPicker";
+import { glassCoat, glassGround, useAskedContrast } from "./ThemeSettingsProvider";
+import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import "../settings/settings-json-block.css";
 import {
   ACCENT_SWATCHES,
@@ -65,6 +75,36 @@ function accentSentence(shown: AccentSwatchId | "custom"): string {
   return `${label ?? "A custom color"} replaces your theme's own accent color.`;
 }
 
+/**
+ * Puts the look, the scenery and the fonts back to how Octant starts. The window
+ * holds the whole theme, so a reset is taken back, not asked about.
+ */
+export function ResetTheme(props: { readonly controller: ThemeController }) {
+  const { controller } = props;
+  const reset = () => {
+    const before = controller.draft;
+    controller.reset();
+    if (before === undefined || JSON.stringify(before) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
+      return;
+    }
+    offerUndo({
+      title: "Theme reset",
+      detail: "The look, the scenery and the fonts are back to how Octant starts.",
+      undo: () => void controller.applyPatch(before),
+    });
+  };
+  return (
+    <OctantButton
+      disabled={controller.draft === undefined}
+      onClick={reset}
+      type="button"
+      variant="secondary"
+    >
+      Reset theme
+    </OctantButton>
+  );
+}
+
 export function ThemeAppearanceEditor(props: {
   /**
    * Which page's half of the theme this draws. Appearance takes the look
@@ -76,12 +116,12 @@ export function ThemeAppearanceEditor(props: {
   readonly effectivePlugins?: ReadonlyMap<FirstPartyPluginComponentId, boolean>;
   /** The control a Settings deep link or search result landed on. */
   readonly focusedSetting?: string;
-  /**
-   * Sections the page places among the theme's own: the window's glass and the
-   * background after the colour scheme on Appearance, reading after typography
-   * on Text.
-   */
-  readonly afterScheme?: ReactNode;
+  /** What Appearance places among the theme's own: the scenery, and the rows for the glass. */
+  readonly scenery?: ReactNode;
+  readonly glass?: ReactNode;
+  /** What of the window is glass now, for the small windows that show each theme. */
+  readonly glassArea?: GlassArea;
+  /** Reading, after typography on Text. */
   readonly afterTypography?: ReactNode;
   /** The host's photo library; an imported theme's photo that is not in it is left out. */
   readonly photoLibrary?: BackgroundImageLibrary | undefined;
@@ -112,24 +152,9 @@ export function ThemeAppearanceEditor(props: {
   const look = props.part === "look";
   const [allAccents, setAllAccents] = useState(false);
   const paletteId = useId();
-  // The window holds the whole theme, so a reset is taken back, not asked about.
-  const resetTheme = () => {
-    const before = draft;
-    theme.reset();
-    if (before === undefined || JSON.stringify(before) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
-      return;
-    }
-    offerUndo({
-      title: "Theme reset",
-      detail: "The look, the background and the fonts are back to how Octant starts.",
-      undo: () => void theme.applyPatch(before),
-    });
-  };
   if (draft === undefined) {
-    // The page's own sections do not wait on the theme: glass and reading are
-    // shell settings, and they stayed reachable while the theme loaded before
-    // they were placed between its sections. A read that failed says so and is
-    // not still loading.
+    // Glass and reading are shell settings, so they do not wait on the theme. A
+    // read that failed says so and is not still loading.
     return (
       <>
         {theme.error !== undefined ? (
@@ -141,7 +166,13 @@ export function ThemeAppearanceEditor(props: {
             {look ? "Loading Appearance settings…" : "Loading Text settings…"}
           </SettingsState>
         )}
-        {look ? props.afterScheme : props.afterTypography}
+        {!look ? (
+          props.afterTypography
+        ) : props.glass === undefined ? null : (
+          <SettingsSection title="Glass">
+            <div className="setgroup">{props.glass}</div>
+          </SettingsSection>
+        )}
       </>
     );
   }
@@ -199,6 +230,7 @@ export function ThemeAppearanceEditor(props: {
             className="settings-theme-editor__scheme-section"
             id="settings-color-scheme"
             title="Theme"
+            titleHidden
           >
             <div className="setgroup">
               <SettingRow
@@ -210,10 +242,23 @@ export function ThemeAppearanceEditor(props: {
               >
                 <ThemeTiles
                   draft={draft}
+                  glass={props.glassArea ?? "off"}
                   onChoose={(mode) => void theme.applyPatch({ mode })}
-                  systemPrefersDark={systemPrefersDark}
+                  photoFetcher={props.photoLibrary?.fetch}
                 />
               </SettingRow>
+            </div>
+          </SettingsSection>
+          {props.scenery}
+          {/* One group with the rows over it: what is left of the look, in the
+              order a person meets it. */}
+          <SettingsSection
+            className="settings-theme-editor__look"
+            title="Glass, accent and density"
+            titleHidden
+          >
+            <div className="setgroup">
+              {props.glass}
               <SettingRow
                 description={accentSentence(shownAccent)}
                 focused={focusedSetting === "appearance.scheme.accent"}
@@ -279,6 +324,54 @@ export function ThemeAppearanceEditor(props: {
                   </div>
                 </div>
               </SettingRow>
+              <SettingRow
+                atDefault={shownDensity === "comfortable"}
+                defaultValue="Comfortable"
+                focused={focusedSetting === "appearance.density"}
+                label="Density"
+                scope="app"
+                settingId="appearance.density"
+              >
+                <OctantToggleGroup<ThemeDensity>
+                  aria-label="Density"
+                  onValueChange={(value) => {
+                    const selected = value[0];
+                    if (selected === undefined || selected === shownDensity) return;
+                    void theme.applyPatch({ density: selected });
+                  }}
+                  value={[shownDensity]}
+                >
+                  <OctantToggleGroupItem value="compact">Compact</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="comfortable">Comfortable</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="spacious">Spacious</OctantToggleGroupItem>
+                </OctantToggleGroup>
+              </SettingRow>
+              <SettingRow
+                atDefault={shownDepth === "flat"}
+                defaultValue="Flat"
+                description="How much cards stand out from the page; they stay flat while contrast is increased."
+                focused={focusedSetting === "appearance.depth"}
+                label="Depth"
+                scope="app"
+                settingId="appearance.depth"
+              >
+                <OctantToggleGroup<ThemeDepth>
+                  aria-label="Depth"
+                  onValueChange={([depth]) => {
+                    if (depth !== undefined && depth !== shownDepth)
+                      void theme.applyPatch({ depth });
+                  }}
+                  value={[shownDepth]}
+                >
+                  <OctantToggleGroupItem value="flat">Flat</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="subtle">Subtle</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="raised">Raised</OctantToggleGroupItem>
+                </OctantToggleGroup>
+              </SettingRow>
+            </div>
+          </SettingsSection>
+          <SettingsSection id="settings-colors" title="Colors">
+            <div className="setgroup">
               <SettingRow
                 label="Light preset"
                 scope="app"
@@ -380,50 +473,6 @@ export function ThemeAppearanceEditor(props: {
                 </SettingRow>
               )}
               <SettingRow
-                atDefault={shownDensity === "comfortable"}
-                defaultValue="Comfortable"
-                focused={focusedSetting === "appearance.density"}
-                label="Density"
-                scope="app"
-                settingId="appearance.density"
-              >
-                <OctantToggleGroup<ThemeDensity>
-                  aria-label="Density"
-                  onValueChange={(value) => {
-                    const selected = value[0];
-                    if (selected === undefined || selected === shownDensity) return;
-                    void theme.applyPatch({ density: selected });
-                  }}
-                  value={[shownDensity]}
-                >
-                  <OctantToggleGroupItem value="compact">Compact</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="comfortable">Comfortable</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="spacious">Spacious</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </SettingRow>
-              <SettingRow
-                atDefault={shownDepth === "flat"}
-                defaultValue="Flat"
-                description="How much cards stand out from the page; they stay flat while contrast is increased."
-                focused={focusedSetting === "appearance.depth"}
-                label="Depth"
-                scope="app"
-                settingId="appearance.depth"
-              >
-                <OctantToggleGroup<ThemeDepth>
-                  aria-label="Depth"
-                  onValueChange={([depth]) => {
-                    if (depth !== undefined && depth !== shownDepth)
-                      void theme.applyPatch({ depth });
-                  }}
-                  value={[shownDepth]}
-                >
-                  <OctantToggleGroupItem value="flat">Flat</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="subtle">Subtle</OctantToggleGroupItem>
-                  <OctantToggleGroupItem value="raised">Raised</OctantToggleGroupItem>
-                </OctantToggleGroup>
-              </SettingRow>
-              <SettingRow
                 description="Mono softens accents while preserving status and diff colors."
                 focused={focusedSetting === "appearance.scheme.style"}
                 label="Style"
@@ -443,22 +492,19 @@ export function ThemeAppearanceEditor(props: {
                   <OctantToggleGroupItem value="mono">Mono</OctantToggleGroupItem>
                 </OctantToggleGroup>
               </SettingRow>
-              {/* The theme's own last row, not a page action: in the header it
-                  sat beside the title as if it reset the whole page. */}
-              <SettingRow
-                description="Puts the color scheme, background and fonts back to how Octant starts."
-                focused={focusedSetting === "reset-appearance"}
-                label="Reset theme"
-                scope="app"
-                settingId="reset-appearance"
+              <SettingsFold
+                defaultOpen={focusedSetting === "appearance.theme-import-export"}
+                state="Copy this theme as text, or paste one to use it here."
+                title="Theme file"
               >
-                <OctantButton onClick={resetTheme} size="sm" type="button" variant="secondary">
-                  Reset theme
-                </OctantButton>
-              </SettingRow>
+                <ThemeTransfer
+                  controller={theme}
+                  focused={focusedSetting === "appearance.theme-import-export"}
+                  photoLibrary={props.photoLibrary}
+                />
+              </SettingsFold>
             </div>
           </SettingsSection>
-          {props.afterScheme}
           <SettingsSection
             className="settings-theme-editor__accessibility"
             id="settings-accessibility"
@@ -501,25 +547,6 @@ export function ThemeAppearanceEditor(props: {
                   onCheckedChange={(value) => void theme.applyPatch({ reducedTransparency: value })}
                 />
               </SettingRow>
-            </div>
-          </SettingsSection>
-          {/* The Settings fold, a row of its group like its neighbours; what
-            it is for is the section's line, not a second line on its row. */}
-          <SettingsSection
-            description="Copy this theme as text, or paste one to use it here."
-            title="Import or export theme"
-          >
-            <div className="setgroup">
-              <SettingsFold
-                defaultOpen={focusedSetting === "appearance.theme-import-export"}
-                title="Theme file"
-              >
-                <ThemeTransfer
-                  controller={theme}
-                  focused={focusedSetting === "appearance.theme-import-export"}
-                  photoLibrary={props.photoLibrary}
-                />
-              </SettingsFold>
             </div>
           </SettingsSection>
         </>
@@ -611,17 +638,15 @@ function runsOnMac(): boolean {
 
 const DEFAULT_CUSTOM_SEEDS: Readonly<Record<"light" | "dark", ThemeCustomSeeds>> = {
   light: {
-    ground: decodeThemeHexColor("#f8f9fb"),
-    ink: decodeThemeHexColor("#16181d"),
-    accent: decodeThemeHexColor("#4656e0"),
+    ground: decodeThemeHexColor("#fbf9f5"),
+    ink: decodeThemeHexColor("#1c1b18"),
+    accent: decodeThemeHexColor("#1f1e1b"),
     contrast: "standard",
   },
   dark: {
-    ground: decodeThemeHexColor("#111216"),
-    ink: decodeThemeHexColor("#eceef1"),
-    // Custom uses the accent seed for both `accent` and `accent-text`, so the
-    // dark seed is the lighter indigo, which reads as text at 4.5:1.
-    accent: decodeThemeHexColor("#7d8aff"),
+    ground: decodeThemeHexColor("#101114"),
+    ink: decodeThemeHexColor("#f4f3f0"),
+    accent: decodeThemeHexColor("#f1f0ec"),
     contrast: "standard",
   },
 };
@@ -1014,44 +1039,59 @@ function ThemeTransfer(props: {
   );
 }
 
-import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantFieldError } from "../ui/base/OctantField";
-import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { useMediaQueryMatches } from "./useMediaQueryMatches";
-
 const THEME_TILES = [
-  { mode: "dark", label: "Dark", draws: ["dark"] },
+  { mode: "system", label: "System", draws: ["light", "dark"] },
   { mode: "light", label: "Light", draws: ["light"] },
-  { mode: "system", label: "System", draws: ["dark", "light"] },
+  { mode: "dark", label: "Dark", draws: ["dark"] },
 ] as const satisfies ReadonlyArray<{
   mode: ThemeSettings["mode"];
   label: string;
   draws: ReadonlyArray<"light" | "dark">;
 }>;
 
+const NO_PHOTO: BackgroundImageFetcher = () =>
+  Promise.reject(new Error("No photo library is available."));
+
+/** The lines of text a small window shows, as shares of their column. */
+const SIDEBAR_LINES = [75, 55, 85, 65, 75];
+const PAGE_LINES = [58, 81, 70, 47];
+
 /**
- * The window in each theme, in the colours that theme's own preset paints:
- * the rail, the sidebar, the page and a composer. System is both, parted.
+ * The window in each theme, small, in the colours that theme's own preset
+ * paints, with the scenery behind it and as much glass as the window has.
+ * System is both, side by side.
  */
 function ThemeTiles(props: {
   readonly draft: ThemeSettings;
-  readonly systemPrefersDark: boolean;
+  readonly glass: GlassArea;
+  readonly photoFetcher: BackgroundImageFetcher | undefined;
   readonly onChoose: (mode: ThemeSettings["mode"]) => void;
 }) {
-  const { draft, systemPrefersDark } = props;
+  const { draft, glass } = props;
   const painted = useMemo(() => {
     const paint = (mode: "light" | "dark") => {
       const tokens = resolveEffectiveTokens({ ...draft, mode }, mode === "dark");
+      const coat = glassGround(
+        mode,
+        glassCoat(mode, draft.glassTint).subtle,
+        draft.glassTint !== undefined,
+      );
       return {
+        colorScheme: mode,
+        "--octant-text-primary": tokens.painted["text-strong"],
+        "--octant-app-background": tokens.painted["app-background"],
+        "--octant-accent": tokens.painted.accent,
+        "--octant-warning-text": tokens.painted["warning-text"],
         "--swatch-sidebar": tokens.painted.sidebar,
         "--swatch-page": tokens.surfaces.base,
-        "--swatch-card": tokens.painted.control,
-        "--swatch-edge": tokens.painted.border,
+        "--swatch-coat": `${String(coat)}%`,
       } as CSSProperties;
     };
     return { dark: paint("dark"), light: paint("light") };
   }, [draft]);
+  // One still frame of it: a picture of the window, not the window.
+  const asked = useAskedContrast(draft);
+  const scenery = useMemo(() => resolveAppBackground(asked, true), [asked]);
   return (
     <OctantRadioGroup
       aria-label="Theme mode"
@@ -1070,26 +1110,50 @@ function ThemeTiles(props: {
           value={mode}
           variant="bare"
         >
-          <span aria-hidden="true" className="settings-ground-tile__page settings-theme-tile">
+          <span
+            aria-hidden="true"
+            className="settings-ground-tile__page settings-theme-tile"
+            data-glass={glass}
+            data-ground={scenery.kind === "none" ? "none" : scenery.scope}
+          >
             {draws.map((scheme) => (
-              <span className="settings-theme-tile__window" key={scheme} style={painted[scheme]}>
-                <span className="settings-theme-tile__rail" />
-                <span className="settings-theme-tile__sidebar" />
-                <span className="settings-theme-tile__composer" />
+              <span
+                className="settings-theme-tile__half"
+                data-octant-ground-sample
+                data-scheme={scheme}
+                key={scheme}
+                style={painted[scheme]}
+              >
+                <AppBackdrop
+                  fetcher={props.photoFetcher ?? NO_PHOTO}
+                  placement="sample"
+                  resolved={scenery}
+                  scheme={scheme}
+                />
+                <span className="settings-theme-tile__window">
+                  <SmallLines className="settings-theme-tile__sidebar" widths={SIDEBAR_LINES} />
+                  <SmallLines className="settings-theme-tile__page" widths={PAGE_LINES} />
+                </span>
               </span>
             ))}
           </span>
           <span aria-hidden="true" className="settings-ground-tile__label">
+            {draft.mode === mode ? <Check size={12} /> : null}
             {label}
-            {mode === "system" ? (
-              <span className="settings-ground-tile__now">
-                {systemPrefersDark ? ", dark now" : ", light now"}
-              </span>
-            ) : null}
           </span>
         </OctantRadioGroupItem>
       ))}
     </OctantRadioGroup>
+  );
+}
+
+function SmallLines(props: { readonly className: string; readonly widths: ReadonlyArray<number> }) {
+  return (
+    <span className={props.className}>
+      {props.widths.map((width, line) => (
+        <span key={line} style={{ width: `${String(width)}%` }} />
+      ))}
+    </span>
   );
 }
 

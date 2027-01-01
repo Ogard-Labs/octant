@@ -43,3 +43,13 @@ export function OctantKbd({
     </kbd>
   );
 }
+
+/** The Enter key as its sign, the same everywhere, with its name for a screen reader. */
+export function OctantEnterKey() {
+  return (
+    <OctantKbd>
+      <span aria-hidden="true">↵</span>
+      <span className="sr-only">Enter</span>
+    </OctantKbd>
+  );
+}

@@ -13,6 +13,7 @@ export const ZEN_BUILTIN_BACKGROUND_IDS = [
   "weathered-ash-planks",
   "near-black-oak-planks",
   "warm-walnut-planks",
+  "signal",
   "perspective-dot-plane",
   "perspective-dot-plane-light",
   "waving-dot-field",

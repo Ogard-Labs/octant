@@ -39,8 +39,10 @@ Every child appears in the Agents surface, where the person can watch, stop,
 or resume it, and `cancel` is the agent's way to stop one it started. Only the
 thread's agent starts a child, with one exception: the person's click on an
 open side-task offer of that thread starts one agent
-([below](#a-side-task-the-person-starts)). The parent-child hierarchy is the
-only subagent surface. Cancelling a child tree goes leaves-up and completes only
+([below](#a-side-task-the-person-starts)). A thread's agents are shown
+under the thread that started them. A
+coordinator's workers are threads, and [their graph](coordinator-threads.md#live-worker-dependency-graph)
+shows them. Cancelling a child tree goes leaves-up and completes only
 once each process is confirmed stopped; an ambiguous outcome becomes waiting,
 failed, or interrupted, never completed.
 
@@ -130,9 +132,10 @@ substitute. Status is the provider's last report, not proof of a live process.
 Replay is idempotent; conflicting reported identities become unknown, and missing
 or circular child lineage is excluded. Each source retains at most 16 observed
 children and eight history entries per child, with explicit partial/truncated
-history. Parent reads include at most 64 observations. No current in-tree adapter
-advertises native-child observation support: their existing child-disable and
-provenance gates remain in force. SDK fixture coverage does not establish
+history. Parent reads include at most 64 observations. Claude Code, Codex, OpenCode and
+Mistral Vibe report their own agents this way ([Child run authority](#child-run-authority)).
+Their adapters leave the `nativeChildAgents` capability unset, and their
+child-disable and provenance gates remain in force. SDK fixture coverage does not establish
 real-provider native-child acceptance.
 
 Child result packets retain at most 16 generations, including the current
@@ -175,8 +178,10 @@ frame, and a parent purge removes all generations' text and evidence. Nested
 observations retain the authorized root thread and identify their managed parent
 separately. Result reads do not consume or acknowledge delivery.
 
-When linked threads have Code outcomes, **Outcomes** compares the attempts
-without ranking them. The host reads each branch against its confirmed
+A parallel review stands in the conversation that started it, as one card named
+**Parallel review** that says how many of its threads have started. Each thread
+has one row, and its name opens it. When linked threads have Code outcomes,
+**Outcomes** compares the attempts without ranking them. The host reads each branch against its confirmed
 delivery base, remote-tracking ref first. Label each path as committed,
 uncommitted or both. Count it once per attempt, including when the worktree
 has further edits to a committed file. Mark paths shared across attempts
@@ -216,9 +221,9 @@ clamped: a helper never keeps Full access after the person lowered the thread
 mid-turn. A parent's grant never lends its kept approvals (`project-default`):
 a helper keeps answers for its own session only, so a thread at Full access can
 start one. Under Strict a Work parent's helpers
-stay approval-gated with no shell, Git or network. Every answer
+stay approval-gated with no shell, Git or network. An answer
 to a helper's request covers that one action, a person's as a reviewer's
-(maintainer decision, 2026-12-29, replacing the one of 2026-11-25); a debug
+(maintainer decision, 2026-12-29), unless its card says that it covers more: a debug
 session's covers that session, and wider access for Codex lasts until its turn
 ends, as their cards say. Outside Strict, while the host's How long approvals
 last is Up to the whole session, whatever the parent thread keeps itself, the
@@ -437,8 +442,8 @@ detail "Steered into the parent's running turn." and is journaled as
 key, the delivery mark and the framed text), so it never moves the turn's or
 the thread's version. Chat, Work and Code turn reads attach it as
 `steeredResults`, once per run generation, and the transcript shows the
-ordinary child-result card after the turn's reply, labelled "Delivered into the
-running turn"; it shows on the next read, not as a stream frame. The thread
+child's result after the turn's reply and says that it was delivered into the
+running turn; it shows on the next read, not as a stream frame. The thread
 purge erases it with the thread, as every aggregate whose payload names the
 thread. A crash between the steer and the record leaves the result delivered
 without a card.
@@ -961,7 +966,8 @@ each effect, including queued starts and resume.
   respects the originating thread's ceilings. Charge each turn once.
   Release reservations for turns proven unsent. Preserve token, turn,
   time, money and unknown-spend rules.
-  Show estimates and unmeasured providers explicitly. Concurrent model turns
+  State [no cost for work that has not run](coordinator-threads.md#delegation-preview),
+  and name the providers whose usage is not measured. Concurrent model turns
   can exceed a money ceiling before they settle.
 
 ### Compare alternatives

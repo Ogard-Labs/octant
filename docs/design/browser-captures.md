@@ -18,7 +18,7 @@ the Browser pane
   pane's Record control, or a Shift-click on Screenshot, starts one and Stop
   recording ends it ([Recordings: The person's Record](#recordings)). Nothing
   else records.
-- The Screenshot control is the pane toolbar's camera button. It posts to its
+- The Screenshot control posts to its
   own route, `POST /api/browser/captures/take`, which wraps the ordinary action
   request and refuses any kind but `screenshot`, `record-start` and
   `record-stop`. "Refresh preview" and every other
@@ -198,190 +198,146 @@ the Browser pane
 
 ## Strip
 
-- A thread with captures shows a "Browser captures" strip in its transcript
-  beside the generated images (Chat, Work, and Code); it is absent until there
-  is one. It sits in the thread column, in line with the messages.
-- Each row is a small picture, the page title (the origin when there is none),
-  and the origin. Choosing it opens the full picture with its URL and time as a
-  workspace content view, or in place where none is available.
-- A recording's row shows its poster, a still of its first kept frame, with a
-  play mark (a triangle and its length, such as "2.5 s") in the picture's
-  corner, and the row's
-  control reads "Play recording of <title>, <length>". Opening it plays the
-  video, looping and muted, with **Stop** and **Play** beside a caption that gives its length,
-  its frame count, and in words why it stopped early when a bound cut it short.
-  With reduced motion, from the system or Octant's own setting, it opens on its
-  first frame and plays only on **Play**.
+- A thread with captures shows them in its transcript (Chat, Work, and Code);
+  there is nothing until there is one.
+- Each is a small picture, the page title (the origin when there is none), and
+  the origin. Choosing it opens the full picture with its URL and time.
+- A recording shows its poster, a still of its first kept frame, with a play
+  mark and its length, and the control reads "Play recording of <title>,
+  <length>". Opening it plays the video, looping and muted, with **Stop** and
+  **Play** and its length, its frame count, and in words why it stopped early
+  when a bound cut it short. With reduced motion, from the system or Octant's
+  own setting, it opens on its first frame and plays only on **Play**.
 - The poster is a small JPEG (at most 480 pixels wide) the Browser's encoder
   draws from the first frame it encodes, so under Strict it has already passed
-  the frame check. It is stored beside the video when the recording is kept
-  and never journaled; a recording dropped at a hand-off or by a switch to
-  Strict keeps no poster, and dropping or purging a recording removes its
-  poster. A poster is never read back from the video. A recording kept before
-  posters, one whose poster could not be drawn, or one carried in with a moved
-  thread shows the play mark alone.
-- Rationale: an animation that moved in the transcript on its own would be the
-  ambient motion the design system rules out, so a recording is still until
-  the person asks to watch it. The tile shows a separate poster rather than
-  the video paused on its first frame, because decoding the video would read
-  up to 200 MiB for a 72 x 48 picture; an older animated PNG still shows the
-  same file with its animation chunks left out. Opened, the video is paused
-  on its first frame until it plays.
+  the frame check. It is stored beside the video when the recording is kept and
+  never journaled; a recording dropped at a hand-off or by a switch to Strict
+  keeps no poster, and dropping or purging a recording removes its poster. A
+  poster is never read back from the video. A recording kept before posters, one
+  whose poster could not be drawn, or one carried in with a moved thread shows
+  the play mark alone.
+- Rationale: a recording is still until the person asks to watch it, so nothing
+  moves in the transcript on its own. It shows a separate poster rather than the
+  video paused on its first frame, because decoding the video would read up to
+  200 MiB for a small picture; an older animated PNG still shows the same file
+  with its animation chunks left out. Opened, the video is paused on its first
+  frame until it plays.
 - The strip reads every five seconds while the window is visible and stops
   asking for a thread once the host refuses the window. A transient failure
   retries on the next beat.
-
-### How the strip looks
-
-A thread's Browser captures are a plain list of rows under a sentence-case
-section label (`oct-section-label`, "Browser captures"), not a card group: each
-row is a hairline-ringed object with a 72 x 48 picture, the page title in the
-medium weight, and the origin as mono meta, and the whole row is one `bare`
-button that opens the full picture. The small picture has the same one-pixel
-neutral edge as the opened one, with or without a picture in it, because a page
-in the card's own colour otherwise had no edge at all (2026-12-29). The row uses
-the neutral hairline and surface tokens only, adds no colour, and draws no fill
-on hover or when open. A recording's picture is its poster, with a play mark in
-its lower left corner (the mark alone on the plain picture surface when it has
-none): the icon set's play glyph and the length ("2.5 s") in extra-small tabular
-figures on a chip of the card surface with a hairline ring,
-so it reads by shape and word, never by colour. The chip is solid under Glass
-too (2026-12-28): it lies on a page's own colours, which showed through it. It moves only once opened, where a
-ghost **Stop**/**Play** sits before the caption; reduced motion opens it on
-its first frame.
 
 ## Marking up a capture
 
 A person can draw on a picture of the page and put it in the thread's message.
 The marked-up picture is an attachment of that message, not a capture.
 
-- **Where it is offered.** The toolbar's **Draw on page** button (a pen-line
-  icon beside Screenshot) is offered for a thread's Browser with a live page
-  when the client can both take and read a capture, and only where the
-  Browser is shown beside a Work or Code thread's composer: the thread's
-  dock and its Browser tab. A Project's Browser, Zen's research Browser, and a
-  paired device have no such composer, so the button is absent there, not
-  dead. Chat has no Browser. It is disabled while a capture is being taken,
-  while a drawing is open, and while an element is being pointed at.
-- **The still is the person's own capture.** Pressing the button takes a
-  screenshot through the person's Screenshot route and then reads that capture
-  back through the ordinary image read, so the credential-field refusal, the
+- **Where it is offered.** **Draw on page** is an item of the Browser toolbar's
+  More menu. It is offered for a thread's Browser with a live page when the
+  client can both take and read a capture, and only where the Browser is shown
+  beside a Work or Code thread's composer: the thread's dock and its Browser
+  tab. A Project's Browser, Zen's research Browser, and a paired device have no
+  such composer, so the item is absent there, not dead. Chat has none. It is
+  disabled while a capture is being taken, while a drawing is open, and while an
+  element is being pointed at.
+- **The still is the person's own capture.** Choosing it takes a screenshot
+  through the person's Screenshot route and then reads that capture back through
+  the ordinary image read, so the credential-field refusal, the
   `browser.capture-kept@1` record naming the person, the thread's taint, the
-  capture window and the capture strip all behave as for a screenshot. A
-  capture that was not kept says why in the Screenshot control's own words and
-  no drawing starts. The two routes check different things: take needs the
-  window to be allowed to act on the thread's Browser, read needs it to be able
-  to open the thread. If the take succeeds and the read is refused, the capture
-  stays kept, and the toolbar says the kept screenshot could not be opened for
+  capture window and the capture strip all behave as for a screenshot. A capture
+  that was not kept says why in the Screenshot control's own words and no
+  drawing starts. The two routes check different things: take needs the window
+  to be allowed to act on the thread's Browser, read needs it to be able to open
+  the thread. If the take succeeds and the read is refused, the capture stays
+  kept, and the toolbar says the kept screenshot could not be opened for
   drawing. When no screenshot is kept, the notice says there is nothing to draw
   on and why (for a page the Browser gave no picture of, that a page with a
   sign-in field is never pictured); Screenshot keeps its own wording. While an
-  element is being pointed at the button is disabled and its tooltip says so. Nothing else reads the page's pixels: the native page's view is
-  never read.
-  Rationale: one source of pictures means one place that decides whether a page
-  may be pictured. Private and stored-profile pages follow whatever the
-  Screenshot control does for them; drawing adds no exception either way.
+  element is being pointed at the item is disabled and says so. Nothing else
+  reads the page's pixels: the native page's view is never read. Rationale: one
+  source of pictures means one place that decides whether a page may be
+  pictured. Private and stored-profile pages follow whatever the Screenshot
+  control does for them; drawing adds no exception either way.
 - **Taint.** The capture the still comes from is kept after the observation
   that produced it, so the thread is already marked as holding outside content
   and the capture adds the page's origin ([What is kept](#what-is-kept)). The
   marked-up picture is page content: it carries that origin's taint with the
   thread, and adding it to the message changes nothing about it.
-- **Drawing.** The still replaces the page area, fitted and centred, with a
-  drawing layer in the picture's own pixels over it. The live page is not
+- **Drawing.** The still replaces the page area, with a drawing layer in the
+  picture's own pixels over it. The live page is not
   interactive meanwhile: a native page leaves the window for as long as the
   layer exists, and a headless preview is not mounted, so a stroke never clicks
   the page. Using a navigation control of the Browser, changing its page, or
   closing it leaves drawing and discards the marks; a still still being taken
   or read when that happens is not opened afterwards. Rationale: a drawing over a page that is changing under
   it would no longer mark what the person saw.
-- **Tools.** A bar floats at the bottom centre of the page area
-  (`role="toolbar"`, "Drawing tools"): **Select** (move a mark), **Pen**,
-  **Box**, **Arrow**, **Text**, one ink control ("Ink color: Red") that opens
-  the six inks (red by default, then yellow, green, blue, white, black), one
-  stroke toggle ("Thick stroke"), **Undo**, **Redo**, **Delete** (the selected
-  mark; disabled with none), and, as the trailing pair, **Add to thread** and
-  **Discard drawing**. Rationale: with every ink and width on the bar it was
-  too wide for a dock and left Discard alone on a second row. Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo,
-  Delete or Backspace removes the selected mark, and Escape drops a stroke in
-  progress or the selection and nothing more; an Escape that did something
+- **Tools.** One toolbar (`role="toolbar"`, "Drawing tools") holds **Select**
+  (move a mark), **Pen**, **Box**, **Arrow**, **Text**, an ink (red by default,
+  then yellow, green, blue, white, black, each with its name), a thick stroke,
+  **Undo**, **Redo**, **Delete** (the selected mark; disabled with none), **Add
+  to thread** and **Discard drawing**. Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and
+  redo, Delete or Backspace removes the selected mark, and Escape drops a stroke
+  in progress or the selection and nothing more; an Escape that did something
   stops there, and one that did nothing goes on to whatever listens above. The
   layer says that drawing needs a pointer and names these keys, and it takes
-  focus when drawing opens, so the keys work at once. While the layer or its text
-  field has focus these chords belong to it and not to the window (Shift+Cmd+Z
-  there is redo, never the Zen toggle). Discarding returns focus to the
-  **Draw on page** button.
-  Text is typed at the clicked point (Enter or leaving the field keeps it,
-  Escape cancels, empty text adds nothing) in the interface font with a thin
-  outline contrasting with its ink so it reads on any page.
+  focus when drawing opens, so the keys work at once. While the layer or its
+  text field has focus these chords belong to it and not to the window
+  (Shift+Cmd+Z there is redo, never the Zen toggle). Discarding returns focus to
+  where **Draw on page** was opened. Text is typed at the clicked point (Enter
+  or leaving the field keeps it, Escape cancels, empty text adds nothing) and
+  has an outline that contrasts with its ink, so it reads on any page.
 - **Limits.** At most 200 marks, and a stroke is thinned to 300 points. A click
   that draws nothing (a box under 4 pixels across, a one-point stroke, a
   nearly zero-length arrow) adds no mark. Undo reaches back 200 steps. The ink
   colours are drawn into a picture that leaves the app, so they are fixed
   values in code and do not follow the theme.
-- **Add to thread.** The still and the marks are composed at the still's own size
-  and exported as a PNG file (`browser-markup.png`). The drawing layer and the
-  export read one description of each mark, so the attached picture is what
+- **Add to thread.** The still and the marks are composed at the still's own
+  size and exported as a PNG file (`browser-markup.png`). The drawing layer and
+  the export read one description of each mark, so the attached picture is what
   was drawn. The file goes to the composer of that thread, in this window,
-  through the composer's own image attach: its limits (PNG, JPEG, WebP, GIF;
-  10 MiB each; at most 8 a turn), its refusal when the model reads no images,
-  its upload to the host's staging area in Code, and its thumbnail apply
-  unchanged. Nothing is sent until the person sends the message. The composer
-  answers whether it attached the picture, and the toolbar reports that answer.
-  An attached picture ends drawing, the toolbar says "Added to the message", and
+  through the composer's own image attach: its limits (PNG, JPEG, WebP, GIF; 10
+  MiB each; at most 8 a turn), its refusal when the model reads no images, its
+  upload to the host's staging area in Code, and its thumbnail apply unchanged.
+  Nothing is sent until the person sends the message. The composer answers
+  whether it attached the picture, and the toolbar reports that answer. An
+  attached picture ends drawing, the toolbar says "Added to the message", and
   the thread's prompt takes focus. A refused picture leaves the drawing open
   with its marks, and the toolbar says the picture was not added, with the
-  composer's own reason, in a notice above the bar that is announced and returns
-  focus to the drawing, so it never moves the still. Rationale: ending the drawing on a refusal would throw
-  away the person's marks for a picture that never reached the message.
+  composer's own reason, in a notice that is announced and returns focus to the
+  drawing, and that never moves the still. Rationale: ending the drawing on a
+  refusal would throw away the person's marks for a picture that never reached
+  the message.
 - **Waiting.** If the thread's composer is not open, the picture waits in this
   window's memory for it and is attached when the composer opens; the toolbar
-  says it will be, and focus returns to the **Draw on page** button. If the
-  composer then refuses it, the composer shows its ordinary refusal. A thread's
-  pictures are handed to its composer one at a time, each after the composer
-  answered for the last: handed over together, the Code composer's uploads
-  overlapped and a message could go out with only the first. A drawing the
-  person closed while a picture was still being attached is not reopened,
-  closed again or told about that picture's outcome. A thread
-  holds at most 8 waiting pictures and all threads together at most 16, the
-  oldest dropped first, so a thread nobody reopens cannot hold memory for the
-  life of the window. A reload drops them. Nothing is
-  stored on the host, in the journal, or in the data directory: the marked-up
-  picture exists only as the message's attachment, and the capture beneath it
-  stays the thread's only record of the page.
+  says it will be, and focus returns to where **Draw on page** was opened. If
+  the composer then refuses it, the composer shows its ordinary refusal. A
+  thread's pictures are handed to its composer one at a time, each after the
+  composer answered for the last: handed over together, the Code composer's
+  uploads overlapped and a message could go out with only the first. A drawing
+  the person closed while a picture was still being attached is not reopened,
+  closed again or told about that picture's outcome. A thread holds at most 8
+  waiting pictures and all threads together at most 16, the oldest dropped
+  first, so a thread nobody reopens cannot hold memory for the life of the
+  window. A reload drops them. Nothing is stored on the host, in the journal, or
+  in the data directory: the marked-up picture exists only as the message's
+  attachment, and the capture beneath it stays the thread's only record of the
+  page.
 - **Known cost.** Every press of Draw on page keeps one more capture in the
-  thread's "Browser captures" strip, including when the drawing is discarded,
-  because the still is an ordinary kept capture. Drawing on a kept capture trades
-  this for one source of pictures and one place that decides whether a page may
-  be pictured; a thread's capture window ages them out as usual.
+  thread, including when the drawing is discarded, because the still is an
+  ordinary kept capture. Drawing on a kept capture trades this for one source of
+  pictures and one place that decides whether a page may be pictured; a thread's
+  capture window ages them out as usual.
 - **Sharpness.** The still is the bounded capture picture (about 40 KiB, up to
-  1280 pixels wide), so it is soft beside the page: small text on it can blur.
-  Drawing does not raise its quality.
+  1280 pixels wide), so small text on it can blur. Drawing does not raise its
+  quality.
 
 ### Draw on page toolbar
 
-**Draw on page** is an item (a 16px pen-line) beside Screenshot in the Browser
-toolbar's More menu, offered only in a Work or Code thread's Browser. While a
-picture is drawn on, its still fills the page area, fitted and centred on the
-canvas colour, and one floating bar sits at the bottom centre
-(`role="toolbar"`, "Drawing tools") on the floating surface and the overlay
-shadow of a menu, with no outline and no blur. Its controls are 28px icon
-buttons with a 16px glyph and a tooltip, one row down to a 500px dock: Select,
-Pen, Box, Arrow, Text (the chosen one pressed, `aria-pressed`); one ink control
-named for its colour ("Ink color: Red") that opens a small popover of six named
-swatches (Red, Yellow, Green, Blue, White, Black; arrows move, Enter picks,
-Escape closes and returns focus); one width toggle ("Thick stroke", pressed when
-thick); Undo, Redo and Delete; then **Add to thread**, the bar's one labelled
-button, and **Discard drawing** as the trailing pair, which wrap together on a
-narrower dock. A pressed control is the flat fill a selected row wears
-(`--octant-float-pressed`), not an accent ring,
-and every swatch has a hairline edge (`--octant-border-strong`) so white shows
-on a light bar and black on a dark one. A notice about adding the picture is
-drawn in a column above the bar, inside the stage, so it never moves the still;
-a refusal is an alert and focus returns to the drawing. The ink colours are drawn into a picture that
-leaves the app, so they are fixed values in code
-(`apps/web/src/theme/markupInk.ts`), the one place the renderer draws a
-colour that no theme changes. A selected mark is outlined with a dashed accent
-line; that outline is never in the exported picture.
+The chosen tool is `aria-pressed`. In the list of inks the arrows move, Enter
+picks, and Escape closes and returns focus. White and black can both be told
+from the bar. A refusal is an alert and focus returns to the drawing. The inks
+are in `apps/web/src/theme/markupInk.ts`, the one place the renderer draws a
+colour that no theme changes. The outline of a selected mark is never in the
+exported picture.
 
 ## Picking an element
 
@@ -389,9 +345,9 @@ A person can pick one element of the page and add a description of it to the
 thread's message (maintainer decision, 2026-11-14). Nothing is kept: the
 description exists only in the composer's draft.
 
-- **Where it is offered.** **Pick element** (a 16px pointer-click icon) is an
-  item of the Browser toolbar's More menu beside Draw on page, offered where
-  Draw on page is: a Work or Code thread's Browser with a live page, beside
+- **Where it is offered.** **Pick element** is an item of the Browser toolbar's
+  More menu, offered where Draw on page is: a Work or Code thread's Browser with
+  a live page, beside
   that thread's composer. A Project's Browser, Zen's research Browser, a
   paired device and Chat have none. It is disabled, with the reason as its
   description, wherever pointing at an element for a note is unavailable
@@ -572,12 +528,11 @@ request, and only by choosing to.
 - **The agent.** It reads its own step list only as it reads any tool result
   today (`changed` and the failure it gets back). No new operation reads the
   list back.
-- **The panel.** Beside the strip, a thread with steps shows a "Browser proof"
-  panel: folded, with a "Show N steps" control, then the steps as a numbered
-  list. Each capture appears under the step that took it; a capture no
-  retained step names (the person's own, or one whose step has aged out)
-  appears under the last step recorded before it. A failed step is marked in
-  words and in the danger colour.
+- **The panel.** A thread with steps shows a "Browser proof" panel, folded at
+  first, with the steps as a numbered list. Each capture appears under the step
+  that took it; a capture no retained step names (the person's own, or one whose
+  step has aged out) appears under the last step recorded before it. A failed
+  step is marked in words.
 - **Attaching to a pull request.** The Code pull-request form, which writes a
   pull request body, offers "Include Browser proof", off by default. Choosing
   it reads the proof, says how many steps it will add, and on Create adds a
@@ -806,19 +761,17 @@ attached the same way.
   terminal CLI is not built: the service refuses it, and any caller that names
   no one, because a capture is kept under the agent or the person who took it
   and such a caller is neither.
-- **The person's Record.** More Browser actions holds **Record** after
-  Screenshot (a video-camera icon), and a Shift-click on Screenshot records
-  instead of taking a picture; Screenshot's description says so ("Shift-click
-  or Shift+Enter to record"). Three paths start a recording: Record in More,
-  by pointer or by the keyboard alone (the arrow keys to Record, then Enter);
-  a Shift-click on Screenshot; and Shift+Enter on Screenshot. The menu's own
-  click carries no Shift from the keyboard, so the pane reads it from the
-  Enter key; the Enter that opens More carries none to the item chosen after
-  it, which a screen reader may choose with a click that carries no key. While the person's recording runs, a **Stop
-  recording** button sits in the toolbar before the status icon, folding into
-  More like the other trailing buttons, More's item reads Stop recording, and
-  the pane's control label starts with "Recording" and the elapsed length, so
-  the state is shown in a word and a shape, never colour alone. The length
+- **The person's Record.** More Browser actions holds **Record**, and a
+  Shift-click on Screenshot records instead of taking a picture; Screenshot's
+  description says so ("Shift-click or Shift+Enter to record"). Three paths
+  start a recording: Record in More, by pointer or by the keyboard alone (the
+  arrow keys to Record, then Enter); a Shift-click on Screenshot; and
+  Shift+Enter on Screenshot. The menu's own click carries no Shift from the
+  keyboard, so the pane reads it from the Enter key; the Enter that opens More
+  carries none to the item chosen after it, which a screen reader may choose
+  with a click that carries no key. While the person's recording runs, the
+  toolbar and More offer **Stop recording**, and the pane says "Recording" and
+  the elapsed length, so the state is never shown by colour alone. The length
   counts on the client's own clock from when it first read the recording
   running, so a device whose clock differs from the host's shows no length
   the recording does not have; an ended recording's length is its end less
@@ -920,25 +873,25 @@ Recordings add `browserRecording.test.ts` (a WebM read back by a parser in the t
 ## Browser captures
 
 - **Browser captures.** Only a screenshot the agent asks for with the browser
-  tool, or the person takes with the Browser pane's Screenshot control (or
-  Draw on page, which takes the same capture to draw on), is kept
-  with the thread that owns the Browser, and so is a recording (a WebM
-  video) of the agent's page during one call that asked for it with
-  `record`. The bytes live in the host's managed
-  attachment store and the journal holds only a reference, the page origin, URL,
-  title, content hash, and time. A thread keeps its newest 200 captures by
-  default, a number the person can change from 1 to 500 in Settings ›
-  Permissions (maintainer request, 2026-11-12), and they
-  are erased with the thread. A local window or a paired device that can open the thread reads
-  them (maintainer decision, 2026-11-12; not built yet: today a paired device never does). They never reach a Canvas share, replica sync, or
-  a diagnostics export. They leave the host only in an export the local owner
-  takes: that thread's export, or the host-wide data export that embeds it. A capture adds no Project filesystem authority and no
-  second taint mechanism: the observation that produced it already taints the
-  thread. A thread also keeps the agent's last 50 Browser steps as `browser.step-recorded@1`
-  events on a per-thread aggregate, bounded and erased like captures: the
-  operation, the element's role and name, the page's origin and path, and the
-  one-line result or failure category, never typed text or a field's value. With the
-  captures they are the thread's Browser proof, read by a local window or, not
-  built yet, a paired device that can open the thread,
-  added to a pull request body only when the person chooses, and never in
-  telemetry. Detail is in [Browser captures](#browser-captures).
+  tool, or the person takes with the Browser pane's Screenshot control (or Draw
+  on page, which takes the same capture to draw on), is kept with the thread
+  that owns the Browser, and so is a recording (a WebM video) of the agent's
+  page during one call that asked for it with `record`. The bytes live in the
+  host's managed attachment store and the journal holds only a reference, the
+  page origin, URL, title, content hash, and time. A thread keeps its newest 200
+  captures by default, a number the person can change from 1 to 500 in Settings
+  › Browser › Captures (maintainer request, 2026-11-12), and they are erased
+  with the thread. A local window or a paired device that can open the thread
+  reads them (maintainer decision, 2026-11-12). They never reach a Canvas share,
+  replica sync, or a diagnostics export. They leave the host only in an export
+  the local owner takes: that thread's export, or the host-wide data export that
+  embeds it. A capture adds no Project filesystem authority and no second taint
+  mechanism: the observation that produced it already taints the thread. A
+  thread also keeps the agent's last 50 Browser steps as
+  `browser.step-recorded@1` events on a per-thread aggregate, bounded and erased
+  like captures: the operation, the element's role and name, the page's origin
+  and path, and the one-line result or failure category, never typed text or a
+  field's value. With the captures they are the thread's Browser proof, read by
+  a local window or a paired device that can open the thread, added to a pull
+  request body only when the person chooses, and never in telemetry. Detail is
+  in [Browser captures](#browser-captures).

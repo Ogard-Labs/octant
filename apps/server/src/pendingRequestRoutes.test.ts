@@ -388,6 +388,97 @@ describe("pending request route", () => {
     expect(folderlessSuggestions).toHaveBeenCalledOnce();
   });
 
+  it("gives the person's window what waits in a Project it has not opened, to read and snooze but not to answer", async () => {
+    const approval = decodeThreadPendingRequest({
+      ...codeApproval,
+      approves: "tool-call",
+      answers: { reason: true },
+      canRememberForProject: true,
+    });
+    const question = decodeThreadPendingRequest({
+      mode: "code",
+      kind: "question",
+      projectId,
+      threadId: "00000000-0000-4000-8000-000000000904",
+      threadTitle: "Fix the parser",
+      text: "Which layout?",
+      options: [{ label: "Grid" }, { label: "List" }],
+      requestedAt: "2026-10-06T08:02:00.000Z",
+      answer: {
+        threadId: "00000000-0000-4000-8000-000000000904",
+        checkoutId: "00000000-0000-4000-8000-000000000905",
+        requestId: "q-layout",
+      },
+    });
+    let opened = false;
+    const record = vi.fn();
+    const reviewFor = vi.fn(() => ({ status: "pending" as const }));
+    const { route } = fixture({
+      work: [],
+      reviews: { reviewFor },
+      deferrals: { read: () => undefined, record },
+      codeRead: (history) => {
+        const rows = [approval, question, codeDecision];
+        if (opened) return rows;
+        for (const row of rows) history?.onUnopened?.(row);
+        return history?.onUnopened === undefined ? [] : rows;
+      },
+    });
+    const read = async (accept = PENDING_REQUEST_DECISIONS_MEDIA_TYPE) => {
+      const req = request("?reads=approval-answers");
+      req.headers.set("accept", accept);
+      return (await route(req))?.json();
+    };
+    const list = await read();
+    const byKind = (kind: string, from = list) =>
+      from.requests.find((row: PendingRequest) => row.kind === kind && row.mode === "code");
+    expect(byKind("approval")).toMatchObject({
+      text: approval.text,
+      threadTitle: "Fix the parser",
+    });
+    for (const field of ["approves", "answers", "canRememberForProject"])
+      expect(byKind("approval")).not.toHaveProperty(field);
+    expect(byKind("question")).toMatchObject({ text: "Which layout?", options: [] });
+    expect(list.answerInThread).toEqual(
+      expect.arrayContaining([byKind("question").deferralKey, byKind("decision").deferralKey]),
+    );
+    expect(list.answerInThread).toHaveLength(2);
+    // Nothing in a Project nobody opened is sent on for a second opinion.
+    expect(reviewFor).not.toHaveBeenCalled();
+    // Only the read the person's own window opts into finds them.
+    expect((await read("application/json")).requests).not.toContainEqual(
+      expect.objectContaining({ mode: "code" }),
+    );
+    const agent = request();
+    agent.headers.set("accept", PENDING_REQUEST_DECISIONS_MEDIA_TYPE);
+    bindAgent(agent);
+    expect((await (await route(agent))?.json()).requests).not.toContainEqual(
+      expect.objectContaining({ mode: "code" }),
+    );
+
+    const snooze = new Request("http://127.0.0.1/api/pending-requests/defer", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+      body: JSON.stringify({
+        key: byKind("question").deferralKey,
+        threadId: question.threadId,
+        until: "2099-01-01T00:00:00.000Z",
+      }),
+    });
+    expect((await route(snooze))?.status).toBe(200);
+    expect(record).toHaveBeenCalledOnce();
+
+    // Opened, the same question is whole, under the key its snooze was kept by.
+    opened = true;
+    const whole = await read();
+    expect(whole).not.toHaveProperty("answerInThread");
+    expect(byKind("question", whole)).toMatchObject({
+      deferralKey: byKind("question").deferralKey,
+      options: [{ label: "Grid" }, { label: "List" }],
+    });
+    expect(byKind("approval", whole)).toMatchObject({ approves: "tool-call" });
+  });
+
   it("authorizes each attention change against the current thread and never resolves a live question", async () => {
     const closed = new Set<string>();
     const resolve = vi.fn(({ key }: { key: string }) => {
@@ -888,6 +979,10 @@ function fixture(
     readonly settings?: ProductSurfaceSettings;
     readonly work?: ReadonlyArray<PendingRequest>;
     readonly code?: ReadonlyArray<PendingRequest> | (() => Promise<ReadonlyArray<PendingRequest>>);
+    /** The Code list as this read asks for it; wins over `code`. */
+    readonly codeRead?: (
+      history: Parameters<PendingRequestSources["code"]>[1],
+    ) => ReadonlyArray<PendingRequest>;
     readonly chat?: ReadonlyArray<PendingRequest>;
     readonly children?: ReadonlyArray<PendingRequest>;
     readonly asks?: ReadonlyArray<WaitingAsk>;
@@ -906,7 +1001,11 @@ function fixture(
     ...(options.offerHostRun === undefined ? {} : { offerHostRun: options.offerHostRun }),
     readSettings: () => options.settings ?? defaultShellSettings(),
     work: vi.fn(async () => [...(options.work ?? [workApproval])]),
-    code: vi.fn(typeof code === "function" ? code : async () => code ?? [codeApproval]),
+    code: vi.fn(
+      async (_window: unknown, history?: Parameters<PendingRequestSources["code"]>[1]) =>
+        options.codeRead?.(history) ??
+        (typeof code === "function" ? await code() : (code ?? [codeApproval])),
+    ),
     chat: vi.fn(() => options.chat ?? [folderlessQuestion]),
     ...(options.folderlessSuggestions === undefined
       ? {}

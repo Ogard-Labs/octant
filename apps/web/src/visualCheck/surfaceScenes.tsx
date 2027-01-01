@@ -6,6 +6,9 @@ import {
   PULL_REQUEST_HANDOFF_HEADING,
 } from "@octant/domain/code-pull-request-switch-policy";
 import { RowWatchHandoff, ThreadWatchHandoff } from "../checkout/PullRequestHandoff";
+import { LinkedThreadAggregateView } from "../linkedThread/LinkedThreadAggregateView";
+import { reviewedAttempts } from "../linkedThread/parallelRunComparison.test-support";
+import "../linkedThread/parallel-runs.css";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -28,6 +31,7 @@ import {
 } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
+import { decodeLinkedThreadAggregate } from "@octant/contracts/linked-thread-aggregation";
 import type { GitlabConnectionSnapshot } from "@octant/contracts/gitlab-connection";
 import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
@@ -91,7 +95,13 @@ import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/thr
 import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
-import { SUBAGENT_RESULT_ENTRY, SUBAGENT_TRAY_ENTRIES, subagentsRead } from "./fixtures";
+import {
+  providersWithModels,
+  SUBAGENT_RESULT_ENTRY,
+  SUBAGENT_TRAY_ENTRIES,
+  subagentsRead,
+} from "./fixtures";
+import { SubagentProvidersProvider } from "../agents/subagentProviders";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -125,6 +135,7 @@ import {
   browserFindHostBridge,
   browserLivePageClient,
   FILES_VIEW,
+  OPEN_FILE_PATH,
   filesController,
   filesListingClient,
   REVIEW_PROJECTION,
@@ -492,7 +503,7 @@ const HELD_QUEUE: QueueState = {
  */
 /**
  * The recipes a page's controls share, side by side: the solid primary beside
- * the outlined way out, a status chip in each tone, a notice and a card in the
+ * the ordinary way out, a status chip in each tone, a notice and a card in the
  * one in-page card recipe, and a tooltip whose words wrap. No other scene
  * draws a notice or a wrapped tooltip, so their look had no picture.
  */
@@ -504,7 +515,7 @@ function ControlRecipesScene() {
     >
       <div className="flex items-center gap-2">
         <OctantButton type="button">Save changes</OctantButton>
-        <OctantButton type="button" variant="outline">
+        <OctantButton type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton type="button" variant="ghost">
@@ -619,6 +630,23 @@ const QUEUED_MESSAGES: QueueState = {
   }),
 };
 
+const PILL_PROVIDERS = providersWithModels();
+
+/** The thread's agents on two providers, whose marks lead their rows. */
+const PILL_AGENTS = [...SUBAGENT_TRAY_ENTRIES, SUBAGENT_RESULT_ENTRY].map((entry, index) => {
+  const provider = index % 3 === 1 ? PILL_PROVIDERS.codex : PILL_PROVIDERS.claude;
+  return {
+    ...entry,
+    route: {
+      requestedProviderInstanceId: provider.id,
+      requestedModelId: "model-fast",
+      executionProviderInstanceId: provider.id,
+      executionModelId: "model-fast",
+      poolDerived: false,
+    },
+  };
+});
+
 /** A thread at work: its agents, its task list and its queue as pills over the composer. */
 function ComposerPillsScene() {
   usePublishThreadTaskList(SURFACE_IDS.thread, PILL_TASKS);
@@ -629,35 +657,39 @@ function ComposerPillsScene() {
           <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
         </div>
       </div>
-      <ThreadSubagentsContext
-        value={subagentsRead([...SUBAGENT_TRAY_ENTRIES, SUBAGENT_RESULT_ENTRY])}
+      <SubagentProvidersProvider
+        instances={PILL_PROVIDERS.instances}
+        observedByInstance={PILL_PROVIDERS.observedByInstance}
+        showMarks
       >
-        <ThreadSubagentOpenContext value={noop}>
-          <ThreadComposer
-            className="thread-composer checkout-workspace__composer thread-column"
-            input={
-              <ComposerInput
-                aria-label="Follow-up message"
-                className="composer-input"
-                onChange={noop}
-                placeholder="Reply…"
-                value=""
-              />
-            }
-            notices={[]}
-            queue={
-              <>
-                <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
-                <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
-              </>
-            }
-            row={{
-              actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
-              access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-            }}
-          />
-        </ThreadSubagentOpenContext>
-      </ThreadSubagentsContext>
+        <ThreadSubagentsContext value={subagentsRead(PILL_AGENTS)}>
+          <ThreadSubagentOpenContext value={noop}>
+            <ThreadComposer
+              className="thread-composer checkout-workspace__composer thread-column"
+              input={
+                <ComposerInput
+                  aria-label="Follow-up message"
+                  className="composer-input"
+                  onChange={noop}
+                  placeholder="Reply…"
+                  value=""
+                />
+              }
+              notices={[]}
+              queue={
+                <>
+                  <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
+                  <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
+                </>
+              }
+              row={{
+                actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+                access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+              }}
+            />
+          </ThreadSubagentOpenContext>
+        </ThreadSubagentsContext>
+      </SubagentProvidersProvider>
     </section>
   );
 }
@@ -1519,7 +1551,10 @@ function TerminalScene() {
   );
 }
 
-/** The checkout's tree beside an open file; the scene opens package.json from the tree. */
+/** The file a reply cited, which the tool opens as it is drawn. */
+const FILES_REQUEST = { file: { path: OPEN_FILE_PATH } };
+
+/** A changed file open beside the checkout's tree, which opens its folders down to it. */
 function FilesScene() {
   return (
     <ToolPane label="Files">
@@ -1531,6 +1566,8 @@ function FilesScene() {
           client: filesListingClient(),
         }}
         onOpenInMainArea={noop}
+        onReviewFile={noop}
+        requestedFile={FILES_REQUEST}
         view={FILES_VIEW}
       />
     </ToolPane>
@@ -1694,6 +1731,53 @@ function ThreadAutoFixOfferScene() {
   );
 }
 
+/** The threads a parallel review started, with what each made, and one that did not start. */
+function ParallelReviewScene() {
+  const attempts = reviewedAttempts.entries.map((entry, index) => ({
+    ...entry,
+    threadId: `40000000-0000-4000-8000-00000000001${String(index)}`,
+  }));
+  return (
+    <section className="checkout-workspace" aria-label="Thread conversation">
+      <div className="thread-column">
+        <LinkedThreadAggregateView
+          onOpenThread={noop}
+          aggregate={decodeLinkedThreadAggregate({
+            aggregateId: "40000000-0000-4000-8000-000000000001",
+            requestId: "40000000-0000-4000-8000-000000000002",
+            sourceThreadId: SURFACE_IDS.thread,
+            skillName: "review-in-parallel",
+            requestedCount: 4,
+            status: "partial",
+            results: [
+              ...attempts.map(({ label, threadId }, index) => ({
+                targetIndex: index + 1,
+                label,
+                status: "created",
+                threadId,
+              })),
+              {
+                targetIndex: 4,
+                label: "Attempt D",
+                status: "rejected",
+                reason: "The provider takes three threads at a time.",
+              },
+            ],
+            createdAt: VISUAL_NOW,
+            updatedAt: VISUAL_NOW,
+          })}
+          runs={{
+            comparison: { ...reviewedAttempts, entries: attempts },
+            busy: false,
+            onBringHome: noop,
+            onRefresh: noop,
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
 /**
  * A pull request opened beside a thread in its own `#42` side-panel tab,
  * showing the styled GFM prose (table, blockquote, inline code, task list).
@@ -1756,7 +1840,7 @@ function PullRequestMenuScene() {
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
+      <div className="visual-check__tool">
         <ProjectPullRequestReviewPane
           detail={detail}
           freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
@@ -1811,7 +1895,7 @@ function TestSkipsMergeScene() {
   const row = CI_FAILURES_VIEW.rows[0];
   if (detail.state !== "observed" || row === undefined) return null;
   return (
-    <div className="visual-check__pane">
+    <div className="visual-check__tool">
       <RowWatchHandoff
         client={{
           queryProjectPullRequestDetail: async () => TEST_SKIPS_DETAIL_VIEW,
@@ -1838,7 +1922,7 @@ function TestSkipsScene() {
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
+      <div className="visual-check__tool">
         <ProjectPullRequestReviewPane
           detail={detail}
           freshness={freshness}
@@ -1937,7 +2021,7 @@ function EnterprisePullRequestScene() {
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={ENTERPRISE_PULL_REQUEST_ACTIONS}>
-      <div className="visual-check__pane">
+      <div className="visual-check__tool">
         <ProjectPullRequestReviewPane
           detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
           freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
@@ -2205,7 +2289,7 @@ const gitlabSwitches = (
  */
 function GitlabPullRequestDetailScene() {
   return (
-    <div className="visual-check__pane">
+    <div className="visual-check__tool">
       <DockProjectPullRequestReviewTool
         act={async () => ({ status: "done" })}
         layout="page"
@@ -2245,7 +2329,7 @@ function GitlabPullRequestDetailScene() {
  */
 function GitlabMergeTrainScene() {
   return (
-    <div className="visual-check__pane">
+    <div className="visual-check__tool">
       <DockProjectPullRequestReviewTool
         layout="page"
         load={async () => GITLAB_TRAIN_VIEW}
@@ -2498,6 +2582,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
       await drawn("button[aria-label='Merge octant/app#42 when ready']")();
     },
   },
+  { id: "thread-parallel-review", render: () => <ParallelReviewScene /> },
   {
     id: "pull-request-side-panel",
     render: () => <PullRequestSidePanelScene />,

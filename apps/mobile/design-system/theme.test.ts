@@ -14,6 +14,8 @@ import {
   hasActiveGroundPicture,
   lightColors,
   MOBILE_THEME_PRESETS,
+  openRowColors,
+  type ThemeColorOptions,
   type ThemeColors,
 } from "./tokens";
 import type { MobileCustomTheme, MobileThemePresetId } from "./themeTypes";
@@ -99,12 +101,9 @@ describe("mobile theme resolution", () => {
         const colors = colorsForScheme(scheme, style);
         expect(colors.send).toBe(colors.textStrong);
         expect(colors.proceedFill).toBe(colors.textStrong);
-        if (style === "colour") {
-          expect(colors.accent).toBe(colors.link);
-          expect(colors.accent).not.toBe(colors.textStrong);
-        } else {
-          expect(colors.accent).toBe(colors.textStrong);
-        }
+        // Octant's own accent is ink; colour is kept for what waits.
+        expect(colors.accent).toBe(colors.link);
+        expect(colors.accent).toBe(colors.textStrong);
         for (const ground of mobileSurfaces(colors)) {
           for (const ink of [
             colors.textStrong,
@@ -295,6 +294,67 @@ describe("mobile theme resolution", () => {
     }
   });
 
+  it("tells the open row from its list in every theme and keeps what it says readable there", () => {
+    const themes: ReadonlyArray<ThemeColorOptions> = [
+      { increasedContrast: true },
+      ...MOBILE_THEME_PRESETS.flatMap((preset) =>
+        [false, true].map((overPicture) => ({
+          presetId: preset.id as MobileThemePresetId,
+          overPicture,
+        })),
+      ),
+      ...CUSTOM_SURFACE_TONES.flatMap((tone) =>
+        CUSTOM_ACCENT_OPTIONS.map((accent) => ({
+          customTheme: {
+            id: "made",
+            name: "Made",
+            surfaceTone: tone.id,
+            accent: accent.id,
+            tintStrength: "rich" as const,
+            surfaceStyle: "glass" as const,
+            picture: "plain" as const,
+            effect: { kind: "none" as const, cell: 4, levels: 4 },
+          },
+        })),
+      ),
+    ];
+    for (const scheme of ["light", "dark"] as const) {
+      for (const style of ["colour", "mono"] as const) {
+        for (const options of themes) {
+          const colors = colorsForScheme(scheme, style, undefined, options);
+          const row = openRowColors(colors, scheme);
+          const name = `${scheme} ${style} ${options.presetId ?? options.customTheme?.surfaceTone}`;
+          expect(contrastRatio(row.selection, colors.sidebar), name).toBeGreaterThanOrEqual(1.17);
+          for (const ink of [
+            row.textStrong,
+            row.textPrimary,
+            row.textSecondary,
+            row.textTertiary,
+            row.accent,
+            row.danger,
+            row.success,
+            row.warning,
+            row.paletteBlue,
+            row.forgeOpen,
+            row.forgeClosed,
+            row.forgeMerged,
+            row.forgeMuted,
+          ]) {
+            expect(
+              contrastRatio(ink, row.selection),
+              `${name}: ${ink} on ${row.selection}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      }
+    }
+    // The dark theme's own fill stood off its list already.
+    expect(openRowColors(darkColors, "dark")).toEqual({
+      ...darkColors,
+      textTertiary: darkColors.textSecondary,
+    });
+  });
+
   it("projects shared semantic status colors from the product theme", () => {
     expect(lightColors.warning).toBe(getDefaultToken("warning-text", "light"));
     expect(darkColors.warning).toBe(getDefaultToken("warning-text", "dark"));
@@ -357,10 +417,14 @@ describe("mobile theme resolution", () => {
     for (const scheme of ["light", "dark"] as const) {
       const mono = colorsForScheme(scheme, "mono");
       const colour = colorsForScheme(scheme, "colour");
-      expect(mono.primary).not.toBe(colour.primary);
-      expect(mono.link).not.toBe(colour.link);
-      expect(mono.accent).not.toBe(colour.accent);
+      // Octant's own accent is ink already, so what waits is what turns neutral.
+      expect(mono.warning).not.toBe(colour.warning);
       expect(mono.paletteBlue).toBe(mono.textSecondary);
+      const preset = { presetId: "aurora" } as const;
+      const tinted = colorsForScheme(scheme, "colour", undefined, preset);
+      const neutral = colorsForScheme(scheme, "mono", undefined, preset);
+      expect(neutral.link).not.toBe(tinted.link);
+      expect(neutral.accent).not.toBe(tinted.accent);
       for (const fill of [
         mono.canvas,
         mono.sidebar,

@@ -302,7 +302,7 @@ export default function CodeProjectViewEditorDialog(props: {
                 triggerDescribedBy={selectionId}
                 triggerDisabled={pending}
                 triggerLabel="Icon and color"
-                triggerVariant="outline"
+                triggerVariant="secondary"
               >
                 <div className="code-project-views__palette-label">
                   Icon <span>{CODE_PROJECT_VIEW_ICON_LABELS[icon]}</span>
@@ -423,7 +423,7 @@ export default function CodeProjectViewEditorDialog(props: {
             onClick={props.onClose}
             type="button"
             className="project-button project-button--quiet"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

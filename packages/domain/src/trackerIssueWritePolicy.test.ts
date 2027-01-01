@@ -5,6 +5,7 @@ import {
   decideAgentIssueUpdate,
   decideGithubIssueMoment,
   parseLinkedIssueReference,
+  parseLinkedPullRequestReference,
   withLinkedIssueReferences,
 } from "./trackerIssueWritePolicy";
 
@@ -264,5 +265,48 @@ describe("parseLinkedIssueReference", () => {
     });
     expect(parseLinkedIssueReference("#12", undefined)).toBeUndefined();
     expect(parseLinkedIssueReference("not an issue", "acme/app")).toBeUndefined();
+  });
+});
+
+describe("parseLinkedPullRequestReference", () => {
+  const own = { repository: "acme/app" };
+
+  it("reads an address, a full reference and a number in the thread's own repository", () => {
+    const wanted = { owner: "acme", repository: "app", number: 12 };
+    for (const text of [
+      "https://github.com/acme/app/pull/12",
+      " https://github.com/acme/app/pull/12/files?w=1#diff ",
+      "acme/app#12",
+      "#12",
+    ]) {
+      expect(parseLinkedPullRequestReference(text, own)).toEqual(wanted);
+    }
+  });
+
+  it("reads an address on the Project's own host only", () => {
+    const enterprise = { ...own, host: "ghe.example.com" };
+    const address = "https://ghe.example.com/acme/app/pull/12";
+    expect(parseLinkedPullRequestReference(address, enterprise)).toMatchObject({ number: 12 });
+    expect(parseLinkedPullRequestReference(address, own)).toBeUndefined();
+    expect(
+      parseLinkedPullRequestReference("https://github.com/acme/app/pull/12", enterprise),
+    ).toBeUndefined();
+  });
+
+  it("reads nothing else as a pull request", () => {
+    for (const text of [
+      "https://github.com/acme/app/issues/12",
+      "https://github.com/acme/app",
+      "ENG-12",
+      "#0",
+      "12",
+      "the login one",
+    ]) {
+      expect(parseLinkedPullRequestReference(text, own)).toBeUndefined();
+    }
+    expect(parseLinkedPullRequestReference("#12", {})).toBeUndefined();
+    expect(
+      parseLinkedPullRequestReference("#12", { repository: "local/0123456789ab" }),
+    ).toBeUndefined();
   });
 });

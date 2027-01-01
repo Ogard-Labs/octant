@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
@@ -466,7 +467,7 @@ export type RemoteDependencies = {
     /** Drops any pending ephemeral connector override proposals for an erased Project. */
     readonly forgetConnectorOfferProposalsForProject?: (projectId: string) => void;
     /** Marks a thread's running turn as answered from outside a local window. */
-    readonly answeredElsewhere: (threadId: string) => void;
+    readonly answeredElsewhere: MarkAnsweredElsewhere;
   };
 
 const decodeAgentRunParentThreadId = Schema.decodeUnknownSync(AgentRunParentThreadId);
@@ -1293,6 +1294,7 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   webhookEventSourceSlot.bind(spokeWebhooks.eventSources());
   webhookEndpointSlot.bind({
+    publicGranted: () => spokeWebhooks.publicGranted(),
     view: () => spokeWebhooks.view(),
     create: (input) => spokeWebhooks.create(input),
     setSecret: (endpointId, secret, asked) => spokeWebhooks.setSecret(endpointId, secret, asked),

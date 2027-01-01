@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useRowColors } from "../../design-system";
 import { issueStateIcon, issueStateInk } from "../ui/statusPresentation";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -18,7 +18,7 @@ export function IssueRow(props: {
   readonly onOpen: (row: IssueListRow) => void;
 }) {
   const { row, inset, selected } = props;
-  const { colors } = useTheme();
+  const colors = useRowColors(selected);
   const stateInk = issueStateInk(row.state, colors);
   const styles = useMemo(
     () =>
@@ -40,22 +40,10 @@ export function IssueRow(props: {
         },
         meta: { flexDirection: "row", alignItems: "center", gap: space.sm },
         place: { flex: 1 },
-        // On a selected row the meta ink read below 4.5:1, as on a pull request's.
-        metaText: {
-          color: selected ? colors.textSecondary : colors.textTertiary,
-          fontSize: typography.meta.fontSize,
-        },
+        metaText: { color: colors.textTertiary, fontSize: typography.meta.fontSize },
         number: { fontVariant: ["tabular-nums"] },
-        separator: {
-          position: "absolute",
-          left: space.md + 30,
-          right: 0,
-          bottom: 0,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
-        },
       }),
-    [colors, inset, selected],
+    [colors, inset],
   );
   const title = formatScreenshotSafeLabel(row.title, 256);
   const person = row.person === undefined ? undefined : formatScreenshotSafeLabel(row.person);
@@ -89,12 +77,9 @@ export function IssueRow(props: {
           <Text numberOfLines={1} style={[styles.metaText, styles.place]}>
             {meta}
           </Text>
-          <Text style={[styles.metaText, styles.number, { color: stateInk }]}>{row.number}</Text>
+          <Text style={[styles.metaText, styles.number]}>{row.number}</Text>
         </View>
       </View>
-      {inset || props.last || selected ? null : (
-        <View pointerEvents="none" style={styles.separator} />
-      )}
     </Pressable>
   );
 }

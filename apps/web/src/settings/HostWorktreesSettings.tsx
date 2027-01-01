@@ -12,6 +12,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { absoluteTimeFormatter, absoluteDay } from "../lib/relativeTime";
 
 export interface HostWorktreesSettingsProps {
   /** Absent where the host lists no worktrees, such as a paired device. */
@@ -51,6 +52,22 @@ function looksSafe(worktree: HostWorktree): boolean {
   return !worktree.locked && (worktree.missing || worktree.delivered === true);
 }
 
+/** How many of the worktrees that stayed the line under the list names. */
+const NAMED_KEPT = 5;
+
+/** Why one worktree stayed when several were removed at once. */
+function whyKept(
+  result: Extract<
+    RemoveHostWorktreeResult,
+    { readonly kind: "host-worktree-refused" | "host-worktree-needs-confirmation" }
+  >,
+): string {
+  if (result.kind === "host-worktree-refused") return result.message;
+  return result.reason === "unpushed-commits"
+    ? "It has commits that are only on its branch."
+    : "It was used in the last 15 minutes.";
+}
+
 function describe(worktree: HostWorktree): string {
   const facts: string[] = [];
   if (worktree.missing) facts.push("Folder is gone");
@@ -65,7 +82,7 @@ function describe(worktree: HostWorktree): string {
     );
   }
   if (worktree.lastActivityAt !== undefined) {
-    facts.push(`last used ${new Date(worktree.lastActivityAt).toLocaleDateString()}`);
+    facts.push(`last used ${absoluteDay(worktree.lastActivityAt)}`);
   }
   return facts.join(" · ");
 }
@@ -182,7 +199,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
     setBusy(true);
     setMessage(undefined);
     let removed = 0;
-    let kept = 0;
+    const kept: string[] = [];
     let failed = 0;
     try {
       for (const target of targets) {
@@ -194,22 +211,25 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
           failed += 1;
           continue;
         }
-        if (
-          result?.kind === "host-worktree-removed" ||
-          result?.kind === "host-worktree-forgotten"
+        if (result === undefined) failed += 1;
+        else if (
+          result.kind === "host-worktree-refused" ||
+          result.kind === "host-worktree-needs-confirmation"
         ) {
-          removed += 1;
-        } else if (result === undefined) {
-          failed += 1;
-        } else {
-          kept += 1;
-        }
+          kept.push(`${target.worktree.branch ?? target.worktree.path}: ${whyKept(result)}`);
+        } else removed += 1;
       }
       if (!mounted.current) return;
       const parts: Array<string> = [`Removed ${worktrees(removed)}`];
-      if (kept > 0) parts.push(`${String(kept)} stayed because they need a look first`);
+      if (kept.length > 0) parts.push(`${String(kept.length)} stayed`);
       if (failed > 0) parts.push(`${String(failed)} could not be removed`);
-      setMessage(`${parts.join("; ")}.`);
+      const named = kept.slice(0, NAMED_KEPT);
+      const more = kept.length - named.length;
+      setMessage(
+        [`${parts.join("; ")}.`, ...named, ...(more > 0 ? [`And ${String(more)} more.`] : [])].join(
+          " ",
+        ),
+      );
       await load();
     } finally {
       if (mounted.current) setBusy(false);
@@ -238,7 +258,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
             description={
               scan.scannedAt === undefined
                 ? "Not scanned since Octant started."
-                : `Scanned ${new Date(scan.scannedAt).toLocaleString()}${scan.complete ? "" : ", stopped early in a very large home folder"}. ${String(targets.length)} found.`
+                : `Scanned ${absoluteTimeFormatter.format(scan.scannedAt)}${scan.complete ? "" : ", stopped early in a very large home folder"}. ${String(targets.length)} found.`
             }
             focused={props.focusedSetting === "host-worktrees"}
             label="Scan this computer"

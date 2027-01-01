@@ -24,7 +24,7 @@ describe("OctantBadge", () => {
     expect(badge.className).not.toContain("bg-transparent");
   });
 
-  it("has no amber variant: a waiting state is the neutral status chip", () => {
+  it("has no ember variant: a waiting state is the neutral status chip", () => {
     const recipe = readFileSync(resolve(process.cwd(), "src/ui/shadcn/badge.tsx"), "utf8");
     expect(recipe).not.toMatch(/warning:\s*"/);
     expect(recipe).not.toContain("--octant-warning-");

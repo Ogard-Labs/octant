@@ -70,9 +70,9 @@ describe("ThemeSettingsProvider", () => {
     );
     const read = (role: string) =>
       document.documentElement.style.getPropertyValue("--octant-" + role);
-    expect(read("workspace-base")).toBe("#141519");
-    expect(read("card-surface")).toBe("#1b1c21");
-    expect(read("float")).toBe("#212228");
+    expect(read("workspace-base")).toBe("#131417");
+    expect(read("card-surface")).toBe("#1a1b1f");
+    expect(read("float")).toBe("#1f2025");
     rerender(
       <ThemeSettingsProvider settings={{ ...settings, mode: "light" }}>
         {null}
@@ -80,7 +80,6 @@ describe("ThemeSettingsProvider", () => {
     );
     expect(read("workspace-base")).toBe("#f2efe8");
     expect(read("card-surface")).toBe("#ffffff");
-    expect(read("decision-surface")).toBe("#ffffff");
     expect(read("float")).toBe("#ffffff");
     rerender(
       <ThemeSettingsProvider settings={{ ...settings, increasedContrast: true }}>
@@ -88,9 +87,9 @@ describe("ThemeSettingsProvider", () => {
       </ThemeSettingsProvider>,
     );
     expect(read("workspace-base")).toBe(read("workspace"));
-    expect(read("float")).toBe("#212228");
+    expect(read("float")).toBe("#1f2025");
     unmount();
-    for (const role of ["workspace-base", "card-surface", "decision-surface"]) {
+    for (const role of ["workspace-base", "card-surface"]) {
       expect(read(role), role).toBe("");
     }
     expect(document.documentElement.style.getPropertyValue("--oct-composer-tint")).toBe("");
@@ -108,26 +107,26 @@ describe("ThemeSettingsProvider", () => {
     const read = (role: string) => root.style.getPropertyValue(`--octant-${role}`);
     expect(root.dataset.octantThemeMode).toBe("light");
     for (const page of ["workspace", "surface", "surface-canvas", "app-background", "chrome"]) {
-      expect(read(page), page).toBe("#ffffff");
+      expect(read(page), page).toBe("#fdfcf9");
     }
-    expect(read("workspace-base")).toBe("#ffffff");
-    expect(read("sidebar")).toBe("#f0f1f4");
-    expect(read("sidebar-opaque")).toBe("#f0f1f4");
+    expect(read("workspace-base")).toBe("#fdfcf9");
+    expect(read("sidebar")).toBe("#f1efe9");
+    expect(read("sidebar-opaque")).toBe("#f1efe9");
     expect(read("surface-raised")).toBe("#ffffff");
-    expect(read("surface-muted")).toBe("#eceef2");
-    expect(read("surface-hover")).toBe("#e2e4ea");
-    expect(read("surface-selected")).toBe("#e9ebf0");
-    expect(read("border-subtle")).toBe("#dfe1e7");
-    expect(read("focus")).toBe("#4656e0");
+    expect(read("surface-muted")).toBe("#efede6");
+    expect(read("surface-hover")).toBe("#e6e3da");
+    expect(read("surface-selected")).toBe("#ebe8e0");
+    expect(read("border-subtle")).toBe("#e3e0d8");
+    expect(read("focus")).toBe("#1c1b18");
     expect(read("palette-green")).toBe("#41761c");
     // Glass is tinted with the colours the opaque window paints, on the sidebar
     // alone and on the whole window.
     expect(read("sidebar-translucent")).toBe(
       "color-mix(in srgb, var(--octant-sidebar) 91.96%, transparent)",
     );
-    expect(read("sidebar-translucent-subtle")).toBe("color-mix(in srgb, #f0f1f4 88%, transparent)");
+    expect(read("sidebar-translucent-subtle")).toBe("color-mix(in srgb, #f1efe9 88%, transparent)");
     expect(read("workspace-translucent-subtle")).toBe(
-      "color-mix(in srgb, #ffffff 88%, transparent)",
+      "color-mix(in srgb, #fdfcf9 88%, transparent)",
     );
 
     result.unmount();
@@ -182,7 +181,7 @@ describe("ThemeSettingsProvider", () => {
     );
     const { style } = document.documentElement;
     expect(style.getPropertyValue("--octant-sidebar")).toBe("#303040");
-    expect(style.getPropertyValue("--octant-workspace")).toBe("#141519");
+    expect(style.getPropertyValue("--octant-workspace")).toBe("#131417");
     expect(glassLayer("--octant-sidebar-ground-subtle").color).toBe("#303040");
     result.unmount();
   });
@@ -202,51 +201,20 @@ describe("ThemeSettingsProvider", () => {
     },
   );
 
-  it("gives the cards that ask the theme's own colours until it unmounts", () => {
+  it("writes one tint for the message box, its pills and the cards that ask, until it unmounts", () => {
     const { style } = document.documentElement;
-    const read = (role: string) => style.getPropertyValue(`--octant-ask-theme-${role}`);
-    const written = {
-      dark: {
-        floating: "#212228",
-        control: "#26272e",
-        "control-hover": "#2f3038",
-        "control-pressed": "#393b44",
-        border: "#2a2b32",
-        "border-strong": "#44464f",
-        "text-muted": "#868a94",
-      },
-      light: {
-        floating: "#ffffff",
-        control: "#eceef2",
-        "control-hover": "#e2e4ea",
-        "control-pressed": "#d5d8e0",
-        border: "#dfe1e7",
-        "border-strong": "#b9bdc7",
-        "text-muted": "#646a76",
-      },
-    } as const;
-    for (const mode of ["dark", "light"] as const) {
+    for (const [mode, tint] of [
+      ["dark", "#1a1b1f"],
+      ["light", "#fffffe"],
+    ] as const) {
       const result = render(
         <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode }}>
           {null}
         </ThemeSettingsProvider>,
       );
-      for (const [role, color] of Object.entries(written[mode])) {
-        expect(read(role), `${mode} ${role}`).toBe(color);
-      }
-      // Increased contrast swaps the inks in the stylesheet, so no inline copy
-      // of one may stand in its way.
-      result.rerender(
-        <ThemeSettingsProvider
-          settings={{ ...DEFAULT_THEME_SETTINGS, mode, increasedContrast: true }}
-        >
-          {null}
-        </ThemeSettingsProvider>,
-      );
-      expect(read("text-muted")).toBe("");
-      expect(read("control")).not.toBe("");
+      expect(style.getPropertyValue("--oct-composer-tint")).toBe(tint);
       result.unmount();
-      for (const role of Object.keys(written[mode])) expect(read(role), role).toBe("");
+      expect(style.getPropertyValue("--oct-composer-tint")).toBe("");
     }
   });
 
@@ -264,13 +232,13 @@ describe("ThemeSettingsProvider", () => {
         <Probe />
       </ThemeSettingsProvider>,
     );
-    expect(seen.at(-1)).toEqual(["#141519", "#141519"]);
+    expect(seen.at(-1)).toEqual(["#131417", "#131417"]);
     result.rerender(
       <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: "light" }}>
         <Probe />
       </ThemeSettingsProvider>,
     );
-    expect(seen.at(-1)).toEqual(["#ffffff", "#ffffff"]);
+    expect(seen.at(-1)).toEqual(["#fdfcf9", "#fdfcf9"]);
     result.unmount();
   });
 
@@ -304,8 +272,8 @@ describe("ThemeSettingsProvider", () => {
 
     expect(root.dataset.octantThemeMode).toBe("light");
     expect(root.style.colorScheme).toBe("light");
-    expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
-    expect(root.style.getPropertyValue("--octant-ask-theme-control")).toBe("#eceef2");
+    expect(root.style.getPropertyValue("--octant-workspace")).toBe("#fdfcf9");
+    expect(root.style.getPropertyValue("--octant-control")).toBe("#efede6");
     expect(root.getAttribute("data-octant-increased-contrast")).toBe("true");
 
     result.unmount();
@@ -342,7 +310,7 @@ describe("ThemeSettingsProvider", () => {
 
     result.rerender(frame(day, false));
     expect(root.dataset.octantThemeMode).toBe("light");
-    expect(root.style.getPropertyValue("--octant-workspace")).toBe("#ffffff");
+    expect(root.style.getPropertyValue("--octant-workspace")).toBe("#fdfcf9");
     result.unmount();
   });
 
@@ -356,7 +324,7 @@ describe("ThemeSettingsProvider", () => {
     // The saved 20 is untouched, only the paint is clamped, at light's own floor.
     for (const level of ["", "-subtle", "-strong"]) {
       expect(root.style.getPropertyValue(`--octant-workspace-translucent${level}`)).toBe(
-        "color-mix(in srgb, #ffffff 76%, transparent)",
+        "color-mix(in srgb, #fdfcf9 76%, transparent)",
       );
     }
     result.unmount();
@@ -398,8 +366,8 @@ describe("ThemeSettingsProvider", () => {
         expect(page.percent, `${level} page`).toBeCloseTo(levels[level], 2);
         expect(sidebar.percent, `${level} sidebar`).toBe(page.percent);
         // The step between the two is the theme's, so it shows over any desktop.
-        expect(page.color).toBe(mode === "dark" ? "#141519" : "#ffffff");
-        expect(sidebar.color).toBe(mode === "dark" ? "#0e0f12" : "#f0f1f4");
+        expect(page.color).toBe(mode === "dark" ? "#131417" : "#fdfcf9");
+        expect(sidebar.color).toBe(mode === "dark" ? "#0d0e11" : "#f1efe9");
         expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThan(0.025);
         // The coat alone, which a picture's veil is made of, is a lighter layer
         // of the same colour.
@@ -682,7 +650,7 @@ describe("ThemeSettingsProvider", () => {
         </ThemeSettingsProvider>,
       );
       expect(setApprovalSurfacePalette).toHaveBeenCalledWith(
-        expect.objectContaining({ mode: "dark", surface: "#212228" }),
+        expect.objectContaining({ mode: "dark", surface: "#1e1f24" }),
       );
       result.unmount();
     } finally {
@@ -748,10 +716,10 @@ describe("ThemeSettingsProvider", () => {
       expect(root.getAttribute("data-octant-increased-contrast")).toBe("true");
       expect(root.style.getPropertyValue("--octant-text-primary")).toBe("");
       // The system's request also selects the grey style and roles, not the
-      // blue accent and amber warning of the colour style.
+      // ember of what waits.
       expect(root.getAttribute("data-octant-style")).toBe("mono");
-      expect(root.style.getPropertyValue("--octant-accent")).toBe(
-        MONO_STYLE_TOKENS.light["accent"],
+      expect(root.style.getPropertyValue("--octant-warning-text")).toBe(
+        MONO_STYLE_TOKENS.light["warning-text"],
       );
 
       systemMore = false;
@@ -761,8 +729,8 @@ describe("ThemeSettingsProvider", () => {
       expect(root.getAttribute("data-octant-increased-contrast")).toBe("false");
       expect(root.style.getPropertyValue("--octant-text-primary")).not.toBe("");
       expect(root.getAttribute("data-octant-style")).toBe("colour");
-      expect(root.style.getPropertyValue("--octant-accent")).not.toBe(
-        MONO_STYLE_TOKENS.light["accent"],
+      expect(root.style.getPropertyValue("--octant-warning-text")).not.toBe(
+        MONO_STYLE_TOKENS.light["warning-text"],
       );
       result.unmount();
     } finally {

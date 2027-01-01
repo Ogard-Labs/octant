@@ -34,7 +34,7 @@ function listsAFolder(tool: string): boolean {
  */
 export function liveStepWords(step: ThreadLiveStep): string {
   if (step.kind === "waiting") {
-    return NEEDS_YOU_PRESENTATION[step.reason === "approval" ? "approval" : "user-input"].label;
+    return NEEDS_YOU_PRESENTATION.label;
   }
   const { tool, argument } = step;
   if (listsAFolder(tool)) {

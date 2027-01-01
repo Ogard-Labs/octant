@@ -10,19 +10,18 @@ approval covers
 and [Browser captures](browser-captures.md) owns which screenshots a thread
 keeps.
 
-Status: built. The page snapshot and element refs (frames and open shadow
-roots included), short results, hover, select, drag, key chords, upload,
-download (behind a person-only switch and an answer for every file), tabs,
-batched steps, waits, settling, dialogs, viewport size and device emulation
-(presets, touch, color scheme), the sign-in handoff, person and agent together
-(the person's input kept, Take over and Hand back), diagnostics with a
-cursor, and accessibility and performance audits are built on the headless
-and desktop Browsers, and so is recording a call as a WebM video. Flows
-(recording a run,
-saving it in the Project, and replaying it by name) are built in Work and Code;
-the person can list and delete a Project's flows in Settings, and runs one by
-asking the agent. [Page-declared tools](#page-declared-tools) are experimental
-and off by default.
+Status: built. The page snapshot and element refs (frames and open shadow roots
+included), short results, hover, select, drag, key chords, upload, download
+(below Full access behind a person-only switch), tabs, batched steps, waits,
+settling, dialogs, viewport size and device emulation (presets, touch, color
+scheme), the sign-in handoff, person and agent together (the person's input
+kept, Take over and Hand back), diagnostics with a cursor, and accessibility and
+performance audits are built on the headless and desktop Browsers, and so is
+recording a call as a WebM video. Flows (recording a run, saving it in the
+Project, and replaying it by name) are built in Work and Code; the person can
+list, delete, review and run a Project's flows in Settings, or ask the agent to
+run one. [Page-declared tools](#page-declared-tools) are experimental and off by
+default.
 
 ## Headless Chromium setup
 
@@ -233,25 +232,21 @@ the page, the workspace, or the person is reached.
   rationale for one recording per call are in
   [Browser captures: Recordings](browser-captures.md#recordings).
 - **The person keeps their picture.** While a thread has a live Browser session
-  and its side panel is hidden, a compact
-  picture-in-picture card stands on the trailing edge of the thread pane
-  (stacked cleanly beneath any Computer Use card so the two never overlap). The
-  card requests live snapshots only while it is visible and expanded—polling no
-  pictures when the side panel is on screen, when the card is collapsed
-  to its compact pill, or after it is dismissed. In the desktop app it prefers a
-  display-only native preview from the window's own view and otherwise reads the
-  host's peek, which runs right after an agent action that took no picture (at
-  most once per 1.5 seconds). Clicking the thumbnail or **Open in side panel**
-  restores the thread's Browser tab through the existing shell callback;
-  **Collapse Browser preview** folds the card to a compact pill with the live
-  pulse, page title, and expand button; **Dismiss Browser preview** hides the
-  card for the current session without stopping or closing the Browser session,
-  and choosing **Minimize to picture-in-picture** from the Browser tab, or
-  hiding a side panel that shows the Browser, brings it
-  back expanded immediately. The Browser's other pages wait behind it, a press
-  away, and the card stands at the foot of Environment's column while that is open
-
-  ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)). A
+  and its side panel is hidden, a picture-in-picture card shows the page over
+  the thread and never covers a Computer Use card. The card requests live
+  snapshots only while it is visible and expanded—polling no pictures when the
+  side panel is on screen, when the card is collapsed, or after it is dismissed.
+  In the desktop app it prefers a display-only native preview from the window's
+  own view and otherwise reads the host's peek, which runs right after an agent
+  action that took no picture (at most once per 1.5 seconds). Clicking the
+  picture or **Open in side panel** restores the thread's Browser tab through
+  the existing shell callback; **Collapse Browser preview** folds the card,
+  still naming the page; **Dismiss Browser preview** hides it for the current
+  session without stopping or closing the Browser session, and choosing
+  **Minimize to picture-in-picture** from the Browser tab, or hiding a side
+  panel that shows the Browser, brings it back expanded immediately. The
+  Browser's other pages can be reached from it ([Browser picture-in-picture and
+  minimize](workspace.md#tool-lifecycles)). A
   person's own action from the Browser pane or a
   paired device still brings a picture back, because a headless page is seen
   only as one, and so does opening a page in the thread-less Project browser.
@@ -275,21 +270,17 @@ the page, the workspace, or the person is reached.
   desktop app's Browser, it instead offers `sign-in` so the person can finish
   the redirect chain. It reports only the refused origin, never that URL's
   path, query, or fragment.
-- That answer is the agent's. A window never shows it: the refusal also
-  carries the refused origin on its own (`refusedOrigin`, absent when the
-  refused request named no reachable site), and the Browser pane words the
-  notice for the person from it, saying which site the address leads to and
-  that typing that site's address opens it, or, with no origin, that the page
-  is open for one site only. The agent's recovery text was shown in the
-  window as it stood until 2026-11-16. The pane's words change nothing about
-  what was refused.
+- That answer is the agent's. A window never shows it: the refusal also carries
+  the refused origin on its own (`refusedOrigin`, absent when the refused
+  request named no reachable site), and the Browser pane words the notice for
+  the person from it, saying which site the address leads to and that typing
+  that site's address opens it, or, with no origin, that the page is open for
+  one site only. The pane's words change nothing about what was refused.
 - A navigation the person starts from the address bar of a window of this
   computer is their own browsing, as a link they click on the page already is
   (maintainer decision, 2026-11-17). On the desktop Browser its redirects are
-  followed, and a site it reaches outside the approved origins joins the
-  origins the person's own view may show. Before, the address bar went through
-  the agent's gate, so an address that moved to another site stopped on the
-  refusal above.
+  followed, and a site it reaches outside the approved origins joins the origins
+  the person's own view may show.
   - It approves no site the address leads on to. The agent cannot read or act
     on a page a redirect reached outside the approved origins: every operation
     but `navigate` is refused there, as on any page approval never covered.
@@ -300,14 +291,11 @@ the page, the workspace, or the person is reached.
     adds it to the page's own sites, as the next rule says.
   - The preview's read of a page outside the approved origins answers with
     nothing, whether the person reached it by a typed address or a click. That
-    read fills the observation an agent's results are built from, and it
-    carried such a page's address, title, and picture until 2026-11-17.
+    read fills the observation an agent's results are built from.
   - Such a page leaves nothing in the diagnostics an agent reads: its console
     messages, failed requests, and error responses are not recorded, and what
     the hops of a typed address logged on the way there is dropped when the
-    navigation ends outside the approved origins or fails. They were recorded
-    until 2026-11-17, and a later `observe-diagnostics` on an approved page
-    returned them.
+    navigation ends outside the approved origins or fails.
   - A request callback that arrives after its Browser tab closes is discarded.
     This keeps a late diagnostic from interrupting Nightly's recovery when a
     window loses its lease.
@@ -650,20 +638,22 @@ not establish packaged or personal-account acceptance.
 
 ### Download
 
-A file comes from a page into a thread's workspace only while a switch is on.
-At Full access the switch is on by default and a save does not ask; below Full
-access the person turns it on, and under Strict answers for the file, an answer they may
-remember for the site, folder and profile, or separately reviews the bounded routine download manifest below
-([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
-request, 2026-11-12). At Full access a download is not kept waiting for a
+Below Full access a file comes from a page into a thread's workspace only while
+a switch is on. The person turns it on, and under Strict answers for the file,
+an answer they may
+remember for the site, folder and profile, or separately reviews the bounded
+routine download manifest below. At Full access the switch does not decide and
+a save does not ask ([the Full access
+rule](approvals.md#guardrail-levels-and-strict); maintainer request,
+2026-11-12). At Full access a download is not kept waiting for a
 second call either: it is saved as the action that started it answers
 (maintainer decision, 2026-11-13). An unanswered ask waits for its answer and
 never expires into a refusal. Not yet checked: the person's own download,
 built in the desktop pane's download handler, has not been run in a packaged
 window.
 
-- **The switch.** Settings › Permissions has "Let agents download files", off
-  by default below Full access and on by default for a thread at Full access.
+- **The switch.** Settings › Browser has "Let agents download files", off by
+  default. It decides for threads below Full access only.
   It is a host setting in the shell settings, which a window of this computer
   or a device the host's own person paired writes (maintainer decision, 2026-11-12; built on the shell settings route); a
   routine, a subagent, a plugin, a CLI in a thread terminal, and an agent have
@@ -938,12 +928,12 @@ runs, not when it was recorded.
   does ([Results](#results)); a saved flow never holds a recording.
 - **Who may.** The thread's own agent in Work and Code saves, lists, and runs. A
   paired device's turn saves and runs as a local window's does (maintainer
-  decision, 2026-11-12; built for person-paired devices under
-  [A paired device holds the page](#a-paired-device-holds-the-page); restricted
-  and unproved devices remain refused), and Plan access lists but refuses to save or run
-  ([Plan access](#plan-access)). A routine or a subagent may run a flow, on a Private page only,
-  because the profile rules apply to each replayed step as to any call; it may
-  not save one. A terminal grant has no flows. Chat has no Browser.
+  decision, 2026-11-12; built for person-paired devices under [A paired device
+  holds the page](#a-paired-device-holds-the-page); restricted and unproved
+  devices remain refused), and Plan access lists but refuses to save or run
+  ([Plan access](#plan-access)). A routine or a subagent may run a flow, on a
+  Private page only, because the profile rules apply to each replayed step as to
+  any call; it may not save one. A terminal grant and a Chat have no flows.
 - **Where flows live.** Flows are host data per Project, journaled as
   `browser.flow-saved@1` and `browser.flow-deleted@1` on one aggregate per
   Project, not files in the Project folder. They are erased with the Project.
@@ -979,8 +969,8 @@ runs, not when it was recorded.
   Progress reads never dispatch or resume a step.
 - Rationale: a stored step is read again with the tool's own parser at replay,
   so a flow can carry nothing a call could not, and a corrupted or edited record
-  cannot add an operation. Refs are stored as role and name because a ref
-  names an element of one snapshot, while a role and name is what the stale check
+  cannot add an operation. Refs are stored as role and name because a ref names
+  an element of one snapshot, while a role and name is what the stale check
   already trusts; requiring exactly one match turns a page that changed under a
   flow into a stop, not a click on the wrong element. Comparing path and title,
   not text, keeps the check cheap and keeps page content out of the Project's
@@ -988,23 +978,23 @@ runs, not when it was recorded.
   (a `type` or `press` into one is refused before any runtime acts), so no
   password, code, or card number reaches a flow through a step, and an address
   that holds a secret ends the recording instead. A step that needs the person
-  ends what can be saved because a stored step carries no credential or sign-in authority. A failed operation is
-  not stored and does not end the run: the page is as it was, and storing it
-  would replay a mistake. A routine may run but not save because saving writes a
-  Project's data for good, with nobody there to have meant it. A secret in an
-  address's path or in a query value under a name the test does not know is not
-  detected, and text typed into a field the page did not mark as a credential is
-  stored as typed, so a flow is Project data the person can read and delete in
-  Settings. A fragment is left out of the stored address because it never reaches
-  a server and often carries a token. A tab id is stored as the context's own
-  ordinal, so a flow with tab steps is meant for a fresh page. The Settings list
-  deletes but does not run for the reason above. Measured on a local page with
-  a two-field form (headless Chromium), the model's tool results for navigate,
-  snapshot, type, click, and a verifying read-page were 175, 353, 179, 149, and
-  226 bytes, 1,082 in all; `flow-run` of the three steps that remain
-  (navigate, type, click) answered once in 461 bytes, and the model sent one
-  short call instead of five. A longer page widens the gap, because a snapshot
-  grows with the page and a replay does not.
+  ends what can be saved because a stored step carries no credential or sign-in
+  authority. A failed operation is not stored and does not end the run: the page
+  is as it was, and storing it would replay a mistake. A routine may run but not
+  save because saving writes a Project's data for good, with nobody there to
+  have meant it. A secret in an address's path or in a query value under a name
+  the test does not know is not detected, and text typed into a field the page
+  did not mark as a credential is stored as typed, so a flow is Project data the
+  person can read and delete in Settings. A fragment is left out of the stored
+  address because it never reaches a server and often carries a token. A tab id
+  is stored as the context's own ordinal, so a flow with tab steps is meant for
+  a fresh page. Measured on a local page with a two-field form (headless
+  Chromium), the model's tool results for navigate, snapshot, type, click, and a
+  verifying read-page were 175, 353, 179, 149, and 226 bytes, 1,082 in all;
+  `flow-run` of the three steps that remain (navigate, type, click) answered
+  once in 461 bytes, and the model sent one short call instead of five. A longer
+  page widens the gap, because a snapshot grows with the page and a replay does
+  not.
 
 ## Waiting, dialogs, and viewport
 
@@ -1220,12 +1210,12 @@ needed.
   example.com", the reason, and **Continue** and **Cancel**. Work shows it with
   the thread's Browser approvals and Code with the Browser requests in its
   thread; both are the same host approval, never remembered, and it waits until
-  the person answers it, as every ask does under
-  [Unattended work](approvals.md#guardrail-levels-and-strict) (maintainer
-  request, 2026-11-12; built). It is cancelled, never answered for the person,
-  when the turn stops, the thread is archived, the window's authority is
-  revoked, or the host stops. Not built yet: the pending-requests read (Needs
-  you) does not list it; it waits as the card in its thread.
+  the person answers it, as every ask does under [Unattended
+  work](approvals.md#guardrail-levels-and-strict) (maintainer request,
+  2026-11-12; built). It is cancelled, never answered for the person, when the
+  turn stops, the thread is archived, the window's authority is revoked, or the
+  host stops. The pending-requests read (Needs you) lists it among the waiting
+  asks.
 - The page is marked as waiting for the person. Every window showing the thread
   brings its Browser forward once, through the thread's activity preview, and
   the agent tool holds every other agent Browser call on the page until the
@@ -1387,15 +1377,15 @@ packaged, personal-account or cross-platform acceptance evidence.
 
 ### Take over and Hand back
 
-- While a page is open, the Browser pane's toolbar carries **Take over** as an icon
-  button after the address field (in the More menu when the trailing icons do not fit), on the desktop and the headless Browser alike. One click
-  gives that page to the person: the sign-in hold, under another name
-  (`waitingForPerson` is `take-over`), not a second mechanism. The status icon then reads "You have the page" and the toolbar shows **Hand back**
-  in place of Take over. Hand back releases the hold.
-- The agent takes the page back (maintainer decision, 2026-11-17; before,
-  its calls waited until the person handed the page back). The agent tool's
-  next call ends the hold as **Hand back** would and runs, and the person can
-  take the page over again at any time; the button's tooltip says so. The
+- While a page is open, the Browser's toolbar offers **Take over**, on the
+  desktop and the headless Browser alike. One click gives that page to the
+  person: the sign-in hold, under another name (`waitingForPerson` is
+  `take-over`), not a second mechanism. The toolbar then says "You have the
+  page" and offers **Hand back** in place of Take over. Hand back releases the
+  hold.
+- The agent takes the page back (maintainer decision, 2026-11-17). The agent
+  tool's next call ends the hold as **Hand back** would and runs, and the person
+  can take the page over again at any time; Take over tells them so. The
   check runs again inside the page's action queue, after a call is dequeued,
   so a call that was waiting behind another action when the person took over
   takes the page back there. The tool takes it back before it checks the call,
@@ -2118,10 +2108,11 @@ hold either way.
 - Arbitrary source never runs through a fixed action or a public renderer
   action route. The separate bounded script operation keeps authorization on
   the server and has the explicit DOM/account authority described above.
-- It saves no file from a page unless the person turned on "Let agents
-  download files" and answers for that file ([Download](#download)); every
-  other download stays blocked on every page
-  ([Browser profiles: page rules](browser-profiles.md#page-rules-that-do-not-change)).
+- Below Full access it saves no file from a page unless the person turned on
+  "Let agents download files", and under Strict also answered for that file
+  ([Download](#download)); every other download stays blocked on every page
+  ([Browser profiles: page
+  rules](browser-profiles.md#page-rules-that-do-not-change)).
 
 ## Verification
 
@@ -2317,14 +2308,15 @@ it is offered) are owned by
   path and title expected after it, never page text, a ref id, or a secret. A
   Project erase takes them; they are in no thread export, host data export, or
   replica sync. A local window or a paired device lists and deletes them
-  (maintainer decision, 2026-11-12; not built yet: today only a local window
-  does). Detail is in
+  (maintainer decision, 2026-11-12; built for a device the host's own person
+  paired). Detail is in
   [Browser for agents: Flows](#flows).
 
 ## Paired Browser control
 
 - **Browser control belongs to the person's own device.** A device the
   host's own person paired navigates and types in the Browser as a local window does. A
-  Browser page asks no separate unlock, and an unproved device is refused. Not built yet: no paired device takes the page
-  over from the agent or hands it back. The owning rules are
+  Browser page asks no separate unlock, and an unproved device is refused. Such
+  a device also takes the page over from the agent and hands it back. The owning
+  rules are
   [A paired device holds the page](#a-paired-device-holds-the-page).

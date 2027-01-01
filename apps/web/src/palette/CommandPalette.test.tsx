@@ -493,7 +493,7 @@ describe("CommandPalette", () => {
     expect(rows("Go to")).toEqual(["Home", "Inbox"]);
 
     const running = screen.getByRole("option", { name: /Round prices/ });
-    expect(running.querySelector(".project-mark")).toHaveTextContent("LI");
+    expect(running.querySelector(".project-mark[data-scene]")).not.toBeNull();
     expect(running).toHaveTextContent("Library · Working");
     expect(running.querySelector(".command-palette__age")).toHaveTextContent("2h");
     expect(screen.getByRole("option", { name: /Import addresses/ })).toHaveTextContent(
@@ -563,6 +563,16 @@ describe("CommandPalette", () => {
     expect(touch).toContain("--oct-menu-row-h: var(--oct-control-height)");
     expect(touch).toMatch(
       /command-palette__shortcut, \.command-palette__result-hint\),\s*\.command-palette__footer \{\s*display: none;/,
+    );
+  });
+
+  it("cuts a long title at the row's end instead of widening the list", () => {
+    const palette = readFileSync(join(import.meta.dirname, "..", "styles", "palette.css"), "utf8");
+    expect(palette).toMatch(
+      /\.command-palette__group \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+    expect(palette).toMatch(
+      /\.command-palette__result-title,\s*\.command-palette__result-detail \{[^}]*text-overflow: ellipsis;/,
     );
   });
 

@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { mobileId } from "../runtime/mobileId";
@@ -151,13 +152,12 @@ export function AutomationEditorScreen(props: {
           : { subtitle: formatScreenshotSafeLabel(hostLabel(hostId)) })}
       />
       {hostId === undefined ? (
-        <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.noComputer} />
+        <EmptyPlace text={AUTOMATIONS_COPY.noComputer} />
       ) : read?.kind === "failed" ? (
         <EmptyPlace
           actions={[
             { label: AUTOMATIONS_COPY.retry, onPress: () => setAttempt((count) => count + 1) },
           ]}
-          icon="alert-circle-outline"
           text={`${AUTOMATIONS_COPY.choicesUnavailable} ${AUTOMATIONS_COPY.notRead[read.problem]}`}
         />
       ) : read === undefined || read.hostId !== hostId ? (
@@ -339,7 +339,6 @@ function AutomationForm(props: {
                 label={AUTOMATIONS_COPY.describeUse}
                 onPress={() => describe(request)}
                 testID="mobile-automation-describe-use"
-                tonal
               />
             </View>
             <ChipStrip contentContainerStyle={styles.suggestions}>
@@ -670,7 +669,7 @@ const styles = StyleSheet.create({
   suggestions: { gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },
   buttons: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     flexDirection: "row",
     flexWrap: "wrap",
@@ -680,7 +679,7 @@ const styles = StyleSheet.create({
   },
   issues: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     gap: 4,
     paddingHorizontal: space.md,

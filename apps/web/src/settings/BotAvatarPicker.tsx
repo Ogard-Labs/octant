@@ -62,9 +62,9 @@ export function BotAvatarPicker(props: {
           <ChevronDown className="text-muted-foreground" size={12} />
         </>
       }
-      triggerClassName="settings-view__select oct-field max-w-full shrink"
+      triggerClassName="settings-view__select oct-field max-w-full shrink px-2"
       triggerLabel={`Navigator avatar, ${selected.name}${props.avatarColor ? `, ${props.avatarColor}` : ""}`}
-      triggerVariant="outline"
+      triggerVariant="secondary"
     >
       {/* Touch opens on the popup itself. Reveal the saved avatar even when
           focus does not land on its option. */}
@@ -122,7 +122,7 @@ export function BotAvatarPicker(props: {
             );
           })}
         </OctantRadioGroup>
-        <OctantButton onClick={() => setOpen(false)} size="sm" type="button" variant="outline">
+        <OctantButton onClick={() => setOpen(false)} size="sm" type="button" variant="secondary">
           Done
         </OctantButton>
       </div>

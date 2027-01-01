@@ -1,6 +1,6 @@
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { BindingRevisionId, ProjectId } from "@octant/contracts/projects";
-import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
+import type { ProviderDriverKind, ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import { findPickerModel, isDraftSelectionSelectable } from "@octant/domain";
 import type { FirstRunReadinessOverall } from "./firstRunReadinessModel";
@@ -22,7 +22,8 @@ export interface FirstRunHandoffProject {
 export interface FirstRunHandoffModelChoice {
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
-  readonly label: string;
+  readonly name: string;
+  readonly provider: { readonly name: string; readonly driverKind: ProviderDriverKind };
 }
 
 export interface FirstRunHandoffFact {
@@ -85,7 +86,11 @@ export function firstSelectableModel(
         return {
           providerInstanceId: group.instance.id,
           modelId: picker.model.id,
-          label: `${picker.model.displayName} on ${group.instance.displayName}`,
+          name: picker.model.displayName,
+          provider: {
+            name: group.instance.displayName,
+            driverKind: group.instance.driverKind,
+          },
         };
       }
     }
@@ -99,14 +104,15 @@ function resolveModeModel(
 ): FirstRunHandoffModelChoice | undefined {
   if (preferred !== undefined && isDraftSelectionSelectable(groups, preferred)) {
     const picker = findPickerModel(groups, preferred);
-    if (picker !== undefined) {
-      const group = groups.find(
-        (candidate) => String(candidate.instance.id) === String(preferred.providerInstanceId),
-      );
+    const group = groups.find(
+      (candidate) => String(candidate.instance.id) === String(preferred.providerInstanceId),
+    );
+    if (picker !== undefined && group !== undefined) {
       return {
         providerInstanceId: preferred.providerInstanceId,
         modelId: preferred.modelId,
-        label: `${picker.model.displayName} on ${group?.instance.displayName ?? "this provider"}`,
+        name: picker.model.displayName,
+        provider: { name: group.instance.displayName, driverKind: group.instance.driverKind },
       };
     }
   }
@@ -181,7 +187,7 @@ function modelFact(model: FirstRunHandoffModelChoice | undefined): FirstRunHando
       id: "model",
       label: "Model",
       ready: true,
-      detail: `${model.label}, for your first thread`,
+      detail: `${model.name} on ${model.provider.name}`,
     };
   }
   return {

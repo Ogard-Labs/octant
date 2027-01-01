@@ -6,12 +6,13 @@ import {
   type FlowingPalette,
   type FlowingPaletteMode,
 } from "@octant/theme/flowing-background";
+import { groundClock } from "./appBackdropClock";
 import { watchDisplayPixelRatio } from "./appBackdropPhoto";
-import { cssColorToHex } from "./cssColorHex";
+import { groundGlow } from "./groundGlow";
 
 /**
- * Flowing ground: a full-window colour field whose stops come from the theme
- * accent. The GPU path is one fragment shader at half resolution and thirty
+ * Flowing ground: a full-window colour field whose stops come from the theme's
+ * one light (groundGlow.ts). The GPU path is one fragment shader at half resolution and thirty
  * frames a second; hosts without WebGL2 get a few blurred radial gradients
  * that use the same stops. Neither path answers the cursor.
  */
@@ -140,8 +141,7 @@ function themeMode(): FlowingPaletteMode {
 }
 
 function readAccentHex(element: HTMLElement): string {
-  const css = getComputedStyle(element).getPropertyValue("--octant-accent").trim();
-  return cssColorToHex(css) ?? "#5b9cf5";
+  return groundGlow(getComputedStyle(element)) ?? "#5b9cf5";
 }
 
 function easeMix(t: number): number {
@@ -280,7 +280,7 @@ export function runFlowingField(
   let frame: number | undefined;
   let nextFrame: ReturnType<typeof setTimeout> | undefined;
   let lastDrawn = 0;
-  const started = performance.now();
+  const clock = animated ? groundClock(() => wake()) : undefined;
 
   const currentPalette = (now: number): FlowingPalette => {
     if (!mixing) return toPalette;
@@ -308,7 +308,8 @@ export function runFlowingField(
     applyFlowingPaletteCss(root, palette);
   };
 
-  const fieldTime = (now: number): number => (animated ? (now - started) / 1000 : STILL_TIME);
+  const fieldTime = (now: number): number =>
+    clock === undefined ? STILL_TIME : clock.moved(now) / 1000;
 
   const fit = (): boolean => {
     const rect = canvas.getBoundingClientRect();
@@ -329,7 +330,8 @@ export function runFlowingField(
 
   // In CSS fallback mode, keyframes drive the drift without a 30 Hz JS loop;
   // JS only ticks while interpolating between palettes after a theme change.
-  const running = () => ((engine === "webgl" && animated) || mixing) && visible && !document.hidden;
+  const running = () =>
+    (mixing || (engine === "webgl" && clock?.resting() === false)) && visible && !document.hidden;
 
   const tick = (now: number) => {
     frame = undefined;
@@ -429,6 +431,7 @@ export function runFlowingField(
     if (refitFrame !== undefined && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(refitFrame);
     }
+    clock?.stop();
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();
     stopPixelRatio();

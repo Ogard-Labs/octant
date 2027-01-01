@@ -1,58 +1,6 @@
-/* The agent grant is the one long Settings form: its title and answers stay
-   put and only its fields scroll between them, so the reason Make grant
-   waits, said above the answers, is in view from the start. With the whole
-   popup scrolling, the reason was the last line of the form and the title
-   and Name left view on the way down to it. */
-.settings-form-dialog:has(.agent-grant-form) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.settings-form-dialog:has(.agent-grant-form) > form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* Reaches the popup's sides between two hairlines, as Add provider's body
-   does, so the scroll bar sits on its edge, no focus ring is cut by the
-   scroller, and a row scrolled under the title meets a line, not the words. */
-.settings-form-dialog:has(.agent-grant-form) .settings-form-dialog__fields {
-  min-height: 0;
-  margin-inline: calc(-1 * var(--oct-dialog-inset));
-  padding: var(--oct-space-3) var(--oct-dialog-inset);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-block: 1px solid var(--oct-hairline);
-  container-type: scroll-state;
-}
-
-/* While rows wait below, the last one in view fades into the dialog's ground
-   above the hairline, so it reads as going on rather than cut; at the end of
-   the form the fade goes. It takes no room: its height and the group's gap
-   are given back by its margin. */
-.agent-grant-form__more {
-  flex: none;
-  position: sticky;
-  bottom: calc(-1 * var(--oct-space-3));
-  height: var(--oct-space-6);
-  margin-top: calc(-1 * (var(--oct-space-6) + var(--oct-space-3)));
-  background: linear-gradient(to bottom, transparent, var(--octant-float));
-  pointer-events: none;
-  visibility: hidden;
-}
-
-@container scroll-state(scrollable: bottom) {
-  .agent-grant-form__more {
-    visibility: visible;
-  }
-}
-
 /* A form, so 560px: its fields stand two to a line (Name and its days, the
    Projects and the Modes, the two levels), and the whole grant shows at a
-   desktop size. In one column at 420px it ran past the 640px cap and
-   scrolled even at 1440. The viewport clamp still narrows it. */
+   desktop size. The viewport clamp still narrows it. */
 .settings-form-dialog.agent-grant-dialog {
   --octant-dialog-width: var(--oct-dialog-md);
 }
@@ -62,10 +10,4 @@
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   align-items: start;
   gap: var(--oct-space-3) var(--oct-space-4);
-}
-
-/* A group of checkboxes is named as a field is: its legend at the field
-   label's 15/500, so Projects and Modes no longer read a step under Name. */
-.agent-grant-form .settings-form-dialog__choices > legend {
-  font-size: var(--oct-text-sm);
 }

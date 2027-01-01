@@ -18,9 +18,13 @@
 }
 
 .code-terminal-splits__shell[data-after-left] {
-  border-left: 1px solid var(--oct-border);
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .code-terminal-splits__shell[data-after-top] {
-  border-top: 1px solid var(--oct-border);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+html[data-octant-increased-contrast="true"] .code-terminal-splits__shell {
+  border-color: var(--octant-border-strong);
 }

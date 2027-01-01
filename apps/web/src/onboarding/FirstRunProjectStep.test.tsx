@@ -1,7 +1,5 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
@@ -58,7 +56,7 @@ describe("FirstRunProjectStep folder choice", () => {
     };
   }
 
-  function mountWith(projects: ReadonlyArray<FirstRunHandoffProject>) {
+  function mountWith(projects: ReadonlyArray<FirstRunHandoffProject>, chosen = projects[0]) {
     const onSelectProject = vi.fn();
     render(
       <FirstRunProjectStep
@@ -66,31 +64,33 @@ describe("FirstRunProjectStep folder choice", () => {
         onChooseFolder={() => {}}
         onSelectProject={onSelectProject}
         projects={projects}
-        selectedProjectId={projects[0]?.id}
+        selectedProjectId={chosen?.id}
       />,
     );
     return { onSelectProject };
   }
 
-  it.each([1, 2, 30])(
-    "keeps %i Projects behind one control that shows only the chosen one, and lists them all when opened",
-    async (count) => {
-      const user = userEvent.setup();
-      const projects = Array.from({ length: count }, (_, index) =>
-        projectNamed(index, `Project ${String(index + 1)} with a name long enough to fill the row`),
-      );
-      mountWith(projects);
-
-      const row = screen.getByRole("group", { name: "Folder setting" });
-      const select = within(row).getByRole("combobox", { name: "First thread folder" });
-      expect(select).toHaveTextContent(projects[0]?.name ?? "");
-      expect(within(row).getByText("The Project your first thread starts in.")).toBeVisible();
-      if (count > 1) expect(within(row).queryByText(projects[1]?.name ?? "")).toBeNull();
-
-      await user.click(select);
-      expect(await screen.findAllByRole("option")).toHaveLength(count);
-    },
+  const thirty = Array.from({ length: 30 }, (_, index) =>
+    projectNamed(index, `Project ${String(index + 1)} with a name long enough to fill the row`),
   );
+
+  it("lists the first Projects with the chosen one marked, and folds the rest", async () => {
+    const user = userEvent.setup();
+    mountWith(thirty);
+    expect(screen.getAllByRole("radio")).toHaveLength(5);
+    expect(screen.getByRole("radio", { name: thirty[0]?.name ?? "" })).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "25 more Projects" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(30);
+    await user.click(screen.getByRole("button", { name: "Fewer Projects" }));
+    expect(screen.getAllByRole("radio")).toHaveLength(5);
+  });
+
+  it("keeps the chosen Project in view where it stands among the folded ones", () => {
+    mountWith(thirty, thirty[20]);
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    expect(screen.getByRole("radio", { name: thirty[20]?.name ?? "" })).toBeChecked();
+  });
 
   it("chooses a Project from the keyboard", async () => {
     const user = userEvent.setup();
@@ -98,41 +98,10 @@ describe("FirstRunProjectStep folder choice", () => {
     const { onSelectProject } = mountWith(projects);
 
     await user.tab();
-    expect(screen.getByRole("combobox", { name: "First thread folder" })).toHaveFocus();
-    await user.keyboard("{Enter}");
-    await screen.findByRole("option", { name: "Atlas" });
-    await user.keyboard("{ArrowDown}{Enter}");
-
+    expect(screen.getByRole("radio", { name: "Storefront" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Atlas" })).toHaveFocus());
     await waitFor(() => expect(onSelectProject).toHaveBeenCalledExactlyOnceWith(projects[1]?.id));
-  });
-
-  it("stands the choice under its sentence, so no Project's name takes the sentence's width", () => {
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/onboarding/first-run.css"),
-      "utf8",
-    ).replace(/\s+/g, " ");
-    const row = '.first-run__step .setrow[data-setting-id="first-run-task-project"]';
-    expect(styles).toContain(`${row} { grid-template-columns: minmax(0, 1fr); }`);
-    expect(styles).toContain(`${row} > .setrow-control { grid-column: 1; grid-row: auto;`);
-    // The sentence never breaks inside a word that would fit on its own line.
-    expect(styles).toMatch(/\.first-run__step \.setrow-hint \{ overflow-wrap: break-word; \}/);
-  });
-
-  it("stands a group's name nearer its own rows than what is above it", () => {
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/onboarding/first-run.css"),
-      "utf8",
-    ).replace(/\s+/g, " ");
-    // 16px between every two things on a step, and 8px more over a group. The
-    // name's own padding keeps its rows 12px below it.
-    expect(styles).toContain(
-      ".first-run__step { display: flex; flex-direction: column; gap: var(--oct-space-4);",
-    );
-    expect(styles).toContain(
-      ".first-run__step > * + .settings-card-section { margin-block-start: var(--oct-space-2); }",
-    );
-    // An even 12px on the last step tied each name to neither.
-    expect(styles).not.toContain("[data-handoff] .first-run__step {");
   });
 });
 

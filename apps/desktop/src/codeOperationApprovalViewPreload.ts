@@ -45,34 +45,54 @@ function send(decision: "approve" | "cancel" | "next" | "previous"): void {
     );
 }
 
+/** Each fact as a row: what it is, then the value. */
+function setFacts(id: string, facts: ReadonlyArray<readonly [string, string]>): void {
+  element(id)?.replaceChildren(
+    ...facts.flatMap(([name, value]) => {
+      const term = document.createElement("dt");
+      term.textContent = name;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      return [term, description];
+    }),
+  );
+}
+
 function render(next: ApprovalChallengeView): void {
   const firstChallenge = challenge === undefined;
   challenge = next;
   setDecisionButtonsDisabled(false);
   const message = element("message");
   const detail = element("detail");
-  const identity = element("identity");
-  const digests = element("digests");
   if (message !== undefined) message.textContent = next.message;
   if (detail !== undefined) detail.textContent = next.detail;
-  if (identity !== undefined) {
-    identity.textContent = [
-      `Challenge: ${next.challengeId}`,
-      `Project: ${next.projectId}`,
-      `Thread: ${next.threadId}`,
-      `Checkout: ${next.checkoutId}`,
-      `Repository: ${next.repositoryId}`,
-      `Checkout head: ${next.checkoutHead.kind === "branch" ? `${next.checkoutHead.name} @ ${next.checkoutHead.oid}` : next.checkoutHead.kind === "detached" ? next.checkoutHead.oid : "No revision"}`,
-      ...(next.pullRequestTarget === undefined
-        ? []
-        : [
-            `Pull request: ${next.pullRequestTarget.baseRepository} ${next.pullRequestTarget.baseBranch} ← ${next.pullRequestTarget.head}`,
-          ]),
-    ].join("\n");
-  }
-  if (digests !== undefined) {
-    digests.textContent = `Effect digest: ${next.effectDigest}\nContext digest: ${next.contextDigest}`;
-  }
+  setFacts("identity", [
+    ["Challenge", next.challengeId],
+    ["Project", next.projectId],
+    ["Thread", next.threadId],
+    ["Checkout", next.checkoutId],
+    ["Repository", next.repositoryId],
+    [
+      "Checkout head",
+      next.checkoutHead.kind === "branch"
+        ? `${next.checkoutHead.name} @ ${next.checkoutHead.oid}`
+        : next.checkoutHead.kind === "detached"
+          ? next.checkoutHead.oid
+          : "No revision",
+    ],
+    ...(next.pullRequestTarget === undefined
+      ? []
+      : [
+          [
+            "Pull request",
+            `${next.pullRequestTarget.baseRepository} ${next.pullRequestTarget.baseBranch} ← ${next.pullRequestTarget.head}`,
+          ] as const,
+        ]),
+  ]);
+  setFacts("digests", [
+    ["Effect digest", next.effectDigest],
+    ["Context digest", next.contextDigest],
+  ]);
   if (firstChallenge) {
     // Focusing Cancel makes VoiceOver read the dialog and Enter the safe
     // cancellation action; Allow still requires an explicit Tab or click.

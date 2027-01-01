@@ -161,7 +161,7 @@ function pinnedThreadState(entry: PinnedThreadEntry): {
   readonly label: string;
 } {
   if (entry.awaitingInput === true || entry.awaitingKind !== undefined) {
-    return NEEDS_YOU_PRESENTATION[entry.awaitingKind === "user-input" ? "user-input" : "approval"];
+    return NEEDS_YOU_PRESENTATION;
   }
   if (entry.executing === true) return THREAD_STATUS_PRESENTATION.working;
   if (entry.markedDone === true || entry.completedAt !== undefined) {

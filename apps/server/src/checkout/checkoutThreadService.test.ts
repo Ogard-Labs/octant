@@ -1350,9 +1350,11 @@ describe("CheckoutThreadService reads", () => {
     const waiting = thread();
     const other = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
     let kind: "approval" | "user-input" = "user-input";
+    let endsOnArchive = false;
     const fixture = serviceFixture({
       threads: [waiting, other],
       turnAwaiting: (threadId) => (threadId === String(waiting.id) ? kind : undefined),
+      turnAsksEndOnArchive: () => endsOnArchive,
     });
     fixture.persistence.readCheckoutRuntimeWorks.mockImplementation((threadId) => [
       {
@@ -1377,9 +1379,17 @@ describe("CheckoutThreadService reads", () => {
     expect(asked.runtime[1]).toMatchObject({ threadId: other.id, executing: true });
     expect(asked.runtime[1]).not.toHaveProperty("awaitingInput");
 
+    expect(asked.runtime[0]).not.toHaveProperty("askEndsOnArchive");
+
     kind = "approval";
+    endsOnArchive = true;
     const approval = await fixture.service.navigation(ids.window);
-    expect(approval.runtime[0]).toMatchObject({ awaitingInput: true, awaitingKind: "approval" });
+    expect(approval.runtime[0]).toMatchObject({
+      awaitingInput: true,
+      awaitingKind: "approval",
+      askEndsOnArchive: true,
+    });
+    expect(approval.runtime[1]).not.toHaveProperty("askEndsOnArchive");
   });
 
   it("says a worker whose request is unanswered waits: on the person, or for its coordinator", async () => {
@@ -11416,6 +11426,8 @@ function serviceFixture(
     readonly content?: CodeContentStoreOptions;
     readonly pullRequests?: CheckoutThreadServiceOptions["pullRequests"];
     readonly projectForge?: CheckoutThreadServiceOptions["projectForge"];
+    readonly pullRequestLinkRefusal?: CheckoutThreadServiceOptions["pullRequestLinkRefusal"];
+    readonly onPullRequestLinksChanged?: () => void;
     readonly touchedIssues?: CheckoutThreadServiceOptions["touchedIssues"];
     readonly linkedIssues?: CheckoutThreadServiceOptions["linkedIssues"];
     readonly issueContext?: CheckoutThreadServiceOptions["issueContext"];
@@ -11432,6 +11444,7 @@ function serviceFixture(
     readonly threadsWithAgentsAtWork?: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"];
     readonly withNavigationSummaries?: CheckoutThreadServiceOptions["withNavigationSummaries"];
     readonly turnAwaiting?: CheckoutThreadServiceOptions["turnAwaiting"];
+    readonly turnAsksEndOnArchive?: CheckoutThreadServiceOptions["turnAsksEndOnArchive"];
     readonly workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"];
     readonly queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"];
     readonly runningSubagentCounts?: CheckoutThreadServiceOptions["runningSubagentCounts"];
@@ -11649,6 +11662,12 @@ function serviceFixture(
       : { serverGitHistory: options.serverGitHistory }),
     ...(options.pullRequests === undefined ? {} : { pullRequests: options.pullRequests }),
     ...(options.projectForge === undefined ? {} : { projectForge: options.projectForge }),
+    ...(options.pullRequestLinkRefusal === undefined
+      ? {}
+      : { pullRequestLinkRefusal: options.pullRequestLinkRefusal }),
+    ...(options.onPullRequestLinksChanged === undefined
+      ? {}
+      : { onPullRequestLinksChanged: options.onPullRequestLinksChanged }),
     ...(options.touchedIssues === undefined ? {} : { touchedIssues: options.touchedIssues }),
     ...(options.linkedIssues === undefined ? {} : { linkedIssues: options.linkedIssues }),
     ...(options.issueContext === undefined ? {} : { issueContext: options.issueContext }),
@@ -11666,6 +11685,9 @@ function serviceFixture(
       ? {}
       : { awaitsHarnessApproval: options.awaitsHarnessApproval }),
     ...(options.turnAwaiting === undefined ? {} : { turnAwaiting: options.turnAwaiting }),
+    ...(options.turnAsksEndOnArchive === undefined
+      ? {}
+      : { turnAsksEndOnArchive: options.turnAsksEndOnArchive }),
     ...(options.queuedCoordinatorStarts === undefined
       ? {}
       : { queuedCoordinatorStarts: options.queuedCoordinatorStarts }),
@@ -12188,6 +12210,124 @@ describe("completing and snoozing a checkout thread", () => {
     expect(append.events[0]?.payload.thread.unlinkedPullRequests).toEqual([
       { owner: "octant", repository: "octant", number: 12, unlinkedAt: now },
     ]);
+  });
+
+  it("journals a person's link of a pull request, and the newer of a link and an unlink holds", async () => {
+    const onPullRequestLinksChanged = vi.fn();
+    const unlinked = [{ owner: "Octant", repository: "octant", number: 12, unlinkedAt: nowAt }];
+    const link = (number = 12) => ({
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      owner: "octant",
+      repository: "octant",
+      number,
+    });
+    const fixture = serviceFixture({
+      threads: [thread({ unlinkedPullRequests: unlinked })],
+      onPullRequestLinksChanged,
+    });
+
+    for (const refused of [
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, link()),
+      fixture.service.execute(ids.window, link(), undefined, {
+        actor: { kind: "system", actorId: "host" as never },
+      }),
+    ]) {
+      await expect(refused).rejects.toMatchObject({
+        failure: {
+          category: "unauthorized",
+          message: "Only a person can link a pull request to a thread.",
+        },
+      });
+    }
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    expect(onPullRequestLinksChanged).not.toHaveBeenCalled();
+
+    const entry = { owner: "octant", repository: "octant", number: 12 };
+    const linked = await fixture.service.execute(ids.window, link());
+    expect(linked).toMatchObject({
+      kind: "thread-updated",
+      thread: { version: 2, linkedPullRequests: [{ ...entry, linkedAt: now }] },
+    });
+    expect(linked).not.toHaveProperty("thread.unlinkedPullRequests");
+    expect(onPullRequestLinksChanged).toHaveBeenCalledTimes(1);
+
+    // The unlink takes the link away, whatever case the repository is written in.
+    const again = serviceFixture({
+      threads: [thread({ linkedPullRequests: [{ ...entry, owner: "OCTANT", linkedAt: nowAt }] })],
+    });
+    const taken = await again.service.execute(ids.window, {
+      ...link(),
+      kind: THREAD_COMMAND.checkout.unlinkPullRequest,
+    });
+    expect(taken).toMatchObject({
+      thread: { unlinkedPullRequests: [{ ...entry, unlinkedAt: now }] },
+    });
+    expect(taken).not.toHaveProperty("thread.linkedPullRequests");
+  });
+
+  it("keeps the newest fifty pull requests a person linked", async () => {
+    const fixture = serviceFixture({
+      threads: [
+        thread({
+          linkedPullRequests: Array.from({ length: 50 }, (_, index) => ({
+            owner: "octant",
+            repository: "octant",
+            number: index + 1,
+            linkedAt: nowAt,
+          })),
+        }),
+      ],
+    });
+    const result = await fixture.service.execute(ids.window, {
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      owner: "octant",
+      repository: "octant",
+      number: 99,
+    });
+    const numbers =
+      result.kind === "thread-updated" && "linkedPullRequests" in result.thread
+        ? result.thread.linkedPullRequests?.map((entry) => entry.number)
+        : undefined;
+    expect(numbers).toHaveLength(50);
+    expect(numbers?.[0]).toBe(2);
+    expect(numbers?.at(-1)).toBe(99);
+  });
+
+  it("links nothing the Project cannot list, and says why", async () => {
+    const link = {
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      owner: "someone",
+      repository: "else",
+      number: 12,
+    };
+    const message = "This thread's Project reads pull requests from octant/octant only.";
+    const pullRequestLinkRefusal = vi.fn(async () => message);
+    const elsewhere = serviceFixture({ pullRequestLinkRefusal });
+    await expect(elsewhere.service.execute(ids.window, link)).rejects.toMatchObject({
+      failure: { category: "invalid", message },
+    });
+    expect(pullRequestLinkRefusal).toHaveBeenCalledWith(ids.window, {
+      projectId: thread().projectId,
+      repositoryOwner: "someone",
+      repositoryName: "else",
+      number: 12,
+    });
+    expect(elsewhere.persistence.journal.append).not.toHaveBeenCalled();
+
+    const gitlab = serviceFixture({ projectForge: async () => "gitlab" as const });
+    await expect(gitlab.service.execute(ids.window, link)).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "Linking a GitLab merge request is not available in Octant yet.",
+      },
+    });
+    expect(gitlab.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("unlinking a GitLab merge request is refused with its reason", async () => {

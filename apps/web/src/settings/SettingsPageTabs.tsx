@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
+import { InSettingsPageBar } from "./SettingsPageBar";
 import { SETTINGS_REVEAL_EVENT, SettingsOutlineRegistration } from "./primitives";
 
 export interface SettingsPageTab {
@@ -16,7 +17,7 @@ export interface SettingsPageTab {
 }
 
 /**
- * A page too long to read in one go, in tabs under its title. Every tab stays
+ * A page too long to read in one go, in tabs beside its title. Every tab stays
  * mounted: what is typed or read on one is there on the way back, and a link
  * to a row on another opens that tab as it opens a fold.
  */
@@ -31,15 +32,17 @@ export function SettingsPageTabs(props: {
   const open = props.tabs.some(({ id }) => id === chosen) ? chosen : props.tabs[0]?.id;
   return (
     <>
-      <OctantTabs onValueChange={(value) => setChosen(String(value))} value={open ?? null}>
-        <OctantTabsList aria-label={props.label} className="settings-view__parts">
-          {props.tabs.map(({ id, label }) => (
-            <OctantTabsTab key={id} value={id}>
-              {label}
-            </OctantTabsTab>
-          ))}
-        </OctantTabsList>
-      </OctantTabs>
+      <InSettingsPageBar>
+        <OctantTabs onValueChange={(value) => setChosen(String(value))} value={open ?? null}>
+          <OctantTabsList aria-label={props.label} className="settings-view__parts">
+            {props.tabs.map(({ id, label }) => (
+              <OctantTabsTab key={id} value={id}>
+                {label}
+              </OctantTabsTab>
+            ))}
+          </OctantTabsList>
+        </OctantTabs>
+      </InSettingsPageBar>
       {props.onEveryTab}
       {props.tabs.map(({ id, content }) => (
         <TabPage key={id} onReveal={() => setChosen(id)} open={id === open}>

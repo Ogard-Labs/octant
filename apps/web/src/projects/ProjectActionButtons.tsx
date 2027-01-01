@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { readHolds } from "../ui/holds";
 import { usePaneActionsHost } from "../shell/paneActionsHost";
 import {
   RETURN_MARGIN,
@@ -67,6 +68,7 @@ export function ProjectActionButtons(props: ProjectActionButtonsProps) {
   standing.current = Math.min(inlineCount, INLINE_ACTIONS, props.actions.length);
   const actionIdsKey = actionIds.join("\n");
   useLayoutEffect(() => {
+    if (host !== null) readHolds(host);
     const row = group.current;
     const lead = host?.closest(".workspace-pane__lead");
     if (!(lead instanceof HTMLElement)) return;

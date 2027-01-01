@@ -126,46 +126,118 @@ export function terminalClient(
   >;
 }
 
-const PACKAGE_JSON = `{
-  "name": "@octant/web",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "test": "vitest run --testTimeout=15000",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@octant/contracts": "workspace:*",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
-  }
+/** The file the Files scene opens, with what the thread changed in it. */
+export const OPEN_FILE_PATH = "apps/web/src/composer/ThreadComposer.tsx";
+
+const OPEN_FILE = `import { useEffect, useRef } from "react";
+import { ComposerBar } from "./ComposerBar";
+import { ComposerInput } from "./ComposerInput";
+import { useSend } from "./useSend";
+
+interface ThreadComposerProps {
+  readonly threadId: string;
+  readonly asking: boolean;
 }
+
+/** The message box under a thread. */
+export function ThreadComposer(props: ThreadComposerProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const { draft, send, sending } = useSend(props.threadId);
+
+  // A card that asks keeps the keyboard until it is answered.
+  useEffect(() => {
+    if (!props.asking) box.current?.focus({ preventScroll: true });
+  }, [props.asking]);
+
+  return (
+    <div className="composer" data-sending={sending} ref={box}>
+      <ComposerInput
+        key={props.threadId}
+        maxLength={64_000}
+        placeholder="Ask for follow-up changes"
+        value={draft}
+        onSubmit={send}
+      />
+      <ComposerBar busy={sending} />
+    </div>
+  );
+}
+`;
+
+const OPEN_FILE_PATCH = `diff --git a/apps/web/src/composer/ThreadComposer.tsx b/apps/web/src/composer/ThreadComposer.tsx
+index cbae444..5557f80 100644
+--- a/apps/web/src/composer/ThreadComposer.tsx
++++ b/apps/web/src/composer/ThreadComposer.tsx
+@@ -5,6 +5,7 @@ import { useSend } from "./useSend";
+ 
+ interface ThreadComposerProps {
+   readonly threadId: string;
++  readonly asking: boolean;
+ }
+ 
+ /** The message box under a thread. */
+@@ -12,15 +13,17 @@ export function ThreadComposer(props: ThreadComposerProps) {
+   const box = useRef<HTMLDivElement>(null);
+   const { draft, send, sending } = useSend(props.threadId);
+ 
++  // A card that asks keeps the keyboard until it is answered.
+   useEffect(() => {
+-    box.current?.focus();
+-  }, []);
++    if (!props.asking) box.current?.focus({ preventScroll: true });
++  }, [props.asking]);
+ 
+   return (
+     <div className="composer" data-sending={sending} ref={box}>
+       <ComposerInput
+-        autoFocus
+         key={props.threadId}
++        maxLength={64_000}
++        placeholder="Ask for follow-up changes"
+         value={draft}
+         onSubmit={send}
+       />
 `;
 
 const FILE_METADATA = {
   identity: { device: "1", inode: "2" },
-  byteLength: PACKAGE_JSON.length,
+  byteLength: OPEN_FILE.length,
   modifiedNanoseconds: "3",
   digest: "d".repeat(64),
 };
 
-/** The checkout's root: folders first, as the tree lists them, then its files. */
-const ROOT_ENTRIES = [
-  { kind: "directory", path: "apps" },
-  { kind: "directory", path: "docs" },
-  { kind: "directory", path: "packages" },
-  { kind: "directory", path: "scripts" },
-  ...[".gitignore", "AGENTS.md", "README.md", "package.json", "tsconfig.json"].map(
-    (path, index) => ({
-      kind: "file",
-      fileId: `40000000-0000-4000-8000-00000000000${String(index + 1)}`,
-      path,
-      byteLength: path === "package.json" ? PACKAGE_JSON.length : 1_024,
-      availability: { status: "available" },
-    }),
-  ),
+/** The checkout down to the open file: folders first, as the tree lists them, then files. */
+const CHECKOUT_ENTRIES = [
+  ...[
+    "apps",
+    "apps/web",
+    "apps/web/src",
+    "apps/web/src/composer",
+    "apps/web/src/shell",
+    "apps/web/src/theme",
+    "docs",
+    "packages",
+    "scripts",
+  ].map((path) => ({ kind: "directory", path })),
+  ...[
+    "apps/web/src/composer/ComposerBar.tsx",
+    "apps/web/src/composer/ComposerInput.tsx",
+    "apps/web/src/composer/composer.css",
+    "apps/web/src/composer/ThreadComposer.test.tsx",
+    OPEN_FILE_PATH,
+    "apps/web/src/composer/useSend.ts",
+    ".gitignore",
+    "AGENTS.md",
+    "README.md",
+    "package.json",
+    "tsconfig.json",
+  ].map((path, index) => ({
+    kind: "file",
+    fileId: `40000000-0000-4000-8000-0000000000${String(index + 10)}`,
+    path,
+    byteLength: path === OPEN_FILE_PATH ? OPEN_FILE.length : 1_024,
+    availability: { status: "available" },
+  })),
 ];
 
 export const FILES_VIEW = {
@@ -183,21 +255,30 @@ export const FILES_VIEW = {
 
 export function filesController(): CodeFilesViewerProps["controller"] {
   const client = {
-    // The tree's changed-file marks: the edited file and the new test.
-    executeOperation: async () => ({
+    // The tree's marks and, asked for the open file, what changed in it.
+    executeOperation: async (operation: { readonly diffPaths?: ReadonlyArray<string> }) => ({
       kind: "git-observed",
       status: [
-        { path: "package.json", index: " ", worktree: "M" },
-        { path: "README.md", index: "?", worktree: "?" },
+        { path: "apps/web/src/composer/composer.css", index: " ", worktree: "M" },
+        { path: "apps/web/src/composer/ThreadComposer.test.tsx", index: "?", worktree: "?" },
+        { path: OPEN_FILE_PATH, index: " ", worktree: "M" },
+        { path: "apps/web/src/composer/useSend.ts", index: " ", worktree: "M" },
       ],
+      diff: {
+        contentId: SURFACE_IDS.diff,
+        digest: "e".repeat(64),
+        byteLength: operation.diffPaths === undefined ? 0 : OPEN_FILE_PATCH.length,
+      },
     }),
+    openCitedFile: async () => ({ status: "checkout", relativePath: OPEN_FILE_PATH }),
     openFile: async () => ({
       status: "editable",
-      fileId: "40000000-0000-4000-8000-000000000004",
+      fileId: "40000000-0000-4000-8000-000000000014",
       metadata: FILE_METADATA,
       content: { contentId: SURFACE_IDS.file, digest: "d".repeat(64), byteLength: 0 },
     }),
-    content: async () => new TextEncoder().encode(PACKAGE_JSON),
+    content: async () => new TextEncoder().encode(OPEN_FILE),
+    operationContent: async () => new TextEncoder().encode(OPEN_FILE_PATCH),
     save: never,
   };
   return {
@@ -217,7 +298,7 @@ export function filesListingClient(): CodeFileListingClient {
         kind: "code-file-listing",
         threadId: SURFACE_IDS.thread,
         checkoutId: SURFACE_IDS.checkout,
-        entries: ROOT_ENTRIES,
+        entries: CHECKOUT_ENTRIES,
         truncated: false,
         observedAt: VISUAL_NOW,
       },

@@ -420,12 +420,10 @@ export function SubagentThread(props: {
           {asks === undefined ? (
             <SubagentStatusIcon lifecycleStatus={lifecycle} />
           ) : (
-            <StatusMark state={NEEDS_YOU_PRESENTATION[asks]} />
+            <StatusMark state={NEEDS_YOU_PRESENTATION} />
           )}
           <span className="subagent-thread__state">
-            {asks === undefined
-              ? subagentStatusWord(lifecycle)
-              : NEEDS_YOU_PRESENTATION[asks].label}
+            {asks === undefined ? subagentStatusWord(lifecycle) : NEEDS_YOU_PRESENTATION.label}
           </span>
           {facts.length === 0 ? null : <span>· {facts.join(" · ")}</span>}
         </p>

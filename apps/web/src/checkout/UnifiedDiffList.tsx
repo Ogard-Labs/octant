@@ -8,9 +8,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
+import { FileGlyph } from "./FileGlyph";
 import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
 import { useDiffLineColors, type DiffLineRuns } from "./diffLineColors";
 import type { DiffHunk, DiffLine, ParsedDiffFile } from "./unifiedDiff";
@@ -93,9 +95,8 @@ const MARKERS: Readonly<Record<DiffHunk["lines"][number]["kind"], string>> = {
 
 const DIFF_VIRTUALIZATION_THRESHOLD = 60;
 const DIFF_OVERSCAN = 12;
-const FILE_BORDER_HEIGHT_PX = 2;
-const FILE_GAP_ESTIMATE_PX = 16;
-const FILE_HEADER_ESTIMATE_PX = 37 + FILE_BORDER_HEIGHT_PX;
+/** A file's heading, its hairline and the one under the file. */
+const FILE_HEADER_ESTIMATE_PX = 38;
 const BINARY_NOTICE_ESTIMATE_PX = 34;
 const GAP_ROW_ESTIMATE_PX = 26;
 const DIFF_LINE_ESTIMATE_PX = 20;
@@ -106,12 +107,6 @@ const LINE_NUMBER_BUTTON = "h-auto border-0 text-[length:inherit] leading-[inher
 const NONE_FOLDED: ReadonlySet<string> = new Set();
 
 type DiffVirtualRow =
-  | {
-      readonly kind: "file-gap";
-      readonly index: number;
-      readonly fileIndex: number;
-      readonly estimate: number;
-    }
   | {
       readonly kind: "header";
       readonly index: number;
@@ -163,7 +158,6 @@ type DiffVirtualRow =
 
 interface DiffFileRange {
   readonly fileIndex: number;
-  readonly gapIndex: number | undefined;
   readonly headerIndex: number;
   readonly firstBodyIndex: number | undefined;
   readonly lastItemIndex: number;
@@ -222,6 +216,10 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
     [props.files, props.maskedLines, display, folded, commentPath, commentSide, commentLine],
   );
   const virtualized = model.rows.length > DIFF_VIRTUALIZATION_THRESHOLD;
+  const columns = useMemo(
+    () => ({ "--unified-diff-digits": lineNumberDigits(props.files) }) as CSSProperties,
+    [props.files],
+  );
   const [scrollMargin, setScrollMargin] = useState(0);
 
   const virtualizer = useVirtualizer<HTMLElement, Element>({
@@ -282,8 +280,12 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
       typeof MutationObserver === "undefined"
         ? undefined
         : new MutationObserver((records) => {
-            // Virtualizer row recycling inside this list must not re-measure scrollMargin.
-            if (!records.some((record) => !list.contains(record.target))) return;
+            // Rows coming and going inside this list must not measure its place
+            // again. A row that left together with its file reports from outside
+            // the page and is still the list's own.
+            if (!records.some(({ target }) => target.isConnected && !list.contains(target))) {
+              return;
+            }
             observeLayout();
             scheduleUpdate();
           });
@@ -393,7 +395,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
 
   if (!virtualized) {
     return (
-      <div className="unified-diff" ref={container}>
+      <div className="unified-diff" ref={container} style={columns}>
         {props.files.map((file, fileIndex) => {
           const range = model.ranges[fileIndex];
           const bodyRows =
@@ -448,66 +450,47 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
       : Math.max(0, totalSize - ((measurements[lastRange.lastItemIndex]?.end ?? 0) - scrollMargin));
 
   return (
-    <div className="unified-diff unified-diff--virtualized" ref={container}>
+    <div className="unified-diff unified-diff--virtualized" ref={container} style={columns}>
       {outerTopSpacerHeight > 0 ? (
         <div aria-hidden="true" style={{ height: outerTopSpacerHeight }} />
       ) : null}
-      {clusters.map((cluster, clusterIndex) => {
+      {clusters.map((cluster) => {
         const file = props.files[cluster.fileIndex];
         const range = model.ranges[cluster.fileIndex];
         if (file === undefined || range === undefined) return null;
 
-        const gapElement =
-          clusterIndex > 0 && range.gapIndex !== undefined ? (
-            <div
-              aria-hidden="true"
-              className="unified-diff__file-gap"
-              data-index={range.gapIndex}
-              key={`${file.id}:gap`}
-              ref={virtualizer.measureElement}
-            />
-          ) : null;
-
         if (file.binary) {
-          return (
-            <Fragment key={file.id}>
-              {gapElement}
-              {renderFileSection({
-                display,
-                file,
-                bodyRows: [],
-                headerVirtualIndex: range.headerIndex,
-                binaryVirtualIndex: range.firstBodyIndex,
-                topSpacerHeight: 0,
-                bottomSpacerHeight: 0,
-                folded: folded.has(file.path),
-                onToggle: props.files.length > 1 ? toggle : undefined,
-                canDiscardFile: props.canDiscardFile,
-                discarding: props.discarding,
-                onDiscardFile: props.onDiscardFile,
-                onOpenFile: props.onOpenFile,
-                onReadProviderFile: props.onReadProviderFile,
-                attributionControl: props.renderFileAttribution?.(file),
-                fileMenu: props.renderFileMenu?.(file),
-                attributionLegend: props.renderAttributionLegend?.(file),
-                marks:
-                  props.lineAttribution?.fileId === file.id
-                    ? props.lineAttribution.marks
-                    : undefined,
-                lineRuns: (line) => lineColors(file, line),
-                onSelectLine: props.onSelectLine,
-                commentHost: props.comment?.host,
-                requestedIndex,
-                measureRef: virtualizer.measureElement,
-              })}
-            </Fragment>
-          );
+          return renderFileSection({
+            display,
+            file,
+            bodyRows: [],
+            headerVirtualIndex: range.headerIndex,
+            binaryVirtualIndex: range.firstBodyIndex,
+            topSpacerHeight: 0,
+            bottomSpacerHeight: 0,
+            folded: folded.has(file.path),
+            onToggle: props.files.length > 1 ? toggle : undefined,
+            canDiscardFile: props.canDiscardFile,
+            discarding: props.discarding,
+            onDiscardFile: props.onDiscardFile,
+            onOpenFile: props.onOpenFile,
+            onReadProviderFile: props.onReadProviderFile,
+            attributionControl: props.renderFileAttribution?.(file),
+            fileMenu: props.renderFileMenu?.(file),
+            attributionLegend: props.renderAttributionLegend?.(file),
+            marks:
+              props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
+            lineRuns: (line) => lineColors(file, line),
+            onSelectLine: props.onSelectLine,
+            commentHost: props.comment?.host,
+            requestedIndex,
+            measureRef: virtualizer.measureElement,
+          });
         }
 
-        const bodyVirtualItems = cluster.items.filter((item) => {
-          const kind = model.rows[item.index]?.kind;
-          return kind !== "header" && kind !== "file-gap";
-        });
+        const bodyVirtualItems = cluster.items.filter(
+          (item) => model.rows[item.index]?.kind !== "header",
+        );
         const firstBodyVirtual = bodyVirtualItems[0];
         const lastBodyVirtual = bodyVirtualItems.at(-1);
         const fileFirstBodyStart =
@@ -531,37 +514,32 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
           return row === undefined ? [] : [{ row, virtualIndex: item.index }];
         });
 
-        return (
-          <Fragment key={file.id}>
-            {gapElement}
-            {renderFileSection({
-              display,
-              file,
-              bodyRows,
-              headerVirtualIndex: range.headerIndex,
-              binaryVirtualIndex: undefined,
-              topSpacerHeight: innerTopSpacer,
-              bottomSpacerHeight: innerBottomSpacer,
-              folded: folded.has(file.path),
-              onToggle: props.files.length > 1 ? toggle : undefined,
-              canDiscardFile: props.canDiscardFile,
-              discarding: props.discarding,
-              onDiscardFile: props.onDiscardFile,
-              onOpenFile: props.onOpenFile,
-              onReadProviderFile: props.onReadProviderFile,
-              attributionControl: props.renderFileAttribution?.(file),
-              fileMenu: props.renderFileMenu?.(file),
-              attributionLegend: props.renderAttributionLegend?.(file),
-              marks:
-                props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
-              lineRuns: (line) => lineColors(file, line),
-              onSelectLine: props.onSelectLine,
-              commentHost: props.comment?.host,
-              requestedIndex,
-              measureRef: virtualizer.measureElement,
-            })}
-          </Fragment>
-        );
+        return renderFileSection({
+          display,
+          file,
+          bodyRows,
+          headerVirtualIndex: range.headerIndex,
+          binaryVirtualIndex: undefined,
+          topSpacerHeight: innerTopSpacer,
+          bottomSpacerHeight: innerBottomSpacer,
+          folded: folded.has(file.path),
+          onToggle: props.files.length > 1 ? toggle : undefined,
+          canDiscardFile: props.canDiscardFile,
+          discarding: props.discarding,
+          onDiscardFile: props.onDiscardFile,
+          onOpenFile: props.onOpenFile,
+          onReadProviderFile: props.onReadProviderFile,
+          attributionControl: props.renderFileAttribution?.(file),
+          fileMenu: props.renderFileMenu?.(file),
+          attributionLegend: props.renderAttributionLegend?.(file),
+          marks:
+            props.lineAttribution?.fileId === file.id ? props.lineAttribution.marks : undefined,
+          lineRuns: (line) => lineColors(file, line),
+          onSelectLine: props.onSelectLine,
+          commentHost: props.comment?.host,
+          requestedIndex,
+          measureRef: virtualizer.measureElement,
+        });
       })}
       {outerBottomSpacerHeight > 0 ? (
         <div aria-hidden="true" style={{ height: outerBottomSpacerHeight }} />
@@ -698,16 +676,6 @@ function buildDiffVirtualModel(
   const headerIndexByPath = new Map<string, number>();
 
   files.forEach((file, fileIndex) => {
-    let gapIndex: number | undefined;
-    if (fileIndex > 0) {
-      gapIndex = rows.length;
-      rows.push({
-        kind: "file-gap",
-        index: gapIndex,
-        fileIndex,
-        estimate: FILE_GAP_ESTIMATE_PX,
-      });
-    }
     const headerIndex = rows.length;
     headerIndexByPath.set(file.path, headerIndex);
     rows.push({
@@ -720,7 +688,6 @@ function buildDiffVirtualModel(
     if (folded.has(file.path)) {
       ranges.push({
         fileIndex,
-        gapIndex,
         headerIndex,
         firstBodyIndex: undefined,
         lastItemIndex: headerIndex,
@@ -738,7 +705,6 @@ function buildDiffVirtualModel(
       });
       ranges.push({
         fileIndex,
-        gapIndex,
         headerIndex,
         firstBodyIndex: binaryIndex,
         lastItemIndex: binaryIndex,
@@ -807,7 +773,6 @@ function buildDiffVirtualModel(
 
     ranges.push({
       fileIndex,
-      gapIndex,
       headerIndex,
       firstBodyIndex,
       lastItemIndex: rows.length - 1,
@@ -910,6 +875,7 @@ function renderFileSection(input: {
           </OctantButton>
         )}
         <h2 className="unified-diff__path" title={path} aria-label={path}>
+          <FileGlyph path={path} />
           <DiffPath path={path} />
         </h2>
         {previousPath === undefined ? null : (
@@ -994,8 +960,8 @@ function renderFileSection(input: {
         </p>
       ) : (
         <table aria-label={`Diff for ${path}`} className="unified-diff__table">
-          {/* A virtualized table takes its widths from its first row, which may
-              span them all; these give each column its own. */}
+          {/* A table with fixed columns takes their widths from its first row, which
+              may span them all; these give each column its own. */}
           <colgroup>
             <col />
             <col />
@@ -1178,6 +1144,17 @@ function renderBodyRow(input: {
   );
 }
 
+/** How many digits the longest line number in the list has; a short list keeps room for three. */
+function lineNumberDigits(files: ReadonlyArray<ParsedDiffFile>): number {
+  let last = 0;
+  for (const file of files) {
+    for (const hunk of file.hunks) {
+      last = Math.max(last, hunk.oldStart + hunk.oldLines - 1, hunk.newStart + hunk.newLines - 1);
+    }
+  }
+  return Math.max(3, String(last).length);
+}
+
 function diffRowKey(
   row: DiffVirtualRow | undefined,
   files: ReadonlyArray<ParsedDiffFile>,
@@ -1185,7 +1162,6 @@ function diffRowKey(
 ): string {
   if (row === undefined) return String(index);
   const fileKey = files[row.fileIndex]?.id ?? String(row.fileIndex);
-  if (row.kind === "file-gap") return `${fileKey}:gap`;
   if (row.kind === "header") return `${fileKey}:header`;
   if (row.kind === "binary") return `${fileKey}:binary`;
   if (row.kind === "gap") return `${fileKey}:gap:${String(row.hunkIndex)}`;
@@ -1210,12 +1186,19 @@ function measureDiffElement(
         ? element.offsetHeight
         : 0;
   if (measured <= 0) return instance.options.estimateSize(index);
-  // The enclosing section carries 1px top and bottom borders outside its
-  // sticky header, so attribute that 2px frame to the header's virtual slot.
-  const borderFrame = element.classList.contains("unified-diff__file-header")
-    ? FILE_BORDER_HEIGHT_PX
-    : 0;
-  return measured + borderFrame;
+  return element.classList.contains("unified-diff__file-header")
+    ? measured + frameHeight(element.parentElement)
+    : measured;
+}
+
+/**
+ * What a file's own lines add to its height. They stand outside every row, so
+ * the header's slot carries them. They are read from the page: a number kept
+ * here once outlived the look it described, and each file landed that much
+ * further from where it was asked for.
+ */
+function frameHeight(section: HTMLElement | null): number {
+  return section === null ? 0 : Math.max(0, section.offsetHeight - section.clientHeight);
 }
 
 function nearestScrollableAncestor(element: HTMLElement | null): HTMLElement | null {

@@ -2,10 +2,11 @@ import { useState } from "react";
 import type { CanvasDefinition } from "@octant/contracts/canvas";
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import { diffCanvasDefinitions } from "@octant/domain";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import { CanvasView } from "./CanvasView";
+import "../styles/artifact-parts.css";
 
 export interface CanvasBlockChange {
   readonly kind: "added" | "removed" | "changed";
@@ -37,6 +38,13 @@ export function compareCanvasVersions(
 
 const CHANGE_LABELS = { added: "Added", removed: "Removed", changed: "Changed" } as const;
 
+type CompareMode = "summary" | "visual";
+
+const MODES: ReadonlyArray<{ readonly id: CompareMode; readonly label: string }> = [
+  { id: "summary", label: "Summary" },
+  { id: "visual", label: "Visual side-by-side" },
+];
+
 export function CanvasVersionCompare(props: {
   readonly earlier: {
     readonly sequence: number;
@@ -53,7 +61,7 @@ export function CanvasVersionCompare(props: {
   readonly history?: ReadonlyArray<CanvasVersionHistoryEntry>;
   readonly onPickVersions?: (earlierVersionId: string, laterVersionId: string) => void;
 }) {
-  const [mode, setMode] = useState<"summary" | "visual">("summary");
+  const [mode, setMode] = useState<CompareMode>("summary");
   const diff = diffCanvasDefinitions(props.earlier.definition, props.later.definition);
   const changes = compareCanvasVersions(props.earlier.definition, props.later.definition);
   const earlierLabel = props.earlier.label ?? `v${String(props.earlier.sequence)}`;
@@ -62,7 +70,7 @@ export function CanvasVersionCompare(props: {
   return (
     <section
       aria-label={`Changes from ${earlierLabel} to ${laterLabel}`}
-      className="canvas-compare"
+      className="artifact-panel"
     >
       <div className="canvas-compare__toolbar">
         {props.history !== undefined &&
@@ -94,30 +102,24 @@ export function CanvasVersionCompare(props: {
             />
           </div>
         ) : null}
-        <div className="canvas-compare__modes">
-          <OctantButton
-            aria-pressed={mode === "summary"}
-            onClick={() => setMode("summary")}
-            size="sm"
-            type="button"
-            variant={mode === "summary" ? "secondary" : "ghost"}
-          >
-            Summary
-          </OctantButton>
-          <OctantButton
-            aria-pressed={mode === "visual"}
-            onClick={() => setMode("visual")}
-            size="sm"
-            type="button"
-            variant={mode === "visual" ? "secondary" : "ghost"}
-          >
-            Visual side-by-side
-          </OctantButton>
-        </div>
+        <OctantToggleGroup<CompareMode>
+          aria-label="How to compare"
+          onValueChange={(chosen) => {
+            const next = chosen[0];
+            if (next !== undefined) setMode(next);
+          }}
+          value={[mode]}
+        >
+          {MODES.map((option) => (
+            <OctantToggleGroupItem key={option.id} value={option.id}>
+              {option.label}
+            </OctantToggleGroupItem>
+          ))}
+        </OctantToggleGroup>
       </div>
 
       {diff.titleChanged ? (
-        <p className="canvas-compare__note">
+        <p className="artifact-panel__note">
           Title changed from “{props.earlier.definition.title}”.
         </p>
       ) : null}
@@ -136,9 +138,9 @@ export function CanvasVersionCompare(props: {
       ) : null}
 
       {changes.length === 0 ? (
-        <p className="canvas-compare__note">No blocks changed.</p>
+        <p className="artifact-panel__note">No blocks changed.</p>
       ) : (
-        <ul className="canvas-compare__list">
+        <ul className="artifact-lines">
           {changes.map((change, index) => {
             const detail = diff.blocks[index];
             return (

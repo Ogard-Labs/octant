@@ -6,10 +6,9 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
-import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
-import { SidebarHeader } from "../navigation/SidebarHeader";
+import { SidebarHeader, useSidebarFoot } from "../navigation/SidebarHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { FilterChips } from "../ui/FilterChips";
 import { GroupHeading } from "../ui/GroupHeading";
@@ -143,11 +142,12 @@ export function InboxScreen(props: {
   }, [query, recentHostInputs, rows, restricted, ready]);
 
   const multipleHosts = hosts.length > 1;
+  const sidebarFoot = useSidebarFoot();
   const styles = useMemo(
     () =>
       StyleSheet.create({
         content: {
-          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? sidebarFoot : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         searchPill: { paddingHorizontal: space.md },
@@ -168,7 +168,7 @@ export function InboxScreen(props: {
         },
         recentRowRuled: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         recentRowPressed: { backgroundColor: colors.controlHover },
         recentFirstLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
@@ -195,7 +195,7 @@ export function InboxScreen(props: {
           fontStyle: "italic",
         },
       }),
-    [colors, embedded],
+    [colors, embedded, sidebarFoot],
   );
   const empty =
     transports.length === 0
@@ -328,7 +328,7 @@ export function InboxScreen(props: {
         header={
           <>
             <ThreadListNotices inset={embedded} />
-            <OutboxEntry onOpenThread={props.onOpenThread} />
+            <OutboxEntry inset={embedded} onOpenThread={props.onOpenThread} />
             {offered.length === 0 ? null : (
               <FilterChips
                 inset={embedded}
@@ -364,7 +364,6 @@ export function InboxScreen(props: {
                       ]
                     : undefined
                 }
-                icon="file-tray-outline"
                 text={query.trim().length > 0 ? MOBILE_COPY.searchNone : empty}
               />
             ) : null}

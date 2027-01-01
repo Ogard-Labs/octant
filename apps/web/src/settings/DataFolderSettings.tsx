@@ -276,7 +276,7 @@ export function DataFolderSettings(props: {
         onClick={() => void reveal().catch(() => undefined)}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Show in Finder
       </OctantButton>

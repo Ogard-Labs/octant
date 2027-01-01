@@ -74,7 +74,7 @@ export function DashboardTile({
     else if (block.tone === "info") ink = colors.accent;
   }
   return (
-    <View style={[styles.tile, { backgroundColor: colors.surface, borderColor: colors.hairline }]}>
+    <View style={[styles.tile, { backgroundColor: colors.surface, borderColor: colors.edge }]}>
       <Text style={[styles.label, { color: colors.textSecondary }]}>{block.label}</Text>
       <Text selectable style={[styles.value, { color: ink }]}>
         {value}

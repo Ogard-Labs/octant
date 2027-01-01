@@ -51,17 +51,20 @@ enum LiveStatusTestMain {
     let suite = "octant.live-status-test.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suite) else { fatalError("no defaults suite") }
     defer { defaults.removePersistentDomain(forName: suite) }
-    let beforeWrite = LiveStatusHosts.read(from: defaults) == nil
-      && LiveStatusHosts.follows("anything", in: defaults)
+    let beforeWrite = LiveStatusHosts.follows("anything", in: defaults)
+    defaults.set(["home", "other"], forKey: "octant.live-status.followed-hosts")
+    let followsLegacyHost = LiveStatusHosts.follows("home", in: defaults)
+    defaults.set("home", forKey: LiveStatusHosts.key)
+    let followsMalformedList = LiveStatusHosts.follows("home", in: defaults)
     LiveStatusHosts.write(["home", "", "home", "work"], to: defaults)
-    let followed = (LiveStatusHosts.read(from: defaults) ?? []).sorted()
+    let followed = LiveStatusHosts.read(from: defaults).sorted()
     let followsWork = LiveStatusHosts.follows("work", in: defaults)
     let followsOther = LiveStatusHosts.follows("other", in: defaults)
     LiveStatusHosts.write([], to: defaults)
     let followsNoneAfterEmpty = LiveStatusHosts.read(from: defaults) == []
       && !LiveStatusHosts.follows("home", in: defaults)
     LiveStatusHosts.write((0..<300).map { "host-\($0)" }, to: defaults)
-    let bounded = LiveStatusHosts.read(from: defaults)?.count ?? -1
+    let bounded = LiveStatusHosts.read(from: defaults).count
 
     let report: [String: Any] = [
       "name": state.name,
@@ -89,6 +92,8 @@ enum LiveStatusTestMain {
         "nothing": compact(0, 0, 0, 0),
       ],
       "followsBeforeFirstWrite": beforeWrite,
+      "followsLegacyHost": followsLegacyHost,
+      "followsMalformedList": followsMalformedList,
       "followed": followed,
       "followsWork": followsWork,
       "followsOther": followsOther,

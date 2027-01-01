@@ -18,12 +18,14 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { DotMeter } from "../ui/DotMeter";
 import { StatusMark } from "../ui/StatusMark";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
-import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
+import { ChevronDown, ChevronRight, Play } from "../ui/icons";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import {
   readTestOutput,
+  shownFailure,
   type TestFailureReading,
   type TestOutputReading,
 } from "./testOutputReading";
@@ -93,6 +95,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   const [activeRun, setActiveRun] = useState<ActiveTestRun>();
   const [evidence, setEvidence] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const [outputAt, setOutputAt] = useState<{ readonly name: string }>();
   const [asked, setAsked] = useState(false);
   // The ref rejects a second submission that arrives before React re-renders
   // the disabled button, which is what makes a double click unable to start two
@@ -106,6 +109,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     let active = true;
     setEvidence(undefined);
     setAsked(false);
+    setOutputAt(undefined);
     if (result?.evidence === undefined) return () => void (active = false);
     void props.client
       .operationContent(props.scope.threadId, result.operationId, result.evidence.contentId)
@@ -335,7 +339,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         {selected === undefined ? (
           <OctantEmpty
             detail="This checkout names no test command to run."
-            icon={<FlaskConical aria-hidden="true" size={16} />}
             layout="line"
             title="No tests to run"
           />
@@ -350,14 +353,13 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 className="text-xs"
                 onClick={() => void run()}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 <Play aria-hidden="true" size={16} />
                 Run
               </OctantButton>
             }
             className="shell-state outline-0"
-            icon={<FlaskConical aria-hidden="true" size={16} />}
             message={
               <>
                 Runs <code className="code">{selected.argv.join(" ")}</code> in{" "}
@@ -389,9 +391,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       <h2 className="visually-hidden">Repository tests</h2>
       <div className="tool-pane code-test-pane__body">
         <ToolHead
-          {...(mark === undefined
-            ? {}
-            : { lead: <StatusMark className="code-test-pane__mark" state={mark} /> })}
+          {...(mark === undefined ? {} : { lead: <StatusMark state={mark} /> })}
           actions={
             selected === undefined ? undefined : (
               <>
@@ -432,7 +432,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 onClick={props.onOpenModeMenu}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Change access
               </OctantButton>
@@ -447,7 +447,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                 onClick={props.onOpenResourceSettings}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Open Settings
               </OctantButton>
@@ -483,6 +483,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
                     ? {}
                     : { onAskToFix: () => ask(fixRequest(failed, selected)) })}
                   {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
+                  onSeeOutput={() => setOutputAt({ name: failed.name })}
                   folder={selected?.cwd ?? "."}
                 />
               ))}
@@ -499,7 +500,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <ul className="tool-rows">
               {reading.passedFiles.map((file) => (
                 <li className="tool-row" key={file.file}>
-                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />
                   <span className="tool-row__name" title={file.file}>
                     {file.file}
                   </span>
@@ -524,7 +525,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             <ul className="tool-rows">
               {reading.passedTests.map((test, index) => (
                 <li className="tool-row" key={`${String(index)}:${test.name}`}>
-                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <StatusMark state={{ glyph: "check-circle", tone: "positive" }} />
                   <span className="tool-row__name" title={test.name}>
                     {test.name}
                   </span>
@@ -554,6 +555,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
             open={
               reading.failed > reading.failures.length || (!passedWhole && reading.failed === 0)
             }
+            {...(outputAt === undefined ? {} : { at: outputAt })}
           >
             {printed}
           </TestOutput>
@@ -577,7 +579,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
           aria-label={`Run ${definition.name}`}
           onClick={() => void run()}
           type="button"
-          variant="default"
+          variant="secondary"
         >
           <Play aria-hidden="true" size={16} />
           Run
@@ -586,7 +588,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     }
     if (activeRun.state === "approval") {
       return (
-        <OctantButton disabled type="button" variant="outline">
+        <OctantButton disabled type="button" variant="secondary">
           Starting…
         </OctantButton>
       );
@@ -596,7 +598,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
         disabled={activeRun.state === "cancelling"}
         onClick={() => void cancel()}
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
       </OctantButton>
@@ -639,7 +641,7 @@ function outcomeMark(
 ): Pick<StatusPresentation, "glyph" | "tone"> | undefined {
   if (result?.state === "failed") return { glyph: "x-circle", tone: "negative" };
   if (result?.state !== "completed") return undefined;
-  if (result.verdict === "passed") return { glyph: "check", tone: "positive" };
+  if (result.verdict === "passed") return { glyph: "check-circle", tone: "positive" };
   return result.verdict === "failed" ? { glyph: "x-circle", tone: "negative" } : undefined;
 }
 
@@ -686,11 +688,19 @@ function countsSayOutcome(result: TestResult, reading: TestOutputReading | undef
 
 /** The share that passed and failed, drawn; the head says it in numbers. */
 function TestShare(props: { readonly passed: number; readonly failed: number }) {
+  const total = props.passed + props.failed;
+  if (total === 0) return null;
+  // One failure among thousands still has dots to be seen by.
+  const failed = props.failed === 0 ? 0 : Math.max(props.failed / total, 0.02);
   return (
-    <div aria-hidden="true" className="code-test-pane__share">
-      {props.passed === 0 ? null : <span data-tone="positive" style={{ flexGrow: props.passed }} />}
-      {props.failed === 0 ? null : <span data-tone="negative" style={{ flexGrow: props.failed }} />}
-    </div>
+    <DotMeter
+      className="tool-meter code-test-pane__share"
+      parts={[
+        { key: "passed", share: 1 - failed, tone: "positive" },
+        { key: "failed", share: failed, tone: "negative" },
+      ]}
+      share={1}
+    />
   );
 }
 
@@ -700,10 +710,12 @@ function TestFailure(props: {
   readonly folder: string;
   readonly onAskToFix?: () => void;
   readonly onOpenFile?: (relativePath: string) => void;
+  readonly onSeeOutput: () => void;
 }) {
   const { failure, onOpenFile } = props;
+  const shown = shownFailure(failure);
   const file = failure.file === undefined ? undefined : checkoutPath(props.folder, failure.file);
-  const compared = failure.expected !== undefined && failure.received !== undefined;
+  const compared = shown.expected !== undefined && shown.received !== undefined;
   return (
     <li>
       <div className="tool-row">
@@ -720,14 +732,17 @@ function TestFailure(props: {
       </div>
       {compared ? (
         <pre className="tool-well code-test-pane__compared">
-          <span>Expected</span> <ins>{failure.expected}</ins>
+          {shown.message === undefined ? null : <b>{shown.message}</b>}
+          <span>Expected</span> <ins>{shown.expected}</ins>
           {"\n"}
-          <span>Received</span> <del>{failure.received}</del>
+          <span>Received</span> <del>{shown.received}</del>
         </pre>
-      ) : failure.message === undefined ? null : (
-        <pre className="tool-well">{failure.message}</pre>
+      ) : shown.message === undefined ? null : (
+        <pre className="tool-well">{shown.message}</pre>
       )}
-      {props.onAskToFix === undefined && (onOpenFile === undefined || file === undefined) ? null : (
+      {props.onAskToFix === undefined &&
+      (onOpenFile === undefined || file === undefined) &&
+      !shown.cut ? null : (
         <div className="code-test-pane__failure-actions">
           {props.onAskToFix === undefined ? null : (
             <OctantButton onClick={props.onAskToFix} size="sm" type="button" variant="secondary">
@@ -739,29 +754,59 @@ function TestFailure(props: {
               Open file
             </OctantButton>
           )}
+          {shown.cut ? (
+            <OctantButton onClick={props.onSeeOutput} size="sm" type="button" variant="ghost">
+              See all in Output
+            </OctantButton>
+          ) : null}
         </div>
       )}
     </li>
   );
 }
 
-/** What the runner printed, whole, behind its name. */
-function TestOutput(props: { readonly open: boolean; readonly children: string }) {
+/** What the runner printed, whole, behind its name, or open at one failure. */
+function TestOutput(props: {
+  readonly open: boolean;
+  /** The failure to show; a new object asks again. */
+  readonly at?: { readonly name: string };
+  readonly children: string;
+}) {
+  const { at } = props;
   const [open, setOpen] = useState(props.open);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const place = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (at === undefined) return;
+    setOpen(true);
+    toggle.current?.focus({ preventScroll: true });
+  }, [at]);
+  useEffect(() => {
+    if (open && at !== undefined) place.current?.scrollIntoView?.({ block: "start" });
+  }, [at, open]);
+  // A runner names a failure again, with its values, in the list it ends on.
+  const named = at === undefined ? -1 : props.children.lastIndexOf(at.name);
+  const from = named === -1 ? 0 : props.children.lastIndexOf("\n", named) + 1;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section aria-label="Output" className="tool-part">
       <OctantButton
         aria-expanded={open}
-        className="code-test-pane__output-toggle"
+        className="tool-part__head code-test-pane__output-toggle"
         onClick={() => setOpen(!open)}
+        ref={toggle}
         type="button"
         variant="bare"
       >
-        Output
+        <span className="tool-part__name">Output</span>
         <Chevron aria-hidden="true" size={12} />
       </OctantButton>
-      {open ? <pre className="tool-well">{props.children}</pre> : null}
+      {open ? (
+        <pre className="tool-well">
+          {props.children.slice(0, from)}
+          <span ref={place}>{props.children.slice(from)}</span>
+        </pre>
+      ) : null}
     </section>
   );
 }
@@ -780,13 +825,13 @@ function checkoutPath(folder: string, file: string): string {
 function fixRequest(failure: TestFailureReading, definition: CodeRepositoryTestDefinition): string {
   const where =
     failure.file === undefined ? "" : ` in ${checkoutPath(definition.cwd, failure.file)}`;
+  const shown = shownFailure(failure);
   const compared =
-    failure.expected !== undefined && failure.received !== undefined
-      ? ` It expected ${failure.expected} and received ${failure.received}.`
-      : failure.message === undefined
-        ? ""
-        : ` It says: ${failure.message}`;
-  return `Fix the failing test "${failure.name}"${where}.${compared} Run \`${definition.argv.join(" ")}\` to check it.`;
+    shown.expected === undefined || shown.received === undefined
+      ? ""
+      : ` It expected ${shown.expected} and received ${shown.received}.`;
+  const said = shown.message === undefined ? "" : ` It says: ${shown.message}`;
+  return `Fix the failing test "${failure.name}"${where}.${said}${compared} Run \`${definition.argv.join(" ")}\` to check it.`;
 }
 
 /**

@@ -82,7 +82,7 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
                   onClick={() => void run(() => props.onUnlink(entry.issue))}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Unlink
                 </OctantButton>
@@ -104,7 +104,7 @@ export function LinkedIssuesDialog(props: LinkedIssuesDialogProps) {
       </label>
       {message === undefined ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
       <OctantDialogFooter>
-        <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+        <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="secondary">
           Close
         </OctantButton>
         <OctantButton

@@ -118,4 +118,41 @@ describe("Rewind file selection", () => {
       }
     },
   );
+
+  it.each([
+    [["mine.ts"], [], "The files below go back to how they were before it."],
+    [
+      ["mine.ts"],
+      ["notes.txt"],
+      "The files changed during this thread’s turns go back to how they were before it.",
+    ],
+    [[], ["notes.txt"], "The files below stay as they are."],
+  ])("says what happens to the files it lists (%s, %s)", async (threadPaths, otherPaths, said) => {
+    const user = userEvent.setup();
+    render(
+      <RewindDialog
+        open
+        busy={false}
+        onClose={vi.fn()}
+        onRewind={vi.fn()}
+        removedTurns={1}
+        returnsMessage
+        files={{
+          kind: "changes",
+          previewOperationId: "preview" as never,
+          total: threadPaths.length + otherPaths.length,
+          threadPaths,
+          otherPaths,
+        }}
+      />,
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByText("Conversation and files"));
+    expect(dialog.getByText(/This removes this message/)).toHaveTextContent(said);
+    // Ticking the whole folder takes every listed file back.
+    await user.click(dialog.getByRole("checkbox", { name: "Restore the whole folder" }));
+    expect(dialog.getByText(/This removes this message/)).toHaveTextContent(
+      "The files below go back to how they were before it.",
+    );
+  });
 });

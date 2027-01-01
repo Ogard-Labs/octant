@@ -1,9 +1,27 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { SettingsLoading } from "./SettingsLoading";
+import { setSettingsListPlace } from "./settingsListPlace";
 import { ShellSettingsSurface } from "./ShellSettingsSurface";
 
 describe("ShellSettingsSurface", () => {
+  it("draws the outline of the page list where the list will stand", () => {
+    const { container } = render(
+      <>
+        <div data-testid="place" ref={setSettingsListPlace} />
+        <SettingsLoading />
+      </>,
+    );
+    const place = screen.getByTestId("place");
+    expect(place.querySelectorAll(".settings-loading__rail .skeleton").length).toBeGreaterThan(4);
+    expect(container.querySelectorAll(".settings-loading__rail")).toHaveLength(1);
+    expect(screen.getByRole("status", { name: "Opening Settings" })).toHaveAttribute(
+      "data-list",
+      "sidebar",
+    );
+  });
+
   it("shows Settings in outline while it loads and keeps the words for assistive technology", () => {
     const { container } = render(
       <ShellSettingsSurface
@@ -23,6 +41,7 @@ describe("ShellSettingsSurface", () => {
         onResetNativeBounds={vi.fn()}
         onSearchChange={vi.fn()}
         onSettingsChange={vi.fn()}
+        readSettingsRefusal={() => undefined}
         providerController={{} as never}
         search=""
         settings={{ ...defaultShellSettings(), firstRunOnboarding: "completed" }}

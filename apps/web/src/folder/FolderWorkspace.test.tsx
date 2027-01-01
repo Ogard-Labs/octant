@@ -30,11 +30,15 @@ import userEvent from "@testing-library/user-event";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import {
   WorkflowRunsContext,
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
+import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
+import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
@@ -721,6 +725,10 @@ describe("FolderWorkspace", () => {
     expect(await screen.findByText("This thread is archived.")).toBeVisible();
     const pill = noticePill();
     expect(pill).toHaveTextContent("This thread is archived.");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute(
+      "placeholder",
+      "Restore this thread to send a message.",
+    );
     // Its Done line waits for Restore, which clears the mark.
     expect(screen.queryByText("This thread is marked Done.")).not.toBeInTheDocument();
     await user.click(within(pill).getByRole("button", { name: "Restore" }));
@@ -834,25 +842,33 @@ describe("FolderWorkspace", () => {
     expect(level).toBeVisible();
   });
 
-  it("names a local thread's folder in the strip and leaves its Project to the header and Environment", async () => {
-    const thread = folderThread();
-    const project = decodeProjectSummary({
-      id: thread.projectId,
-      type: "work",
-      name: "Research",
-      lifecycle: "active",
-      pinned: false,
-      rank: "0/1",
-      version: 1,
-      createdAt: thread.createdAt,
-      updatedAt: thread.updatedAt,
-      binding: { canonicalRoot: "/Users/example/Research" },
-      bindingRevisionId: thread.bindingRevisionId,
-    });
-    render(
+  it("leaves a local thread's folder to its header and Environment, and says so in the pill when it is gone", async () => {
+    const reports = { id: `folder_${"a".repeat(64)}`, label: "Reports", kind: "extra" };
+    const research = {
+      id: `folder_${"b".repeat(64)}`,
+      label: "Research",
+      kind: "main",
+    };
+    const thread = folderThread({ workingFolderId: reports.id, workingDirectory: "." });
+    const project = (kept: boolean) =>
+      decodeProjectSummary({
+        id: thread.projectId,
+        type: "work",
+        name: "Research",
+        lifecycle: "active",
+        pinned: false,
+        rank: "0/1",
+        version: 1,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+        binding: { canonicalRoot: "/Users/example/Research" },
+        bindingRevisionId: thread.bindingRevisionId,
+        workingFolders: kept ? [research, reports] : [research],
+      });
+    const pane = (kept: boolean) => (
       <FolderWorkspace
         initialThread={thread}
-        projects={[project]}
+        projects={[project(kept)]}
         threadClient={{
           searchTranscript: vi.fn(),
           bootstrap: vi.fn(),
@@ -862,20 +878,22 @@ describe("FolderWorkspace", () => {
         }}
         threadId={thread.id}
         title={thread.title}
-      />,
+      />
     );
+    const { rerender } = render(pane(true));
     await screen.findByRole("button", { name: "Provider and model" });
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
-    expect(within(strip).getByRole("img", { name: "Folder research/brief" })).toHaveAttribute(
-      "title",
-      "/Users/example/Research/research/brief",
-    );
-    expect(within(strip).queryByText("Research")).toBeNull();
+    const row = screen.getByRole("group", { name: "How the thread runs" });
+    expect(row).not.toHaveTextContent(/Research|Reports/);
+    expect(screen.queryByText(/working folder is unavailable/)).toBeNull();
+
+    rerender(pane(false));
+    const said = await screen.findByText(/working folder is unavailable/);
+    expect(said.closest(".thread-pill")).toHaveAttribute("data-tone", "warning");
   });
 
-  it("names the server and folder a thread on a server works in", async () => {
+  it("names the server and folder a thread works in on a paired device, which has no Environment", async () => {
     const thread = folderThread({ workingDirectory: "." });
-    render(
+    const workspace = (device: { readonly pairedDevice?: true }) => (
       <ServerCodeProjectsContext.Provider
         value={{
           projects: [],
@@ -891,6 +909,7 @@ describe("FolderWorkspace", () => {
         }}
       >
         <FolderWorkspace
+          {...device}
           initialThread={thread}
           providerGroups={[providerGroup()]}
           threadClient={{
@@ -903,15 +922,18 @@ describe("FolderWorkspace", () => {
           threadId={thread.id}
           title={thread.title}
         />
-      </ServerCodeProjectsContext.Provider>,
+      </ServerCodeProjectsContext.Provider>
     );
-    // A thread on a server has no Environment row for its place, so the strip
-    // says it as plain text.
-    const strip = await screen.findByRole("group", { name: "Where and how the thread runs" });
+    const { rerender } = render(workspace({ pairedDevice: true }));
+    const strip = await screen.findByRole("group", { name: "How the thread runs" });
     expect(
       within(strip).getByRole("img", { name: "On a server: devbox:/home/build/notes" }),
     ).toHaveTextContent("devbox:/home/build/notes");
     expect(within(strip).queryByRole("button", { name: /Folder|devbox/ })).toBeNull();
+
+    // Beside Environment, which names both, the box says neither.
+    rerender(workspace({}));
+    expect(screen.queryByRole("img", { name: /^On a server/ })).toBeNull();
   });
 
   it("keeps a Browser approval visible and explains a failed decision", async () => {
@@ -1942,22 +1964,25 @@ describe("FolderWorkspace", () => {
     } as unknown as FolderThreadClient;
     const onOpenFolderThread = vi.fn();
     render(
-      <FolderWorkspace
-        onOpenFolderThread={onOpenFolderThread}
-        providerGroups={[providerGroup()]}
-        threadClient={threadClient}
-        threadId={threadId}
-        title="Draft brief"
-        turnClient={
-          {
-            transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
-          } as never
-        }
-      />,
+      <SavedNotesContext value={savedNotesSource()}>
+        <FolderWorkspace
+          onOpenFolderThread={onOpenFolderThread}
+          providerGroups={[providerGroup()]}
+          threadClient={threadClient}
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={
+            {
+              transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
+            } as never
+          }
+        />
+      </SavedNotesContext>,
     );
 
     const reply = (await screen.findByText("Here is the confined summary.")).closest("article")!;
     await user.click(within(reply).getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as note" })).toBeVisible();
     await user.click(await screen.findByRole("menuitem", { name: "Fork from here" }));
 
     await waitFor(() =>
@@ -2363,7 +2388,19 @@ describe("FolderWorkspace", () => {
           {
             transcript: vi.fn(async () => ({
               threadId,
-              turns: [folderTurn({ status: "running" })],
+              turns: [
+                folderTurn({
+                  status: "running",
+                  toolSteps: [
+                    {
+                      stepId: "55555555-5555-4555-8555-555555555501",
+                      sequence: 1,
+                      toolName: "Write",
+                      state: "running",
+                    },
+                  ],
+                }),
+              ],
               liveCursor: 0,
             })),
             cancelFirstTurn: vi.fn(),
@@ -2372,9 +2409,10 @@ describe("FolderWorkspace", () => {
       />,
     );
     const transcript = within(await screen.findByRole("log"));
-    // The shield of a permission, not the question mark of the one behind it.
-    const status = (await transcript.findByText("Needs you")).closest('[role="status"]');
-    expect(status?.querySelector("svg.octant-icon-shield")).not.toBeNull();
+    // The permission on the card, not the question behind it.
+    expect(
+      await transcript.findByRole("button", { name: "Write, needs you: permission" }),
+    ).toBeInTheDocument();
   });
 
   it("disables Stop turn for a running turn from another thread", async () => {
@@ -2818,7 +2856,7 @@ describe("FolderWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByRole("button", { name: /1 tool call: 1 read$/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Read 1 file" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Search, unfinished" })).toBeInTheDocument();
     expect(screen.getByText("Done.")).toBeVisible();
   });
@@ -3499,6 +3537,8 @@ describe("FolderWorkspace", () => {
         const user = userEvent.setup();
         const { requestClient, host } = mount();
         await send(user, "Later.", "Queue for the next turn");
+        // The queue stays a pill while a card asks: its messages are a click away.
+        await user.click(await screen.findByRole("button", { name: "Show queued messages" }));
         const button = await screen.findByRole("button", { name: "Send queued message 1 now" });
         expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
         const queued = host.snapshot({
@@ -3511,7 +3551,11 @@ describe("FolderWorkspace", () => {
           reason: "not-editable",
         }));
         await user.click(button);
-        await screen.findByText(/refused this queue change/);
+        await waitFor(() =>
+          expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+            /refused this queue change/,
+          ),
+        );
         expect(requestClient.execute).not.toHaveBeenCalled();
         expect(host.execute).toHaveBeenCalledTimes(2);
         expect(host.execute.mock.calls[1]?.[0]).toMatchObject({
@@ -5057,7 +5101,7 @@ describe("FolderWorkspace", () => {
           message: "Octant restarted while this turn was running, so it did not finish.",
         },
       });
-    function renderOwned(
+    function ownedThread(
       turn: ReturnType<typeof folderTurn>,
       access: WorkflowRunsAccess | undefined,
     ) {
@@ -5082,14 +5126,13 @@ describe("FolderWorkspace", () => {
           }
         />
       );
-      render(
-        access === undefined ? (
-          thread
-        ) : (
-          <WorkflowRunsContext.Provider value={access}>{thread}</WorkflowRunsContext.Provider>
-        ),
+      return access === undefined ? (
+        thread
+      ) : (
+        <WorkflowRunsContext.Provider value={access}>{thread}</WorkflowRunsContext.Provider>
       );
     }
+    const renderOwned = (...given: Parameters<typeof ownedThread>) => render(ownedThread(...given));
     const access = (read: Awaited<ReturnType<WorkflowRunsAccess["readTurnOwner"]>>) => ({
       readTurnOwner: vi.fn(async () => read),
       answerQuestion: vi.fn(),
@@ -5130,6 +5173,34 @@ describe("FolderWorkspace", () => {
       ).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Open run" }));
       expect(runs.openRun).toHaveBeenCalledOnce();
+    });
+
+    it("a cut-off workflow turn of Octant's own agent offers open run and no Resume", async () => {
+      const client = {
+        session: vi.fn(async () => ({
+          session: {
+            id: "00000000-0000-4000-8000-000000000010",
+            threadId,
+            status: "recovery-required",
+            version: 4,
+          },
+          approvals: [],
+          questions: [],
+          routes: [],
+          turns: [],
+        })),
+      };
+      render(
+        <ThreadHarnessSession client={client as never} threadId={String(threadId)}>
+          <ComposerSubagentsContext value={<ThreadHarnessNotes />}>
+            {ownedThread(cutOff(), access(owned))}
+          </ComposerSubagentsContext>
+        </ThreadHarnessSession>,
+      );
+      expect(await screen.findByRole("button", { name: "Open run" })).toBeVisible();
+      await waitFor(() => expect(client.session).toHaveBeenCalled());
+      expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
+      expect(screen.queryByText("+1")).not.toBeInTheDocument();
     });
 
     it("a stopped turn no run owns keeps resume now", async () => {
@@ -6317,7 +6388,7 @@ function providerGroup(): PickerGroup {
     sections: [
       {
         label: "Models",
-        models: [{ model: { id: modelId, displayName: "Model One" } }],
+        models: [{ model: { id: modelId, displayName: "Model One", options: [] } }],
       },
     ],
   } as never;
@@ -6351,7 +6422,7 @@ function alternateProviderGroup(): PickerGroup {
     sections: [
       {
         label: "Models",
-        models: [{ model: { id: alternateModelId, displayName: "Model Two" } }],
+        models: [{ model: { id: alternateModelId, displayName: "Model Two", options: [] } }],
       },
     ],
   } as never;

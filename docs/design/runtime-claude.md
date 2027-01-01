@@ -97,7 +97,10 @@ default, from 5 minutes to 8 hours, which may be turned off. A provider tool
 call the runtime reports as running pauses that clock, as an app-managed call
 does, for at most **Time allowed for a running tool**: a second setting there, two
 hours by default, from 5 minutes to 24 hours, which may be turned off
-(maintainer decision, 2026-11-12). Force stop is unchanged (maintainer
+(maintainer decision, 2026-11-12). A turn that waits for the person's answer
+to an approval or a question is not silent, in Chat, Work and Code alike: the
+clock stands still until the request is settled, and then the whole limit
+starts again. Force stop is unchanged (maintainer
 request, 2026-11-12).
 
 The limit is a host setting (`stalledTurnLimitMinutes`, `null` for Off),
@@ -1192,7 +1195,7 @@ ends as before.
   interrupted, since its session was closed, but it did what was asked. The
   transcript shows its sentence ("The plan was approved and the thread left
   Plan.") without a failure mark or the word Interrupted, on the desktop and the
-  phone alike. In Code the call that proposed the plan is recorded as completed,
+  phone alike. The desktop draws it after the plan it answers. In Code the call that proposed the plan is recorded as completed,
   "The plan was approved.", whatever the closing session reports for it.
 - _Leaving Plan always ends the turn._ A Plan session holds Plan's tool set
   and a read-only sandbox. No runtime control adds a tool or widens a

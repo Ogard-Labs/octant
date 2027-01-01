@@ -17,7 +17,10 @@ const IN_BETWEEN = {
  */
 export function fakeCloudMachineTarget(
   options: {
-    readonly create?: "created" | "refused" | "throws";
+    /** `loses-answer` makes the machine and then fails, as a dropped connection does. */
+    readonly create?: "created" | "refused" | "throws" | "loses-answer";
+    /** What `find` can say; a machine that is `not-connectable` is listed without an endpoint. */
+    readonly find?: () => "ready" | "not-connectable" | "not-listed" | "throws";
     /**
      * Answer suspend, resume and destroy with the provider's in-between state
      * (`suspending`, `resuming`, `destroying`) while the machine settles at
@@ -41,6 +44,7 @@ export function fakeCloudMachineTarget(
   });
   const cost = options.costPerHour === undefined ? {} : { costPerHour: options.costPerHour };
   const machines = new Map<string, "running" | "suspended" | "destroyed">();
+  const requests = new Map<string, string>();
   const calls: Array<{ readonly act: string; readonly credential: CloudCredentialHandle }> = [];
   let next = 0;
 
@@ -84,6 +88,8 @@ export function fakeCloudMachineTarget(
       next += 1;
       const providerMachineId = `m-${next}`;
       machines.set(providerMachineId, "running");
+      requests.set(input.requestId, providerMachineId);
+      if (options.create === "loses-answer") throw new Error("the answer was lost");
       return {
         status: "created",
         machine: {
@@ -91,6 +97,31 @@ export function fakeCloudMachineTarget(
           state: "running",
           endpoint: endpointOf(providerMachineId, options.hostKeys),
           ...cost,
+        },
+      };
+    },
+    find: async (input) => {
+      calls.push({ act: "find", credential: input.credential });
+      const answer = options.find?.() ?? "ready";
+      if (answer === "throws") throw new Error("the provider never answered");
+      const providerMachineId = requests.get(input.requestId);
+      const state = providerMachineId === undefined ? undefined : machines.get(providerMachineId);
+      if (
+        answer === "not-listed" ||
+        providerMachineId === undefined ||
+        state === undefined ||
+        state === "destroyed"
+      ) {
+        return { status: "missing" };
+      }
+      return {
+        status: "accepted",
+        machine: {
+          providerMachineId,
+          state,
+          ...(answer === "ready"
+            ? { endpoint: endpointOf(providerMachineId, options.hostKeys) }
+            : {}),
         },
       };
     },

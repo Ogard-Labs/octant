@@ -29,6 +29,7 @@ import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
+import { useWatchedThreadTitle } from "../automation/watchedThreadTitle";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -185,6 +186,7 @@ export function EnvironmentRoutines(props: {
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const revision = useThreadActivityRevision("toolApprovals");
+  const watchedTitle = useWatchedThreadTitle();
 
   const read = useCallback(
     async (signal?: AbortSignal) => {
@@ -392,6 +394,7 @@ export function EnvironmentRoutines(props: {
                 ? undefined
                 : (finishWait.targetMemberName ?? String(finishWait.targetMemberId).slice(0, 8));
             const onRemote = remoteComputer === undefined ? "" : ` on ${remoteComputer}`;
+            const watched = finishWait === undefined ? undefined : watchedTitle(finishWait);
             const finishWaitLabel =
               finishWait === undefined
                 ? undefined
@@ -402,7 +405,11 @@ export function EnvironmentRoutines(props: {
                     : finishWait.state === "expired"
                       ? `Expired${onRemote}`
                       : finishWait.state === "armed"
-                        ? `Waiting on thread ${String(finishWait.targetThreadId).slice(0, 8)}${onRemote}`
+                        ? `Waiting on ${
+                            watched === undefined
+                              ? `thread ${String(finishWait.targetThreadId).slice(0, 8)}`
+                              : `“${watched}”`
+                          }${onRemote}`
                         : undefined;
             const schedule = isThreadFinished
               ? (finishWaitLabel ?? routineScheduleLine(summary.trigger, summary.nextDueAt, nowIso))

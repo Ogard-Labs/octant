@@ -61,7 +61,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
           height,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.surface,
         },
       }).page,

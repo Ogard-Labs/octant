@@ -1,0 +1,253 @@
+/* The parts an artifact's panels are built from (ArtifactParts.tsx), and the
+   body they stand in: one column with one gap, so no part brings its own. */
+
+.artifact-panel {
+  --octant-dialog-part-margin: 0px;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
+.artifact-part {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.artifact-part + .artifact-part {
+  padding-top: var(--oct-space-3);
+}
+
+.artifact-part__title {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+}
+
+.artifact-part__note,
+.artifact-field__note,
+.artifact-panel__note {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* A place a note names and leads to: a link in the sentence, so the button's own
+   box and size stand down. */
+.artifact-panel__link {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+/* What happened, said where the panel's facts stand. A refusal is in ink. */
+.artifact-panel__status {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.artifact-panel__status > svg {
+  flex: none;
+}
+
+.artifact-lines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifact-line {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-3);
+}
+
+.artifact-lines .artifact-line {
+  padding-block: var(--oct-space-1);
+}
+
+.artifact-line__words {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.artifact-line__title {
+  min-width: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.artifact-line__detail {
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.artifact-line__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* Buttons that are words alone end on the panel's trailing edge. */
+.artifact-line[data-quiet="true"] > .artifact-line__actions {
+  margin-inline-end: calc(-1 * var(--oct-space-2) - 1px);
+}
+
+/* The same at the leading edge, for words that lead a panel's answers. */
+:is(.artifact-panel, [data-dialog-body], .canvas-start-dialog)
+  .octant-dialog__lead
+  > button:first-child {
+  margin-inline-start: calc(-1 * var(--octant-button-inset) - 1px);
+}
+
+.artifact-fields {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  container: artifact-fields / inline-size;
+}
+
+.artifact-field {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 9.25rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--oct-space-3);
+}
+
+.artifact-field__label {
+  display: flex;
+  min-height: var(--octant-field-h, 28px);
+  align-items: center;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 1.3;
+}
+
+.artifact-field__control {
+  display: grid;
+  min-width: 0;
+  min-height: var(--octant-field-h, 28px);
+  align-content: center;
+  justify-items: start;
+  gap: var(--oct-space-1);
+}
+
+.artifact-field__control
+  > :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea),
+.artifact-field__control > :is(span, div):has(> [data-slot="select-trigger"]),
+.artifact-field__control [data-slot="select-trigger"] {
+  width: 100%;
+}
+
+/* A sentence with its box before it: a part of the form that is on or off. */
+.artifact-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+.artifact-tick > :first-child {
+  flex: none;
+  margin-top: calc((1lh - 1em) / 2);
+}
+
+@container artifact-fields (max-width: 380px) {
+  .artifact-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An alert's sentences, which bring no margin of their own. */
+.artifact-panel__line {
+  margin: 0;
+}
+
+/* The page a published address opens, its links and what each is. The room its
+   buttons hang into is its own, so nothing sticks out of it. */
+.canvas-public-links {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin-inline-end: calc(-1 * var(--oct-space-2) - 1px);
+  padding-inline-end: calc(var(--oct-space-2) + 1px);
+}
+
+/* An address ends in random letters, so it gives way at its end rather than
+   breaking in two; Copy link takes it whole. */
+.canvas-public-links .artifact-lines .artifact-line__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where a copy is written, and the button that changes it. */
+.canvas-export__folder {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-3);
+}
+
+.canvas-export__folder-path {
+  min-width: 0;
+  flex: 1 1 10rem;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  overflow-wrap: anywhere;
+}
+
+/* The place a person approves is read as a fact, not as fine print. */
+:is(.canvas-export__destination, .canvas-export__account) {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.canvas-export__statuses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: 1.45;
+  list-style: none;
+}

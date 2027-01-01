@@ -33,7 +33,6 @@ import {
   type FolderThreadAccess,
 } from "@octant/contracts";
 import {
-  decideEventTriggerFromAgent,
   decideRoutineChangeRequest,
   decideRoutineRunResultReport,
   intervalCadence,
@@ -67,6 +66,7 @@ import {
   type AgentEventTrigger,
   type AgentEventTriggerRequest,
 } from "./agentEventTriggers";
+import { EVENT_SOURCE_TURN_REFUSAL, type EventSourceTurn } from "./eventSourceTurn";
 import type { RoutineProposalService } from "./routineProposalService";
 import {
   readWebhookRoutineInputs,
@@ -145,9 +145,9 @@ const HELP = [
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
   "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
   "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
-  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another, and the change applies at once. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another; the person allows it on a card at every level. Refused in Plan and host-started runs; the rest: no card outside Strict; under Strict asks below Full access.",
   "sources: the event sources an agent may set, each with its id and the fields its filters take.",
-  "update { routineId, source?, filters? }: change an event routine's trigger (filters replace the whole set; values checked by the source); its source starts over (refused while a run is active): events that wait are skipped, its allowance restored, and the next check starts nothing. A paused routine stays paused until it is resumed. No card outside Plan and Strict; Strict asks at every level.",
+  "update { routineId, source?, filters? }: change an event routine's trigger (filters replace the whole set; values checked by the source); its source starts over (refused while a run is active): events that wait are skipped, its allowance restored, and the next check starts nothing. A paused routine stays paused until it is resumed. The person allows it on a card at every level.",
   "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
@@ -178,6 +178,8 @@ export interface RoutineManagementServiceDeps {
   }) => Promise<AutomationFileSourcePreparation>;
   /** Every enabled provider's event source choices; absent, agent event triggers are refused. */
   readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
+  /** Whether the turn may change what starts an automation from outside, as it may set one up. */
+  readonly maySetUpEventSource: (turn: EventSourceTurn) => boolean;
   readonly offerRun: (input: {
     readonly definition: AutomationDefinition;
     readonly run: AutomationRun;
@@ -207,6 +209,7 @@ export function createRoutineManagementOperations(
   });
 
   return {
+    maySetUpEventSource: deps.maySetUpEventSource,
     ...(deps.eventSourceChoices === undefined
       ? {}
       : {
@@ -233,6 +236,13 @@ export function createRoutineManagementOperations(
       eventTrigger,
     }) => {
       if (!deps.historyAvailable()) return unavailable;
+      // The person's answer took time, and the turn may have been answered by
+      // someone else meanwhile, so it is asked again here and as the save goes out.
+      const maySave = () =>
+        (filters === undefined && eventTrigger === undefined) ||
+        (threadId !== undefined &&
+          deps.maySetUpEventSource({ windowId, threadId: String(threadId) }));
+      if (!maySave()) return EVENT_SOURCE_TURN_REFUSAL;
       const principal = principalOf(windowId);
       let current = deps.getDefinition(routine.id) ?? routine;
       // An edited trigger saves as the person's Review and Re-arm does: a
@@ -387,6 +397,7 @@ export function createRoutineManagementOperations(
         const abortController = new AbortController();
         const isCurrent = () =>
           !abortController.signal.aborted &&
+          maySave() &&
           deps.getDefinition(automationId)?.version === expectedVersion;
         if (updateCommand.definition.trigger.kind === "integration-event") {
           if (deps.prepareEventSource === undefined) {
@@ -551,6 +562,8 @@ export function createRoutineManagementOperations(
 }
 
 export interface RoutineManagementPort {
+  /** Whether the turn may change what starts an automation from outside, as it may set one up. */
+  readonly maySetUpEventSource: (turn: EventSourceTurn) => boolean;
   readonly update: (input: {
     readonly windowId: WindowId;
     /** The calling thread, where `inThread: true` binds the routine. */
@@ -1174,6 +1187,17 @@ export function createRoutineTools(input: {
               ...(eventTrigger === undefined ? {} : { eventTrigger }),
             };
           }
+          // What may start an automation from outside is the person's alone to
+          // set up, so a change to it follows the rule for a new one: they allow
+          // it on a card at every level, and a turn they do not stand behind is
+          // refused before that card.
+          const changesWhatStartsIt =
+            updateFields?.filters !== undefined || updateFields?.eventTrigger !== undefined;
+          if (
+            changesWhatStartsIt &&
+            !management.maySetUpEventSource({ windowId: input.windowId, threadId: input.thread.id })
+          )
+            return refused(EVENT_SOURCE_TURN_REFUSAL.reason, EVENT_SOURCE_TURN_REFUSAL.message);
           // The edited trigger is resolved as the save will resolve it, so an
           // edit the source refuses asks nothing, and the card shows the
           // whole resulting trigger, filters carried over from the routine
@@ -1219,20 +1243,16 @@ export function createRoutineTools(input: {
           // A device paired below Full may not change, resume or run a routine
           // whose runs take Full access, so it may not allow an agent to either.
           const personOnly =
-            changesTheRun &&
-            [...levelsNow, ...levelsAfter].some(
-              (level) => level === "full-access" || level === "unknown",
-            );
+            changesWhatStartsIt ||
+            (changesTheRun &&
+              [...levelsNow, ...levelsAfter].some(
+                (level) => level === "full-access" || level === "unknown",
+              ));
           const posture = input.readPosture?.();
-          // An event trigger is set with no card outside Strict at every
-          // level, and asks under Strict at every level, Full access included.
-          const triggerAsks =
-            updateFields?.eventTrigger !== undefined &&
-            decideEventTriggerFromAgent({ posture, strict: strict() }) === "ask-on-card";
           if (
             (waitsForThePerson(posture) && posture !== "full-access") ||
             aboveCaller ||
-            triggerAsks
+            changesWhatStartsIt
           ) {
             if (management.askConfirm === undefined) {
               return refused(

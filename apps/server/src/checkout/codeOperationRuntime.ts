@@ -197,6 +197,7 @@ import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
 import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
+import { ProviderRequestWait } from "./providerRequestWait";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
 import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
 import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
@@ -273,6 +274,7 @@ import {
   CodeOperationService,
   CodeOperationServiceError,
   type CodeOperationAuthorityPort,
+  type CodeProjectReach,
   type CodeOperationEvidencePort,
   type CodeOperationExecuteOptions,
   type CodeOperationGitPort,
@@ -677,6 +679,8 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly windowAccess: {
     readonly canAccessProject: CodeOperationAuthorityPort["canAccessProject"];
+    /** What a list may name; absent, only what the window has open is listed. */
+    readonly canBrowseProject?: CodeOperationAuthorityPort["canBrowseProject"];
     /** Existing host authority read synchronously at fresh capture publication; absent means unavailable. */
     readonly currentProjectAccess?: CodeOperationAuthorityPort["currentProjectAccess"];
     /**
@@ -1733,8 +1737,13 @@ export interface CodeOperationRuntime {
   /**
    * Every approval and question a running turn is waiting on that this window
    * could answer through `execute`, under the same scope those answers pass.
+   * With `onUnopened`, also those in Projects it may browse but has not opened,
+   * each named to that callback, whose answers `execute` refuses.
    */
-  pendingRequests?(windowId: WindowId): Promise<ReadonlyArray<PendingRequest>>;
+  pendingRequests?(
+    windowId: WindowId,
+    onUnopened?: (request: PendingRequest) => void,
+  ): Promise<ReadonlyArray<PendingRequest>>;
   /**
    * Passive, synchronous, side-effect-free lookup of live pending approvals and
    * questions for one thread. Never triggers second-opinion model calls.
@@ -1747,10 +1756,14 @@ export interface CodeOperationRuntime {
    * archive is one of the ways they end.
    */
   withdrawThreadAsks?(threadId: string): void;
-  /** Whether this window's `start-provider-turn` would pass its scope on the thread's checkout. */
+  /**
+   * Whether this window's `start-provider-turn` would pass its scope on the
+   * thread's checkout; with `browsed`, whether it would once the window opens it.
+   */
   admitsTurn?(
     windowId: WindowId,
     thread: Pick<ThreadWithCheckout, "id" | "checkoutId">,
+    projectReach?: CodeProjectReach,
   ): Promise<boolean>;
   /**
    * Whether the thread's running turn waits on an approval or a question that
@@ -1768,6 +1781,8 @@ export interface CodeOperationRuntime {
   }): boolean;
   /** What that turn asks: an approval stops it before any question it also asked. */
   turnAwaiting?(threadId: string): "approval" | "user-input" | undefined;
+  /** Whether archiving the thread withdraws everything that turn asks. */
+  turnAsksEndOnArchive?(threadId: string): boolean;
   /** Shows one Octant Shield decision on the thread's running turn. */
   recordShieldReview?(input: {
     readonly threadId: string;
@@ -2002,6 +2017,9 @@ export function createCodeOperationRuntime(
       options.sessionAuthority?.effectiveThread(windowId, thread) ?? thread,
     readCheckout: (checkoutId) => options.persistence.readCodeCheckout(checkoutId),
     canAccessProject: options.windowAccess.canAccessProject,
+    ...(options.windowAccess.canBrowseProject === undefined
+      ? {}
+      : { canBrowseProject: options.windowAccess.canBrowseProject }),
     ...(options.cleanedUpWorktree === undefined
       ? {}
       : { cleanedUpWorktree: options.cleanedUpWorktree }),
@@ -3473,11 +3491,12 @@ export function createCodeOperationRuntime(
     revokeTerminalStreams: (windowId) => service.revokeTerminalStreams(windowId),
     raiseHarnessQuestion: (input) => turns.raiseHarnessQuestion(input),
     withdrawHarnessQuestion: (input) => turns.withdrawHarnessQuestion(input),
-    pendingRequests: (windowId) => service.listPendingForWindow(windowId),
+    pendingRequests: (windowId, onUnopened) => service.listPendingForWindow(windowId, onUnopened),
     passivePendingRequestsForThread: (threadId) =>
       turns.pendingRequests().filter((request) => String(request.threadId) === threadId),
     withdrawThreadAsks: (threadId) => turns.withdrawThreadAsks(threadId),
-    admitsTurn: (windowId, thread) => service.admitsTurn(windowId, thread),
+    admitsTurn: (windowId, thread, projectReach) =>
+      service.admitsTurn(windowId, thread, projectReach),
     turnAwaitsPerson: (threadId) => turns.awaiting(threadId) !== undefined,
     hasOpenTurnRequest: ({ threadId, operationId, ask, requestId }) => {
       const active = ownership.active.get(threadId);
@@ -3498,6 +3517,7 @@ export function createCodeOperationRuntime(
       );
     },
     turnAwaiting: (threadId) => turns.awaiting(threadId),
+    turnAsksEndOnArchive: (threadId) => turns.asksEndOnArchive(threadId),
     recordShieldReview: (input) => turns.recordShieldReview(input),
     settleCutOffTurns: (threadId) => turns.settleCutOffTurns(threadId),
     settleCutOffOperation: async (threadId, operationId, settle) =>
@@ -4759,6 +4779,8 @@ interface ActiveTurn {
    * stays pending under the current one.
    */
   readonly approvalPostures: Map<string, string | undefined>;
+  /** The provider's approvals and questions still open, for the turn's silence clock. */
+  readonly requestWait: ProviderRequestWait;
   /** The pending provider approvals that offered Allow for this session, by approval id. */
   readonly sessionOffers: Set<string>;
   /**
@@ -6235,6 +6257,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       approvals: new Map(),
       levelChanges: new Map(),
       approvalPostures: new Map(),
+      requestWait: new ProviderRequestWait(),
       sessionOffers: new Set(),
       toolApprovals: new Map(),
       turnTiming: createTurnActivityTiming(),
@@ -6888,6 +6911,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       };
     }
     active.questions.delete(input.requestId);
+    active.requestWait.settle(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
     const prompt = active.questionPrompts.get(input.requestId);
@@ -7244,6 +7268,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     if (active.approvals.size > 0 || active.toolApprovals.size > 0 || active.levelChanges.size > 0)
       return "approval";
     return active.questions.size > 0 ? "user-input" : undefined;
+  }
+
+  /**
+   * Whether every ask the running turn waits on is Octant's own, which
+   * archiving withdraws (`withdrawThreadAsks` and the harness's own stores). A
+   * provider's approval or question outlives the archive and Restore returns to it.
+   */
+  asksEndOnArchive(threadId: string): boolean {
+    if (this.awaiting(threadId) === undefined) return false;
+    const active = this.#ownership.active.get(threadId);
+    return (
+      active !== undefined &&
+      active.approvals.size === 0 &&
+      [...active.levelChanges.values()].every((change) => change.finishTool !== undefined) &&
+      [...active.questions].every((id) => active.harnessQuestions.has(id))
+    );
   }
 
   /**
@@ -8232,6 +8272,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const reason = input.decision === "denied" ? input.reason : undefined;
     active.approvals.delete(input.approvalId);
     active.approvalPostures.delete(input.approvalId);
+    const reopenRequest = active.requestWait.settle(providerRequestId);
     const delivery = Effect.runPromise(
       Effect.suspend(() => {
         // The person's wait ends at the accepted answer, not whenever the
@@ -8279,6 +8320,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // waits, so the ask stays open for a denial and nothing is journaled.
     if (refused !== undefined) {
       active.approvals.set(input.approvalId, providerRequestId);
+      reopenRequest();
       if (askedUnder !== undefined) active.approvalPostures.set(input.approvalId, askedUnder);
       // The person is waiting again, so the time from their refused answer
       // until their next one is their wait, not the call's run time.
@@ -8407,6 +8449,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       if (connection === undefined || providerRequestId === undefined) {
         return Promise.resolve({ reasonDelivered: false });
       }
+      active.requestWait.settle(providerRequestId);
       return Effect.runPromise(
         connection
           .answerApproval({
@@ -8775,6 +8818,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       (last.failure?.usageLimit !== undefined || turn.asks.length > 0)
     )
       return { status: "ended" };
+    const ownedElsewhere = this.#ownedElsewhere(threadId, operationId);
     if (!turn.launched) {
       // Never sent to its provider. A person's Stop that came first keeps
       // reading as theirs: the end is the one a stopped start records.
@@ -8791,7 +8835,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   kind: "provider-turn-state",
                   operationId,
                   state: "failed",
-                  failure: RESTART_UNLAUNCHED_FAILURE,
+                  failure: ownedElsewhere
+                    ? WORKFLOW_RESTART_UNLAUNCHED_FAILURE
+                    : RESTART_UNLAUNCHED_FAILURE,
                 },
           },
           journaledAs: "host",
@@ -8813,7 +8859,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const settled =
       options.agentGone === true
         ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
-        : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
+        : this.#interruptOwner(
+            threadId,
+            owner,
+            ownedElsewhere ? WORKFLOW_RESTART_FAILURE : RESTART_FAILURE,
+          );
     return settled === "interrupted" ? { status: "settled" } : { status: "append-failed" };
   }
 
@@ -10069,6 +10119,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           onHostAsk: () => {
             active.hostAsked = true;
           },
+          requestWait: active.requestWait,
           onTurnEnded: (ended) => {
             endedTurn = ended;
           },
@@ -11845,6 +11896,19 @@ const RESTART_FAILURE = {
   cause: "restart",
 } as const;
 
+/** The same two ends for a workflow step's turn, which its run goes on with, not a new message. */
+const WORKFLOW_RESTART_UNLAUNCHED_FAILURE = {
+  ...RESTART_UNLAUNCHED_FAILURE,
+  message:
+    "Octant restarted before this turn reached its provider, so its message was never sent. Continue it from its workflow run.",
+} as const;
+
+const WORKFLOW_RESTART_FAILURE = {
+  ...RESTART_FAILURE,
+  message:
+    "Octant restarted while this turn was running, so it did not finish. Continue it from its workflow run.",
+} as const;
+
 /**
  * The call that proposed a plan, once the person approved it. Approving closes
  * the session, so the call is cut off and reported as cancelled or failed, but
@@ -11877,6 +11941,7 @@ function normalizedOperationEvent(
   if (event.category === "approval" && event.requestId !== undefined) {
     const approvalId = CodeApprovalId.make(uuid());
     active.approvals.set(String(approvalId), event.requestId);
+    active.requestWait.open(event.requestId, event.toolCallId);
     if (event.levelChange !== undefined) {
       const change = levelChangeTarget(active.thread, event.levelChange.kind);
       active.levelChanges.set(String(approvalId), {
@@ -11948,6 +12013,7 @@ function normalizedOperationEvent(
   }
   if (event.category === "question" && event.requestId !== undefined) {
     active.questions.add(event.requestId);
+    active.requestWait.open(event.requestId);
     if (event.secret === true) active.secretQuestions.add(event.requestId);
     else active.questionPrompts.set(event.requestId, event.text ?? "");
     if (event.questionnaire !== undefined)

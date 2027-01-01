@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import { ThreadHarnessAsks } from "./ThreadHarnessAsks";
-import { ThreadHarnessSession } from "./ThreadHarnessCards";
+import {
+  ThreadHarnessSession,
+  useThreadRestartOwner,
+  type ThreadRestartOwner,
+} from "./ThreadHarnessCards";
 import { ThreadHarnessCards } from "./ThreadHarnessCards.test-support";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
@@ -75,6 +79,12 @@ function clientFor(read: () => Promise<NativeHarnessSessionView | null>) {
   };
 }
 
+/** The pane's own part, which knows who owns the turn a restart cut off. */
+function OwnedBy({ owner }: { readonly owner: ThreadRestartOwner | undefined }) {
+  useThreadRestartOwner(owner, owner?.status ?? "none");
+  return null;
+}
+
 describe("the agent's approval card in a thread", () => {
   it("shows the agent's own pending approval and sends the person's decision", async () => {
     const user = userEvent.setup();
@@ -117,8 +127,10 @@ describe("the agent's approval card in a thread", () => {
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
 
     const card = await screen.findByRole("group", { name: "Approval requested" });
-    // The kind is its glyph; the question is the card's first line.
-    expect(card.querySelector(".ask-card__glyph")).toHaveAttribute("data-kind", "permission");
+    // One mark says it waits for the person; the kind is on the card, in words for a screen reader.
+    expect(card).toHaveAttribute("data-ask-kind", "permission");
+    expect(card.querySelector(".ask-card__glyph")).toHaveAttribute("aria-hidden", "true");
+    expect(card.querySelector(".ask-card__kind")).toHaveTextContent("Permission");
     expect(within(card).getByRole("group", { name: "The call it asks about" })).toHaveTextContent(
       "bun run test",
     );
@@ -127,9 +139,9 @@ describe("the agent's approval card in a thread", () => {
         (button) => [button.textContent, button.dataset.variant],
       ),
     ).toEqual([
-      ["Deny", "ghost"],
+      ["Deny", "secondary"],
       ["Allow for this session", "secondary"],
-      ["Allow once", "solid"],
+      ["Allow once", "ask"],
     ]);
   });
 
@@ -339,6 +351,41 @@ describe("the agent's approval card in a thread", () => {
         }),
       );
       expect(client.decideApproval).not.toHaveBeenCalled();
+    });
+
+    it("offers no Resume beside a workflow run that owns the turn, nor while the host is asked", async () => {
+      const client = clientFor(async () => view({ status: "recovery-required", approvals: [] }));
+      const pane = (owner: ThreadRestartOwner | undefined) => (
+        <ThreadHarnessCards client={client as never} threadId={threadId}>
+          <OwnedBy owner={owner} />
+        </ThreadHarnessCards>
+      );
+      const { rerender } = render(pane(undefined));
+      expect(await screen.findByRole("button", { name: "Resume" })).toBeVisible();
+      rerender(pane({ status: "pending" }));
+      expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+      rerender(pane({ status: "owned", onOpenRun: vi.fn() }));
+      expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+      expect(screen.queryByText(/Review any changes before continuing/)).toBeNull();
+      rerender(pane(undefined));
+      expect(await screen.findByRole("button", { name: "Resume" })).toBeVisible();
+    });
+
+    it("sends a workflow turn's lost approval to its run, with words that agree", async () => {
+      const user = userEvent.setup();
+      const onOpenRun = vi.fn();
+      const client = clientFor(async () => view({ status: "recovery-required" }));
+      render(
+        <ThreadHarnessCards client={client as never} threadId={threadId}>
+          <OwnedBy owner={{ status: "owned", onOpenRun }} />
+        </ThreadHarnessCards>,
+      );
+      const card = await screen.findByRole("group", { name: "Approval was waiting at restart" });
+      expect(card).toHaveTextContent("Continue the turn from its workflow run");
+      expect(card).not.toHaveTextContent("Resume");
+      await user.click(within(card).getByRole("button", { name: "Open run" }));
+      expect(onOpenRun).toHaveBeenCalledOnce();
+      expect(client.command).not.toHaveBeenCalled();
     });
 
     it("shows what stands in the way when the resume is refused", async () => {

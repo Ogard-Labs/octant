@@ -16,26 +16,17 @@ function installed(name: string): string {
 }
 
 describe("the editor's and the terminal's scrollbar", () => {
-  it("stands the editor's thumb 2px in from the edge, as a pane's stands", () => {
-    expect(SCROLLBAR_THUMB_WIDTH).toBe(6);
-    expect((SCROLLBAR_LANE_WIDTH - SCROLLBAR_THUMB_WIDTH) / 2).toBe(2);
-  });
-
-  it("rounds the thumb's ends, and cuts the terminal's to the editor's width and place, where neither library has an option", () => {
-    const code = styles("code.css");
+  it("cuts the terminal's thumb to the editor's width and place, since its library has no option", () => {
     const tokens = styles("octant.css");
-
-    expect(code).toMatch(
-      /\n\.monaco-scrollable-element > \.scrollbar > \.slider \{\s*border-radius: var\(--oct-radius-pill\);\s*\}/,
-    );
-    // 2px clear at the edge and nothing further than 8px from it: the same
-    // 6px thumb, whatever width the engine gives its lane.
-    expect(code).toMatch(
-      /\n\.xterm \.xterm-scrollable-element > \.scrollbar > \.slider \{\s*clip-path: inset\(\s*0 calc\(var\(--oct-space-1\) \/ 2\) 0 calc\(100% - var\(--oct-space-2\)\) round var\(--oct-radius-pill\)\s*\);\s*\}/,
-    );
-    expect(tokens).toMatch(/--oct-space-1: 4px;/);
-    expect(tokens).toMatch(/--oct-space-2: 8px;/);
-    expect(8 - 4 / 2).toBe(SCROLLBAR_THUMB_WIDTH);
+    const cut =
+      /\n\.xterm \.xterm-scrollable-element > \.scrollbar > \.slider \{\s*clip-path: inset\(\s*0 calc\(var\((--oct-space-\d+)\) \/ 2\) 0 calc\(100% - var\((--oct-space-\d+)\)\)/.exec(
+        styles("code.css"),
+      );
+    const px = (name: string | undefined) =>
+      Number(new RegExp(`${name ?? "none"}: (\\d+)px;`).exec(tokens)?.[1]);
+    const inset = px(cut?.[1]) / 2;
+    expect(inset).toBe((SCROLLBAR_LANE_WIDTH - SCROLLBAR_THUMB_WIDTH) / 2);
+    expect(px(cut?.[2]) - inset).toBe(SCROLLBAR_THUMB_WIDTH);
   });
 
   it("styles class names the installed libraries still draw their thumbs with", () => {

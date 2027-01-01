@@ -6,18 +6,30 @@ import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import "../styles/files-viewer.css";
 import type { CodeFileChangeNotice, CodeRelativePath, CheckoutThreadView } from "@octant/contracts";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useDockBarControls, useDockBarLead, useDockBarPlacement } from "../shell/dockBarControls";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantIconButton } from "../ui/base/OctantButton";
 import { PanelTab, PanelTabStrip } from "../shell/PanelTabs";
-import { File, ListTree } from "../ui/icons";
+import { ListTree } from "../ui/icons";
 import { pathBasename } from "../lib/fileName";
+import { useNarrowerThan } from "../lib/useElementWidth";
 import { ToolUnavailable } from "../shell/ToolUnavailable";
-import type { CodeFileChange } from "./CodeFileExplorer";
 import { CodeFileExplorerPanel, type CodeFileExplorerPanelProps } from "./CodeFileExplorerPanel";
+import { FileGlyph } from "./FileGlyph";
+import type { FileLineChange } from "./fileLineChanges";
 import { confirmFilesClose, modelUri } from "./filesCloseGuard";
+import { useCheckoutChanges } from "./useCheckoutChanges";
 import { noticeTouches } from "./useCodeFileChangeWatch";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
@@ -32,6 +44,9 @@ const MonacoEditorPane = lazy(() =>
 
 /** Below this width the tree and the editor take turns instead of sharing the pane. */
 const NARROW_PANE_PX = 480;
+
+/** How long the second click of a double click may take, as macOS and Windows count it. */
+const DOUBLE_CLICK_MS = 500;
 
 interface OpenFile {
   readonly path: CodeRelativePath;
@@ -82,6 +97,8 @@ export interface CodeFilesViewerProps {
    */
   readonly onOpenInMainArea?: (path: CodeRelativePath) => void;
   readonly onOpenDocument?: (path: CodeRelativePath, signal: AbortSignal) => Promise<void>;
+  /** Shows a changed file's changes in Review. Absent where there is no Review to show them in. */
+  readonly onReviewFile?: (path: CodeRelativePath) => void;
   /**
    * Shows every file without edits or Save: a paired device reads the
    * thread's files, and the host keeps edits to its own windows.
@@ -109,18 +126,25 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     readonly at: CitedPlace;
   }>();
   const [citeNotice, setCiteNotice] = useState<string>();
-  const [treeOpen, setTreeOpen] = useState(true);
+  const [treeBeside, setTreeBeside] = useState(true);
+  // In a pane too narrow for both, the tree stands over the file while it is
+  // asked for, and choosing a file sends it away. Room for both brings back
+  // what the person had there.
+  const [treeOver, setTreeOver] = useState(false);
   // The checkout's listing failed: with no file open there is no tree to
   // browse and no file to choose, so the whole pane is that one state.
   const [listingFailed, setListingFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const refreshActive = useRef<(() => void) | undefined>(undefined);
-  const [changes, observeChanges] = useCheckoutChanges(props.controller.client, props.view);
+  const changes = useCheckoutChanges(
+    props.controller.client,
+    { threadId: props.view?.thread.id, checkoutId: props.view?.checkout.id },
+    active,
+  );
+  const observeChanges = changes.refresh;
 
-  const closeTreeIfNarrow = useCallback(() => {
-    const width = root.current?.getBoundingClientRect().width ?? 0;
-    if (width > 0 && width < NARROW_PANE_PX) setTreeOpen(false);
-  }, []);
+  const narrow = useNarrowerThan(root, NARROW_PANE_PX);
+  const treeOpen = narrow ? treeOver : treeBeside;
 
   const { beginChoice, cancelChoice } = useFileChoice(
     props.explorer.threadId ?? props.view?.thread.id,
@@ -136,7 +160,6 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     (
       path: CodeRelativePath,
       keep: boolean,
-      fromTree = false,
       defaultView?: "preview" | "source",
       choice = beginChoice(),
     ) => {
@@ -174,11 +197,9 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       setActive(path);
       setActiveHost(undefined);
       setCiteNotice(undefined);
-      // In a pane too narrow for both, the tree gives way to the file just chosen.
-      if (!fromTree) return;
-      closeTreeIfNarrow();
+      setTreeOver(false);
     },
-    [beginChoice, closeTreeIfNarrow],
+    [beginChoice],
   );
 
   const filesRef = useRef(files);
@@ -266,7 +287,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
       .then((answer) => {
         if (choice.signal.aborted) return;
         if (answer.status === "checkout") {
-          open(answer.relativePath, true, false, at === undefined ? "preview" : "source", choice);
+          open(answer.relativePath, true, at === undefined ? "preview" : "source", choice);
           setRevealAt(at === undefined ? undefined : { path: answer.relativePath, at });
           return;
         }
@@ -277,6 +298,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         const tab: HostTab = { answer, ...(at === undefined ? {} : { revealAt: at }) };
         setHostFiles((tabs) => [...tabs.filter((other) => other.answer.path !== answer.path), tab]);
         setActiveHost(answer.path);
+        setTreeOver(false);
       })
       .catch(() => {
         if (!choice.signal.aborted)
@@ -305,11 +327,14 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   );
 
   // In a pane the open files are the bar's tabs, as the Browser's pages are,
-  // and Refresh and the tree toggle are the bar's actions. Where nothing hosts
-  // a bar (the bottom panel has no tab slot) the viewer draws its own row.
+  // and the tree's toggle is the bar's one action. Where nothing hosts a bar
+  // (the bottom panel has no tab slot) the viewer draws its own row.
   const barLead = useDockBarLead();
   const placement = useDockBarPlacement();
-  const toggleTree = useCallback(() => setTreeOpen((value) => !value), []);
+  const toggleTree = useCallback(
+    () => (narrow ? setTreeOver : setTreeBeside)((value) => !value),
+    [narrow],
+  );
   const unavailable = listingFailed && files.length === 0 && hostFiles.length === 0;
   const selectedTab = activeHost !== undefined ? `${HOST_TAB_PREFIX}${activeHost}` : active;
   const rovingTab =
@@ -323,8 +348,46 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
   // open, since it is how a file is chosen, and Refresh sits by its filter.
   const nothingOpen = files.length === 0 && hostFiles.length === 0;
   const treeShown = treeOpen || nothingOpen;
+  // The first file brings the bar, which pushes the tree down a row and a
+  // half. It waits until a double click is over, so the second click lands on
+  // the row the first one did; the file itself opens at once.
+  const [barWaits, setBarWaits] = useState(false);
+  const barTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(barTimer.current), []);
+  const barStands = !nothingOpen && !barWaits;
+  const openFromTree = (path: CodeRelativePath) => {
+    treeChoice.current = path;
+    if (barLead !== null && !barStands && !narrow) {
+      setBarWaits(true);
+      clearTimeout(barTimer.current);
+      barTimer.current = setTimeout(() => setBarWaits(false), DOUBLE_CLICK_MS);
+    }
+    open(path, false);
+  };
+  const keepFromTree = (path: CodeRelativePath) => {
+    clearTimeout(barTimer.current);
+    setBarWaits(false);
+    open(path, true);
+  };
+  // The browser counts clicks by place and time. A slow second click, or one
+  // in a narrow pane where the file took the tree's place, lands on something
+  // else: it still belongs to the row the first one opened.
+  const treeChoice = useRef<CodeRelativePath | undefined>(undefined);
+  const doubleClicked = useRef(false);
+  const takeSecondClick = (event: MouseEvent<HTMLDivElement>) => {
+    const path = treeChoice.current;
+    treeChoice.current = undefined;
+    doubleClicked.current =
+      event.detail === 2 &&
+      path !== undefined &&
+      filesRef.current.some((file) => file.path === path);
+    if (!doubleClicked.current || path === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    keepFromTree(path);
+  };
   useDockBarControls(
-    placement === undefined || unavailable || nothingOpen
+    placement === undefined || unavailable || !barStands
       ? []
       : [
           {
@@ -360,6 +423,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         {files.map((file, index) => (
           <PanelTab
             dirty={dirtyMarks.has(String(file.path))}
+            icon={<FileGlyph path={file.path} />}
             id={display.enabled ? `file-${index}` : String(file.path)}
             key={file.path}
             label={tabLabel(file.path)}
@@ -372,7 +436,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               cancelChoice();
               setActive(file.path);
               setActiveHost(undefined);
-              closeTreeIfNarrow();
+              setTreeOver(false);
             }}
             preview={file.preview}
             roving={file.path === rovingTab}
@@ -384,6 +448,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
           return (
             <PanelTab
+              icon={<FileGlyph path={tab.answer.path} />}
               id={display.enabled ? `host-${index}` : id}
               key={id}
               label={tabLabel(tab.answer.path)}
@@ -394,7 +459,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               onSelect={() => {
                 cancelChoice();
                 setActiveHost(tab.answer.path);
-                closeTreeIfNarrow();
+                setTreeOver(false);
               }}
               roving={id === rovingTab}
               selected={id === selectedTab}
@@ -409,10 +474,14 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
     <div
       className="code-files-viewer"
       data-unavailable={unavailable ? "true" : undefined}
+      onClickCapture={takeSecondClick}
+      onDoubleClickCapture={(event) => {
+        if (doubleClicked.current) event.stopPropagation();
+      }}
       ref={root}
     >
       {barLead !== null ? (
-        tabs === null ? null : (
+        tabs === null || barWaits ? null : (
           createPortal(tabs, barLead)
         )
       ) : (
@@ -421,7 +490,6 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
           {placement !== undefined ? null : (
             <OctantIconButton
               aria-pressed={treeOpen}
-              className="code-files-viewer__tree-toggle"
               label={treeOpen ? "Hide file tree" : "Show file tree"}
               onClick={toggleTree}
             >
@@ -431,7 +499,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         </div>
       )}
       {citeNotice === undefined ? null : (
-        <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
+        <OctantAlert layout="row" tone="warning">
           {display.text(citeNotice)}
         </OctantAlert>
       )}
@@ -447,9 +515,7 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
               />
             ) : active === undefined || props.view === undefined ? (
               <div className="code-files-viewer__empty" role="status">
-                <File aria-hidden="true" size={16} />
-                <strong>No file open</strong>
-                <span>Choose a file to open it here.</span>
+                <strong>Choose a file to open</strong>
               </div>
             ) : (
               <ActiveFile
@@ -464,7 +530,11 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
                   ? {}
                   : { onOpenInMainArea: () => props.onOpenInMainArea?.(active) })}
                 {...(activeDefaultView === undefined ? {} : { defaultView: activeDefaultView })}
+                change={changes.open}
                 path={active}
+                {...(props.onReviewFile === undefined || !changes.byPath.has(String(active))
+                  ? {}
+                  : { onReview: () => props.onReviewFile?.(active) })}
                 duplicateName={duplicates.has(pathBasename(active))}
                 {...(props.readOnly === true ? { readOnly: true } : {})}
                 refreshRef={refreshActive}
@@ -479,12 +549,11 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
         <aside aria-label="Files" className="code-files-viewer__tree">
           <CodeFileExplorerPanel
             {...props.explorer}
-            barControls={!nothingOpen}
-            changes={changes}
+            changes={changes.byPath}
             onFilesChanged={onFilesChanged}
             onUnavailableChange={setListingFailed}
-            onKeepFile={(entry) => open(entry.path, true, true)}
-            onOpenFile={(entry) => open(entry.path, false, true)}
+            onKeepFile={(entry) => keepFromTree(entry.path)}
+            onOpenFile={(entry) => openFromTree(entry.path)}
             {...(active === undefined ? {} : { selectedPath: active })}
           />
         </aside>
@@ -494,6 +563,8 @@ export function CodeFilesViewer(props: CodeFilesViewerProps) {
 }
 
 function ActiveFile(props: {
+  readonly change: FileLineChange | undefined;
+  readonly onReview?: () => void;
   readonly duplicateName: boolean;
   readonly controller: CodeFilesViewerProps["controller"];
   readonly filesCloseScope?: string;
@@ -565,7 +636,6 @@ function ActiveFile(props: {
         failed
         reason={display.text(editorFile.openError)}
         title={`${pathBasename(display.text(props.path))} can't be opened`}
-        tool="files"
       />
     );
   }
@@ -596,6 +666,8 @@ function ActiveFile(props: {
         {...(props.defaultView === undefined ? {} : { defaultView: props.defaultView })}
         {...(props.readOnly === true ? { readOnly: true } : {})}
         {...(props.revealAt === undefined ? {} : { revealAt: props.revealAt })}
+        change={props.change}
+        onReview={props.onReview}
         tabShowsFileName={!props.duplicateName}
         {...(response === undefined ? {} : { agentResponse: response.text })}
         {...(editorFile.openError === undefined ? {} : { openError: editorFile.openError })}
@@ -623,59 +695,4 @@ function ActiveFile(props: {
       />
     </Suspense>
   );
-}
-
-/**
- * The checkout's changed files, read from the host's Git observation, for the
- * dot at the end of a changed row. It is a hint: a host that cannot answer
- * leaves the tree unmarked rather than failing it.
- */
-function useCheckoutChanges(
-  client: CodeFilesViewerProps["controller"]["client"],
-  view: CheckoutThreadView | undefined,
-): readonly [ReadonlyMap<string, CodeFileChange>, () => void] {
-  const [changes, setChanges] = useState<ReadonlyMap<string, CodeFileChange>>(new Map());
-  const threadId = view?.thread.id;
-  const checkoutId = view?.checkout.id;
-  const observe = useCallback(async () => {
-    if (threadId === undefined || checkoutId === undefined) return undefined;
-    try {
-      const result = await client.executeOperation({
-        kind: "observe-git",
-        operationId: crypto.randomUUID() as never,
-        gitOperationId: crypto.randomUUID() as never,
-        maxDiffBytes: 1,
-        threadId,
-        checkoutId,
-      });
-      if (result.kind !== "git-observed") return undefined;
-      const next = new Map<string, CodeFileChange>();
-      for (const entry of result.status) {
-        const codes = `${entry.index}${entry.worktree}`;
-        if (codes.includes("D")) continue;
-        next.set(
-          String(entry.path),
-          codes.includes("?") || codes.includes("A") ? "added" : "modified",
-        );
-      }
-      return next;
-    } catch {
-      return undefined;
-    }
-  }, [client, threadId, checkoutId]);
-  useEffect(() => {
-    let live = true;
-    void observe().then((next) => {
-      if (live && next !== undefined) setChanges(next);
-    });
-    return () => {
-      live = false;
-    };
-  }, [observe]);
-  const refresh = useCallback(() => {
-    void observe().then((next) => {
-      if (next !== undefined) setChanges(next);
-    });
-  }, [observe]);
-  return [changes, refresh];
 }

@@ -273,7 +273,7 @@ import {
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import type { ThreadGroupsController } from "./projects/threadGroupStore";
-import { useThreadGroups } from "./projects/useThreadGroups";
+import { useNewThreadGroup, useThreadGroups } from "./projects/useThreadGroups";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
@@ -367,7 +367,11 @@ import { countRunningThreads } from "./shell/runningThreadCount";
 import { sidebarFailedThreads, sidebarFinishedThreads } from "./shell/runningNow";
 import { FailedThreadsContext } from "./threadBoard/failedThreads";
 import { createFocusedDockTool } from "./shell/dockBarControls";
-import { requestInlineMove, THREAD_MOVE_ASKED_EVENT } from "./shell/environmentCardHost";
+import {
+  PANEL_TOOL_OPENED_EVENT,
+  requestInlineMove,
+  THREAD_MOVE_ASKED_EVENT,
+} from "./shell/environmentCardHost";
 import { SettingsLoading } from "./shell/SettingsLoading";
 import { BehindSettings, SettingsStage } from "./shell/SettingsStage";
 import type { WindowPage, WindowPlace } from "./shell/windowHistory";
@@ -517,6 +521,8 @@ import {
 import type { ActiveWorkWaiting } from "./activeWork/activeWorkRows";
 import { SubagentProvidersProvider } from "./agents/subagentProviders";
 import { AppBackdrop } from "./theme/AppBackdrop";
+import type { Scenery } from "./theme/Scenery";
+import { useAskedContrast } from "./theme/ThemeSettingsProvider";
 import { useThreadUtilityPresentation } from "./shell/useThreadUtilityPresentation";
 import {
   checkoutThreadActivity,
@@ -553,7 +559,13 @@ import {
   type TodoClient,
   type TodoListHostClient,
 } from "@octant/client-runtime/todo-client";
-import type { TodoUnlinkedStart, TodosPageProps } from "./todos/TodosView";
+import type { SavedNoteClient } from "@octant/client-runtime/saved-note-client";
+import type { TodosPageProps, TodosPageView } from "./todos/TodosPage";
+import type { NoteToUse } from "./todos/NotesView";
+import { notesNeedNewerHost } from "./todos/SavedNotesProvider";
+import { PersonalListProvider } from "./todos/PersonalListProvider";
+import { createLazySavedNoteClient } from "./todos/lazySavedNoteClient";
+import type { TodoUnlinkedStart } from "./todos/TodosView";
 import { todoThreadStates, type TodoStartTarget } from "./todos/todoThreadModel";
 import {
   decodeTodoCommand,
@@ -576,7 +588,6 @@ import { useRemoteTodoProjects, type RemoteTodoProject } from "./todos/useRemote
 import { OctantDialog } from "./ui/base/OctantDialog";
 import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
-import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
 import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
 import { noteWorkspaceCovered } from "./composer/composerControl";
 
@@ -843,6 +854,7 @@ import {
   type ThreadNavigationItem,
   type ThreadProviderIdentity,
 } from "./shell/navigationModel";
+import { paneThreadStates } from "./shell/paneThreadStates";
 import {
   disconnectedRunningServicesClient,
   useRemoteServerLiveOpener,
@@ -968,6 +980,7 @@ export interface AppProps {
   readonly shipClient?: ShipClient;
   readonly todoClient?: TodoClient;
   readonly todoListHostClient?: TodoListHostClient;
+  readonly savedNoteClient?: SavedNoteClient;
   readonly canvasClient?: CanvasClient;
   readonly themeClient?: ThemeClient;
   readonly zenClient?: ZenClient;
@@ -1495,24 +1508,44 @@ function LaunchedShell(
     sidebarVibrancySupported,
   );
   const prefersReducedMotion = usePrefersReducedMotion();
+  const askedTheme = useAskedContrast(accessibleThemeDraft);
   const resolvedAppBackground = useMemo(
     () =>
-      accessibleThemeDraft === undefined
-        ? undefined
-        : resolveAppBackground(accessibleThemeDraft, prefersReducedMotion),
-    [accessibleThemeDraft, prefersReducedMotion],
+      askedTheme === undefined ? undefined : resolveAppBackground(askedTheme, prefersReducedMotion),
+    [askedTheme, prefersReducedMotion],
   );
   const backgroundImageLibrary = useBackgroundImageLibrary(
     props.launch.serverUrl,
     props.projectWindowCapability,
     sidebarBackgroundFetcher,
   );
-  // One ground, drawn in one place: under each start screen when its scope
-  // is the welcome, or once under the whole shell when it is everywhere.
+  // A landscape is part of the stage its threads stand on (theme/Scenery.tsx).
+  const scenery = useMemo<Scenery | undefined>(
+    () =>
+      resolvedAppBackground?.landscape === undefined || resolvedAppBackground.scope !== "welcome"
+        ? undefined
+        : {
+            landscape: resolvedAppBackground.landscape,
+            effect: resolvedAppBackground.effect,
+            moves: resolvedAppBackground.backgroundAnimated,
+          },
+    [resolvedAppBackground],
+  );
+  // The first start's picture is the person's own landscape, wherever it stands.
+  const firstRunScenery = useMemo(
+    () =>
+      resolvedAppBackground?.landscape === undefined
+        ? undefined
+        : { landscape: resolvedAppBackground.landscape, effect: resolvedAppBackground.effect },
+    [resolvedAppBackground],
+  );
+  // Any other ground is drawn in one place: under each start screen when its
+  // scope is the welcome, or once under the whole shell when it is everywhere.
   const welcomeBackdrop = useMemo(
     () =>
       resolvedAppBackground === undefined ||
       resolvedAppBackground.kind === "none" ||
+      resolvedAppBackground.landscape !== undefined ||
       resolvedAppBackground.scope !== "welcome" ? undefined : (
         <AppBackdrop
           fetcher={sidebarBackgroundFetcher}
@@ -2338,6 +2371,7 @@ function LaunchedShell(
   // carry it.
   const sidebarRowDropRules = useRef<typeof import("./projects/sidebarRowDropRules")>(undefined);
   const threadGroupsRef = useRef<ThreadGroupsController | undefined>(undefined);
+  const newThreadGroup = useRef<ReturnType<typeof useNewThreadGroup>>(undefined);
   // The Chat list's thread ids, read when a drag starts; filled in below once
   // the Chat controller exists.
   const folderlessThreadIdsForDrag = useRef<ReadonlySet<string>>(new Set());
@@ -2364,6 +2398,7 @@ function LaunchedShell(
           row,
           threadRestRowActions(actions)[row.mode],
           threadGroupsRef.current,
+          newThreadGroup.current,
         );
         return;
       }
@@ -2518,6 +2553,7 @@ function LaunchedShell(
         shipClient: props.shipClient,
         todoClient: props.todoClient,
         todoListHostClient: props.todoListHostClient,
+        savedNoteClient: props.savedNoteClient,
         folderThreadClient: props.folderThreadClient,
         ...(props.threadSearchClient === undefined
           ? {}
@@ -2548,6 +2584,7 @@ function LaunchedShell(
       props.threadSearchClient,
       props.todoClient,
       props.todoListHostClient,
+      props.savedNoteClient,
       props.folderThreadClient,
       props.folderTurnClient,
     ],
@@ -2733,7 +2770,10 @@ function LaunchedShell(
   );
   const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
   useThreadSearchShortcut(() => {
-    if (!presentedSidebarCollapsed && !zen.active && !usageOpen)
+    // Under Settings the sidebar lists its pages, and the field finds those.
+    const threadsListed =
+      !presentedSidebarCollapsed && (sidebarIsDrawer || !controller.settingsOpen);
+    if (threadsListed && !zen.active && !usageOpen)
       setThreadSearchFocusRequest((request) => request + 1);
     else openThreadSearch();
   });
@@ -4271,9 +4311,14 @@ function LaunchedShell(
     fetchPort: globalThis.fetch,
     refreshToken: machineChanges.toolApprovals,
   });
+  const makeThreadGroup = useNewThreadGroup({
+    groups: threadGroups,
+    turnOn: () => controller.updateSettings({ threadFoldersEnabled: true }),
+  });
   useLayoutEffect(() => {
     threadGroupsRef.current = threadGroups;
-  }, [threadGroups]);
+    newThreadGroup.current = makeThreadGroup;
+  }, [makeThreadGroup, threadGroups]);
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
@@ -4475,10 +4520,15 @@ function LaunchedShell(
     readonly hostId: string;
     readonly destination?: RemoteTodoProject;
     readonly todo?: Todo;
+    readonly note?: NoteToUse;
     readonly todoListHostId?: string;
     readonly thread?: TodoThreadLink;
   }>();
   const [todoQuickAddOpen, setTodoQuickAddOpen] = useState(false);
+  // The rail opens the page on the view it was last left in.
+  const [todosPageView, setTodosPageView] = useState<TodosPageView>("todos");
+  const [noteAsked, setNoteAsked] = useState(false);
+  const noteBegun = useCallback(() => setNoteAsked(false), []);
   const showTodoBadge =
     controller.settings !== undefined &&
     sidebarDestinationVisibility(controller.settings.sidebarDestinations, "todos") === "shown";
@@ -4533,12 +4583,17 @@ function LaunchedShell(
       : undefined;
   const todoListSource = useMemo((): {
     readonly client: TodoClient | undefined;
+    readonly noteClient?: SavedNoteClient;
     readonly remote: boolean;
     readonly unreachable?: string;
     readonly waitForChange?: ReturnType<typeof createTodoChangeClient>;
   } => {
     if (todoListChoiceKey === "this-host") {
-      return { client: launchedClients.todoClient, remote: false };
+      return {
+        client: launchedClients.todoClient,
+        noteClient: launchedClients.savedNoteClient,
+        remote: false,
+      };
     }
     // Not knowing where the list lives is not a reason to use this host's:
     // the person may have chosen another computer, and a to-do added here
@@ -4569,6 +4624,7 @@ function LaunchedShell(
     };
     return {
       client: createTodoClient(options),
+      noteClient: createLazySavedNoteClient(options),
       waitForChange: createTodoChangeClient(options),
       remote: true,
     };
@@ -4578,15 +4634,15 @@ function LaunchedShell(
     todoListChoiceKey,
     todoListOtherHostName,
     launchedClients.todoClient,
+    launchedClients.savedNoteClient,
     todoRemoteKnown,
     todoRemoteBridge,
   ]);
-  const todoList = useTodoList(
-    todoListSource.client,
-    todoListSource.remote ? undefined : machineChanges.todos,
-    {
+  // Where the to-dos, the notes and the prompts are read: one host keeps them all.
+  const todoListRevision = todoListSource.remote ? undefined : machineChanges.todos;
+  const todoListPlace = useMemo(
+    () => ({
       key: todoListChoiceKey,
-      active: todoListActive,
       unpaired: todoListChoice?.kind === "other-host" && !todoRemoteKnown,
       ...(todoListSource.waitForChange === undefined
         ? {}
@@ -4594,7 +4650,19 @@ function LaunchedShell(
       ...(todoListSource.unreachable === undefined
         ? {}
         : { unreachable: todoListSource.unreachable }),
-    },
+    }),
+    [todoListChoiceKey, todoListChoice, todoRemoteKnown, todoListSource],
+  );
+  const todoList = useTodoList(todoListSource.client, todoListRevision, {
+    ...todoListPlace,
+    active: todoListActive,
+  });
+  const savedNotesPlace = useMemo(
+    () => ({
+      ...todoListPlace,
+      outdated: notesNeedNewerHost(todoListOtherHostName ?? "this computer"),
+    }),
+    [todoListOtherHostName, todoListPlace],
   );
   // This host's own id names its Projects and threads in a to-do, wherever
   // the list lives.
@@ -4724,19 +4792,20 @@ function LaunchedShell(
       remoteTodoData.threadRows,
     ],
   );
-  const todosPage: TodosPageProps = {
+  const otherTodoProjects = remoteTodoProjects.map((destination) => ({
+    hostId: destination.hostId,
+    hostName: destination.hostName,
+    projectId: String(destination.project.id),
+    name: destination.project.name,
+  }));
+  const todosView: TodosPageProps["todos"] = {
     list: todoList,
     listKey: todoListChoiceKey,
     ...(todoThisHostId === undefined ? {} : { thisHostId: todoThisHostId }),
     readOnly: todoListReadOnly,
     projects: todoProjects,
     start: {
-      otherProjects: remoteTodoProjects.map((destination) => ({
-        hostId: destination.hostId,
-        hostName: destination.hostName,
-        projectId: String(destination.project.id),
-        name: destination.project.name,
-      })),
+      otherProjects: otherTodoProjects,
       threadStates: todoThreadRows,
       onStart: (todo, target) => void startTodo(todo, target),
       onOpenThread: (link, title) => void openTodoThread(link, title),
@@ -4746,6 +4815,21 @@ function LaunchedShell(
         if (started !== undefined) void recordTodoLink(todoId, started);
       },
     },
+  };
+  const todosPage: TodosPageProps = {
+    todos: todosView,
+    notes: {
+      listKey: todoListChoiceKey,
+      source: todoListSource,
+      ...(todoThisHostId === undefined ? {} : { thisHostId: todoThisHostId }),
+      projects: todoProjects,
+      otherProjects: otherTodoProjects,
+      onStart: (note, target) => void startNote(note, target),
+    },
+    view: todosPageView,
+    onViewChange: setTodosPageView,
+    begin: noteAsked,
+    onBegun: noteBegun,
   };
   const inboxAttentionItems = useMemo(
     () =>
@@ -6581,6 +6665,7 @@ function LaunchedShell(
     } else {
       setDockStatesByThread((current) => openThreadUtilityTab(current, dockThreadKey, surface));
     }
+    if (surface !== "environment") window.dispatchEvent(new Event(PANEL_TOOL_OPENED_EVENT));
   }
   /**
    * Opening a dock tool leaves the bottom panel as it is: a Terminal below and
@@ -6718,6 +6803,7 @@ function LaunchedShell(
     }
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "review"));
+    if (key === dockThreadKey) window.dispatchEvent(new Event(PANEL_TOOL_OPENED_EVENT));
   }
   function selectDockTab(tabId: string) {
     noteTerminalShown(tabId);
@@ -7364,10 +7450,9 @@ function LaunchedShell(
   /**
    * Shows one page of a thread's Browser in the side panel, as the page's
    * picture-in-picture card asks. The panel describes the focused pane's
-   * thread, so a card in another pane of a split focuses its pane first, as
-   * that pane's own buttons do, and its page shows once the panel is that
-   * thread's. A thread the panel cannot describe brings up its Browser the
-   * way its pane always has.
+   * thread, so a card in another pane of a split focuses its pane first, and
+   * its page shows once the panel is that thread's. A thread the panel cannot
+   * describe brings up its Browser the way its pane always has.
    */
   function openThreadBrowserPage(input: {
     readonly paneId: PaneId;
@@ -7375,7 +7460,7 @@ function LaunchedShell(
     readonly tabId: string;
   }) {
     if (String(activePaneId) !== String(input.paneId)) {
-      focusPaneThenShow(input.paneId, { kind: "page", page: input });
+      focusPaneThenShowPage(input);
       return;
     }
     if (
@@ -7825,6 +7910,7 @@ function LaunchedShell(
             awaitingInput: thread.awaitingInput === true,
             activity: checkoutThreadActivity(thread),
             ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
+            ...(thread.askEndsOnArchive === true ? { askEndsOnArchive: true as const } : {}),
             ...(thread.turnStartedAt === undefined ? {} : { turnStartedAt: thread.turnStartedAt }),
             ...(thread.liveStep === undefined ? {} : { liveStep: thread.liveStep }),
             ...(thread.limited === undefined ? {} : { limited: thread.limited }),
@@ -8016,28 +8102,12 @@ function LaunchedShell(
         }),
       }),
     );
-    // The pane header says "Working" for exactly the threads the sidebar's
-    // status mark calls working, so the two never disagree.
-    const runningThreadIds = new Set<string>();
-    // A thread parked on its agent's own ask is not running: its pane says Input
-    // or Permission, as its sidebar row does.
-    const needsPersonByThreadId = new Map<
-      string,
-      NonNullable<ThreadNavigationItem["awaitingKind"]>
-    >();
-    for (const rows of [
-      checkoutProjectThreads,
-      folderPaneThreads,
-      markedFolderlessThreadNavigation,
-    ]) {
-      for (const thread of rows) {
-        if (thread.activity === "working") runningThreadIds.add(thread.threadId);
-        else if (thread.activity === "attention" && thread.awaitingKind !== undefined) {
-          needsPersonByThreadId.set(thread.threadId, thread.awaitingKind);
-        }
-      }
-    }
     return {
+      ...paneThreadStates([
+        ...checkoutProjectThreads,
+        ...folderPaneThreads,
+        ...markedFolderlessThreadNavigation,
+      ]),
       unreadProjects: new Set([
         ...checkoutThreadController.navigation
           .filter((t) => t.projectConversation === true && (t.unread || t.unreadProjectReports))
@@ -8078,8 +8148,6 @@ function LaunchedShell(
       markedFolderlessThreadNavigation,
       markedThreadGroups,
       providerByThreadId,
-      runningThreadIds,
-      needsPersonByThreadId,
       withProviderMark,
       folderPaneThreads,
       folderProjectThreads,
@@ -8776,10 +8844,7 @@ function LaunchedShell(
     startNewThreadDraft,
     toggleDock,
     toggleDockTool,
-    pressPaneDockTool,
-    showDockToolFromRest,
-    togglePanelFromPane,
-    showPanelFromRest,
+    toggleBottomPanel,
     runDockToolMenu,
     moveBottomToolToSide,
     minimizeBrowserToPictureInPicture,
@@ -8801,8 +8866,9 @@ function LaunchedShell(
       agentProposalsEnabled: agentsProposeGroups,
       ...(navigatorAvailable ? { onAskAgentToOrganize: () => actions.openNavigator() } : {}),
       onTurnOn: () => void actions.updateSettings({ threadFoldersEnabled: true }),
+      onNewGroup: makeThreadGroup,
     }),
-    [actions, agentsProposeGroups, navigatorAvailable, threadGroups],
+    [actions, agentsProposeGroups, makeThreadGroup, navigatorAvailable, threadGroups],
   );
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell
@@ -9195,48 +9261,16 @@ function LaunchedShell(
     () => JSON.parse(dockToolButtonsKey) as DockToolButtonsModel,
     [dockToolButtonsKey],
   );
-  // A control in a pane's header: Environment's button, or a panel's toggle.
-  // In the focused pane it acts at once. From another pane of a split the press
-  // first focuses that pane and then shows Environment or the panel for its
-  // thread; it never hides one, because nothing of that thread's was on screen
-  // to hide. Focusing a pane is a host command, so the press waits for the pane
-  // to become the active one. A Browser page's card over such a pane waits the
-  // same way for its page.
-  const pendingPaneTool = useRef<{
-    readonly paneId: string;
+  // A Browser page's card in a pane that is not the focused one. Focusing a
+  // pane is a host command, so the page waits for the pane to become the active
+  // one.
+  const pendingPanePage = useRef<{
     readonly expectedOwnerKey?: string;
     readonly committed: boolean;
-    readonly show:
-      | {
-          readonly kind: "tool";
-          readonly surface: RightUtilityDockSurfaceId;
-          readonly opener: HTMLElement;
-        }
-      | { readonly kind: "panel"; readonly panel: ThreadPanel; readonly opener: HTMLElement }
-      | { readonly kind: "page"; readonly page: Parameters<typeof openThreadBrowserPage>[0] };
+    readonly page: Parameters<typeof openThreadBrowserPage>[0];
     readonly at: number;
   }>(undefined);
-  const [pendingPaneToolRevision, setPendingPaneToolRevision] = useState(0);
-  function showDockToolFromRest(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
-    const button = allDockToolButtons(dockToolButtons).find(
-      (candidate) => candidate.id === surface,
-    );
-    if (button === undefined || button.pressed) return;
-    toggleDockTool(surface, opener);
-  }
-  function pressPaneDockTool(
-    paneId: PaneId,
-    surface: RightUtilityDockSurfaceId,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) {
-    if (String(activePaneId) === String(paneId)) {
-      if (fromRest) showDockToolFromRest(surface, opener);
-      else toggleDockTool(surface, opener);
-      return;
-    }
-    focusPaneThenShow(paneId, { kind: "tool", surface, opener });
-  }
+  const [pendingPanePageRevision, setPendingPanePageRevision] = useState(0);
   /**
    * Shows the bottom panel with the tabs this thread keeps there (an empty
    * panel draws a Terminal, so it is never blank), or hides it as the panel's
@@ -9271,87 +9305,59 @@ function LaunchedShell(
     }
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
   }
-  /** Shows a panel that is not on screen, and leaves one that is. */
-  function showPanelFromRest(panel: ThreadPanel, opener: HTMLElement) {
-    if (panel === "side") {
-      if (!dockColumnOpen) toggleDock(opener);
-    } else if (!bottomPanelPresentedOpen) {
-      toggleBottomPanel();
-    }
-  }
-  function togglePanelFromPane(
-    paneId: PaneId,
-    panel: ThreadPanel,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) {
-    if (String(activePaneId) === String(paneId)) {
-      if (fromRest) showPanelFromRest(panel, opener);
-      else if (panel === "side") toggleDock(opener);
-      else toggleBottomPanel();
-      return;
-    }
-    focusPaneThenShow(paneId, { kind: "panel", panel, opener });
-  }
-  function focusPaneThenShow(
-    paneId: PaneId,
-    show: NonNullable<typeof pendingPaneTool.current>["show"],
-  ) {
+  function focusPaneThenShowPage(page: Parameters<typeof openThreadBrowserPage>[0]) {
     const surface =
       controller.workspace === undefined
         ? undefined
-        : findWorkspacePane(controller.workspace.layouts[activeMode], paneId)?.surface;
+        : findWorkspacePane(controller.workspace.layouts[activeMode], page.paneId)?.surface;
     const expectedOwnerKey = resolvePaneDockOwner({
       mode: activeMode,
       surface,
       baseConnectionState: baseDockConnectionState,
     }).subjectKey;
     const pending = {
-      paneId: String(paneId),
       ...(expectedOwnerKey === undefined ? {} : { expectedOwnerKey }),
       committed: false,
-      show,
+      page,
       at: performance.now(),
     };
-    pendingPaneTool.current = pending;
-    // Wait for host commitment before launching: an optimistic activePaneId
-    // must not open a tool when the host refuses activation, and a refusal
-    // clears the pending launch so focusing that pane later stays quiet.
-    void Promise.resolve(controller.activatePane(paneId)).then(
+    pendingPanePage.current = pending;
+    // Wait for host commitment before showing it: an optimistic activePaneId
+    // must not open a page when the host refuses activation, and a refusal
+    // clears the pending page so focusing that pane later stays quiet.
+    void Promise.resolve(controller.activatePane(page.paneId)).then(
       (activated) => {
-        if (pendingPaneTool.current !== pending) return;
+        if (pendingPanePage.current !== pending) return;
         if (activated === false) {
-          pendingPaneTool.current = undefined;
+          pendingPanePage.current = undefined;
           return;
         }
-        pendingPaneTool.current = { ...pending, committed: true };
-        setPendingPaneToolRevision((revision) => revision + 1);
+        pendingPanePage.current = { ...pending, committed: true };
+        setPendingPanePageRevision((revision) => revision + 1);
       },
       () => {
-        if (pendingPaneTool.current === pending) pendingPaneTool.current = undefined;
+        if (pendingPanePage.current === pending) pendingPanePage.current = undefined;
       },
     );
   }
   useEffect(() => {
-    const pending = pendingPaneTool.current;
-    if (pending === undefined || !pending.committed || String(activePaneId) !== pending.paneId) {
+    const pending = pendingPanePage.current;
+    if (
+      pending === undefined ||
+      !pending.committed ||
+      String(activePaneId) !== String(pending.page.paneId)
+    ) {
       return;
     }
-    pendingPaneTool.current = undefined;
+    pendingPanePage.current = undefined;
     // A pane that took seconds to focus, or whose owning host/mode/thread
-    // changed in the meantime, must not attach the queued tool to a different owner.
+    // changed in the meantime, must not attach the queued page to a different owner.
     if (performance.now() - pending.at > 2000) return;
     if (!matchesQueuedPaneDockOwner(pending.expectedOwnerKey, dockOwnerRef.current)) {
       return;
     }
-    if (pending.show.kind === "tool") {
-      actions.showDockToolFromRest(pending.show.surface, pending.show.opener);
-    } else if (pending.show.kind === "panel") {
-      actions.showPanelFromRest(pending.show.panel, pending.show.opener);
-    } else {
-      actions.openThreadBrowserPage(pending.show.page);
-    }
-  }, [actions, activePaneId, dockToolButtonsKey, pendingPaneToolRevision]);
+    actions.openThreadBrowserPage(pending.page);
+  }, [actions, activePaneId, dockToolButtonsKey, pendingPanePageRevision]);
   // Use the window's existing read. The live thread can signal a new request
   // before the next list arrives, or on a host without the list.
   const pendingCount = useMemo(() => {
@@ -9379,19 +9385,21 @@ function LaunchedShell(
     subagentWaitRead,
   ]);
   const bottomPanelToggled = bottomPanelAvailable && !isNarrow;
-  const { count: decisionsWaiting, asks: decisionsAsk } =
-    decisionSubject === undefined
-      ? { count: 0, asks: undefined }
-      : waitingDecisions(
-          answeredRead.read,
-          snoozeClockNow.getTime(),
-          decisionSubject,
-          otherComputerAsks,
-        );
+  const {
+    count: decisionsWaiting,
+    asks: decisionsAsk,
+    suggested: decisionsSuggested,
+  } = decisionSubject === undefined
+    ? { count: 0, asks: undefined, suggested: undefined }
+    : waitingDecisions(
+        answeredRead.read,
+        snoozeClockNow.getTime(),
+        decisionSubject,
+        otherComputerAsks,
+      );
   const paneDockTools = useMemo<PaneDockTools>(
     () => ({
       model: dockToolButtons,
-      ...(activePaneId === undefined ? {} : { activePaneId }),
       narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
       pendingSidePanelFocus: dockToggleHeldFocus,
@@ -9402,6 +9410,7 @@ function LaunchedShell(
             decisions: {
               count: decisionsWaiting,
               asks: decisionsAsk,
+              suggested: decisionsSuggested,
               onOpen: actions.openDecisions,
             },
           }),
@@ -9409,22 +9418,21 @@ function LaunchedShell(
       ...(bottomPanelToggled
         ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
         : {}),
-      onPress: actions.pressPaneDockTool,
+      onPress: actions.toggleDockTool,
       onMenuAction: actions.runDockToolMenu,
-      onTogglePanel: (
-        paneId: PaneId,
-        panel: ThreadPanel,
-        opener: HTMLElement,
-        fromRest: boolean,
-      ) => {
+      onTogglePanel: (panel: ThreadPanel, opener: HTMLElement) => {
+        if (panel === "side") {
+          actions.toggleDock(opener);
+          return;
+        }
         // Showing the bottom panel while the side panel covers it restores the
         // side panel; a panel already open then simply stands in view, so the
         // press never looks like it did nothing.
-        if (panel === "bottom" && sidePanelMaximized) {
+        if (sidePanelMaximized) {
           setSidePanelMaximizedFor(undefined);
           if (bottomPanelPresentedOpen) return;
         }
-        actions.togglePanelFromPane(paneId, panel, opener, fromRest);
+        actions.toggleBottomPanel();
       },
       ...(sidePanelMaximizable
         ? {
@@ -9436,7 +9444,6 @@ function LaunchedShell(
     }),
     [
       actions,
-      activePaneId,
       bottomPanelPresentedOpen,
       bottomPanelToggled,
       dockColumnOpen,
@@ -10509,7 +10516,12 @@ function LaunchedShell(
   function openNewThreadIn(
     mode: ThreadRoute,
     projectId: ProjectId | undefined,
-    start?: { readonly takeIn?: SavedComposerDraft; readonly coordinator?: boolean },
+    start?: {
+      readonly takeIn?: SavedComposerDraft;
+      readonly coordinator?: boolean;
+      /** Words written before the draft opened, for a draft with no Project. */
+      readonly prompt?: string | undefined;
+    },
   ) {
     const takeIn = start?.takeIn;
     setNewThreadProjectList(undefined);
@@ -10529,6 +10541,7 @@ function LaunchedShell(
       setDraftError(undefined, mode);
       setDraftPendingMessage(undefined, mode);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      if (start?.prompt !== undefined) newTaskDrafts.write(newThreadDraftScope(mode), start.prompt);
       void controller.openDraftThread(
         mode,
         undefined,
@@ -11057,6 +11070,12 @@ function LaunchedShell(
     setTodosOpen(true);
   }
 
+  function openTodosView(view: TodosPageView, begin = false) {
+    setTodosPageView(view);
+    setNoteAsked(begin);
+    openTodos();
+  }
+
   /**
    * Start: the ordinary new-thread draft for the chosen Project (its type is
    * the mode) or Chat, with the to-do's title and notes as the prompt. Nothing
@@ -11074,6 +11093,33 @@ function LaunchedShell(
       setRemoteTodo({ hostId: destination.hostId, destination, todo, todoListHostId: listHostId });
       return;
     }
+    const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
+    await openDraftWith(seed, target, {
+      todoId: String(todo.id),
+      title: todo.title,
+      listHostId,
+    });
+  }
+
+  /** The same draft from a note or a prompt, which a thread keeps no link to. */
+  async function startNote(note: NoteToUse, target: TodoStartTarget): Promise<void> {
+    if (target.kind === "project" && target.hostId !== undefined) {
+      const destination = remoteTodoProjects.find(
+        (candidate) =>
+          candidate.hostId === target.hostId && String(candidate.project.id) === target.projectId,
+      );
+      if (destination !== undefined)
+        setRemoteTodo({ hostId: destination.hostId, destination, note });
+      return;
+    }
+    await openDraftWith(note.text, target);
+  }
+
+  async function openDraftWith(
+    seed: string,
+    target: TodoStartTarget,
+    source?: Pick<TodoStartInProgress, "todoId" | "title" | "listHostId">,
+  ): Promise<void> {
     const project =
       target.kind === THREAD_ROUTE.text
         ? undefined
@@ -11095,16 +11141,17 @@ function LaunchedShell(
     if (mode === THREAD_ROUTE.checkout) aimDraftAtThisComputer();
     setDraftError(undefined, mode);
     setDraftPendingMessage(undefined, mode);
-    const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
     setPendingDraftPrompt(seed);
-    setTodoStart({
-      todoId: String(todo.id),
-      title: todo.title,
-      listHostId,
-      mode,
-      seed,
-      ...(project === undefined ? {} : { projectId: String(project.id) }),
-    });
+    setTodoStart(
+      source === undefined
+        ? undefined
+        : {
+            ...source,
+            mode,
+            seed,
+            ...(project === undefined ? {} : { projectId: String(project.id) }),
+          },
+    );
     // A Chat start files the thread in no Project, so the draft must not keep
     // the Project the last folderless draft chose; any other start names its own.
     setDraftProjectSelection(({ [mode]: _previous, ...rest }) =>
@@ -12836,7 +12883,9 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
-      { id: "todos", label: "To-dos", onOpen: openTodos },
+      { id: "todos", label: "To-dos", onOpen: () => openTodosView("todos") },
+      { id: "notes", label: "Notes", onOpen: () => openTodosView("note") },
+      { id: "prompts", label: "Prompts", onOpen: () => openTodosView("prompt") },
       ...pluginPlaces([
         ["thread-board", "Board", openThreadBoard],
         ["pull-requests", "Pull requests", openPullRequests],
@@ -12930,6 +12979,8 @@ function LaunchedShell(
         }),
     onOpenReview: openReview,
     onNewTodo: openTodoQuickAdd,
+    onNewNote: () => openTodosView("note", true),
+    onNewPrompt: () => openTodosView("prompt", true),
     ...(projectCreateGithub === undefined
       ? {}
       : {
@@ -13177,10 +13228,16 @@ function LaunchedShell(
           <ShellFrame
             onReady={props.hostBridge?.worktreeFrontendReady}
             standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
-            {...(shellBackdrop === undefined
-              ? {}
-              : { backdrop: shellBackdrop, backdropCoversSidebar: shellBackdropCoversSidebar })}
+            {...(shellBackdrop === undefined ? {} : { backdrop: shellBackdrop })}
             {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
+            {...(scenery === undefined ? {} : { scenery })}
+            somethingWaits={inboxCount > 0}
+            {...(readerOpen
+              ? {
+                  stage:
+                    navigatorWorkspaceOpen && !controller.settingsOpen ? "conversation" : "page",
+                }
+              : {})}
             {...(props.availableFonts === undefined
               ? {}
               : { availableFonts: props.availableFonts })}
@@ -13218,6 +13275,7 @@ function LaunchedShell(
                   onSidebarCollapsedChange: (collapsed: boolean) =>
                     setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
                 })}
+            settingsBeside={controller.settingsOpen}
             sidebarCollapsed={presentedSidebarCollapsed}
             sidebarRail={sidebarRail}
             sidebarRailBeside={sidebarRailBeside}
@@ -13310,6 +13368,7 @@ function LaunchedShell(
                     sidebarBackgroundFetcher={sidebarBackgroundFetcher}
                     sidebarFilterQuery={sidebarFilterQuery}
                     {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
+                    settingsBeside={sidebarIsDrawer ? undefined : controller.settingsOpen}
                     sidebarRail={sidebarRail}
                     sidebarRailBeside={sidebarRailBeside}
                     whatsNew={whatsNew}
@@ -13948,6 +14007,7 @@ function LaunchedShell(
                 ? {}
                 : { windowCapability: props.projectWindowCapability })}
               firstRun={{
+                scenery: firstRunScenery,
                 appearance: {
                   theme: themeController,
                   onImport: () =>
@@ -14035,7 +14095,7 @@ function LaunchedShell(
                 onCreateProject: (mode) => openProjectCreate(mode),
                 onStartThread: ({ mode, projectId, prompt }) => {
                   if (projectId === undefined) {
-                    openNewThreadIn(mode, undefined);
+                    openNewThreadIn(mode, undefined, { prompt });
                     return;
                   }
                   const project = firstRunProjects.find(
@@ -14570,8 +14630,11 @@ function LaunchedShell(
                                     }
                                     settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                   >
-                                    <TodoListHostSettingsContext.Provider
-                                      value={todoListHostSettings}
+                                    <PersonalListProvider
+                                      client={todoListSource.noteClient}
+                                      place={savedNotesPlace}
+                                      revision={todoListRevision}
+                                      settings={todoListHostSettings}
                                     >
                                       <OctantCommandProvider
                                         threads={paletteThreads}
@@ -14599,11 +14662,17 @@ function LaunchedShell(
                                                 >
                                                   <Suspense
                                                     fallback={
-                                                      <SurfaceLoading label="Opening to-do" />
+                                                      <SurfaceLoading
+                                                        label={
+                                                          remoteTodo.note === undefined
+                                                            ? "Opening to-do"
+                                                            : "Opening thread"
+                                                        }
+                                                      />
                                                     }
                                                   >
                                                     <RemoteTodoDraft
-                                                      key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.thread?.threadId}`}
+                                                      key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.note?.id ?? remoteTodo.thread?.threadId}`}
                                                       bridge={remoteTodoSlot.bridge}
                                                       hostId={remoteTodo.hostId}
                                                       ownerWindowId={props.launch.windowId}
@@ -14619,6 +14688,9 @@ function LaunchedShell(
                                                       {...(remoteTodo.todo === undefined
                                                         ? {}
                                                         : { todo: remoteTodo.todo })}
+                                                      {...(remoteTodo.note === undefined
+                                                        ? {}
+                                                        : { text: remoteTodo.note })}
                                                       {...(remoteTodo.todoListHostId === undefined
                                                         ? {}
                                                         : {
@@ -15053,7 +15125,7 @@ function LaunchedShell(
                                           </NeedsYouProvider>
                                         </WorkflowRunsContext.Provider>
                                       </OctantCommandProvider>
-                                    </TodoListHostSettingsContext.Provider>
+                                    </PersonalListProvider>
                                   </SpeechCapabilityProvider>
                                 </ThreadActivityRevisionsProvider>
                               </CanvasChoiceAnswersChangeRevisionContext.Provider>

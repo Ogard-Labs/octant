@@ -7,9 +7,11 @@ import { useId, useState } from "react";
 import { DroppedSummary } from "../canvas/CanvasHtmlImport";
 import { PublishedPageCard } from "../transcript/PublishedPageCard";
 import { PublishedSnapshot } from "../transcript/PublishedSnapshot";
+import { ArtifactField } from "../canvas/ArtifactParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { absoluteDay } from "../lib/relativeTime";
 
 export interface ClaudePageActions {
   /**
@@ -70,7 +72,7 @@ export function ClaudePageCard(
     entry.threadTitle === undefined
       ? entry.projectName
       : `${entry.threadTitle} · ${entry.projectName}`,
-    new Date(entry.publishedAt).toLocaleDateString(),
+    absoluteDay(entry.publishedAt),
     entry.versionCount > 1 ? `${String(entry.versionCount)} versions` : undefined,
   ].filter((part): part is string => part !== undefined);
   const loadSnapshot = props.onLoadSnapshot;
@@ -153,20 +155,20 @@ export function ClaudePageCard(
             A new artifact in {entry.projectName}, from the copy Octant kept when this page was
             published. Anything it would load from the internet is taken out.
           </p>
-          <label className="canvas-html-import__label" htmlFor={titleId}>
-            Artifact title
-          </label>
-          <OctantInput
-            className="input"
-            disabled={copy.kind === "copying"}
-            id={titleId}
-            onChange={(event) => setTitle(event.target.value)}
-            value={title}
-          />
+          <div className="artifact-fields">
+            <ArtifactField htmlFor={titleId} label="Artifact title">
+              <OctantInput
+                disabled={copy.kind === "copying"}
+                id={titleId}
+                onChange={(event) => setTitle(event.target.value)}
+                value={title}
+              />
+            </ArtifactField>
+          </div>
           {copy.kind === "open" && copy.problem !== undefined ? (
             <OctantAlert tone="warning">{copy.problem}</OctantAlert>
           ) : null}
-          <div className="canvas-html-import__actions">
+          <div className="artifact-library__claude-actions">
             <OctantButton disabled={copy.kind === "copying"} size="sm" type="submit">
               {copy.kind === "copying" ? "Copying…" : "Copy"}
             </OctantButton>
@@ -198,7 +200,7 @@ export function ClaudePageCard(
               </OctantButton>
             }
           >
-            <p className="canvas-html-import__line">
+            <p className="artifact-panel__line">
               {copy.result.frame === "running"
                 ? "It runs its own script, contained like any interactive prototype."
                 : "It is drawn as a static page and runs no script."}

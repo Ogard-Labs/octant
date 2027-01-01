@@ -1,16 +1,7 @@
 import { messageSenderOf } from "@octant/client-runtime/message-sender-words";
 import { isMovableQueueItem, queueOrderAfterMove } from "@octant/client-runtime/thread-queue-rules";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import {
-  ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
-  Clock,
-  Pencil,
-  TriangleAlert,
-  X,
-} from "../ui/icons";
+import { ArrowUp, ChevronDown, ChevronUp, Clock, Pencil, TriangleAlert, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -18,7 +9,6 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SenderMessage } from "../transcript/SenderMessage";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
-import { InCardFoot, useQueueInCard } from "../composer/cardFoot";
 import { useKeyboardHome } from "../composer/useKeyboardHome";
 import { WorkPill } from "../composer/WorkPill";
 
@@ -82,6 +72,10 @@ export function queuedMessageToSendNow(
   return snapshot.items.find(isEditable)?.messageId;
 }
 
+/**
+ * The messages a thread's host holds: one pill above the composer's box, also
+ * while a card asks, with every message whole in the list it opens.
+ */
 export function ThreadMessageQueue({
   queue,
   showUnavailable = false,
@@ -89,15 +83,8 @@ export function ThreadMessageQueue({
   interrupted = false,
   stopped = false,
   onRegisterEditLast,
-  foldUnderCard = false,
 }: {
   readonly queue: QueueState;
-  /**
-   * A card that asks the person stands above the composer. The queue is then
-   * the card's last row and folds to its one line with Show, so the foot of the
-   * thread is the card and the composer, not four blocks stacked.
-   */
-  readonly foldUnderCard?: boolean;
   readonly interrupted?: boolean;
   /**
    * The person stopped the last turn, or it still runs here and its end has
@@ -124,18 +111,11 @@ export function ThreadMessageQueue({
     readonly prompt: string;
     readonly itemRevision: number;
   }>();
-  const [unfolded, setUnfolded] = useState(false);
-  useEffect(() => {
-    if (!foldUnderCard) setUnfolded(false);
-  }, [foldUnderCard]);
-  // With no card to be a row of, the queue is one pill above the box, and its
-  // messages stand in the pill's popover.
-  const inCard = useQueueInCard();
   const [opened, setOpened] = useState(false);
   const waiting = queue.snapshot?.items.length ?? 0;
   useEffect(() => {
-    if (waiting === 0 || inCard) setOpened(false);
-  }, [waiting, inCard]);
+    if (waiting === 0) setOpened(false);
+  }, [waiting]);
   const keyboard = useKeyboardHome(".thread-message-queue__open");
   const focusEdit = useRef(false);
   const editLast = useRef<() => boolean>(() => false);
@@ -144,7 +124,7 @@ export function ThreadMessageQueue({
     const item = queue.snapshot?.items.findLast(isEditable);
     if (item === undefined) return false;
     focusEdit.current = true;
-    if (!inCard) setOpened(true);
+    setOpened(true);
     setEditing({
       id: item.messageId,
       prompt: item.payload?.prompt ?? "",
@@ -191,9 +171,6 @@ export function ThreadMessageQueue({
   // message leaves the hold in place until the person chooses to resume.
   const missingContent = snapshot?.items.some((item) => item.payload === undefined) === true;
   const stoppedHold = holdReason === "cancelled" || (stopped && holdReason === "failed");
-  const foldable =
-    foldUnderCard && !held && editing === undefined && (snapshot?.items.length ?? 0) > 0;
-  const folded = foldable && !unfolded;
   const reason =
     holdReason === "content-unavailable" && !missingContent
       ? "A message was unreadable. Check the others, then choose Resume."
@@ -207,9 +184,7 @@ export function ThreadMessageQueue({
       ? undefined
       : snapshot.items.length === 0
         ? "Queue held"
-        : // The count reads "in queue" folded, open and stopped alike
-          // (maintainer decision, 2026-12-21); only a hold that needs action
-          // says "held".
+        : // Only a hold that needs action says "held".
           `${String(snapshot.items.length)} ${snapshot.items.length === 1 ? "message" : "messages"} ${held && !stoppedHold ? "held" : "in queue"}`;
   const why =
     reason === undefined ? null : (
@@ -225,14 +200,8 @@ export function ThreadMessageQueue({
   const pauses = !held && movable.length > 1;
   const said = message ?? why;
   const warning = (held && !stoppedHold) || unconfirmed;
-  // While a card waits above the composer, the queue's line is the card's
-  // last row; alone, the queue is a pill above the composer's box. Each waiting
-  // message has its controls: in the pill's popover its own row,
-  // in the card a person's bubble, dashed while it waits. Under a header of
-  // their own the controls read as a form to fill in, and under the bubble they
-  // floated apart from the message.
   const list = (
-    <ol hidden={inCard && folded}>
+    <ol>
       {snapshot?.items.map((item, index) => {
         const position = movable.findIndex((candidate) => candidate.messageId === item.messageId);
         const editable = isEditable(item);
@@ -406,10 +375,6 @@ export function ThreadMessageQueue({
                     )}
                   </div>
                 )}
-                {/* Beside the bubble's first line at its leading edge, shown
-                    on hover and keyboard focus over room kept for them:
-                    inside the bubble they gave a one-line message a second
-                    line, and under it they read as the next message's. */}
                 <div className="thread-message-queue__tools">
                   {/* One waiting message has no order to change. */}
                   {snapshot.items.length > 1 && (
@@ -478,201 +443,122 @@ export function ThreadMessageQueue({
     </ol>
   );
   return (
-    <InCardFoot slot="queue">
-      <section
-        aria-label="Message queue"
-        className="thread-message-queue"
-        data-connection={quiet ? "lost" : "ok"}
-        {...keyboard}
-      >
-        {snapshot?.question === undefined ? null : (
-          <Suspense fallback={null}>
-            <OptionalQuestion
-              key={snapshot.question.id}
-              offer={snapshot.question}
-              mode={snapshot.scope.mode}
-              disabled={disabled}
-              change={queue.change}
-            />
-          </Suspense>
-        )}
-        {inCard ? (
-          <>
-            {count === undefined ? null : (
-              <div
-                className="thread-message-queue__state"
-                data-held={held && !stoppedHold}
-                data-stopped={stoppedHold}
-              >
-                <p role="status">
-                  <strong>{count}</strong> {why}
-                </p>
-                {held && (dispatching || missingContent) ? (
-                  queue.available &&
-                  !queue.uncertain && (
-                    <OctantButton
-                      type="button"
-                      variant="solid"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => void queue.refresh()}
-                    >
-                      Check queue
-                    </OctantButton>
-                  )
-                ) : held || movable.length > 1 ? (
+    <section
+      aria-label="Message queue"
+      className="thread-message-queue"
+      data-connection={quiet ? "lost" : "ok"}
+      {...keyboard}
+    >
+      {snapshot?.question === undefined ? null : (
+        <Suspense fallback={null}>
+          <OptionalQuestion
+            key={snapshot.question.id}
+            offer={snapshot.question}
+            mode={snapshot.scope.mode}
+            disabled={disabled}
+            change={queue.change}
+          />
+        </Suspense>
+      )}
+      {count === undefined && message === undefined ? null : (
+        <>
+          {/* The pill's words are its button's name, so what changes is said here. */}
+          <span className="sr-only" role="status">
+            {count} {said}
+          </span>
+          <WorkPill
+            action={
+              unconfirmed ? (
+                <OctantButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={queue.busy}
+                  onClick={() => void queue.retry()}
+                >
+                  Check queue
+                </OctantButton>
+              ) : held ? (
+                dispatching || missingContent ? (
                   <OctantButton
                     type="button"
-                    variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
-                    // Resume answers a stop at the 28px of every answer. Pause
-                    // queue stands at Show's 28px, one row at one height; in a
-                    // card with no Show it stays at 24px.
-                    size={held || foldUnderCard ? "default" : "sm"}
-                    disabled={disabled}
-                    onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
-                  >
-                    {held ? "Resume" : "Pause queue"}
-                  </OctantButton>
-                ) : null}
-                {foldable ? (
-                  // The card's quiet disclosure at the 28px of its answers, its
-                  // chevron turning as every disclosure's does (maintainer
-                  // decision, 2026-12-21): bare grey text at 24px read as a label.
-                  <OctantButton
-                    aria-expanded={!folded}
-                    aria-label={folded ? "Show queued messages" : "Hide queued messages"}
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setUnfolded(folded)}
-                  >
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="shrink-0 [[aria-expanded=true]>&]:rotate-90"
-                      data-icon="inline-start"
-                    />
-                    {folded ? "Show" : "Hide"}
-                  </OctantButton>
-                ) : null}
-              </div>
-            )}
-            {message === undefined ? null : (
-              <p className="thread-message-queue__note" role="status">
-                {message}
-              </p>
-            )}
-            {unconfirmed ? (
-              <OctantButton
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={queue.busy}
-                onClick={() => void queue.retry()}
-              >
-                Check queue
-              </OctantButton>
-            ) : null}
-            {list}
-          </>
-        ) : count === undefined && message === undefined ? null : (
-          <>
-            {/* The pill's words are its button's name, so what changes is said here. */}
-            <span className="sr-only" role="status">
-              {count} {said}
-            </span>
-            <WorkPill
-              action={
-                unconfirmed ? (
-                  <OctantButton
-                    type="button"
-                    size="sm"
                     variant="secondary"
-                    disabled={queue.busy}
-                    onClick={() => void queue.retry()}
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => void queue.refresh()}
                   >
                     Check queue
                   </OctantButton>
-                ) : held ? (
-                  dispatching || missingContent ? (
-                    <OctantButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => void queue.refresh()}
-                    >
-                      Check queue
-                    </OctantButton>
-                  ) : (
-                    <OctantButton
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => void queue.change({ kind: "resume" })}
-                    >
-                      Resume
-                    </OctantButton>
-                  )
-                ) : null
-              }
-              className="thread-message-queue__pill"
-              detail={
-                message ??
-                (stoppedHold
-                  ? holdWords.cancelled
-                  : reason === undefined || holdReason === undefined
-                    ? reason
-                    : holdWords[holdReason])
-              }
-              glyph={
-                warning ? (
-                  <TriangleAlert aria-hidden="true" size={16} />
                 ) : (
-                  <Clock aria-hidden="true" size={16} />
+                  <OctantButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => void queue.change({ kind: "resume" })}
+                  >
+                    Resume
+                  </OctantButton>
                 )
-              }
-              onOpenChange={setOpened}
-              open={opened}
-              openLabel={
-                waiting === 0
-                  ? "Show the whole message"
-                  : opened
-                    ? "Hide queued messages"
-                    : "Show queued messages"
-              }
-              popoverClassName="thread-message-queue__popup"
-              popoverTitle="Message queue"
-              title={
-                held && !stoppedHold
-                  ? (count ?? "Message queue")
-                  : waiting === 0
-                    ? "Message queue"
-                    : `${String(waiting)} queued`
-              }
-              tone={warning ? "warning" : "info"}
-            >
-              <div className="thread-message-queue thread-message-queue--popup">
-                {said === null ? null : <p className="thread-message-queue__said">{said}</p>}
-                {waiting === 0 ? null : list}
-                {pauses ? (
-                  <div className="thread-message-queue__pause">
-                    <OctantButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => void queue.change({ kind: "pause" })}
-                    >
-                      Pause queue
-                    </OctantButton>
-                  </div>
-                ) : null}
-              </div>
-            </WorkPill>
-          </>
-        )}
-      </section>
-    </InCardFoot>
+              ) : null
+            }
+            className="thread-message-queue__pill"
+            detail={
+              message ??
+              (stoppedHold
+                ? holdWords.cancelled
+                : reason === undefined || holdReason === undefined
+                  ? reason
+                  : holdWords[holdReason])
+            }
+            glyph={
+              warning ? (
+                <TriangleAlert aria-hidden="true" size={16} />
+              ) : (
+                <Clock aria-hidden="true" size={16} />
+              )
+            }
+            onOpenChange={setOpened}
+            open={opened}
+            openLabel={
+              waiting === 0
+                ? "Show the whole message"
+                : opened
+                  ? "Hide queued messages"
+                  : "Show queued messages"
+            }
+            popoverClassName="thread-message-queue__popup"
+            popoverTitle="Message queue"
+            title={
+              held && !stoppedHold
+                ? (count ?? "Message queue")
+                : waiting === 0
+                  ? "Message queue"
+                  : `${String(waiting)} queued`
+            }
+            tone={warning ? "warning" : "info"}
+          >
+            <div className="thread-message-queue thread-message-queue--popup">
+              {said === null ? null : <p className="thread-message-queue__said">{said}</p>}
+              {waiting === 0 ? null : list}
+              {pauses ? (
+                <div className="thread-message-queue__pause">
+                  <OctantButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => void queue.change({ kind: "pause" })}
+                  >
+                    Pause queue
+                  </OctantButton>
+                </div>
+              ) : null}
+            </div>
+          </WorkPill>
+        </>
+      )}
+    </section>
   );
 }
 

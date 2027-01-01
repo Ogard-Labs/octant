@@ -188,6 +188,17 @@ export function approvedOnlyInThread(request: ThreadPendingRequest): boolean {
   return request.kind === "approval" && request.approves !== "tool-call";
 }
 
+/**
+ * A question or decision in a Project this window has not opened. The host
+ * refuses its answer until the window opens the thread, so a list shows it
+ * whole, can snooze it, and opens the thread for the answer.
+ */
+export type ListedPendingRequest = ThreadPendingRequest & { readonly answerInThread?: true };
+
+export function answeredOnlyInThread(request: ListedPendingRequest): boolean {
+  return request.answerInThread === true;
+}
+
 const ROLE_WORD: Readonly<Record<ChildPendingRequest["child"]["role"], string>> = {
   research: "Research",
   implementation: "Implementation",
@@ -336,6 +347,7 @@ export function pendingRequestChoices(request: ThreadPendingRequest): ReadonlyAr
   readonly detail?: string | undefined;
   readonly recommended?: boolean;
 }> {
+  if (answeredOnlyInThread(request)) return [];
   if (request.kind === "question") {
     if (
       isSecretQuestionPendingRequest(request) ||
@@ -366,7 +378,12 @@ export async function answerPendingRequest(
   response: PendingRequestResponse,
 ): Promise<PendingRequestAnswerResult> {
   try {
-    if (isFindOnlyPendingRequest(request) || approvedOnlyInThread(request)) return NOT_DELIVERED;
+    if (
+      isFindOnlyPendingRequest(request) ||
+      approvedOnlyInThread(request) ||
+      answeredOnlyInThread(request)
+    )
+      return NOT_DELIVERED;
     if (request.kind === "decision") {
       const words = decisionPrompt(request, response);
       if (words === undefined) return NOT_DELIVERED;

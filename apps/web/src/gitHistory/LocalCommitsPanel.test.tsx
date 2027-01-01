@@ -1,7 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeGitHistoryQuery, decodeGitHistoryResult } from "@octant/contracts/git-history";
+import { chooseReviewView } from "../checkout/reviewMenuTestHelpers";
+import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { LocalCommitsPanel } from "./LocalCommitsPanel";
 
 const scope = decodeGitHistoryQuery({
@@ -97,7 +99,7 @@ describe("Local commits panel", () => {
     // One state says it once: no "0 local commits · not on origin/main" over it.
     expect(screen.getByText("No local commits")).toBeVisible();
     expect(screen.queryByText(/0 local commits/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Refresh local commits" }));
     expect(
       await screen.findByText("There is no upstream or base branch to compare against."),
     ).toBeVisible();
@@ -143,6 +145,32 @@ describe("Local commits panel", () => {
       ),
     );
     expect(localStorage.getItem("octant.thread.checkout.diff-ignore-whitespace.v1")).toBe("true");
+  });
+
+  it("keeps its controls in the pane's bar, and no row of its own over the list", async () => {
+    const read = vi.fn(async () => listing([commit], "origin/main"));
+    const user = userEvent.setup();
+    render(
+      <DockBarTestHost placement="side">
+        <LocalCommitsPanel
+          reader={{ read }}
+          threadId={scope.threadId}
+          checkoutId={scope.checkoutId}
+        />
+      </DockBarTestHost>,
+    );
+    await screen.findByText(/1 local commit/);
+    const bar = within(screen.getByTestId("bar"));
+    expect(screen.queryByRole("checkbox", { name: "Ignore whitespace" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Refresh local commits" })).toHaveLength(1);
+
+    await user.click(bar.getByRole("button", { name: "Refresh local commits" }));
+    expect(read).toHaveBeenCalledTimes(2);
+    await chooseReviewView("Ignore whitespace");
+
+    expect(bar.getByRole("button", { name: "More review actions" })).toHaveAccessibleDescription(
+      "Ignore whitespace on",
+    );
   });
 
   it("keeps a second mounted view in step when the whitespace choice changes", async () => {

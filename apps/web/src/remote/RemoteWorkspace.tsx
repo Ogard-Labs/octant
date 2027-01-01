@@ -934,7 +934,7 @@ function RemoteFolderThreadWithTools(props: {
             onClick={() => setTool(activeTool === "browser" ? undefined : "browser")}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Browser
           </OctantButton>
@@ -945,7 +945,7 @@ function RemoteFolderThreadWithTools(props: {
             onClick={() => setTool(activeTool === "vitals" ? undefined : "vitals")}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Vitals
           </OctantButton>
@@ -1475,7 +1475,7 @@ function RemoteCheckoutConversation(
                   onClick={() => chooseTool(activeTool === id ? undefined : id)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {label}
                 </OctantButton>
@@ -1490,7 +1490,7 @@ function RemoteCheckoutConversation(
                 onClick={() => setPlaybooksOpen(true)}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Playbooks
               </OctantButton>
@@ -1585,6 +1585,14 @@ function RemoteCheckoutConversation(
               key={activeThread.id}
               listingClient={listingClient}
               onClose={() => setTool(undefined)}
+              {...(showGit
+                ? {
+                    onReviewFile: (path: string) =>
+                      chooseTool("review", () =>
+                        setReviewRequest({ checkoutId: activeThread.checkoutId, path }),
+                      ),
+                  }
+                : {})}
               {...(citedRequest === undefined ? {} : { requestedFile: citedRequest })}
             />
           ) : null}
@@ -1707,7 +1715,7 @@ function RemoteThreadDesktop(props: {
           setOpen(next);
           if (next) props.onOpen?.();
         }}
-        variant="outline"
+        variant="secondary"
         size="sm"
       >
         Desktop

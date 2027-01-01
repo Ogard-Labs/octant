@@ -101,7 +101,7 @@ export function MoveToProjectDialog(props: MoveToProjectDialogProps) {
             <OctantInput onChange={(event) => setName(event.target.value)} value={name} />
           </label>
           <OctantDialogFooter>
-            <OctantButton disabled={busy} onClick={requestClose} type="button" variant="outline">
+            <OctantButton disabled={busy} onClick={requestClose} type="button" variant="secondary">
               Cancel
             </OctantButton>
             <OctantButton disabled={busy || trimmed === ""} type="submit">

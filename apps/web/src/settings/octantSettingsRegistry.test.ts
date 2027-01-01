@@ -334,11 +334,15 @@ describe("octantSettingsRegistry", () => {
     expect(outside).toEqual([]);
   });
 
-  it("counts a row as part of another only on two pages, and only of a row that stands there", () => {
+  it("counts a row as part of another only on three pages, and only of a row that stands there", () => {
     const withParts = octantSettingsRegistry.sections.filter((section) =>
       section.settings.some((setting) => setting.partOf !== undefined),
     );
-    expect(withParts.map((section) => section.id)).toEqual(["orchestration", "remote-access"]);
+    expect(withParts.map((section) => section.id)).toEqual([
+      "appearance",
+      "orchestration",
+      "remote-access",
+    ]);
     const wholes = new Set<string>();
     for (const section of withParts) {
       const standing = new Set(
@@ -351,6 +355,7 @@ describe("octantSettingsRegistry", () => {
       }
     }
     expect([...wholes]).toEqual([
+      "glass-tint",
       "review-flows-limits",
       "remote-setup-checks",
       "paired-computers-code",
@@ -387,24 +392,24 @@ describe("octantSettingsRegistry", () => {
     const ids = (id: string) =>
       octantSettingsRegistry.sections.find((s) => s.id === id)?.settings.map((s) => String(s.id));
     expect(ids("appearance")?.filter((id) => !id.startsWith("app-background"))).toEqual([
-      "sidebar-material",
-      "glass-tint",
       "appearance.scheme.mode",
-      "appearance.scheme.light-preset",
-      "appearance.scheme.dark-preset",
-      "appearance.scheme.contrast",
-      "appearance.custom",
+      "reset-appearance",
+      "glass-tint",
+      "sidebar-material",
+      "appearance.scheme.accent",
       "appearance.density",
       "appearance.depth",
+      "appearance.scheme.light-preset",
+      "appearance.scheme.dark-preset",
+      "appearance.custom",
+      "appearance.scheme.contrast",
       "appearance.scheme.style",
-      "appearance.accessibility.increased-contrast",
       "appearance.theme-import-export",
-      "reset-appearance",
-      "appearance.scheme.accent",
+      "appearance.accessibility.increased-contrast",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);
-    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(13);
+    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(10);
     expect(ids("text")?.filter((id) => !id.startsWith("appearance.typography."))).toEqual([
       "transcript-text-size",
       "transcript-width",
@@ -1286,8 +1291,10 @@ describe("octantSettingsRegistry", () => {
  * update row), or sit under a listed row as its choices (the settle rules and
  * the quiet-days window under Settle threads automatically, which Settings
  * search finds through that row's keywords). They carry a setting id so a deep link can land on them, but
- * they are not things a person looks up. Project instructions live on a
- * Project's overview, not in Settings, so Settings search does not list them.
+ * they are not things a person looks up. Project instructions and the pull
+ * request reviewer live on a Project's overview, a thread's own choice of
+ * reviewer in its Environment, and what a paired browser may do about itself on
+ * a page of its own, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
   // Update all computers, in a browser: search lands on the Updates row, whose
@@ -1310,7 +1317,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "remote-listener-key-pem",
   // The Google Cloud account's action row: search lands on the account's own row above it.
   "secret-store-google-cli-review",
-  "app-background-characters-reset",
   "agent-access-code",
   "agent-access-edit",
   "agent-access-sign-in-code",
@@ -1334,6 +1340,16 @@ const UNLISTED_SETTING_ROWS = new Set([
   "keep-with-open-pr",
   "put-away-when-inactive",
   "project-instructions",
+  "project-pr-review",
+  "project-pr-review-model",
+  "project-pr-review-effort",
+  "project-pr-review-comment",
+  "project-pr-review-guide",
+  "thread-pr-review",
+  "thread-pr-review-model",
+  "remote-device-session",
+  "remote-device-key",
+  "remote-device-pairing",
   "sync-ask-again",
   "sync-join-read",
   "sync-leave-replica",

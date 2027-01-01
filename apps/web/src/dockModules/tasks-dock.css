@@ -1,10 +1,6 @@
 /* The Tasks panel's list. A finished task steps back, the one in hand stands
    on a wash and says what it is doing, and the rest wait in the plain ink. The
    rows reach past the words, so the wash does not cut into them. */
-.tasks-board.tasks-board {
-  gap: var(--oct-space-4);
-}
-
 .tasks-board__list {
   display: grid;
   margin: 0 calc(var(--oct-space-3) * -1);
@@ -15,12 +11,12 @@
 
 .tasks-board__list > li {
   display: grid;
-  min-height: 36px;
+  min-height: 32px;
   grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-1) var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
 }
 
 .tasks-board__list > li[data-task-state="running"] {

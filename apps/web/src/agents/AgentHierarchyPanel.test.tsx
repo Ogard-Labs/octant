@@ -70,6 +70,20 @@ describe("AgentHierarchyPanel", () => {
     expect(rows[1]).not.toHaveTextContent("Needs review");
   });
 
+  it("says once in its head who waits on the person", () => {
+    const [live] = entries;
+    if (live === undefined) throw new Error("fixture lost its working row");
+    const asking = { ...live, runId: "run-asking", lifecycleStatus: "waiting" as const };
+    const held = { ...asking, runId: "run-held", startsByItself: true as const };
+    const { rerender } = render(<AgentHierarchyPanel entries={[...entries, asking, held]} />);
+    expect(screen.getByText("1 working, 1 waiting, 2 finished")).toBeVisible();
+    expect(screen.getByText("1 is waiting for you")).toBeVisible();
+
+    rerender(<AgentHierarchyPanel entries={[asking]} />);
+    expect(screen.getAllByText(/waiting/, { selector: "header p" })).toHaveLength(1);
+    expect(screen.getByText("1 is waiting for you")).toBeVisible();
+  });
+
   it("does not ask to review a result the host already handed to the thread's agent", () => {
     const unreviewed = entries[2];
     if (unreviewed === undefined) throw new Error("fixture lost its unreviewed row");

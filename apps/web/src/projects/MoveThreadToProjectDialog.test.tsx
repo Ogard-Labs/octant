@@ -48,7 +48,7 @@ function open(overrides: Partial<Parameters<typeof MoveThreadToProjectDialog>[0]
 }
 
 describe("move dialog Project icons", () => {
-  it("draws a Project's own icon in its row and the Project's letters for one without", async () => {
+  it("draws a Project's own icon in its row and Octant's mark for one without", async () => {
     const { source } = iconSourceFor(["p-other"]);
     const onMove = vi.fn(async () => ({ status: "ok" }) as const);
     const { container } = render(
@@ -71,7 +71,7 @@ describe("move dialog Project icons", () => {
     ).not.toBeNull();
     expect(
       screen.getByRole("radio", { name: /All docs/ }).querySelector(".project-mark"),
-    ).toHaveTextContent("AD");
+    ).toHaveAttribute("data-scene");
   });
 });
 

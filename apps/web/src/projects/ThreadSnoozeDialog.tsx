@@ -11,7 +11,7 @@ import { useSnoozeChoices, useSnoozeMinute } from "./useSnoozeChoices";
 import type { SnoozeRequest } from "./ThreadSnooze";
 import { ThreadSnoozeChecks } from "./ThreadSnoozeChecks";
 import { OctantInput } from "../ui/base/OctantInput";
-import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
+import { ArrowLeft, Calendar, X } from "../ui/icons";
 import { interfaceLocale } from "../theme/interfaceLocale";
 import "../styles/thread-snooze.css";
 
@@ -100,11 +100,15 @@ export function SnoozeDialog({
           </OctantIconButton>
         )}
         <h2 className="octant-dialog__title" id={heading}>
-          {choosing && <Clock aria-hidden="true" size={16} />}
           {label}
         </h2>
         {choosing && (
-          <OctantIconButton label="Close snooze" type="button" onClick={onClose}>
+          <OctantIconButton
+            className="octant-dialog__close"
+            label="Close snooze"
+            type="button"
+            onClick={onClose}
+          >
             <X aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
@@ -244,11 +248,10 @@ function CustomSnoozeTime(props: {
         data-invalid={value.error !== undefined}
         id={hint}
       >
-        {value.until !== undefined && <Clock aria-hidden="true" size={16} />}
         {summary}
       </p>
       <div className="octant-dialog__actions">
-        <OctantButton variant="outline" type="button" onClick={props.onClose}>
+        <OctantButton variant="secondary" type="button" onClick={props.onClose}>
           Cancel
         </OctantButton>
         <OctantButton ref={submitRef} type="submit" disabled={value.until === undefined}>

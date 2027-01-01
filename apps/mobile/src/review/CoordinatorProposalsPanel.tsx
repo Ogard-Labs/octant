@@ -1,7 +1,8 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
+import { ToolButton } from "../ui/ToolButton";
 import { Text } from "../ui/Text";
 import { samePolledValue } from "../runtime/usePolledResource";
 import {
@@ -22,8 +23,8 @@ import {
 import type { ThreadWithCheckout, ThreadWithFolderGrant } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { useTheme } from "../../design-system/theme";
-import { radii, space, typography } from "../../design-system/tokens";
-import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
+import { space, typography } from "../../design-system/tokens";
+import { AskAnswers, AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
 import { AskSlot } from "../surfaces/AskSlot";
 import { t, tShared } from "../language/translate";
 import { routineScopeLabel, type ThreadRoutineScope } from "./threadRoutineScope";
@@ -291,39 +292,28 @@ function ThreadProposals(props: CoordinatorProposalProps) {
                 >{t`Requested level: ${requestedLevel} or lower`}</Text>
               )}
               {canAct ? (
-                <View style={styles.actions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: busy }}
+                <AskAnswers
+                  wayOut={
+                    <ToolButton
+                      disabled={busy}
+                      label={t("Decline")}
+                      onPress={() => void decline(item)}
+                      quiet
+                    />
+                  }
+                >
+                  <ToolButton
+                    ask
                     disabled={busy}
-                    onPress={() => void decline(item)}
-                    style={[
-                      styles.secondaryButton,
-                      { borderColor: colors.hairlineStrong, opacity: busy ? 0.5 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
-                      {t("Decline")}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: busy }}
-                    disabled={busy}
-                    onPress={() => void approve(item)}
-                    style={[
-                      styles.primaryButton,
-                      { backgroundColor: colors.proceedFill, opacity: busy ? 0.5 : 1 },
-                    ]}
-                  >
-                    <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                      {item.mode === THREAD_ROUTE.checkout &&
+                    label={
+                      item.mode === THREAD_ROUTE.checkout &&
                       coordinatorProposalHasPrerequisites(item.entry)
                         ? t("Approve")
-                        : t("Approve and start")}
-                    </Text>
-                  </Pressable>
-                </View>
+                        : t("Approve and start")
+                    }
+                    onPress={() => void approve(item)}
+                  />
+                </AskAnswers>
               ) : (
                 guidance
               )}
@@ -352,38 +342,5 @@ const styles = StyleSheet.create({
   meta: {
     fontSize: typography.caption.fontSize,
     lineHeight: 18,
-  },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: space.sm,
-    marginTop: space.xs,
-  },
-  primaryButton: {
-    minHeight: 44,
-    flexGrow: 1,
-    maxWidth: "100%",
-    paddingHorizontal: space.md,
-    borderRadius: radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryLabel: {
-    fontSize: typography.rowLabel.fontSize,
-    fontWeight: "600",
-  },
-  secondaryButton: {
-    minHeight: 44,
-    flexGrow: 1,
-    maxWidth: "100%",
-    paddingHorizontal: space.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryLabel: {
-    fontSize: typography.rowLabel.fontSize,
-    fontWeight: "500",
   },
 });

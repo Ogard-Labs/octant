@@ -9,11 +9,11 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { ArrowRight, Bot, CircleCheck, FolderOpen, Plug, SquarePen, Cpu } from "../ui/icons";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { useDataFolderMove, type DataFolderBridge } from "../settings/DataFolderSettings";
 import {
@@ -36,7 +36,14 @@ import {
 import { FirstRunSessionImport } from "./FirstRunSessionImport";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
-import { FirstRunConnect, type FirstRunConnectProps } from "./FirstRunConnect";
+import {
+  FirstRunConnect,
+  firstRunConnectOffered,
+  type FirstRunConnectProps,
+} from "./FirstRunConnect";
+import { FirstRunOptionalSetup } from "./FirstRunOptionalSetup";
+import { FirstRunPicture } from "./FirstRunPicture";
+import type { FirstRunScenery } from "./firstRunScenery";
 import { FirstRunDataFolder } from "./FirstRunDataFolder";
 import { FirstRunAppearance, type FirstRunAppearanceProps } from "./FirstRunAppearance";
 import {
@@ -72,14 +79,16 @@ const STEP_HEADING: Record<FirstRunStepId, string> = {
   "first-thread": "Your first thread",
 };
 
-const SECTION_ICON = {
-  "first-thread": SquarePen,
-  providers: Cpu,
-  project: FolderOpen,
-  model: Bot,
-};
+/** How far a step has come, in the marks the rest of the app uses for it. */
+const STEP_MARK = {
+  ready: { glyph: "check-circle", tone: "neutral" },
+  current: { glyph: "check-circle", tone: "neutral" },
+  pending: { glyph: "dot", tone: "neutral" },
+} as const;
 
 export interface FirstRunOnboardingProps {
+  /** The landscape the person has; absent, the one Octant starts with. */
+  readonly scenery?: FirstRunScenery | undefined;
   readonly appearance?: Omit<FirstRunAppearanceProps, "track">;
   readonly checks?: Pick<FirstRunCapabilityChecksProps, "projectTerminalClient" | "hostBridge">;
   /** The desktop's data folder requests; absent where this window cannot move the data. */
@@ -173,6 +182,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const [selectedStep, setSelectedStep] = useState<FirstRunStepId | undefined>(
     props.capabilities?.computerUse?.setupPending === true ? "first-thread" : undefined,
   );
+  // What a first thread does not need stands on a page behind the last step. A
+  // setup that a relaunch interrupted goes on there.
+  const [optional, setOptional] = useState<"open" | "connect" | undefined>(
+    props.capabilities?.computerUse?.setupPending === true ? "open" : undefined,
+  );
   const [chosenMode, setChosenMode] = useState<PermissionMode>();
   // Off until the person answers: first run is where the question is asked,
   // so nothing earlier can have turned checks on.
@@ -181,10 +195,11 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const [dataFolderOpen, setDataFolderOpen] = useState(false);
   const [dataFolderAnswered, setDataFolderAnswered] = useState(false);
   const [chosenProjectId, setChosenProjectId] = useState<ProjectId>();
-  const [firstTask, setFirstTask] = useState<{
-    readonly project: FirstRunHandoffProject;
-    readonly prompt: string;
-  }>();
+  const [message, setMessage] = useState<{
+    readonly text: string;
+    /** Set while the words are a suggestion's own, which speaks of this Project only. */
+    readonly from?: FirstRunHandoffProject;
+  }>({ text: "" });
   const [knownProjects, setKnownProjects] = useState(props.projects);
   const [resolving, setResolving] = useState(false);
   const [importingProjects, setImportingProjects] = useState(false);
@@ -194,6 +209,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // Focusing the action below a long provider list scrolls the step title out
   // of view on open. Start at the heading; Tab still reaches the step's controls.
   const stepHeading = useRef<HTMLHeadingElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const blocked = controller.blockedMessage !== undefined;
 
@@ -237,6 +253,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       selectedStep === undefined
     ) {
       setSelectedStep("first-thread");
+      setOptional("open");
       setDataFolderOpen(true);
     }
   }
@@ -270,15 +287,19 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
   const step = firstRunStep(selectedStep, handoff.model !== undefined);
   const handoffOpen = step === "first-thread";
+  const optionalOpen = handoffOpen && optional !== undefined;
   // When a rescan empties the picker, stay on Providers even when it fills again.
   if (selectedStep === "model" && step === "providers") setSelectedStep(step);
 
-  const prompt =
-    firstTask &&
-    firstTask.project.id === handoff.project?.id &&
-    firstTask.project.bindingRevisionId === handoff.project.bindingRevisionId
-      ? firstTask.prompt
-      : undefined;
+  // A person's own words go where they go. A suggestion stays with its Project.
+  const { from } = message;
+  const text =
+    from === undefined ||
+    (from.id === handoff.project?.id &&
+      from.bindingRevisionId === handoff.project.bindingRevisionId)
+      ? message.text
+      : "";
+  const prompt = text.trim() === "" ? undefined : text;
 
   // The rail and the suggestions stay interactive while the host saves the
   // final answer. Honour the selection that is still visible when it lands.
@@ -299,11 +320,19 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     };
   }, [handoffOpen, handoff.primary, mode, prompt]);
 
+  // The window behind shows its landscape and no second box to write in.
+  useLayoutEffect(() => {
+    if (!controller.visible) return;
+    const { dataset } = document.documentElement;
+    dataset.octantFirstRun = "";
+    return () => void delete dataset.octantFirstRun;
+  }, [controller.visible]);
+
   // The dialog is one scroller shared by every step, so a step opened after a
   // long one started scrolled past its own header.
   useLayoutEffect(() => {
     body.current?.scrollTo?.({ top: 0, behavior: "instant" });
-  }, [step]);
+  }, [step, optionalOpen]);
 
   const selectedModel =
     modeModel !== undefined &&
@@ -378,6 +407,8 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       ? "ask-first"
       : (chosenMode ?? (autoSupported ? "auto" : "ask-first"));
 
+  const accessUnanswered = props.onSetDefaultMode !== undefined && permissionMode !== chosenMode;
+
   function recordMode(mode: PermissionMode) {
     if (!props.onSetDefaultMode) return;
     setChosenMode(mode);
@@ -386,14 +417,21 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
   function goTo(target: FirstRunStepId) {
     if (importingProjects) return;
-    if (target !== step) setFirstTask(undefined);
+    if (target !== step && message.from !== undefined) setMessage({ text: "" });
     setSelectedStep(target);
+    setOptional(undefined);
   }
 
   /** A button inside the page goes away with it, or turns into the next page's
    * own answer, so focus starts the new page where opening setup starts it. */
   function turnPage(target: FirstRunStepId) {
     goTo(target);
+    stepHeading.current?.focus();
+  }
+
+  function turnToOptional(page: typeof optional) {
+    if (importingProjects) return;
+    setOptional(page);
     stepHeading.current?.focus();
   }
 
@@ -413,7 +451,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       return;
     }
     // Only Start accepts the visible default. Skip never changes permissions.
-    if (permissionMode !== chosenMode) recordMode(permissionMode);
+    if (accessUnanswered) recordMode(permissionMode);
     void resolveWith(() => {
       const draft = currentDraft.current;
       if (draft === undefined || draft.projectId !== primary.projectId || draft.mode !== mode)
@@ -458,6 +496,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     goTo("first-thread");
   }
 
+  const refusal =
+    controller.blockedMessage ??
+    (answerRefused
+      ? "This computer did not keep one of your answers, so setup shows what it holds. Answer again, or press the button again to continue without it."
+      : controller.refused
+        ? "This computer did not record that. Press the button again; setup is still open until it does."
+        : undefined);
+
   return (
     <OctantDialog
       className="first-run"
@@ -467,297 +513,314 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       onClose={skip}
       open={controller.visible}
     >
-      <div className="first-run__body" data-handoff={handoffOpen || undefined} ref={body}>
-        <nav aria-label="Setup steps" className="first-run__rail">
+      <div className="first-run__frame">
+        <nav aria-label="Setup steps" className="first-run__side">
+          <FirstRunPicture scenery={props.scenery} />
           <h2 className="first-run__title" id={titleId} aria-label="Welcome to Octant">
-            <span aria-hidden="true" className="first-run__mark">
-              <svg focusable="false" viewBox="0 0 100 100" width={24} height={24}>
-                <use href="./icons.svg#aperture" />
-              </svg>
-            </span>
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" width={26} height={26}>
+              <use href="./icons.svg#aperture" />
+            </svg>
             <span>
-              <span className="first-run__welcome">Welcome to </span>Octant
+              <span>Welcome</span> <span>to Octant</span>
             </span>
           </h2>
-          <ol className="first-run__rail-list">
+          <ol className="first-run__steps">
             {steps.map((descriptor) => {
-              const Icon = SECTION_ICON[descriptor.id];
               const current = descriptor.id === step;
               const ready = readySteps.has(descriptor.id);
+              const progress = current ? "current" : ready ? "ready" : "pending";
               return (
                 <li key={descriptor.id}>
                   <OctantButton
                     aria-current={current ? "page" : undefined}
                     aria-label={`${descriptor.title} ${descriptor.summary}${ready ? " Ready." : ""}`}
-                    className="first-run__rail-step"
-                    data-progress={current ? "current" : ready ? "ready" : "pending"}
+                    className="first-run__step-link"
+                    data-progress={progress}
                     disabled={importingProjects}
                     onClick={() => goTo(descriptor.id)}
                     type="button"
-                    variant={current ? "secondary" : "ghost"}
+                    variant="bare"
                   >
-                    <span className="first-run__rail-marker" aria-hidden>
-                      {ready && !current ? <CircleCheck size={16} /> : <Icon size={16} />}
-                    </span>
-                    <span className="first-run__rail-title">{descriptor.title}</span>
+                    <StatusMark state={STEP_MARK[progress]} />
+                    <span>{descriptor.title}</span>
                   </OctantButton>
                 </li>
               );
             })}
           </ol>
-          <svg
-            className="first-run__landscape"
-            viewBox="0 0 240 208"
-            preserveAspectRatio="none"
-            fill="none"
-            stroke="currentColor"
-            aria-hidden="true"
-            focusable="false"
-          >
-            {Array.from({ length: 18 }, (_, i) => (
-              <path
-                key={i}
-                d={`M-8 ${68 + i * 8} C80 ${-36 + i * 11} 112 ${174 - i * 3} 248 ${24 + i * 9}`}
-              />
-            ))}
-          </svg>
         </nav>
 
-        <div
-          className="first-run__panel"
-          onFocusCapture={(event) => {
-            // A late provider probe can choose the initial page until a person
-            // works in it. Keep an open account form or setup choice in place.
-            if (selectedStep === undefined && event.target !== stepHeading.current)
-              setSelectedStep(step);
-          }}
-        >
-          <header className="first-run__step-header">
-            <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
-              {STEP_HEADING[step]}
-            </h3>
-          </header>
-          {handoffOpen ? (
-            <FirstRunReadinessStep
-              access={
-                handoff.model !== undefined && props.onSetDefaultMode ? (
-                  <FirstRunAccessRow
-                    autoSupported={autoSupported}
-                    onSelect={recordMode}
-                    value={permissionMode}
-                  />
-                ) : null
-              }
-              options={
-                <>
-                  {props.appearance && <FirstRunAppearance {...props.appearance} track={track} />}
-                  {props.checks && (
-                    <FirstRunCapabilityChecks
-                      {...props.checks}
-                      handoff={handoff}
-                      bindingRevisionId={handoff.project?.bindingRevisionId}
-                      gitRemoteObserved={handoff.project?.gitRemoteObserved}
-                      modelSupportsTools={
-                        toolSupport === "unknown" ? undefined : toolSupport === "supported"
-                      }
+        <div className="first-run__main">
+          <div className="first-run__body" data-handoff={handoffOpen || undefined} ref={body}>
+            <div
+              className="first-run__panel"
+              onFocusCapture={(event) => {
+                // A late provider probe can choose the initial page until a person
+                // works in it. Keep an open account form or setup choice in place.
+                if (selectedStep === undefined && event.target !== stepHeading.current)
+                  setSelectedStep(step);
+              }}
+            >
+              <h3 className="first-run__step-title" ref={stepHeading} tabIndex={-1}>
+                {optionalOpen ? "Optional setup" : STEP_HEADING[step]}
+              </h3>
+              {handoffOpen && !optionalOpen ? (
+                <FirstRunReadinessStep
+                  access={
+                    handoff.model !== undefined && props.onSetDefaultMode ? (
+                      <FirstRunAccessRow
+                        autoSupported={autoSupported}
+                        onSelect={recordMode}
+                        value={permissionMode}
+                      />
+                    ) : null
+                  }
+                  handoff={handoff}
+                  message={{
+                    text,
+                    suggested: message.from !== undefined,
+                    onWrite: (next) => setMessage({ text: next }),
+                    onSuggest: (next) =>
+                      setMessage(
+                        next !== undefined && handoff.project !== undefined
+                          ? { text: next, from: handoff.project }
+                          : { text: "" },
+                      ),
+                    onStart: () => {
+                      if (busy || blocked) return;
+                      // Writing answers no question: with the proposed access
+                      // still unanswered, Start is where a person accepts it.
+                      if (accessUnanswered) startButton.current?.focus();
+                      else finish();
+                    },
+                  }}
+                  onConnect={
+                    props.connect !== undefined && firstRunConnectOffered(props.connect)
+                      ? () => turnToOptional("connect")
+                      : undefined
+                  }
+                  onSetup={openSetup}
+                  onChange={turnPage}
+                  updateChecks={
+                    props.onSetUpdateChecks === undefined
+                      ? undefined
+                      : {
+                          allowed: updateChecksAllowed,
+                          onChange: (allowed) => {
+                            setUpdateChecksAllowed(allowed);
+                            const write = props.onSetUpdateChecks;
+                            if (write !== undefined) track(write(allowed));
+                          },
+                        }
+                  }
+                />
+              ) : null}
+              {optionalOpen ? (
+                <FirstRunOptionalSetup
+                  options={
+                    <>
+                      {props.appearance && (
+                        <FirstRunAppearance {...props.appearance} track={track} />
+                      )}
+                      {props.checks && (
+                        <FirstRunCapabilityChecks
+                          {...props.checks}
+                          handoff={handoff}
+                          bindingRevisionId={handoff.project?.bindingRevisionId}
+                          gitRemoteObserved={handoff.project?.gitRemoteObserved}
+                          modelSupportsTools={
+                            toolSupport === "unknown" ? undefined : toolSupport === "supported"
+                          }
+                        />
+                      )}
+                    </>
+                  }
+                  computerUse={
+                    props.capabilities === undefined ? null : (
+                      <FirstRunComputerUse
+                        {...props.capabilities}
+                        {...(props.capabilities.onSettingsChange === undefined
+                          ? {}
+                          : {
+                              onSettingsChange: (patch: Partial<ShellSettings>) => {
+                                const write = Promise.resolve()
+                                  .then(() => props.capabilities?.onSettingsChange?.(patch))
+                                  .then((saved) => saved === true);
+                                track(write);
+                                return write;
+                              },
+                            })}
+                      />
+                    )
+                  }
+                  {...(mode !== THREAD_ROUTE.checkout ||
+                  handoff.project === undefined ||
+                  props.sessionImport === undefined
+                    ? {}
+                    : {
+                        sessionImport: (
+                          <FirstRunSessionImport
+                            client={props.sessionImport}
+                            // Another Project is another listing, bound afresh.
+                            key={String(handoff.project.id)}
+                            onBusyChange={setImportingProjects}
+                            project={handoff.project}
+                          />
+                        ),
+                      })}
+                  connect={
+                    props.connect === undefined ? null : (
+                      <FirstRunConnect
+                        {...props.connect}
+                        startOpen={optional === "connect"}
+                        track={track}
+                      />
+                    )
+                  }
+                  dataFolder={
+                    <FirstRunDataFolder
+                      move={dataFolderMove}
+                      onOpenChange={setDataFolderOpen}
+                      open={dataFolderOpen}
+                    />
+                  }
+                >
+                  {capabilitiesDismissed || props.capabilities === undefined ? null : (
+                    <FirstTaskCapabilities
+                      {...props.capabilities}
+                      browser={toolSupport}
+                      onDismiss={() => {
+                        setCapabilitiesDismissed(true);
+                        stepHeading.current?.focus();
+                      }}
                     />
                   )}
-                </>
-              }
-              prompt={prompt}
-              onChoosePrompt={(prompt) =>
-                setFirstTask(
-                  prompt && handoff.project ? { project: handoff.project, prompt } : undefined,
-                )
-              }
-              computerUse={
-                props.capabilities === undefined ? null : (
-                  <FirstRunComputerUse
-                    {...props.capabilities}
-                    {...(props.capabilities.onSettingsChange === undefined
-                      ? {}
-                      : {
-                          onSettingsChange: (patch: Partial<ShellSettings>) => {
-                            const write = Promise.resolve()
-                              .then(() => props.capabilities?.onSettingsChange?.(patch))
-                              .then((saved) => saved === true);
-                            track(write);
-                            return write;
-                          },
-                        })}
-                  />
-                )
-              }
-              {...(mode !== THREAD_ROUTE.checkout ||
-              handoff.project === undefined ||
-              props.sessionImport === undefined
-                ? {}
-                : {
-                    sessionImport: (
-                      <FirstRunSessionImport
-                        client={props.sessionImport}
-                        // Another Project is another listing, bound afresh.
-                        key={String(handoff.project.id)}
-                        onBusyChange={setImportingProjects}
-                        project={handoff.project}
-                      />
-                    ),
-                  })}
-              connect={
-                props.connect === undefined ? null : (
-                  <FirstRunConnect {...props.connect} track={track} />
-                )
-              }
-              dataFolder={
-                <FirstRunDataFolder
-                  move={dataFolderMove}
-                  onOpenChange={setDataFolderOpen}
-                  open={dataFolderOpen}
-                />
-              }
-              handoff={handoff}
-              onSetup={openSetup}
-              onChange={turnPage}
-              updateChecks={
-                props.onSetUpdateChecks === undefined
-                  ? undefined
-                  : {
-                      allowed: updateChecksAllowed,
-                      onChange: (allowed) => {
-                        setUpdateChecksAllowed(allowed);
-                        const write = props.onSetUpdateChecks;
-                        if (write !== undefined) track(write(allowed));
-                      },
-                    }
-              }
-            >
-              {capabilitiesDismissed || props.capabilities === undefined ? null : (
-                <FirstTaskCapabilities
-                  {...props.capabilities}
-                  browser={toolSupport}
-                  onDismiss={() => {
-                    setCapabilitiesDismissed(true);
-                    stepHeading.current?.focus();
+                </FirstRunOptionalSetup>
+              ) : null}
+
+              {step !== "providers" ? null : (
+                <FirstRunProviderStep
+                  setup={props.providerSetup}
+                  onOpenProviderSettings={leaveForProviderSettings}
+                  onSetupClosed={() => {
+                    if (props.readiness.overall === "ready") goTo("first-thread");
                   }}
+                  onRescan={props.onRescan}
+                  readiness={props.readiness}
+                  scanning={props.scanning}
+                  {...(props.onSetProviderEnabled === undefined
+                    ? {}
+                    : { onSetProviderEnabled: setProviderEnabled })}
+                  {...(props.discoveryNotice === undefined
+                    ? {}
+                    : { discoveryNotice: props.discoveryNotice })}
+                  {...(providerClient === undefined
+                    ? {}
+                    : {
+                        onInstallProviderCli: (driverKind: ProviderCliInstallDriverKind) =>
+                          installProviderCli(providerClient, driverKind),
+                        onStopProviderCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                          stopProviderCliInstall(providerClient, driverKind),
+                      })}
                 />
               )}
-            </FirstRunReadinessStep>
-          ) : null}
 
-          {step !== "providers" ? null : (
-            <FirstRunProviderStep
-              setup={props.providerSetup}
-              onOpenProviderSettings={leaveForProviderSettings}
-              onSetupClosed={() => {
-                if (props.readiness.overall === "ready") goTo("first-thread");
-              }}
-              onRescan={props.onRescan}
-              readiness={props.readiness}
-              scanning={props.scanning}
-              {...(props.onSetProviderEnabled === undefined
-                ? {}
-                : { onSetProviderEnabled: setProviderEnabled })}
-              {...(props.discoveryNotice === undefined
-                ? {}
-                : { discoveryNotice: props.discoveryNotice })}
-              {...(providerClient === undefined
-                ? {}
-                : {
-                    onInstallProviderCli: (driverKind: ProviderCliInstallDriverKind) =>
-                      installProviderCli(providerClient, driverKind),
-                    onStopProviderCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
-                      stopProviderCliInstall(providerClient, driverKind),
-                  })}
-            />
-          )}
+              {step !== "project" ? null : (
+                <FirstRunProjectStep
+                  allowNoProject={props.allowNoProject}
+                  mode={mode}
+                  onChooseFolder={() => openSetup("project")}
+                  onImportingChange={setImportingProjects}
+                  onSelectProject={setChosenProjectId}
+                  projects={folders}
+                  {...(props.providerFolderScan === undefined
+                    ? {}
+                    : { providerFolderScan: props.providerFolderScan })}
+                  selectedProjectId={handoff.project?.id}
+                />
+              )}
 
-          {step !== "project" ? null : (
-            <FirstRunProjectStep
-              allowNoProject={props.allowNoProject}
-              mode={mode}
-              onChooseFolder={() => openSetup("project")}
-              onImportingChange={setImportingProjects}
-              onSelectProject={setChosenProjectId}
-              projects={folders}
-              {...(props.providerFolderScan === undefined
-                ? {}
-                : { providerFolderScan: props.providerFolderScan })}
-              selectedProjectId={handoff.project?.id}
-            />
+              {step !== "model" ? null : (
+                <FirstRunModelStep
+                  ariaLabel="Model for new threads"
+                  groups={modeGroups}
+                  intro="Your first thread starts with it. You can switch in the message box. Existing threads keep their model."
+                  onOpenProviderSettings={leaveForProviderSettings}
+                  onSelect={(selection) => track(props.onSelectModel(mode, selection))}
+                  unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."
+                  {...(selectedModel === undefined
+                    ? {}
+                    : {
+                        selectedModelId: selectedModel.modelId,
+                        selectedProviderInstanceId: selectedModel.providerInstanceId,
+                      })}
+                />
+              )}
+            </div>
+          </div>
+          {/* Kept outside the scroller with the foot, so a refusal is in view
+            however far a long step is scrolled. */}
+          {refusal === undefined ? null : (
+            <OctantAlert className="first-run__refusal" layout="row" tone="warning">
+              {refusal}
+            </OctantAlert>
           )}
-
-          {step !== "model" ? null : (
-            <FirstRunModelStep
-              ariaLabel="Model for new threads"
-              groups={modeGroups}
-              intro="Your first thread starts with this model. You can switch models in the composer. Existing threads keep their model."
-              onOpenProviderSettings={leaveForProviderSettings}
-              onSelect={(selection) => track(props.onSelectModel(mode, selection))}
-              unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."
-              {...(selectedModel === undefined
-                ? {}
-                : {
-                    selectedModelId: selectedModel.modelId,
-                    selectedProviderInstanceId: selectedModel.providerInstanceId,
-                  })}
-            />
-          )}
+          <footer className="first-run__foot">
+            <OctantButton
+              data-launch-control="setup"
+              disabled={busy || blocked || importingProjects}
+              onClick={skip}
+              size="lg"
+              type="button"
+              variant="ghost"
+            >
+              {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
+            </OctantButton>
+            <span className="first-run__gap" />
+            {handoffOpen ? (
+              <>
+                <OctantButton
+                  disabled={importingProjects}
+                  onClick={() => turnToOptional(optionalOpen ? undefined : "open")}
+                  size="lg"
+                  type="button"
+                  variant="ghost"
+                >
+                  {optionalOpen ? "Back" : "Optional setup"}
+                </OctantButton>
+                <OctantButton
+                  disabled={busy || blocked || importingProjects}
+                  onClick={finish}
+                  // The key that brought the focus here may still be held.
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && event.repeat) event.preventDefault();
+                  }}
+                  ref={startButton}
+                  size="lg"
+                  type="button"
+                >
+                  {controller.submitting === "completed" ? "Saving…" : handoff.primary.label}
+                </OctantButton>
+              </>
+            ) : (
+              <OctantButton
+                disabled={importingProjects}
+                onClick={() => turnPage("first-thread")}
+                size="lg"
+                type="button"
+                // Until a provider is ready, setting one up is this step's lead.
+                variant={
+                  step === "providers" && props.readiness.overall !== "ready"
+                    ? "secondary"
+                    : "default"
+                }
+              >
+                Continue
+              </OctantButton>
+            )}
+          </footer>
         </div>
       </div>
-      {/* Kept outside the scroller alongside the footer so setup errors stay visible
-          even when a long step is scrolled. */}
-      {controller.blockedMessage === undefined ? null : (
-        <OctantAlert className="first-run__notice" tone="warning">
-          {controller.blockedMessage}
-        </OctantAlert>
-      )}
-      {controller.blockedMessage !== undefined || !answerRefused ? null : (
-        <OctantAlert className="first-run__notice" tone="warning">
-          This computer did not keep one of your answers, so setup shows what it holds. Answer
-          again, or press the button again to continue without it.
-        </OctantAlert>
-      )}
-      {controller.blockedMessage !== undefined || !controller.refused ? null : (
-        <OctantAlert className="first-run__notice" tone="warning">
-          This computer did not record that. Press the button again; setup is still open until it
-          does.
-        </OctantAlert>
-      )}
-      {/* Keep the actions visible while optional setup scrolls. */}
-      <footer className="first-run__actions">
-        <div className="first-run__buttons" data-handoff={handoffOpen || undefined}>
-          <OctantButton
-            data-launch-control="setup"
-            disabled={busy || blocked || importingProjects}
-            onClick={skip}
-            type="button"
-            variant="outline"
-          >
-            {controller.submitting === "skipped" ? "Skipping…" : "Skip setup"}
-          </OctantButton>
-          {handoffOpen ? (
-            <OctantButton
-              disabled={busy || blocked || importingProjects}
-              onClick={finish}
-              type="button"
-            >
-              {controller.submitting === "completed" ? "Saving…" : handoff.primary.label}
-            </OctantButton>
-          ) : (
-            <OctantButton
-              disabled={importingProjects}
-              onClick={() => turnPage("first-thread")}
-              type="button"
-              // Until a provider is ready, setting one up is this step's lead.
-              variant={
-                step === "providers" && props.readiness.overall !== "ready" ? "outline" : "default"
-              }
-            >
-              Continue <ArrowRight aria-hidden="true" size={16} />
-            </OctantButton>
-          )}
-        </div>
-      </footer>
     </OctantDialog>
   );
 }

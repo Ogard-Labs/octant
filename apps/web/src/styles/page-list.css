@@ -1,6 +1,6 @@
-/* A list page's parts and rows, one recipe for every page that is a list: a
-   name and a count over a line, then rows of one height with a fainter line
-   between them. Home draws its sections to the same measures. */
+/* A list page's parts and rows, one recipe for every page that is a list: a bar
+   with the part's name and count, then rows of one height that light up under
+   the pointer. The bar is every page's (styles/surface.css), Home's too. */
 
 .page-section {
   display: grid;
@@ -10,28 +10,13 @@
 }
 
 .page-section + .page-section {
-  margin-block-start: var(--oct-space-8);
-}
-
-.page-section__head {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  min-height: 34px;
-  align-items: center;
-  gap: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline-strong);
+  margin-block-start: var(--oct-space-4);
 }
 
 .page-section__name {
   display: flex;
   min-width: 0;
   flex: 0 1 auto;
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-snug);
 }
 
 .page-section__note {
@@ -42,11 +27,12 @@
 }
 
 /* What ends the heading ends on the rows' own end. */
-.page-section__head > :is(.page-section__actions, .page-section__count) {
+.page-section__head > .page-section__actions,
+.page-section__head > .page-section__chevron {
   margin-inline-start: auto;
 }
 
-.page-section__head > .page-section__actions + .page-section__count {
+.page-section__head > .page-section__actions + .page-section__chevron {
   margin-inline-start: 0;
 }
 
@@ -73,8 +59,8 @@
 
 .page-section__fold::after {
   position: absolute;
-  inset: 0 calc(var(--oct-space-3) * -1);
-  border-radius: var(--oct-radius-sm);
+  inset: 0;
+  border-radius: inherit;
   content: "";
 }
 
@@ -88,37 +74,28 @@
 }
 
 /* A folded part is a quiet line until it is opened. */
-.page-section[data-folded="true"] {
-  .page-section__head {
-    border-bottom-color: transparent;
-  }
-
-  .page-section__name {
-    color: var(--oct-fg-2);
-  }
+.page-section[data-folded="true"] .page-section__name {
+  color: var(--oct-fg-2);
 }
 
 /* The rows reach a little past the words, so the wash under the pointer does
    not cut into them and the marks stay on the page's left edge. */
 .page-list {
-  margin: 0 calc(var(--oct-space-3) * -1);
+  margin: 0 calc(var(--oct-surface-row-out) * -1);
   padding: 0;
   list-style: none;
+}
+
+/* Right under a part's bar the rows keep a row's own gap from it. */
+.page-section__head + .page-list {
+  padding-block-start: var(--oct-space-1);
 }
 
 .page-list > li {
   position: relative;
   min-width: 0;
-  padding-inline: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-}
-
-.page-list > li::after {
-  position: absolute;
-  inset: auto var(--oct-space-3) 0;
-  border-bottom: 1px solid var(--oct-border-faint);
-  content: "";
-  pointer-events: none;
+  padding-inline: var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
 }
 
 .page-list > li:hover {
@@ -143,7 +120,7 @@
 /* A notice among the rows, or right under their heading, is a row too: on the
    same two edges, as tall, and with its icon and its button on its middle. */
 :is(.page-list > li, .inbox-card__body) > .callout--row {
-  min-height: calc(48px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   align-items: center;
   padding: var(--oct-list-row-pad, var(--oct-space-2)) 0;
 }
@@ -156,7 +133,7 @@
 .page-row {
   display: flex;
   min-width: 0;
-  min-height: calc(48px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   align-items: center;
   gap: var(--oct-space-3);
 }
@@ -167,7 +144,7 @@
   display: flex;
   min-width: 0;
   height: auto;
-  min-height: calc(48px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   flex: 1 1 auto;
   align-items: center;
   justify-content: flex-start;
@@ -188,6 +165,11 @@
   content: "";
 }
 
+/* A row's state leads it, close to the name it is the state of. */
+.page-row__open > .status-mark {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+}
+
 .page-row__title {
   min-width: 0;
   flex: 1 1 auto;
@@ -202,6 +184,13 @@
   display: block;
   margin-top: 2px;
   font-weight: var(--oct-weight-regular);
+}
+
+/* A second line that is one line, whatever it says. */
+.page-row__title > .page-row__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A row of two lines keeps the room above and under them. */
@@ -306,23 +295,76 @@
   }
 }
 
+/* A narrow row is two lines: its name over its facts, with its age and then
+   where it belongs at its end. */
 @container page-list (width < 560px) {
   .page-row__open {
-    flex-wrap: wrap;
-    gap: 0 var(--oct-space-3);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 2px 0;
     padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   }
 
-  .page-row__title {
-    flex-basis: 100%;
+  .page-row__open > .status-mark {
+    grid-row: 1 / span 2;
+    margin-inline-end: var(--oct-space-2);
   }
 
-  .page-row__meta {
+  .page-row__title {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  /* A row that is only a name has where it belongs under it, as a row of facts
+     has them, and the age ends the name's own line. There the Project is clear
+     of what the row offers under the pointer, so it stays. */
+  .page-row__open:not(:has(> .page-row__title > .oct-meta), :has(> .page-row__meta--state)) {
+    > .status-mark,
+    > .page-row__title {
+      grid-row: 1;
+    }
+
+    > .page-row__meta--project {
+      --page-row-meta-kept: 1;
+
+      grid-column: 2;
+      grid-row: 2;
+      justify-self: start;
+      margin-inline-start: 0;
+    }
+  }
+
+  .page-row__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .page-row__meta,
+  .page-row__age {
     width: auto;
-    max-width: 100%;
+    max-width: 8rem;
+    min-width: 0;
+    grid-column: 3;
+    justify-self: end;
+    margin-inline-start: var(--oct-space-3);
   }
 
   .page-row__age {
-    min-width: 0;
+    order: -1;
+  }
+
+  /* One of the two has room there, and a state is what a row is read for. */
+  .page-row__meta--project:has(+ .page-row__meta--state) {
+    display: none;
+  }
+
+  .page-list
+    > li:is(:hover, :focus-within, [data-selected="true"], :has([aria-busy="true"]))
+    .page-row:has(> :is(.settle-thread, .page-row__actions--quiet))
+    .page-row__meta:not(.artifact-row__kind) {
+    opacity: var(--page-row-meta-kept, 0);
   }
 }

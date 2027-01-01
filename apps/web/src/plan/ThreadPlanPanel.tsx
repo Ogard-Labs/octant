@@ -1,8 +1,8 @@
 import "../styles/thread-plan.css";
 import { useId, useState, type ReactNode } from "react";
-import { PaneBar } from "../shell/PaneBar";
-import { TriangleAlert, CloudOff, ListChecks, LoaderCircle, Shield } from "../ui/icons";
+import { TriangleAlert, CloudOff, ListChecks, StateWorking, Shield } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
@@ -51,8 +51,7 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
 
   if (controller.status !== "ready") {
     return (
-      <section aria-label="Plan" className="thread-plan">
-        <h3 className="thread-plan__title">Plan</h3>
+      <section aria-label="Plan" className="thread-plan tool-pane">
         <StatusNote status={controller.status} />
         {controller.status === "loading" || controller.status === "idle" ? null : (
           <OctantButton onClick={controller.reload} type="button" variant="secondary">
@@ -79,11 +78,8 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
         : undefined;
   if (artifactOnly && (plan === null || plan.status === "withdrawn")) {
     return (
-      <section aria-label="Plan" className="thread-plan">
-        <p className="thread-plan__empty" role="note">
-          <ListChecks aria-hidden="true" size={16} />
-          <span>This thread has no current plan artifact.</span>
-        </p>
+      <section aria-label="Plan" className="thread-plan tool-pane">
+        <OctantEmpty layout="line" title="This thread has no plan now" />
       </section>
     );
   }
@@ -92,17 +88,7 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
     : plan === null || plan.status === "withdrawn" || revising;
 
   return (
-    <section aria-label="Plan" className="thread-plan">
-      {artifactOnly || inSheet ? null : (
-        <PaneBar title="Plan">
-          {plan === null || plan.status === "withdrawn" ? null : (
-            <span>
-              {controller.history.length} revision
-              {controller.history.length === 1 ? "" : "s"}
-            </span>
-          )}
-        </PaneBar>
-      )}
+    <section aria-label="Plan" className={inSheet ? "thread-plan" : "thread-plan tool-pane"}>
       {plan === null || plan.status === "withdrawn" ? null : (
         <>
           <PlanCard
@@ -116,28 +102,24 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
                     void controller.setStepStatus(stepId, status),
                 }
               : {})}
+            {...(!commandable || revising
+              ? {}
+              : {
+                  onRevise: () => {
+                    setTitle(plan.title);
+                    setStepText(
+                      plan.steps
+                        .map((step) =>
+                          step.rationale === undefined
+                            ? step.title
+                            : `${step.title} — ${step.rationale}`,
+                        )
+                        .join("\n"),
+                    );
+                    setRevising(true);
+                  },
+                })}
           />
-          {!commandable || revising ? null : (
-            <OctantButton
-              onClick={() => {
-                setTitle(plan.title);
-                setStepText(
-                  plan.steps
-                    .map((step) =>
-                      step.rationale === undefined
-                        ? step.title
-                        : `${step.title} — ${step.rationale}`,
-                    )
-                    .join("\n"),
-                );
-                setRevising(true);
-              }}
-              type="button"
-              variant="secondary"
-            >
-              Revise plan
-            </OctantButton>
-          )}
         </>
       )}
       {!commandable || !writing ? null : (
@@ -196,9 +178,9 @@ export function ThreadPlanPanel(props: ThreadPlanPanelProps) {
                   else props.onCancelProposal?.();
                 }}
                 type="button"
-                // The sheet's Cancel is the shared dialogs' outlined one; a
+                // The sheet's Cancel is the shared dialogs' ordinary one; a
                 // revision in the panel keeps the quiet one.
-                variant={inSheet && !revising ? "outline" : "ghost"}
+                variant={inSheet && !revising ? "secondary" : "ghost"}
               >
                 Cancel
               </OctantButton>
@@ -286,7 +268,7 @@ const STATUS_COPY: Record<Exclude<PlanStatus, "ready">, string> = {
 function StatusNote(props: { readonly status: Exclude<PlanStatus, "ready"> }) {
   const Icon =
     props.status === "loading"
-      ? LoaderCircle
+      ? StateWorking
       : props.status === "unauthorized"
         ? Shield
         : props.status === "unavailable"

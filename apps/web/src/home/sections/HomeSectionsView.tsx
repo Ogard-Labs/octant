@@ -22,7 +22,6 @@ import {
 } from "react";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
-import { House } from "../../ui/icons";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
@@ -92,8 +91,8 @@ const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] a
 const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
 
 /**
- * A Home with nothing on it: what it shows, once, in the page's middle. The
- * title is the same on a first day as on any other: settled threads move to
+ * A Home with nothing on it: what it shows, in one line in the page's middle. The
+ * line is the same on a first day as on any other: settled threads move to
  * Archive by themselves, so a window that lists none does not tell a newcomer
  * from someone who has been here for a year.
  */
@@ -101,10 +100,8 @@ function HomeNothing() {
   return (
     <div className="surface-page-empty">
       <OctantEmpty
-        detail="Threads that need you, work or finish show here, from every Project."
-        icon={<House size={24} />}
         layout="line"
-        title="Nothing new right now"
+        title="Threads that need you, work or finish show here, from every Project."
       />
     </div>
   );
@@ -307,6 +304,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         };
         // One reason stands once however many sections it leaves empty.
         const said = new Set<string>();
+        // A source to connect is no news, so it stands under all there is to read.
+        const toConnect: Array<ReactNode> = [];
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
           const partial = reading.status === "ready" ? reading.partial : undefined;
           const action = partial?.action ?? noteAction(reading);
@@ -362,7 +361,12 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 state === "empty" &&
                 (props.sources.activity?.choice ?? DEFAULT_HOME_ACTIVITY).sharedRange.kind !==
                   DEFAULT_HOME_ACTIVITY.sharedRange.kind;
-              if (!chosenPeriod) return note(id, told);
+              if (!chosenPeriod) {
+                const line = note(id, told);
+                if (line === null || told.status === "failed") return line;
+                toConnect.push(line);
+                return null;
+              }
             }
           }
           const section = (
@@ -473,6 +477,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 />,
               ];
         };
+        const main = columnOf("main");
+        const side = columnOf("side");
+        const last = side.length === 0 ? main : side;
         // Said once every read has answered, so nothing arrives in its place.
         const answered = [...readings.values()].every(({ status }) => status !== "loading");
         const stale =
@@ -488,8 +495,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             <StaleReport onStale={props.onStale} stale={stale} />
             <HomeColumns
               empty={answered ? <HomeNothing /> : undefined}
-              main={columnOf("main")}
-              side={columnOf("side")}
+              main={last === main ? [...main, ...toConnect] : main}
+              side={last === side ? [...side, ...toConnect] : side}
               watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>

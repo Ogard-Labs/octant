@@ -104,7 +104,7 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
       )}
 
       <OctantDialogFooter>
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton

@@ -97,7 +97,8 @@ export function glassCoat(
  */
 const GROUND_VEIL_SHARE = 55;
 const GROUND_CEILING = { light: 92, dark: 90 } as const;
-const GLASS_TINT_CEILING = 90;
+/** The thickest coat a person can choose, in percent. */
+export const GLASS_TINT_CEILING = 90;
 
 export function glassGround(mode: "light" | "dark", coat: number, chosen = false): number {
   const ceiling = chosen && mode === "light" ? 100 : GROUND_CEILING[mode];
@@ -105,17 +106,6 @@ export function glassGround(mode: "light" | "dark", coat: number, chosen = false
   const veil = Math.min(GROUND_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
   return Math.round((100 - ((100 - coat) * (100 - veil)) / 100) * 100) / 100;
 }
-
-/** The coloured roles the ask cards keep from the theme as written. */
-const ASK_ROLES = [
-  "floating",
-  "control",
-  "control-hover",
-  "control-pressed",
-  "border",
-  "border-strong",
-  "text-muted",
-] as const;
 
 /** The glass colours written below, named in full so a stylesheet's read of one can be checked. */
 const GLASS_VARIABLES = [
@@ -189,6 +179,23 @@ export function useIncreasedContrast(): boolean {
   const published = useContext(IncreasedContrastContext);
   const system = useMediaQueryMatches(SYSTEM_INCREASED_CONTRAST);
   return published ?? system;
+}
+
+/**
+ * The theme with the system's wish for more contrast counted as the person's
+ * own, for what is resolved from a theme and not drawn by a stylesheet.
+ */
+export function useAskedContrast(theme: ThemeSettings): ThemeSettings;
+export function useAskedContrast(theme: ThemeSettings | undefined): ThemeSettings | undefined;
+export function useAskedContrast(theme: ThemeSettings | undefined): ThemeSettings | undefined {
+  const increasedContrast = useIncreasedContrast();
+  return useMemo(
+    () =>
+      theme === undefined || theme.increasedContrast || !increasedContrast
+        ? theme
+        : { ...theme, increasedContrast },
+    [theme, increasedContrast],
+  );
 }
 
 const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -288,7 +295,6 @@ export function ThemeSettingsProvider(props: {
       root.style.setProperty("--octant-workspace-base", resolved.surfaces.base);
       root.style.setProperty("--octant-float", resolved.surfaces.popup);
       root.style.setProperty("--octant-card-surface", resolved.surfaces.card);
-      root.style.setProperty("--octant-decision-surface", resolved.surfaces.decision);
       root.style.setProperty("--oct-composer-tint", resolved.surfaces.composer);
       for (const [role, color] of Object.entries(resolved.painted)) {
         if (!(increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role))) {
@@ -297,14 +303,6 @@ export function ThemeSettingsProvider(props: {
         for (const alias of VARIABLE_ALIASES[role] ?? []) {
           root.style.setProperty(`--octant-${alias}`, color);
         }
-      }
-      // The cards that ask above the composer take the theme's own answer
-      // colours, which the surface they lie in does not move.
-      for (const role of ASK_ROLES) {
-        const color = resolved.tokens[role];
-        if (color === undefined || (increasedContrast && HIGH_CONTRAST_TEXT_ROLES.has(role)))
-          continue;
-        root.style.setProperty(`--octant-ask-theme-${role}`, color);
       }
       const coat = glassCoat(resolved.mode, accessible.glassTint);
       const chosen = accessible.glassTint !== undefined;
@@ -397,9 +395,7 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-base");
       root.style.removeProperty("--octant-float");
       root.style.removeProperty("--octant-card-surface");
-      root.style.removeProperty("--octant-decision-surface");
       root.style.removeProperty("--oct-composer-tint");
-      for (const role of ASK_ROLES) root.style.removeProperty(`--octant-ask-theme-${role}`);
       for (const name of GLASS_VARIABLES) root.style.removeProperty(name);
       delete root.dataset.octantThemeMode;
       delete root.dataset.octantDepth;
@@ -446,7 +442,7 @@ export function ThemeSettingsProvider(props: {
         : {
             mode: resolved.mode,
             page: resolved.surfaces.base,
-            ink: resolved.painted["text-secondary"] ?? DEFAULT_READING_PAGE.ink,
+            ink: resolved.painted["text-muted"] ?? DEFAULT_READING_PAGE.ink,
           },
     [resolved, outerReadingPage],
   );
@@ -509,13 +505,13 @@ export function useTerminalColorProjection(): TerminalColorProjection {
 const DEFAULT_READING_PAGE: ReadingPage = {
   mode: "dark",
   page: getDefaultToken("workspace", "dark"),
-  ink: getDefaultToken("text-secondary", "dark"),
+  ink: getDefaultToken("text-muted", "dark"),
 };
 
 const ReadingPageContext = createContext<ReadingPage | undefined>(undefined);
 
 /**
- * The page this window reads on and the quietest ink set on it over a ground,
+ * The page this window reads on and the quietest ink a page uses,
  * so a ground knows how much of itself the theme's text can stand.
  */
 export function useReadingPage(): ReadingPage {

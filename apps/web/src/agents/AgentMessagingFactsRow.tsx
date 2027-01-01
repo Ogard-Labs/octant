@@ -1,6 +1,7 @@
 import type { AgentMessageMessagingFacts, AgentMessageStatusSummary } from "@octant/contracts";
 import type { AgentMessageClient } from "@octant/client-runtime/agent-message-client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { PageSection } from "../surface/PageSection";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 
@@ -98,74 +99,80 @@ export function AgentMessagingFactsRow(props: AgentMessagingFactsRowProps) {
     facts.delivered === 0 ? undefined : `${messages(facts.delivered)} delivered`,
     facts.refused === 0 ? undefined : `${String(facts.refused)} refused`,
   ].filter((count) => count !== undefined);
+  if (counts.length === 0 && facts.recent.length === 0 && !stale) return null;
+  const note = [
+    ...counts,
+    latestRefusal === undefined
+      ? undefined
+      : `Latest refusal: ${REFUSE_LABELS[latestRefusal.refuseReason ?? "policy"] ?? "refused"}`,
+  ]
+    .filter((fact) => fact !== undefined)
+    .join(" · ");
   return (
-    <>
-      {counts.length === 0 && latestRefusal === undefined ? null : (
-        <p
-          aria-label="Agent messaging bounds"
-          className="agents-center__messaging"
-          data-testid="agent-messaging-facts"
-        >
-          {counts.length === 0 ? null : <span>{counts.join(" · ")}</span>}
-          {latestRefusal === undefined ? null : (
-            <span>
-              Latest refusal: {REFUSE_LABELS[latestRefusal.refuseReason ?? "policy"] ?? "refused"}
-            </span>
-          )}
-        </p>
-      )}
-      {stale && props.facts === undefined ? (
-        <p className="agents-center__messaging">
-          Could not refresh message receipts. Showing the last known state.
-        </p>
-      ) : null}
-      {receipts.length === 0 ? null : (
-        <>
-          <ul aria-label="Recent message receipts" className="agents-center__receipts">
-            {receipts.map((entry) => (
-              <li key={String(entry.messageId)}>
-                <span title={String(entry.senderThreadId)}>
-                  {threadLabel(String(entry.senderThreadId))}
-                </span>
-                {" → "}
-                <span title={String(entry.recipientThreadId)}>
-                  {threadLabel(String(entry.recipientThreadId))}
-                </span>
-                <span>{RECEIPT_LABELS[entry.state]}</span>
-                <time dateTime={String(entry.occurredAt)}>
-                  {relativeTimeLabel(String(entry.occurredAt))}
-                </time>
-              </li>
-            ))}
-          </ul>
-          <p className="agents-center__messaging">
-            Delivered means the provider accepted the message. Acknowledged means the recipient
-            reported receipt; understanding and action are separate.
+    <PageSection label="Agent messages">
+      <div className="agents-center__messaging">
+        {note === "" ? null : (
+          <p aria-label="Agent messaging bounds" data-testid="agent-messaging-facts">
+            {note}
           </p>
-        </>
-      )}
-      {refusals.length === 0 ? null : (
-        <ul aria-label="Refused agent messages" className="agents-center__refusals">
-          {shownRefusals.map((entry) => (
-            <li key={String(entry.messageId)}>
-              <span title={String(entry.senderThreadId)}>
-                {threadLabel(String(entry.senderThreadId))}
-              </span>
-              {" → "}
-              <span title={String(entry.recipientThreadId)}>
-                {threadLabel(String(entry.recipientThreadId))}
-              </span>
-              <span>{REFUSE_LABELS[entry.refuseReason ?? "policy"] ?? "refused"}</span>
-              <time dateTime={String(entry.occurredAt)}>
-                {relativeTimeLabel(String(entry.occurredAt))}
-              </time>
-            </li>
-          ))}
-          {facts.refused > shownRefusals.length ? (
-            <li>{facts.refused - shownRefusals.length} more refusals</li>
-          ) : null}
-        </ul>
-      )}
-    </>
+        )}
+        {stale && props.facts === undefined ? (
+          <p>Could not refresh message receipts. Showing the last known state.</p>
+        ) : null}
+        {receipts.length === 0 ? null : (
+          <>
+            <MessageList
+              entries={receipts}
+              label="Recent message receipts"
+              words={(entry) => RECEIPT_LABELS[entry.state]}
+            />
+            <p>
+              Delivered means the provider accepted the message. Acknowledged means the recipient
+              reported receipt; understanding and action are separate.
+            </p>
+          </>
+        )}
+        {refusals.length === 0 ? null : (
+          <MessageList
+            entries={shownRefusals}
+            label="Refused agent messages"
+            words={(entry) => REFUSE_LABELS[entry.refuseReason ?? "policy"] ?? "refused"}
+          >
+            {facts.refused > shownRefusals.length ? (
+              <li>{facts.refused - shownRefusals.length} more refusals</li>
+            ) : null}
+          </MessageList>
+        )}
+      </div>
+    </PageSection>
+  );
+}
+
+/** One line for each message: who sent it, whom it named, what became of it and when. */
+function MessageList(props: {
+  readonly label: string;
+  readonly entries: ReadonlyArray<AgentMessageStatusSummary>;
+  readonly words: (entry: AgentMessageStatusSummary) => string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <ul aria-label={props.label}>
+      {props.entries.map((entry) => (
+        <li key={String(entry.messageId)}>
+          <span title={String(entry.senderThreadId)}>
+            {threadLabel(String(entry.senderThreadId))}
+          </span>
+          {" → "}
+          <span title={String(entry.recipientThreadId)}>
+            {threadLabel(String(entry.recipientThreadId))}
+          </span>
+          <span>{props.words(entry)}</span>
+          <time dateTime={String(entry.occurredAt)}>
+            {relativeTimeLabel(String(entry.occurredAt))}
+          </time>
+        </li>
+      ))}
+      {props.children}
+    </ul>
   );
 }

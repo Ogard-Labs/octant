@@ -105,12 +105,29 @@ export function SettingsNavigation({ sections, activeSection, onSelect }: Settin
   );
 }
 
-/** The parts of the open page, as tabs under its title. A page of one part has none. */
-export function SettingsPageParts({ sections, activeSection, onSelect }: SettingsNavigationProps) {
+type SettingsSections = SettingsNavigationProps["sections"];
+
+function partsOf(sections: SettingsSections, activeSection: SettingsSectionId) {
   const page = settingsPageOf(activeSection);
   const parts =
     page?.parts.flatMap((part) => sections.find((section) => section.id === part) ?? []) ?? [];
-  if (page === undefined || parts.length < 2) return null;
+  return page === undefined || parts.length < 2 ? undefined : { page, parts };
+}
+
+/** Whether the open page's tabs start with the page's own name: "Appearance". */
+export function settingsPartsNamePage(
+  sections: SettingsSections,
+  activeSection: SettingsSectionId,
+): boolean {
+  const open = partsOf(sections, activeSection);
+  return open !== undefined && open.parts[0]?.label === open.page.label;
+}
+
+/** The parts of the open page, as tabs beside its title. A page of one part has none. */
+export function SettingsPageParts({ sections, activeSection, onSelect }: SettingsNavigationProps) {
+  const open = partsOf(sections, activeSection);
+  if (open === undefined) return null;
+  const { page, parts } = open;
   return (
     <OctantTabs
       onValueChange={(value) => {

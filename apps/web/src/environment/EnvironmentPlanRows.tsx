@@ -1,5 +1,6 @@
 import type { ProviderInstanceId } from "@octant/contracts";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
+import { DotMeter } from "../ui/DotMeter";
 import { Calendar, Clock } from "../ui/icons";
 import { usePlanUsageReading } from "../usage/PlanUsageContext";
 import {
@@ -49,6 +50,11 @@ export function EnvironmentPlanRows(props: {
             "Limit reached"
           ) : (
             <>
+              <DotMeter
+                className="environment-row__meter"
+                level={window.level}
+                share={window.percent / 100}
+              />
               <span className="environment-row__figure">{`${String(window.percent)}%`}</span>
               {` left${age === undefined ? "" : `, ${age.replace("Last read ", "")}`}`}
             </>

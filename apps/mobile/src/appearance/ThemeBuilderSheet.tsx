@@ -96,7 +96,7 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           paddingHorizontal: space.sm,
           alignItems: "center",
           justifyContent: "center",
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           backgroundColor: colors.control,
         },
         mode: { flexGrow: 1, flexBasis: 116 },
@@ -106,9 +106,9 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           alignItems: "center",
           gap: 6,
           paddingHorizontal: space.sm,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         surpriseText: {
@@ -184,7 +184,7 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           // The sheet itself ends above the home indicator.
           paddingBottom: 12,
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.hairline,
+          borderTopColor: colors.edge,
         },
         save: {
           minHeight: 50,
@@ -335,7 +335,11 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
                         onPress={() => change({ surfaceTone: tone.id })}
                         style={({ pressed }) => [
                           styles.tone,
-                          { width, borderColor: selected ? colors.accent : colors.hairline },
+                          {
+                            width,
+                            backgroundColor: colors.control,
+                            borderColor: selected ? colors.accent : colors.edge,
+                          },
                           pressed ? styles.pressed : null,
                         ]}
                         testID={`mobile-theme-builder-tone-${tone.id}`}

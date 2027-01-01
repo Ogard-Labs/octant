@@ -4,16 +4,15 @@
   height: 100%;
   grid-template-areas:
     "header"
-    "toolbar"
     "status"
     "scroll";
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   color: var(--octant-text-primary);
   background: var(--octant-chrome);
-  border-left: 1px solid var(--octant-border);
+  border-left: 1px solid var(--oct-part-line);
   box-shadow: var(--octant-shadow-overlay);
 }
 
@@ -35,10 +34,9 @@
 .project-memory-inspector--embedded {
   grid-template-areas:
     "header"
-    "toolbar"
     "status"
     "scroll";
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -51,7 +49,7 @@
   gap: var(--oct-space-3);
   grid-area: header;
   padding: var(--oct-space-4) 16px var(--oct-space-4);
-  border-bottom: 1px solid var(--octant-border);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .project-memory-inspector__header > div {
@@ -100,37 +98,9 @@
   background: var(--oct-wash-pressed);
 }
 
-.project-memory-inspector__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  grid-area: toolbar;
-  padding: var(--oct-space-3) 12px;
-  border-bottom: 1px solid var(--octant-border);
-}
-
-.project-memory-inspector__blank {
-  min-width: 0;
-  margin: 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.project-memory-inspector__toolbar > button {
-  flex: none;
-  margin-inline-start: auto;
-}
-
-.project-memory-inspector__toolbar select {
-  min-height: 30px;
-  padding: 0 var(--oct-space-6) 0 var(--oct-space-2);
-  color: var(--octant-text-secondary);
-  background: var(--octant-control);
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-sm);
-  font: inherit;
-  font-size: var(--oct-text-xs);
+.project-memory-inspector .page-section__actions [data-slot="select-trigger"] {
+  height: 24px;
+  min-height: 24px;
 }
 
 .project-memory-status-stack {
@@ -145,7 +115,7 @@
   margin: 0;
   padding: var(--oct-space-3) var(--oct-space-3);
   color: var(--octant-text-muted);
-  border-bottom: 1px solid var(--octant-border);
+  border-bottom: 1px solid var(--oct-part-line);
   font-size: var(--oct-text-xs);
 }
 
@@ -241,11 +211,16 @@
 }
 
 .memory-entry-dialog__original {
-  margin: 0 0 var(--oct-space-4);
-  padding: var(--oct-space-3);
-  color: var(--oct-muted);
-  background: var(--oct-surface-warm);
-  border-left: 2px solid var(--oct-border);
+  margin: 0 0 var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  color: var(--oct-fg-2);
+  background: var(--oct-fill-4);
+  border-radius: var(--oct-radius-md);
   font-size: var(--oct-text-xs);
   line-height: var(--oct-leading-snug);
+}
+
+/* The kind stands over the form and is one of its fields. */
+.memory-entry-dialog > label {
+  margin-block-end: var(--oct-space-3);
 }

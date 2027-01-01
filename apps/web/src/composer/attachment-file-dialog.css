@@ -18,7 +18,7 @@
   overflow: auto;
   padding: var(--oct-space-3);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-fg-soft);
+  background: var(--oct-fill-4);
 }
 
 .attachment-file-dialog__body > .preview-viewer--text {
@@ -34,14 +34,13 @@
   font-size: var(--oct-text-xs);
 }
 
-/* A PDF reads at a page's size: the dialog takes the surface's reading
-   measure and the window's height, inside the viewport's 24px margin every
+/* A PDF reads at a page's size: the dialog takes the widest width and the
+   window's height, inside the viewport's 24px margin every
    dialog keeps. The title, the page count and the actions stay; the pages take
    the height left and scroll inside it, so the dialog itself never scrolls.
    At the text preview's 480px a page at 1280×800 showed less than a page. */
 .attachment-file-dialog--pdf {
-  --octant-dialog-width: 880px;
-  --octant-dialog-height: 100dvh;
+  --octant-dialog-width: var(--oct-dialog-xl);
 
   display: flex;
   flex-direction: column;

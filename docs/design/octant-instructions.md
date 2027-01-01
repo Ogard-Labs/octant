@@ -15,7 +15,7 @@ Octant Harness's system prompt; Project instructions as a
 `project-instructions` block and a field beside Project memory; orchestration
 as an `orchestration-instructions` block for coordinator threads and a
 Project's designated planner; the route that changes them, the inspector
-labels, Export my data, and the Your instructions and Orchestration fields in
+labels, Export my data, and the fields in
 Settings › Threads › Instructions.
 
 ## Why
@@ -25,7 +25,7 @@ reads its own instruction files, and any workflow that works in the provider's
 own app works in Octant (maintainer decision, 2026-11-14). Those files describe
 how one agent should work. They cannot say what only Octant knows: which
 provider or model should take which kind of job, how a coordinator should split
-work and hand it back, when to use the board, Canvas, routines, or wake-ups,
+work and hand it back, when to use the board, artifacts, routines, or wake-ups,
 and the person's rules for work that crosses threads and providers. Person
 memory is learned, not written, and is framed as data rather than instructions,
 so it cannot carry a rule the person wants followed.
@@ -169,17 +169,14 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 
 ## Settings
 
-Settings › Threads › Instructions holds **Your instructions** and
-**Orchestration**, each a multi-line text field with its character count and
-limit, a line saying what it is for and that a provider's own instruction files
-still apply, and Save. A Project's settings gain **Project instructions**
-beside Project memory. A window that cannot change them shows them read-only.
-An empty field the person can change shows two short example rules as its
-placeholder, since a large empty box said nothing about what a good rule is
-(2026-12-29); they are never counted, saved or sent.
-The count is the field's length as the limit counts it, and Save stays off
-until the text changed and fits. A text over the limit says so under the
-field in one red line, with how many characters to take out. The likely-secret warning shows while the
+Settings › Threads › Instructions holds your instructions and orchestration,
+and a Project's settings hold its Project instructions. Each says what it is for
+and that a provider's own instruction files still apply. A window that cannot
+change them shows them read-only. An empty field the person can change shows
+example rules (2026-12-29); they are never counted, saved or sent. The person
+sees how long the text is against its limit, counted as the limit counts it, and
+Save stays off until the text changed and fits. A text over the limit says so,
+with how many characters to take out. The likely-secret warning shows while the
 text matches and does not block Save: the person may mean it. A save made
 against a version another window already changed is refused, says so, and the
 field rereads the current text.

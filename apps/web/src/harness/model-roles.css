@@ -46,7 +46,7 @@
 .model-roles-table thead th {
   padding-block: var(--oct-space-3) var(--oct-space-2);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   text-align: start;
 }
@@ -58,13 +58,19 @@
    choice came from sits under its models. */
 .model-roles-table thead th:last-child {
   width: calc(1.6 * var(--oct-settings-control, 180px) + var(--oct-settings-row-inset, 0px));
-  text-align: end;
 }
 
 .model-role-row > * {
-  padding-block: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  height: var(--oct-settings-section-row-h, 58px);
+  padding-block: var(--oct-settings-row-pad, var(--oct-space-2));
+  border-top: 1px solid var(--oct-part-line);
   text-align: start;
+  vertical-align: middle;
+}
+
+/* A role with models of its own is as tall as their list, and its words stay at
+   the top beside the first. */
+.model-role-row[data-chosen="true"] > * {
   vertical-align: top;
 }
 
@@ -96,10 +102,9 @@
 
 .model-role__meaning {
   display: block;
-  margin-top: 2px;
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-detail);
+  line-height: var(--oct-line-meta);
   text-wrap: pretty;
 }
 
@@ -124,7 +129,9 @@
     width: auto;
   }
 
+  /* A cell's height is a floor and a block's is not. */
   .model-role-row > * {
+    height: auto;
     border-top: 0;
   }
 
@@ -133,15 +140,15 @@
   }
 
   .model-role-row + .model-role-row {
-    border-top: 1px solid var(--oct-hairline);
+    border-top: 1px solid var(--oct-part-line);
   }
 
   .model-role-row > th {
-    padding-block: var(--oct-space-3) var(--oct-space-1);
+    padding-block: var(--oct-settings-row-pad, var(--oct-space-2)) 0;
   }
 
   .model-role-row > td {
-    padding-block: var(--oct-space-1) var(--oct-space-3);
+    padding-block: var(--oct-space-3) var(--oct-settings-row-pad, var(--oct-space-2));
   }
 
   .model-role-row .model-role__empty {
@@ -259,7 +266,7 @@
 
 .project-model-roles__role {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .project-model-roles__choice {
@@ -274,28 +281,30 @@
   gap: var(--oct-space-2);
 }
 
-/* The role's models are one list in one hairline box: a box per model read as
-   a stack of cards. */
+/* The role's models are one list on one quiet fill: a box per model read as a
+   stack of cards. */
 .model-role__chips {
   display: grid;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   list-style: none;
 }
 
 .model-role__chips > .model-role__chip {
   border: 0;
   border-radius: 0;
+  background: none;
 }
 
 .model-role__chips > .model-role__chip + .model-role__chip {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A model in the role: its place in the order, the model, and what Octant
-   knows about it. Hairline-bordered, never tinted. */
+   knows about it. */
 .model-role__chip {
   display: flex;
   flex-wrap: wrap;
@@ -303,8 +312,9 @@
   gap: var(--oct-space-2) var(--oct-space-3);
   min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .model-role__rank {
@@ -394,16 +404,24 @@
 :is(.model-role, .review-flow__new-role)
   .composer-model-picker
   .composer-model-picker__trigger:not(:disabled) {
-  height: var(--oct-settings-control-height, var(--oct-field-height));
-  border-color: var(--oct-hairline);
-  background: var(--oct-fill-4);
+  height: var(--octant-field-h, round(2rem, 2px));
+  border-color: transparent;
+  background: var(--oct-fill-3);
+  background-clip: border-box;
 }
 
 :is(.model-role, .review-flow__new-role)
   .composer-model-picker
   .composer-model-picker__trigger:not(:disabled):hover {
-  border-color: var(--oct-hairline-strong);
-  background: var(--oct-fill-3);
+  background: var(--oct-fill-2);
+  background-clip: border-box;
+}
+
+html[data-octant-increased-contrast="true"]
+  :is(.model-role, .review-flow__new-role)
+  .composer-model-picker
+  .composer-model-picker__trigger:not(:disabled) {
+  border-color: var(--octant-border-strong);
 }
 
 :is(.model-role, .review-flow__new-role)
@@ -442,7 +460,6 @@
 
 .native-harness-suggestion__copy {
   display: grid;
-  gap: var(--oct-space-1);
   min-width: 0;
   flex: 1 1 16rem;
 }
@@ -463,7 +480,7 @@
 }
 
 .native-harness-job + .native-harness-job {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* Which job uses which role: its rows start at the fold's title, where Other

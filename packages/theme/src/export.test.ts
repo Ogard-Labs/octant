@@ -82,8 +82,10 @@ describe("exporting a theme as design tokens", () => {
     const monoExport = JSON.parse(
       exportThemeTokens({ ...settings, style: "mono" }, { format: "json" }).content,
     ) as { modes: { light: Record<string, string>; dark: Record<string, string> } };
-    expect(monoExport.modes.light["accent"]).not.toBe(colorExport.modes.light["accent"]);
-    expect(monoExport.modes.dark["accent"]).not.toBe(colorExport.modes.dark["accent"]);
+    expect(monoExport.modes.light["warning-text"]).not.toBe(
+      colorExport.modes.light["warning-text"],
+    );
+    expect(monoExport.modes.dark["warning-text"]).not.toBe(colorExport.modes.dark["warning-text"]);
 
     const css = exportThemeTokens(settings, {
       format: "css",

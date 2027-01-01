@@ -1,6 +1,7 @@
-import type { LinkedThreadAggregate, LinkedThreadAggregateStatus } from "@octant/contracts";
+import type { LinkedThreadAggregate, LinkedThreadTargetResultStatus } from "@octant/contracts";
 import type { ParallelRunComparison } from "@octant/domain";
-import { ParallelRunComparisonPanel } from "./ParallelRunComparisonPanel";
+import { Users } from "../ui/icons";
+import { LinkedThreadName, ParallelRunComparisonPanel } from "./ParallelRunComparisonPanel";
 
 export interface LinkedThreadAggregateViewProps {
   readonly aggregate: LinkedThreadAggregate;
@@ -16,69 +17,64 @@ export interface LinkedThreadAggregateViewProps {
     readonly onBringHome: (threadId: string) => void;
     readonly onRefresh: () => void;
   };
+  readonly onOpenThread?: (threadId: string, label: string) => void;
 }
 
-const STATUS_LABELS: Record<LinkedThreadAggregateStatus, string> = {
-  created: "Created",
+const RESULT_TEXT: Record<LinkedThreadTargetResultStatus, string> = {
+  created: "Started",
   queued: "Queued",
-  partial: "Partial",
-  rejected: "Rejected",
+  rejected: "Not started",
   failed: "Failed",
 };
 
+/**
+ * The threads a parallel review started, each with the way to it, as one card
+ * in the reply. A thread whose work is compared has its row there and no other.
+ */
 export function LinkedThreadAggregateView(props: LinkedThreadAggregateViewProps) {
-  const aggregate = props.aggregate;
+  const { aggregate, onOpenThread, runs } = props;
+  const started = aggregate.results.filter((result) => result.status === "created").length;
+  const compared = new Set(runs?.comparison.entries.map((entry) => entry.threadId));
+  const others = aggregate.results.filter(
+    (result) => result.threadId === undefined || !compared.has(String(result.threadId)),
+  );
   return (
-    <section aria-label="Linked-thread aggregate" className="linked-thread-aggregate">
-      <div className="linked-thread-aggregate__header">
-        <span
-          aria-label="Aggregate status"
-          className="linked-thread-aggregate__status"
-          role="status"
-        >
-          {STATUS_LABELS[aggregate.status]}
-        </span>
-        <span className="linked-thread-aggregate__count">
-          {aggregate.results.length} of {aggregate.requestedCount} peer outcomes recorded
+    <section aria-label="Parallel review" className="reply-card">
+      <div className="reply-card__head linked-threads__head">
+        <Users aria-hidden="true" size={16} />
+        <strong className="reply-card__title">Parallel review</strong>
+        <span role="status">
+          {String(started)} of {String(aggregate.requestedCount)} started
         </span>
       </div>
-
-      {aggregate.skillName === undefined ? null : (
-        <p className="linked-thread-aggregate__skill">
-          Skill <strong>{aggregate.skillName}</strong>
-        </p>
+      {others.length === 0 ? null : (
+        <ul aria-label="Its threads" className="reply-card__rows">
+          {others.map((result) => (
+            <li className="reply-card__row" data-status={result.status} key={result.targetIndex}>
+              <span>
+                <LinkedThreadName
+                  label={result.label}
+                  onOpen={onOpenThread}
+                  threadId={result.threadId === undefined ? undefined : String(result.threadId)}
+                />
+                {result.reason === undefined ? null : (
+                  <span className="linked-threads__reason">{result.reason}</span>
+                )}
+              </span>
+              <span className="linked-threads__state">{RESULT_TEXT[result.status]}</span>
+            </li>
+          ))}
+        </ul>
       )}
 
-      <ul aria-label="Per-thread results" className="linked-thread-aggregate__results">
-        {aggregate.results.map((result) => (
-          <li key={result.targetIndex} data-status={result.status}>
-            <div className="linked-thread-aggregate__result-header">
-              {result.threadId === undefined ? (
-                <span>{result.label}</span>
-              ) : (
-                <a aria-label={result.label} href={`/threads/${String(result.threadId)}`}>
-                  {result.label}
-                </a>
-              )}
-              <span>{result.status}</span>
-            </div>
-            {result.reason === undefined ? null : (
-              <p className="linked-thread-aggregate__reason">{result.reason}</p>
-            )}
-            {result.resultRefId === undefined ? null : (
-              <p className="linked-thread-aggregate__ref">Result ref {result.resultRefId}</p>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      {props.runs === undefined ? null : (
+      {runs === undefined || compared.size === 0 ? null : (
         <ParallelRunComparisonPanel
-          busy={props.runs.busy}
-          comparison={props.runs.comparison}
-          {...(props.runs.message === undefined ? {} : { message: props.runs.message })}
-          onBringHome={props.runs.onBringHome}
-          onRefresh={props.runs.onRefresh}
+          busy={runs.busy}
+          comparison={runs.comparison}
+          {...(runs.message === undefined ? {} : { message: runs.message })}
+          onBringHome={runs.onBringHome}
+          onRefresh={runs.onRefresh}
+          {...(onOpenThread === undefined ? {} : { onOpenThread })}
         />
       )}
     </section>

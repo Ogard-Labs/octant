@@ -1,8 +1,7 @@
 /* Settings › Provider catalog. Rows, marks, states, and the setup page reuse
-   the Model endpoints list (`.endpoint-row`, `.endpoint-state`,
-   `.endpoint-detail`), so a driver's state draws the same dot shapes there and
-   here. This sheet only places what the catalog adds: the summary, the fact
-   lists, and the numbered setup steps. */
+   the Model endpoints list (`.endpoint-row`, `.endpoint-detail`). This sheet
+   only places what the catalog adds: the summary, the fact lists, and the
+   numbered setup steps. */
 
 .provider-catalog__intro {
   display: flex;
@@ -30,7 +29,7 @@
   align-items: baseline;
   gap: var(--oct-space-1) var(--oct-space-4);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-catalog__fact > dt {
@@ -67,8 +66,9 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: 50%;
+  background: var(--oct-fill-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -145,5 +145,5 @@
    on the group's inset, so marks and chevrons line up with the row that
    opened them, and divided by its hairline. */
 .provider-catalog-group .endpoint-list > li + li {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }

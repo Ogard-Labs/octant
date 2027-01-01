@@ -3,13 +3,14 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-runtime";
-import { PROVIDER_GLYPH_COLOR_FALLBACKS, PROVIDER_USAGE_COLOR_FALLBACKS } from "@octant/theme";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { EmptyPlace } from "../ui/EmptyPlace";
+import { DotMeter } from "../ui/DotMeter";
 import { ProviderMark } from "../ui/ProviderMark";
 import { providerName } from "./usageWidgetSnapshot";
 import { ListSection } from "../ui/NativeChrome";
@@ -48,7 +49,7 @@ const VIEWS: ReadonlyArray<{ readonly id: UsageView; readonly label: string }> =
 export function UsageScreen() {
   const [view, setView] = useState<UsageView>("limits");
   const [historyRefreshes, setHistoryRefreshes] = useState(0);
-  const { colors, accentStyle } = useTheme();
+  const { colors } = useTheme();
   const { hosts, transportForHost } = useMobileSession();
   const [usage, setUsage] = useState<ReadonlyMap<string, ComputerUsage>>(new Map());
   const [hubSpokes, setHubSpokes] = useState<ReadonlyArray<HubSpokeUsageEntry>>([]);
@@ -151,7 +152,7 @@ export function UsageScreen() {
         },
         views: {
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
           paddingHorizontal: space.md,
           paddingBottom: space.md,
@@ -163,7 +164,7 @@ export function UsageScreen() {
         },
         accountRule: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         accountHeading: { flexDirection: "row", alignItems: "center", gap: space.sm },
         accountName: {
@@ -173,7 +174,8 @@ export function UsageScreen() {
           fontWeight: typography.rowLabel.fontWeight,
         },
         secondary: { color: colors.textSecondary, fontSize: typography.detail.fontSize },
-        windowRow: { gap: 4 },
+        windowRow: { gap: 6 },
+        old: { opacity: 0.5 },
         windowHead: {
           flexDirection: "row",
           flexWrap: "wrap",
@@ -195,23 +197,12 @@ export function UsageScreen() {
           fontSize: typography.rowLabel.fontSize,
           fontWeight: typography.rowLabel.fontWeight,
         },
-        track: {
-          height: 6,
-          borderRadius: radii.pill,
-          overflow: "hidden",
-          backgroundColor: colors.controlHover,
-        },
       }),
     [colors],
   );
 
-  const windowRow = (
-    computerId: string,
-    accountId: string,
-    row: MobileUsageWindowRow,
-    providerColor: string,
-  ) => {
-    // Only a reached limit asks for attention. A near limit keeps its provider's hue.
+  const windowRow = (computerId: string, accountId: string, row: MobileUsageWindowRow) => {
+    // Only a reached limit asks for attention, so only its dots have a colour.
     const labelColor =
       row.level === "spent"
         ? statusInk("held", colors)
@@ -233,19 +224,16 @@ export function UsageScreen() {
           <Text style={[styles.windowName, { color: labelColor }]}>{usageShareLabel(row)}</Text>
         </View>
         <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.track}
+          style={row.old === true ? styles.old : null}
+          testID={`mobile-usage-bar-${computerId}-${accountId}-${row.window}`}
         >
-          <View
-            testID={`mobile-usage-bar-${computerId}-${accountId}-${row.window}`}
-            style={{
-              height: 6,
-              width: `${Math.min(100, Math.max(0, row.usedPercent))}%`,
-              borderRadius: radii.pill,
-              backgroundColor: row.level === "spent" ? statusInk("held", colors) : providerColor,
-              opacity: row.old === true ? 0.5 : 1,
-            }}
+          <DotMeter
+            parts={[
+              {
+                share: Math.min(1, Math.max(0, row.usedPercent / 100)),
+                color: row.level === "spent" ? statusInk("held", colors) : colors.textSecondary,
+              },
+            ]}
           />
         </View>
         {resetLabel === undefined ? null : <Text style={styles.secondary}>{resetLabel}</Text>}
@@ -269,14 +257,8 @@ export function UsageScreen() {
         : provider === NEUTRAL_ACCOUNT_NAME
           ? name
           : `${provider} · ${name}`;
-    const hue =
-      driver === undefined || accentStyle === "mono"
-        ? colors.textSecondary
-        : (PROVIDER_USAGE_COLOR_FALLBACKS[driver] ??
-          PROVIDER_GLYPH_COLOR_FALLBACKS[driver] ??
-          colors.textSecondary);
     const renderWindow = (row: MobileUsageWindowRow) =>
-      windowRow(computerId, account.providerInstanceId, row, hue);
+      windowRow(computerId, account.providerInstanceId, row);
     return (
       <View
         key={account.providerInstanceId}
@@ -338,7 +320,7 @@ export function UsageScreen() {
           <>
             {hosts.length === 0 ? (
               <View testID="mobile-usage-no-computer">
-                <EmptyPlace icon="speedometer-outline" text={MOBILE_COPY.usageNoComputer} />
+                <EmptyPlace text={MOBILE_COPY.usageNoComputer} />
               </View>
             ) : (
               hosts.map((host) => {

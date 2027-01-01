@@ -8,6 +8,7 @@ import {
   composerProviderMentions,
   useComposerAtMenu,
 } from "../composer/useComposerAtMenu";
+import { archivedComposerInput } from "../composer/archivedThreadNotice";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
@@ -183,7 +184,7 @@ export interface FolderlessComposerProps {
   readonly queue?: ReactNode;
   /** The boundary the next message will cross, drawn at the head of the frame. */
   readonly pendingHandoff?: ComposerPendingHandoff;
-  /** The thread's info panel and its button, in the strip above the box. */
+  /** The thread's info panel, and its button in the box's row. */
   readonly info?: ReactNode;
   readonly queueing?: boolean;
   readonly threadBusy?: boolean;
@@ -244,7 +245,7 @@ export interface FolderlessComposerProps {
   readonly threadDropKey?: string;
   /** Compact opt-in multi-model pool control, rendered by the caller. */
   readonly poolControl?: ReactNode;
-  /** A model pool is on, which the strip marks as a changed model option. */
+  /** A model pool is on, which the row marks as a changed model option. */
   readonly poolActive?: boolean;
   /** Model options declared by the selected model, rendered beside the picker. */
   readonly modelOptions?: ReadonlyArray<FolderlessComposerModelOption>;
@@ -261,6 +262,8 @@ export interface FolderlessComposerProps {
    * that passes by itself (an upload) is only the prompt's description.
    */
   readonly sendDisabledStands?: boolean;
+  /** The thread is archived, so its message box takes nothing until Restore. */
+  readonly archived?: boolean;
   /** What the thread has to say in the composer's pill, before sending's own. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
   readonly stopDisabledReason?: string;
@@ -709,6 +712,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           ? suggestionInput.placeholder
           : props.messagePlaceholder
       }
+      {...archivedComposerInput(props.archived === true)}
       ref={messageRef}
       value={props.draft}
     />
@@ -1082,7 +1086,7 @@ const RESEARCH_ROUTINGS: ReadonlyArray<{
 
 /**
  * Web research, in the plus menu: off, or how it searches. While it is on the
- * strip says so, and pressing that mark turns it off.
+ * row says so, and pressing that mark turns it off.
  */
 function FolderlessResearchControl(props: {
   readonly disabled: boolean;

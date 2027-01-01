@@ -1,19 +1,20 @@
-/* What a pill above the composer opens: a head that names the list and says
-   how much of it there is, then its rows on the popover's own ground. */
+/* What a pill over the message box opens: a bar that names the list and says
+   how much of it there is, then its rows, and what can be done with them all on
+   a bar at the foot. The bars' words and the rows' share one edge. */
 .work-pill__popup {
-  width: min(440px, var(--available-width));
   max-height: min(460px, var(--available-height));
-  padding: var(--oct-space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .work-list__head {
   display: flex;
-  align-items: baseline;
+  min-height: 34px;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
   margin: 0;
-  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
+  border-bottom: 1px solid var(--octant-float-rule);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -26,15 +27,16 @@
 .work-list__agents {
   display: grid;
   margin: 0;
-  /* A row's wash reaches 8px outside its words, to the popover's own padding. */
-  padding: 0 var(--oct-space-2);
+  /* A row's wash reaches 8px outside its words, 4px from the drawer's edge. */
+  padding: var(--oct-space-1) var(--oct-space-3);
   list-style: none;
 }
 .work-list__foot,
 .work-list__ask {
-  margin: var(--oct-space-2) var(--oct-space-2) 0;
-  padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-faint);
+  margin: 0;
+  padding: var(--oct-space-1) var(--oct-space-3);
+  border-top: 1px solid var(--octant-panel-foot-line);
+  background: var(--octant-panel-foot);
 }
 .work-list__foot {
   display: flex;
@@ -61,6 +63,7 @@
 .work-list .thread-tasks__list {
   max-height: none;
   margin: 0;
+  padding: var(--oct-space-1);
   gap: 0;
 }
 .work-list .thread-tasks__list > li {

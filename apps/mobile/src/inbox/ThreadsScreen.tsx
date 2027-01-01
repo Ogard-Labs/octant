@@ -7,10 +7,9 @@ import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
 import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
-import { SIDEBAR_FOOT_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenHeader } from "../navigation/ScreenHeader";
-import { SidebarHeader } from "../navigation/SidebarHeader";
+import { SidebarHeader, useSidebarFoot } from "../navigation/SidebarHeader";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useLastContact } from "../hosts/useLastContact";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -211,23 +210,8 @@ export function ThreadsScreen(props: {
     saved === undefined &&
     heldProject === "all" &&
     props.role === "all";
-  // Empty folders and zero counts belong only in the whole list.
+  // Empty folders belong only in the whole list.
   const whole = fullHostRows && inboxHostFilter === "all";
-  // A snooze that runs out moves its thread with no word from the computer.
-  const now = useMinute();
-  const groups = useMemo(
-    () =>
-      arrangeMobileThreads({
-        rows: shown,
-        arrangement,
-        projectName,
-        isScratchProject,
-        folders: threadFolders.current,
-        whole,
-        now,
-      }),
-    [isScratchProject, now, projectName, arrangement, shown, threadFolders, whole],
-  );
   // A computer in the view may have its first matching row on a later page.
   const viewHosts = hosts
     .map((h) => h.hostId)
@@ -246,6 +230,22 @@ export function ThreadsScreen(props: {
     shared.focus.active === "urgent"
       ? 0
       : viewHosts.reduce((count, id) => count + (olderSettledByHost.get(id) ?? 0), 0);
+  // A snooze that runs out moves its thread with no word from the computer.
+  const now = useMinute();
+  const groups = useMemo(
+    () =>
+      arrangeMobileThreads({
+        rows: shown,
+        arrangement,
+        projectName,
+        isScratchProject,
+        folders: threadFolders.current,
+        whole,
+        olderSettled,
+        now,
+      }),
+    [isScratchProject, now, olderSettled, projectName, arrangement, shown, threadFolders, whole],
+  );
   const hasSettledGroup = groups.some((group) => group.id === "settled");
   const listItems = useMemo<ReadonlyArray<ThreadListItem>>(() => {
     const items = flattenThreadGroups(
@@ -459,11 +459,12 @@ export function ThreadsScreen(props: {
   ];
   const narrowed = searching || filtered || props.role !== "all";
 
+  const sidebarFoot = useSidebarFoot();
   const styles = useMemo(
     () =>
       StyleSheet.create({
         content: {
-          paddingBottom: embedded ? SIDEBAR_FOOT_CLEARANCE : NEW_BUTTON_CLEARANCE,
+          paddingBottom: embedded ? sidebarFoot : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
         filters: { flexDirection: "row", alignItems: "center" },
@@ -472,7 +473,7 @@ export function ThreadsScreen(props: {
         views: { marginRight: space.md - VIEWS_GLYPH_ROOM },
         scope: { paddingHorizontal: SIDEBAR_ROW.edge },
       }),
-    [embedded],
+    [embedded, sidebarFoot],
   );
   const selection = useThreadSelection(listItems);
   const openOverview =
@@ -892,7 +893,6 @@ export function ThreadsScreen(props: {
             {nothingShown ? (
               <EmptyPlace
                 actions={transports.length > 0 && narrowed ? waysBack : undefined}
-                icon="chatbubbles-outline"
                 text={
                   transports.length === 0
                     ? MOBILE_COPY.inboxEmpty

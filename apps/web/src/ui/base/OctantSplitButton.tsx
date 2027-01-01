@@ -48,7 +48,7 @@ export function OctantSplitButton(props: OctantSplitButtonProps) {
       onClick={props.onClick}
       size={props.iconAction ? "icon" : "default"}
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       {props.children}
     </OctantButton>
@@ -73,8 +73,8 @@ export function OctantSplitButton(props: OctantSplitButtonProps) {
         selectionMode="action"
         trigger={<ChevronDown aria-hidden="true" size={16} />}
         triggerClassName={cn(
-          octantButtonClassName({ variant: "outline", size: "icon" }),
-          "-ms-px rounded-s-none",
+          octantButtonClassName({ variant: "secondary", size: "icon" }),
+          "ms-px rounded-s-none",
         )}
         triggerLabel={props.menu.triggerLabel}
         value={props.menu.value}

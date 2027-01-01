@@ -7,6 +7,7 @@ import type {
 import type { PullRequestViewedState } from "@octant/contracts/pull-request-guide";
 import { useEffect, useMemo, useState } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { FileGlyph } from "./FileGlyph";
 import "./pull-request-guide.css";
 
 export interface PullRequestViewedFilesProps {
@@ -93,6 +94,7 @@ export default function PullRequestViewedFiles(props: PullRequestViewedFilesProp
                   onChange={(event) => void toggle(file.path, event.currentTarget.checked)}
                 />
               )}
+              <FileGlyph path={file.path} />
               <span className="pr-detail__name">{file.path}</span>
               {/* Plain text, not a badge: a badge here split the shared button chunk and grew first paint. */}
               {state === "changed" ? <span className="pr-guide__changed">Changed</span> : null}

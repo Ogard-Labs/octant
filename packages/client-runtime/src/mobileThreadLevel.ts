@@ -275,6 +275,10 @@ export async function changeMobileDefaultLevel(input: {
       defaultExecutionPolicy: access.executionPolicy,
       defaultPermissionPersistence: subject.settings.defaultPermissionPersistence,
       defaultAutoApprove: access.autoApprove,
+      // The host drops the editor when an update leaves it out.
+      ...(subject.settings.externalEditor === undefined
+        ? {}
+        : { externalEditor: subject.settings.externalEditor }),
     },
     ["settings-updated"],
     DEFAULT_REFUSED,

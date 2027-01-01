@@ -1,13 +1,16 @@
 # Contributing to Octant
 
-Thanks for your interest. Octant is a small, opinionated project; the notes
-below explain how to get a change from idea to merged with the least friction.
+Thanks for your interest. You are welcome to fix bugs, send improvements and
+ask for features. Octant is an opinionated agent development environment, so
+the maintainers reserve the right to decline and close any issue or pull
+request without giving a reason. The notes below explain how to get a change
+from idea to merged with the least friction.
 
 ## Set up
 
-Requirements: an Apple Silicon Mac, Bun (the exact version is pinned by
-`packageManager` in `package.json`), and Node 26 only if you want to run the
-Node SQLite portability smoke.
+Requirements: an Apple Silicon Mac or a Linux x64 or ARM64 computer, Bun (the
+exact version is pinned by `packageManager` in `package.json`), and Node 26 only
+if you want to run the Node SQLite portability smoke.
 
 ```sh
 git clone https://github.com/Ogard-Labs/octant.git
@@ -97,6 +100,9 @@ and rely on required hosted CI for the rest of the integration suite.
 | Web UI                                                                   | Closest component/integration test for changed behavior plus rendered QA at relevant viewport/state boundaries |
 | Desktop/native lifecycle, sandbox, Keychain, terminal, IPC               | Desktop tests plus native-process or packaged-app smoke                                                        |
 | Broad integration, shared infrastructure, or uncertain dependency impact | `bun run verify` in the appropriate test environment                                                           |
+
+A changed look is proven by before and after pictures, never by a test that
+reads a stylesheet as text.
 
 To measure the host portion of switching Code threads, run the following
 with a disposable output directory. Set `OCTANT_SCALE_SMALL=1` to compare
@@ -219,7 +225,9 @@ OCTANT_OLLAMA_TOOLS_OFF_SMOKE=1 bun run --cwd apps/server test:evidence -- src/f
 - Follow the [delivery rules](AGENTS.md#delivery-and-completion). Use a feature
   or fix branch targeting `main`. Reuse the PR for the same outcome and batch
   related fixes before pushing. CI must pass on the exact head being merged.
-- Behavior changes come with tests (see below). Documentation changes to
+- Behavior changes come with tests (see below). A visual change comes with
+  pictures; add a test only for an outcome that can break unseen, such as
+  contrast, focus or cut text. Documentation changes to
   `docs/` or this file are welcome on their own. The VitePress user guide lives
   in [octant-site/docs](https://github.com/Ogard-Labs/octant-site/tree/main/docs).
   Link a companion guide PR in both descriptions when behavior changes need
@@ -255,6 +263,67 @@ not merely because an old document says something different.
 Review the resulting specification and behavior together. Link useful tests or
 rendered evidence in the PR, and distinguish approved design from unfinished
 implementation. See [AGENTS.md](AGENTS.md) for authority and delivery rules.
+
+### What a rule about the look holds
+
+- It says the outcome a person notices, not the form that gives it, in one
+  sentence and one reason.
+- Apart from the [floors](DESIGN.md#floors), it says "at most" and never "at
+  least" about a screen. Only what the person needs in order to allow, trust or
+  not lose something may be demanded.
+- It holds no pixel value, exact word or list of parts, unless the maintainer
+  decided that value, word or list. Numbers live in the tokens.
+- It holds no history. A tradeoff takes at most two sentences, and the rest
+  belongs in the PR.
+- It is new only when the maintainer decides it or three screens need the same
+  answer, and then it replaces an old one.
+
+A fault that is fixed leaves a test or a commit message. It does not leave a rule.
+
+A test holds an outcome, measured on the drawn screen or the computed style. No
+test reads a stylesheet as text, or pins a pixel, a class or a full sentence. The
+exception is a sentence that is a promise: what an agent may do, what is deleted,
+what is sent. A test may read a stylesheet for [what it costs](DESIGN.md#enforcement),
+never for how it looks. What [always stays](DESIGN.md#what-binds) may have a test of
+the wish itself. What is only [decided](DESIGN.md#decided) needs none, and where one
+exists the design round that replaces the wish changes it with the screen.
+
+### Design rounds
+
+A design round is how the app gets a new look: whole screens at a time, drawn
+before they are built.
+
+1. The maintainer names the screens. The scope is the whole set, with what stands
+   beside them.
+2. Each screen has a brief: its question, its main action, and what must be
+   answered at a glance. A brief guides one round and binds nobody after it.
+3. Two or three versions are drawn with the same example data, in dark and light,
+   and shown beside today's. At least one ignores today's layout. A version may
+   replace anything that is decided. It names what it replaces and what is won.
+   What always stays, the floors and what an agent may do hold in every version.
+4. A round may also propose another framework, library or way of drawing, or a
+   rewrite. It says what that costs, what it replaces, and what was measured:
+   speed, size and memory.
+5. Nothing is built before the maintainer has chosen.
+6. The first round also settles the look itself: type, icons, tones, spacing and
+   motion, drawn on the main window. The values in
+   [Foundations](DESIGN.md#foundations) are free in that round. The chosen version
+   is kept as a picture in the repository, the main window in
+   [dark](docs/design/pictures/main-window-dark.webp) and
+   [light](docs/design/pictures/main-window-light.webp), and a later screen is
+   finished when it can stand beside it.
+7. While the chosen version is built, tests of the old form are changed or removed
+   in the round's own PR. A larger size budget needs the maintainer's yes before
+   the work starts. The tests of what always stays, of the floors, and of
+   authority and data always hold.
+8. The PR that lands it holds the new screen, the outcome as a rule, the old form
+   tests removed and the old descriptions deleted. One guide PR covers the round.
+9. The screens are scored before and after by someone who is not told which is
+   which.
+
+A score never drops a remark because a document describes the screen. A remark
+against a principle or a floor is a fault. A remark against what is decided goes
+to the maintainer as a choice, with a picture. The rest is judged on the screen.
 
 ## Coding principles
 
@@ -313,7 +382,6 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
 | `packages/client-runtime` | Authenticated transport, reconnect/replay, and query synchronization                                          |
 | `packages/host-runtime`   | Host identity, paths, ownership, service and artifact lifecycle                                               |
 | `packages/plugin-host`    | Manifests, normalized components, trust types, and pure effective-activation policy                           |
-| `packages/plugin-api`     | Manifest and component schemas and capability-scoped ports for bundled features                               |
 | `packages/theme`          | Semantic theme schema, built-ins, importer, and editor/terminal projections                                   |
 | `packages/cli`            | `octant` server and browser launcher                                                                          |
 | `scripts`                 | Dev loop, packaging, smokes, and repository checks                                                            |
@@ -334,17 +402,19 @@ checks visible.
 ## Releases
 
 GitHub Actions builds three rings. Apple Silicon (`darwin-arm64`) builds use
-Developer ID signing and notarization. Linux x64 ships an unsigned AppImage.
+Developer ID signing and notarization. Linux x64 and ARM64 ship an AppImage that
+is not code-signed, and Preview and Stable also ship a `.deb`. Windows x64 ships
+a signed per-user installer. Every ring also publishes the headless builds.
 In-app updates require a signed feed and a writable, supported installation.
 See [release engineering](docs/design/release-engineering.md) for the platform
 matrix and the feed names accepted by earlier versions.
 
 - **Nightly** — `.github/workflows/release-nightly.yml` (`Release (nightly)`)
   builds `main` on a schedule. The signed feeds under `<base>/preview/` are
-  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json` and
-  `win32-x64.octant-nightly.json`. Older bare filenames stay reserved for
-  earlier installations. After publication the scheduled job checks which
-  older Nightlies can expire. Pin a long-lived download by naming its tag
+  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json`,
+  `linux-arm64.octant-nightly.json` and `win32-x64.octant-nightly.json`. Older
+  bare filenames stay reserved for earlier installations. After publication the
+  scheduled job checks which older Nightlies can expire. Pin a long-lived download by naming its tag
   in release notes. Run `bun scripts/retain-nightlies.ts` to inspect the plan.
   After a failed night, build `main` as it is with
   `gh workflow run 'Release (nightly)'`. Roll a bad Nightly forward with

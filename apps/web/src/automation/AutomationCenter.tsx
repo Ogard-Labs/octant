@@ -1,8 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
+import "../styles/list-reader.css";
 import "../styles/surface-table.css";
 import "../styles/automation.css";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   AutomationEventSourceChoice,
@@ -58,6 +58,7 @@ import {
   runStripSummary,
 } from "@octant/domain/automation-table";
 import { RoutineCalendar } from "./RoutineCalendar";
+import { SuggestionRows } from "./SuggestionRows";
 import { RoutineComposer } from "./RoutineComposer";
 import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 import {
@@ -71,7 +72,7 @@ import {
 } from "@octant/domain/routine-presentation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
-import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
+import { Surface, SurfaceHeader, SurfaceTools } from "../surface/SurfaceHeader";
 import { EmptyCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -113,6 +114,7 @@ import {
   type AutomationCoordinatorOption,
   type AutomationEditorCatalog,
   type AutomationFormatOptions,
+  type AutomationThreadOption,
   type AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
 import { routineMissedRunsApply } from "@octant/domain/routine-schedule-form";
@@ -518,10 +520,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       New automation
                     </>
                   }
-                  // An open form ends in its own bright Save, so this steps back.
-                  triggerClassName={octantButtonClassName({
-                    variant: editor.kind === "closed" ? "default" : "outline",
-                  })}
+                  triggerClassName={octantButtonClassName({ variant: "secondary" })}
                   triggerLabel="New automation"
                   value=""
                 />
@@ -529,25 +528,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
               {workflowsEnabled ? (
                 <OctantToggleGroup<AutomationSection>
                   aria-label="Choose a page"
-                  className="automation-center__sections segmented"
                   onValueChange={(value) => {
                     const next = value[0];
                     if (next !== undefined) setSection(next);
                   }}
                   value={[section]}
                 >
-                  <OctantToggleGroupItem
-                    className="automation-center__section segment"
-                    value="routines"
-                  >
-                    Automations
-                  </OctantToggleGroupItem>
-                  <OctantToggleGroupItem
-                    className="automation-center__section segment"
-                    value="workflows"
-                  >
-                    Workflows
-                  </OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="routines">Automations</OctantToggleGroupItem>
+                  <OctantToggleGroupItem value="workflows">Workflows</OctantToggleGroupItem>
                 </OctantToggleGroup>
               ) : null}
             </>
@@ -555,6 +543,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
           // The title names the page the switch shows: "Automations" over
           // the Workflows page read as the wrong page.
           title={showingWorkflows ? "Workflows" : "Automations"}
+          {...(showingWorkflows || listTotals === undefined || listTotals.automations === 0
+            ? {}
+            : { detail: automationTotalsLine(listTotals) })}
         />
       }
     >
@@ -597,64 +588,52 @@ export function AutomationCenter(props: AutomationCenterProps) {
             />
           )}
           <div
-            className="automation-center__body"
+            className="list-reader automation-center__body"
             data-detail-open={detailOpen && !firstForm ? "true" : "false"}
             data-narrow={props.narrow === true}
           >
             {hideListForNarrow || firstForm ? null : (
-              <div className="automation-center__list-pane">
+              <div className="list-reader__pane automation-center__list-pane">
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
                 !hasActiveFilters ? (
-                  <SurfaceSection label="Suggested automations">
-                    <div className="automation-center__suggestion-grid">
-                      {ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => (
-                        <OctantButton
-                          className="automation-center__suggestion"
-                          key={suggestion.label}
-                          onClick={() => setDescribeRequest(suggestion.request)}
-                          type="button"
-                          variant="bare"
-                        >
-                          <strong>{suggestion.label}</strong>
-                          <span>{suggestion.request}</span>
-                        </OctantButton>
-                      ))}
-                      {/* The last card is the person's own: it opens the same
-                          dialog empty, and fills the grid's last row. Drawn
-                          open, it reads as the blank one. */}
-                      <OctantButton
-                        className="automation-center__suggestion automation-center__suggestion--new"
-                        onClick={() => setDescribeRequest("")}
-                        type="button"
-                        variant="bare"
-                      >
-                        <strong>Write your own</strong>
-                        <span>Say what to do and when, in your own words</span>
-                      </OctantButton>
-                    </div>
-                  </SurfaceSection>
+                  <SuggestionRows
+                    label="Suggested automations"
+                    rows={[
+                      ...ROUTINE_REQUEST_SUGGESTIONS.map((suggestion) => ({
+                        label: suggestion.label,
+                        detail: suggestion.request,
+                        onSelect: () => setDescribeRequest(suggestion.request),
+                      })),
+                      // The last row is the person's own: it opens the same
+                      // dialog empty.
+                      {
+                        label: "Write your own",
+                        detail: "Say what to do and when, in your own words",
+                        onSelect: () => setDescribeRequest(""),
+                      },
+                    ]}
+                  />
                 ) : null}
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
                 !hasActiveFilters &&
                 props.playbooks !== undefined &&
                 coordinators.length > 0 ? (
-                  <SurfaceSection label="Coordinator playbooks">
-                    <AutomationPlaybooksControl
-                      coordinators={coordinators}
-                      onOpen={openPlaybooks}
-                    />
-                  </SurfaceSection>
+                  <PageSection
+                    actions={
+                      <AutomationPlaybooksControl
+                        coordinators={coordinators}
+                        onOpen={openPlaybooks}
+                      />
+                    }
+                    label="Coordinator playbooks"
+                  />
                 ) : null}
                 {controller.list.status === "ready" &&
                 controller.list.items.length === 0 &&
                 !hasActiveFilters ? null : (
-                  <div
-                    aria-label="Automation controls"
-                    className="surface-toolbar surface-toolbar--table"
-                    role="group"
-                  >
+                  <SurfaceTools label="Automation controls">
                     <label className="surface-toolbar__search automation-center__search">
                       <span className="sr-only">Search automations</span>
                       <Search aria-hidden="true" size={16} />
@@ -665,11 +644,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
                         value={controller.search}
                       />
                     </label>
-                    {listTotals === undefined ? null : (
-                      <span className="oct-meta automation-center__totals">
-                        {automationTotalsLine(listTotals)}
-                      </span>
-                    )}
                     {props.playbooks === undefined || coordinators.length === 0 ? null : (
                       <AutomationPlaybooksControl
                         coordinators={coordinators}
@@ -716,27 +690,16 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     </FilterMenu>
                     <OctantToggleGroup<typeof view>
                       aria-label="Choose a view"
-                      className="automation-center__views segmented"
                       onValueChange={(value) => {
                         const next = value[0];
                         if (next !== undefined) setView(next);
                       }}
                       value={[view]}
                     >
-                      <OctantToggleGroupItem
-                        className="automation-center__view segment"
-                        value="list"
-                      >
-                        List
-                      </OctantToggleGroupItem>
-                      <OctantToggleGroupItem
-                        className="automation-center__view segment"
-                        value="calendar"
-                      >
-                        Calendar
-                      </OctantToggleGroupItem>
+                      <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
+                      <OctantToggleGroupItem value="calendar">Calendar</OctantToggleGroupItem>
                     </OctantToggleGroup>
-                  </div>
+                  </SurfaceTools>
                 )}
 
                 {controller.list.status === "ready" &&
@@ -795,7 +758,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
             )}
 
             {editor.kind === "create" ? (
-              <div className="automation-center__detail-pane">
+              <div className="list-reader__pane">
                 <AutomationDefinitionEditor
                   catalog={{ ...props.catalog, eventSources }}
                   {...(editor.requestDraft === undefined
@@ -810,7 +773,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 />
               </div>
             ) : editor.kind === "edit" ? (
-              <div className="automation-center__detail-pane">
+              <div className="list-reader__pane">
                 <AutomationDefinitionEditor
                   catalog={{ ...props.catalog, eventSources }}
                   {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
@@ -826,7 +789,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 />
               </div>
             ) : controller.selectedId === undefined ? null : (
-              <div className="automation-center__detail-pane">
+              <div className="list-reader__pane">
                 <AutomationDetail
                   controller={controller}
                   modelLabel={(model) =>
@@ -853,6 +816,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   coordinators={coordinators}
                   {...(props.playbooks === undefined ? {} : { onOpenPlaybooks: openPlaybooks })}
                   projectNames={projectNames}
+                  threads={props.catalog.threads ?? []}
                 />
               </div>
             )}
@@ -894,9 +858,8 @@ function AutomationPlaybooksControl(props: {
     return (
       <OctantButton
         onClick={(event) => props.onOpen(first, event.currentTarget)}
-        size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         Playbooks
       </OctantButton>
@@ -906,7 +869,7 @@ function AutomationPlaybooksControl(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         ref={menuTriggerRef}
-        render={<OctantButton size="sm" type="button" variant="outline" />}
+        render={<OctantButton type="button" variant="secondary" />}
       >
         Playbooks
       </OctantMenuTrigger>
@@ -1380,12 +1343,16 @@ function AutomationDetail(props: {
     trigger: HTMLElement | null,
   ) => void;
   readonly projectNames: ReadonlyMap<string, string>;
+  /** The threads this window lists, which name the one a wait watches. */
+  readonly threads: ReadonlyArray<AutomationThreadOption>;
   readonly webhookDeliveries?: LoadWebhookDeliveries;
 }) {
   const { controller } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const archiveButtonRef = useRef<HTMLButtonElement>(null);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const detailReady = controller.detail.status === "ready";
 
   useEffect(() => {
@@ -1419,11 +1386,11 @@ function AutomationDetail(props: {
   return (
     <section aria-label="Automation details" className="automation-detail">
       <header className="automation-detail__header">
-        <h3 className="automation-detail__title" ref={headingRef} tabIndex={-1}>
+        <h2 className="oct-subject-title automation-detail__title" ref={headingRef} tabIndex={-1}>
           {automation.displayName}
-        </h3>
+        </h2>
         {props.narrow ? (
-          <OctantButton onClick={props.onBack} type="button" variant="outline">
+          <OctantButton onClick={props.onBack} type="button" variant="secondary">
             Back to list
           </OctantButton>
         ) : (
@@ -1494,6 +1461,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
+            variant="ask"
           >
             Send now
           </OctantButton>
@@ -1512,19 +1480,19 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Run now
           </OctantButton>
         )}
-        <OctantButton onClick={() => props.onEdit(automation)} type="button" variant="outline">
+        <OctantButton onClick={() => props.onEdit(automation)} type="button" variant="secondary">
           Edit
         </OctantButton>
         {playbookTarget === undefined ? null : (
           <OctantButton
             onClick={(event) => props.onOpenPlaybooks?.(playbookTarget, event.currentTarget)}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Playbooks
           </OctantButton>
@@ -1542,7 +1510,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Pause
           </OctantButton>
@@ -1559,7 +1527,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Resume
           </OctantButton>
@@ -1580,7 +1548,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel current run
           </OctantButton>
@@ -1628,8 +1596,12 @@ function AutomationDetail(props: {
         : (() => {
             const wait = controller.detail.finishWait;
             return (
-              <div className="automation-detail__blocked" role="status">
-                <p>{automationFinishWaitSummary(wait, props.format)}</p>
+              <div
+                className="automation-detail__wait"
+                data-missed={wait.state === "missed" ? "true" : undefined}
+                role="status"
+              >
+                <p>{automationFinishWaitSummary(wait, props.format, props.threads)}</p>
                 {wait.state === "missed" || wait.state === "armed" ? (
                   <div className="automation-detail__actions">
                     {wait.state === "missed" ? (
@@ -1647,7 +1619,7 @@ function AutomationDetail(props: {
                           )
                         }
                         type="button"
-                        variant="solid"
+                        variant="secondary"
                       >
                         Run now
                       </OctantButton>
@@ -1675,7 +1647,7 @@ function AutomationDetail(props: {
             );
           })()}
 
-      <PageSection label="Setup">
+      <PageSection label="Setup" level={3}>
         <dl className="automation-detail__facts">
           {/* Its events, or its folder, have a part of their own above. */}
           {automation.trigger.kind === "integration-event" ? null : (
@@ -1748,10 +1720,10 @@ function AutomationDetail(props: {
         </dl>
       </PageSection>
 
-      <OctantCollapsible
-        chevron="end"
-        className="automation-detail__advanced"
-        summary={<span>Advanced</span>}
+      <PageSection
+        fold={{ open: advancedOpen, onOpenChange: setAdvancedOpen }}
+        label="Advanced"
+        level={3}
       >
         <dl className="automation-detail__facts">
           <div>
@@ -1765,17 +1737,20 @@ function AutomationDetail(props: {
             </div>
           ) : null}
         </dl>
-      </OctantCollapsible>
+      </PageSection>
 
-      <OctantCollapsible
-        chevron="end"
-        className="automation-detail__history"
-        onToggle={(event) => {
-          if (event.currentTarget.open && controller.history.status === "collapsed") {
-            void controller.expandHistory();
-          }
+      <PageSection
+        fold={{
+          open: historyOpen,
+          onOpenChange: (open) => {
+            setHistoryOpen(open);
+            if (open && controller.history.status === "collapsed") {
+              void controller.expandHistory();
+            }
+          },
         }}
-        summary={<span>Run history</span>}
+        label="Run history"
+        level={3}
       >
         <AutomationHistoryBody
           automation={automation}
@@ -1788,7 +1763,7 @@ function AutomationDetail(props: {
             : { notificationClient: props.notificationClient })}
           {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
         />
-      </OctantCollapsible>
+      </PageSection>
       <OctantDialogPresence>
         {confirmingArchive ? (
           <OctantConfirmDialog
@@ -1866,11 +1841,15 @@ function AutomationHistoryBody(props: {
   ]);
 
   if (controller.history.status === "collapsed" || controller.history.status === "loading") {
-    return <p role="status">Loading run history…</p>;
+    return (
+      <p className="automation-detail__note" role="status">
+        Loading run history…
+      </p>
+    );
   }
   if (controller.history.status === "unavailable") {
     return (
-      <OctantAlert tone="warning">
+      <OctantAlert layout="row" tone="warning">
         <p>{controller.history.message}</p>
         <OctantButton
           onClick={() => void controller.expandHistory()}
@@ -1883,7 +1862,11 @@ function AutomationHistoryBody(props: {
     );
   }
   if (controller.history.runs.length === 0) {
-    return <p role="status">This automation has not run yet.</p>;
+    return (
+      <p className="automation-detail__note" role="status">
+        This automation has not run yet.
+      </p>
+    );
   }
   return (
     <>
@@ -1896,23 +1879,54 @@ function AutomationHistoryBody(props: {
                 <StatusMark state={AUTOMATION_RUN_PRESENTATION[run.lifecycle]} />
                 {automationRunStatusLabel(run.lifecycle)}
               </span>
-              <span className="automation-history__time">
-                {formatAutomationInstant(run.claimedAt, props.format)}
+              <span className="automation-history__when">
+                <span className="automation-history__time">
+                  {formatAutomationInstant(run.claimedAt, props.format)}
+                </span>
+                <span className="oct-meta">
+                  {run.occurrence.kind === "manual"
+                    ? run.occurrence.retryOfRunId === undefined
+                      ? "Manual run"
+                      : "Retry"
+                    : run.occurrence.kind === "file-arrival"
+                      ? "File arrival"
+                      : "Scheduled run"}
+                </span>
               </span>
-              <span className="automation-history__occurrence">
-                {run.occurrence.kind === "manual"
-                  ? run.occurrence.retryOfRunId === undefined
-                    ? "Manual run"
-                    : "Retry"
-                  : run.occurrence.kind === "file-arrival"
-                    ? "File arrival"
-                    : "Scheduled run"}
+              <span className="automation-history__end">
+                <ThreadLink
+                  automationName={props.automationName}
+                  {...(props.onOpenThread === undefined
+                    ? {}
+                    : { onOpenThread: props.onOpenThread })}
+                  run={run}
+                />
+                {props.automation.lifecycle === "enabled" &&
+                props.automation.targetPolicy === "new-thread" &&
+                ["failed", "interrupted", "cancelled"].includes(run.lifecycle) &&
+                run.definitionSnapshot.definitionRevision ===
+                  props.automation.definitionRevision ? (
+                  <OctantButton
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void controller.execute(
+                        {
+                          kind: "run-now-automation",
+                          automationId: props.automation.id,
+                          expectedVersion: props.automation.version,
+                          retryRunId: run.id,
+                          runNowRequestId: props.generateId(),
+                        } as AutomationClientCommand,
+                        "Retry requested as a new run.",
+                      )
+                    }
+                  >
+                    Retry run
+                  </OctantButton>
+                ) : null}
               </span>
-              <ThreadLink
-                automationName={props.automationName}
-                {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-                run={run}
-              />
               {run.failure === undefined ? null : (
                 <span className="automation-history__failure">{run.failure.message}</span>
               )}
@@ -1932,29 +1946,6 @@ function AutomationHistoryBody(props: {
                   {deliveryOutcomeLabel(delivery)}
                 </span>
               )}
-              {props.automation.lifecycle === "enabled" &&
-              props.automation.targetPolicy === "new-thread" &&
-              ["failed", "interrupted", "cancelled"].includes(run.lifecycle) &&
-              run.definitionSnapshot.definitionRevision === props.automation.definitionRevision ? (
-                <OctantButton
-                  type="button"
-                  variant="secondary"
-                  onClick={() =>
-                    void controller.execute(
-                      {
-                        kind: "run-now-automation",
-                        automationId: props.automation.id,
-                        expectedVersion: props.automation.version,
-                        retryRunId: run.id,
-                        runNowRequestId: props.generateId(),
-                      } as AutomationClientCommand,
-                      "Retry requested as a new run.",
-                    )
-                  }
-                >
-                  Retry run
-                </OctantButton>
-              ) : null}
             </li>
           );
         })}

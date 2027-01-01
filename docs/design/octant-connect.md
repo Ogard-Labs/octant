@@ -1242,7 +1242,7 @@ own clock.
 
 - **First run** offers **Octant Connect** on **Your first thread**, under **Your
   other devices**, in a window on that computer. It stands in view rather than
-  among the folds of Optional setup, because on a second computer it is what
+  on the page of Optional setup, because on a second computer it is what
   brings the others there. Leaving it is the way to skip it. **Set up** opens
   it: it offers [the service choice](#the-address-octant-comes-with), or asks
   for the address where Octant comes with none, then for a sign-in, then shows the code

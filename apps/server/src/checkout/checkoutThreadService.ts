@@ -42,6 +42,7 @@ import {
   type ThreadLinkedIssue,
   type ThreadUsageLimited,
   type ProviderUsageLimit,
+  MAX_CHECKOUT_THREAD_LINKED_PULL_REQUESTS,
   MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS,
 } from "@octant/contracts";
 import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-request-policy";
@@ -389,6 +390,7 @@ import type {
 
 const THREAD_ID_IN_USE_MESSAGE = "That thread ID is already in use.";
 const GITLAB_UNLINK_REFUSAL = "Unlinking a GitLab merge request is not available in Octant yet.";
+const GITLAB_LINK_REFUSAL = "Linking a GitLab merge request is not available in Octant yet.";
 const GITLAB_DONE_WHEN_REFUSAL = "A done-when condition cannot wait on a GitLab merge request yet.";
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
@@ -1158,6 +1160,8 @@ export interface CheckoutThreadServiceOptions {
    * navigation row would call a parked turn executing.
    */
   readonly turnAwaiting?: (threadId: string) => "approval" | "user-input" | undefined;
+  /** Whether archiving the thread withdraws everything that turn asks. */
+  readonly turnAsksEndOnArchive?: (threadId: string) => boolean;
   /**
    * What a coordinator's worker waits on after it escalated a request, and
    * since when. Its turn may have ended, so without this the worker would
@@ -1431,6 +1435,22 @@ export interface CheckoutThreadServiceOptions {
    */
   readonly projectForge?: (projectId: ProjectId) => Promise<"gitlab" | undefined>;
   /**
+   * Why a person cannot link this pull request to a thread of the Project, in
+   * a sentence for them, or nothing when they can. Only the Project's own
+   * repository is read, so one elsewhere would be linked and never listed.
+   */
+  readonly pullRequestLinkRefusal?: (
+    authenticatedWindowId: WindowId,
+    target: {
+      readonly projectId: ProjectId;
+      readonly repositoryOwner: string;
+      readonly repositoryName: string;
+      readonly number: number;
+    },
+  ) => Promise<string | undefined>;
+  /** A person linked or unlinked a pull request: the lists show it at the next read. */
+  readonly onPullRequestLinksChanged?: () => void;
+  /**
    * The issues each thread's tool calls wrote to, from its journal, and
    * whether Linear is connected on this host (read locally, never from
    * Linear). Absent, no row carries touched issues.
@@ -1620,28 +1640,54 @@ function withoutCheckSnooze(thread: ThreadWithCheckout): ThreadWithCheckout {
   return rest;
 }
 
+interface NamedPullRequest {
+  readonly owner: string;
+  readonly repository: string;
+  readonly number: number;
+}
+
+function withoutPullRequest<Entry extends NamedPullRequest>(
+  entries: ReadonlyArray<Entry> | undefined,
+  named: NamedPullRequest,
+): ReadonlyArray<Entry> {
+  return (entries ?? []).filter(
+    (entry) =>
+      entry.number !== named.number ||
+      entry.owner.toLowerCase() !== named.owner.toLowerCase() ||
+      entry.repository.toLowerCase() !== named.repository.toLowerCase(),
+  );
+}
+
 /**
- * The thread's unlinked pull requests with this one added, or its time
- * renewed: one entry per pull request, the newest kept within the bound.
+ * The thread with one pull request linked or unlinked by a person: each list
+ * holds one entry per pull request, the newest kept within the bound, and the
+ * act takes the pull request off the other list.
  */
-function withUnlinkedPullRequest(
-  current: ThreadWithCheckout["unlinkedPullRequests"],
-  command: { readonly owner: string; readonly repository: string; readonly number: number },
-  unlinkedAt: UtcTimestamp,
-): NonNullable<ThreadWithCheckout["unlinkedPullRequests"]> {
-  const same = (entry: NonNullable<ThreadWithCheckout["unlinkedPullRequests"]>[number]) =>
-    entry.number === command.number &&
-    entry.owner.toLowerCase() === command.owner.toLowerCase() &&
-    entry.repository.toLowerCase() === command.repository.toLowerCase();
-  return [
-    ...(current ?? []).filter((entry) => !same(entry)),
-    {
-      owner: command.owner,
-      repository: command.repository,
-      number: command.number,
-      unlinkedAt,
-    },
+function withPullRequestLink(
+  current: ThreadWithCheckout,
+  command: NamedPullRequest,
+  change: "link" | "unlink",
+  at: UtcTimestamp,
+): ThreadWithCheckout {
+  const { linkedPullRequests, unlinkedPullRequests, ...thread } = current;
+  const named = {
+    owner: command.owner,
+    repository: command.repository,
+    number: command.number,
+  };
+  const linked = [
+    ...withoutPullRequest(linkedPullRequests, named),
+    ...(change === "link" ? [{ ...named, linkedAt: at }] : []),
+  ].slice(-MAX_CHECKOUT_THREAD_LINKED_PULL_REQUESTS);
+  const unlinked = [
+    ...withoutPullRequest(unlinkedPullRequests, named),
+    ...(change === "unlink" ? [{ ...named, unlinkedAt: at }] : []),
   ].slice(-MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS);
+  return {
+    ...thread,
+    ...(linked.length === 0 ? {} : { linkedPullRequests: linked }),
+    ...(unlinked.length === 0 ? {} : { unlinkedPullRequests: unlinked }),
+  };
 }
 
 const CODE_MOVE_REFUSALS = {
@@ -1793,6 +1839,7 @@ type ThreadEdit = CommandOf<
   | typeof THREAD_COMMAND.checkout.changeProvider
   | typeof THREAD_COMMAND.checkout.changeDocumentDelivery
   | typeof THREAD_COMMAND.checkout.changeBrowserProfile
+  | typeof THREAD_COMMAND.checkout.linkPullRequest
   | typeof THREAD_COMMAND.checkout.unlinkPullRequest
   | typeof THREAD_COMMAND.checkout.markDone
   | typeof THREAD_COMMAND.checkout.setAutoSettle
@@ -1929,6 +1976,8 @@ export class CheckoutThreadService {
   readonly #waitForThreadChange: CheckoutThreadServiceOptions["waitForThreadChange"];
   readonly #pullRequests: CheckoutThreadNavigationPullRequestSource | undefined;
   readonly #projectForge: CheckoutThreadServiceOptions["projectForge"];
+  readonly #pullRequestLinkRefusal: CheckoutThreadServiceOptions["pullRequestLinkRefusal"];
+  readonly #onPullRequestLinksChanged: CheckoutThreadServiceOptions["onPullRequestLinksChanged"];
   readonly #touchedIssues: CheckoutThreadNavigationTouchedIssueSource | undefined;
   readonly #linkedIssues: CodeLinkedIssuesPort | undefined;
   readonly #rewoundTurnIds: CheckoutThreadServiceOptions["rewoundTurnIds"];
@@ -1954,6 +2003,7 @@ export class CheckoutThreadService {
     | undefined;
   readonly #awaitsHarnessApproval: ((threadId: string) => boolean) | undefined;
   readonly #turnAwaiting: CheckoutThreadServiceOptions["turnAwaiting"];
+  readonly #turnAsksEndOnArchive: CheckoutThreadServiceOptions["turnAsksEndOnArchive"];
   readonly #workerRequestWait: CheckoutThreadServiceOptions["workerRequestWait"];
   readonly #issueContext?: GithubIssueContextPort;
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
@@ -2042,6 +2092,8 @@ export class CheckoutThreadService {
     this.#waitForThreadChange = options.waitForThreadChange;
     this.#pullRequests = options.pullRequests;
     this.#projectForge = options.projectForge;
+    this.#pullRequestLinkRefusal = options.pullRequestLinkRefusal;
+    this.#onPullRequestLinksChanged = options.onPullRequestLinksChanged;
     this.#touchedIssues = options.touchedIssues;
     this.#linkedIssues = options.linkedIssues;
     this.#rewoundTurnIds = options.rewoundTurnIds;
@@ -2053,6 +2105,7 @@ export class CheckoutThreadService {
     this.#withNavigationSummaries = options.withNavigationSummaries ?? ((read) => read(new Set()));
     this.#awaitsHarnessApproval = options.awaitsHarnessApproval;
     this.#turnAwaiting = options.turnAwaiting;
+    this.#turnAsksEndOnArchive = options.turnAsksEndOnArchive;
     this.#workerRequestWait = options.workerRequestWait;
     this.#projectReportPage = options.projectReportPage;
     this.#projectReportActivity = options.projectReportActivity;
@@ -2883,7 +2936,13 @@ export class CheckoutThreadService {
     // after a restart took the turn: the approval stays until it is resumed.
     const parkedOn =
       this.#awaitsHarnessApproval?.(String(threadId)) === true ? ("approval" as const) : asked;
-    if (parkedOn !== undefined) return { executing: false, awaitingKind: parkedOn };
+    if (parkedOn !== undefined)
+      return {
+        executing: false,
+        awaitingKind: parkedOn,
+        askEndsOnArchive:
+          asked === undefined || this.#turnAsksEndOnArchive?.(String(threadId)) === true,
+      };
     // A worker still at work after it asked is working; its request waits in
     // Needs you either way. Once it stops, the request is what it waits on.
     const awaitingKind =
@@ -2956,8 +3015,13 @@ export class CheckoutThreadService {
     const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
     const rows = threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
-      const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
-        this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
+      const {
+        executing,
+        awaitingKind,
+        askEndsOnArchive,
+        runningTerminalCount,
+        runningSubagentCount,
+      } = this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
       const checkout = checkoutsById.get(String(thread.checkoutId));
       const checkoutChip = checkoutThreadNavigationCheckoutChip(checkout);
       // The board's three for clients that know only `pullRequestSummaries`,
@@ -3003,6 +3067,7 @@ export class CheckoutThreadService {
       if (parked) {
         row.awaitingInput = true;
         row.awaitingKind = awaitingKind;
+        if (askEndsOnArchive === true) row.askEndsOnArchive = true;
       }
       if (checkoutChip !== undefined) row.checkoutChip = checkoutChip;
       if (hasPullRequests) {
@@ -4342,12 +4407,15 @@ export class CheckoutThreadService {
         return await this.#changeIssueLinks(linkedThread, command, actor);
       }
       if (
-        command.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
+        (command.kind === THREAD_COMMAND.checkout.linkPullRequest ||
+          command.kind === THREAD_COMMAND.checkout.unlinkPullRequest) &&
         (isRoutineHostScope(authenticatedWindowId) || actor?.kind === "system")
       ) {
         throw this.#failure(
           "unauthorized",
-          "Only a person can unlink a pull request from a thread.",
+          command.kind === THREAD_COMMAND.checkout.linkPullRequest
+            ? "Only a person can link a pull request to a thread."
+            : "Only a person can unlink a pull request from a thread.",
         );
       }
       if (
@@ -4538,6 +4606,15 @@ export class CheckoutThreadService {
           "Could not confirm pending checks on this head. Refresh the request and try again.",
         );
     }
+    if (command.kind === THREAD_COMMAND.checkout.linkPullRequest) {
+      const refusal = await this.#pullRequestLinkRefusal?.(authenticatedWindowId, {
+        projectId: current.projectId,
+        repositoryOwner: command.owner,
+        repositoryName: command.repository,
+        number: command.number,
+      });
+      if (refusal !== undefined) throw this.#failure("invalid", refusal);
+    }
     const updatedAt = decodeTimestamp(this.#clock());
     if (command.kind === THREAD_COMMAND.checkout.changeWorkingDirectory) {
       if (
@@ -4705,6 +4782,12 @@ export class CheckoutThreadService {
         );
     } else persist();
     if (checkWait) executionContext?.checkWaits?.follow(checkWait);
+    if (
+      command.kind === THREAD_COMMAND.checkout.linkPullRequest ||
+      command.kind === THREAD_COMMAND.checkout.unlinkPullRequest
+    ) {
+      this.#onPullRequestLinksChanged?.();
+    }
     if (command.kind === THREAD_COMMAND.checkout.changeWorkingDirectory) {
       await this.#onWorkingDirectoryChanged({
         mode: THREAD_ROUTE.checkout,
@@ -4910,15 +4993,10 @@ export class CheckoutThreadService {
         return { ...revision, documentDelivery: command.documentDelivery };
       case THREAD_COMMAND.checkout.changeBrowserProfile:
         return { ...revision, browserTaskProfile: command.browserTaskProfile };
+      case THREAD_COMMAND.checkout.linkPullRequest:
+        return withPullRequestLink(revision, command, "link", updatedAt);
       case THREAD_COMMAND.checkout.unlinkPullRequest:
-        return {
-          ...revision,
-          unlinkedPullRequests: withUnlinkedPullRequest(
-            current.unlinkedPullRequests,
-            command,
-            updatedAt,
-          ),
-        };
+        return withPullRequestLink(revision, command, "unlink", updatedAt);
       case THREAD_COMMAND.checkout.markDone: {
         const completionReceiptId = selectCompletionReceiptId(
           this.#readLatestFinishedReceipt?.(String(current.id)),
@@ -10268,7 +10346,7 @@ export class CheckoutThreadService {
 
   /**
    * Why a command that names a pull request is refused on a GitLab Project.
-   * An unlink would record a GitHub identity for a GitLab link, and no
+   * A link or an unlink would record a GitHub identity for a GitLab one, and no
    * done-when check reads GitLab. Refuse both before recording a GitHub target.
    */
   async #gitlabPullRequestRefusal(
@@ -10276,12 +10354,14 @@ export class CheckoutThreadService {
     command: CheckoutThreadCommand,
   ): Promise<string | undefined> {
     const reason =
-      command.kind === THREAD_COMMAND.checkout.unlinkPullRequest
-        ? GITLAB_UNLINK_REFUSAL
-        : command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen &&
-            command.doneWhen?.items.some((item) => item.kind !== "thread-done") === true
-          ? GITLAB_DONE_WHEN_REFUSAL
-          : undefined;
+      command.kind === THREAD_COMMAND.checkout.linkPullRequest
+        ? GITLAB_LINK_REFUSAL
+        : command.kind === THREAD_COMMAND.checkout.unlinkPullRequest
+          ? GITLAB_UNLINK_REFUSAL
+          : command.kind === THREAD_COMMAND.checkout.setCoordinatorDoneWhen &&
+              command.doneWhen?.items.some((item) => item.kind !== "thread-done") === true
+            ? GITLAB_DONE_WHEN_REFUSAL
+            : undefined;
     if (reason === undefined || this.#projectForge === undefined) return undefined;
     const forge = await this.#projectForge(thread.projectId).catch(() => undefined);
     return forge === "gitlab" ? reason : undefined;

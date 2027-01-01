@@ -2,6 +2,7 @@ import type { LocalServerClient } from "@octant/client-runtime";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { LocalServerListener, RemoteServerGrantSource } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
+import { localServerName } from "@octant/domain/local-server-name";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocalServersController } from "../environment/useLocalServersController";
 import {
@@ -181,7 +182,7 @@ export function PairedComputerThreadServers(props: {
         <>
           <ul className="local-servers__list">
             {listeners.map((listener) => {
-              const name = `${listener.framework ?? listener.processName} on port ${String(listener.port)}`;
+              const name = `${localServerName(listener)} on port ${String(listener.port)}`;
               const working = busy === String(listener.listenerId);
               const forwardingRow = busy === `forward:${String(listener.listenerId)}`;
               const reason = refusal(listener);

@@ -72,6 +72,15 @@ const agentsRow = () => screen.getByRole("button", { name: /^Agents: / });
 const agentsList = () => screen.queryByRole("dialog", { name: "Agents' model" });
 const findAgentsList = () => screen.findByRole("dialog", { name: "Agents' model" });
 
+/** Enter chooses the row that has the focus, which follows each key a frame later. */
+async function chooseLast(user: ReturnType<typeof userEvent.setup>) {
+  const items = await screen.findAllByRole("menuitemradio");
+  await waitFor(() => expect(items).toContain(document.activeElement));
+  await user.keyboard("{End}");
+  await waitFor(() => expect(items.at(-1)).toHaveFocus());
+  await user.keyboard("{Enter}");
+}
+
 /** The open menu's choices, each with the line under it. */
 async function expectChoices(expected: ReadonlyArray<readonly [name: string, line: string]>) {
   const items = await screen.findAllByRole("menuitemradio");
@@ -113,16 +122,16 @@ describe("the Agents row of a thread's model picker", () => {
     expect(agentsRow()).toBeVisible();
   });
 
-  it("gives a model with no settings of its own a footer holding this row alone", async () => {
+  it("is the settings' one row beside a model with none of its own", async () => {
     const user = userEvent.setup();
     render(<Picker settings={switchOn} />);
     await openPicker(user);
-    const footer = screen.getByRole("group", { name: "Model settings" });
-    expect(within(footer).getAllByRole("button")).toEqual([agentsRow()]);
+    const settings = screen.getByRole("group", { name: "Model settings" });
+    expect(within(settings).getAllByRole("button")).toEqual([agentsRow()]);
     expect(agentsRow()).toHaveTextContent("AgentsUse Settings (the thread's model)");
   });
 
-  it("stands above the model's own settings, and leaves the composer's row reading the model and its level", async () => {
+  it("ends the model's own settings, and leaves the composer's button reading the model and its level", async () => {
     const user = userEvent.setup();
     render(
       <Picker
@@ -139,16 +148,15 @@ describe("the Agents row of a thread's model picker", () => {
     );
     const readsModelAndLevel = () => {
       const model = screen.getByRole("button", { name: "Provider and model" });
-      expect(model.textContent).toBe("Model One");
-      expect(screen.getByRole("button", { name: "Reasoning: High" })).toBeVisible();
+      expect(model.textContent).toBe("Model One High");
     };
     readsModelAndLevel();
     await openPicker(user);
-    const footer = screen.getByRole("group", { name: "Model settings" });
-    const follows = (later: HTMLElement) =>
-      (agentsRow().compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(within(footer).getByRole("group", { name: "Effort" }))).toBe(true);
-    expect(follows(within(footer).getByRole("button", { name: "Verbosity: Low" }))).toBe(true);
+    const settings = screen.getByRole("group", { name: "Model settings" });
+    const precedes = (earlier: HTMLElement) =>
+      (agentsRow().compareDocumentPosition(earlier) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+    expect(precedes(within(settings).getByRole("group", { name: "Effort" }))).toBe(true);
+    expect(precedes(within(settings).getByRole("button", { name: "Verbosity: Low" }))).toBe(true);
     readsModelAndLevel();
   });
 
@@ -221,7 +229,7 @@ describe("the Agents row of a thread's model picker", () => {
     expect(screen.getByRole("listbox", { name: "Models" })).toBeVisible();
   });
 
-  it("opens the list titled Agents' model from Choose a model…, saves the chosen model and its reasoning level, and returns to the footer", async () => {
+  it("opens the list titled Agents' model from Choose a model…, saves the chosen model and then its level beside it, and returns to the settings", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const onSelect = vi.fn();
@@ -254,20 +262,21 @@ describe("the Agents row of a thread's model picker", () => {
     });
     // Choosing the agents' model never changes the thread's own.
     expect(onSelect).not.toHaveBeenCalled();
-    await waitFor(() => expect(agentsRow()).toHaveAccessibleName("Agents: Model Two · Default"));
-    expect(agentsList()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
-
-    // Its reasoning level is set in the list's own footer.
-    await user.click(agentsRow());
-    await user.click(await screen.findByRole("menuitemradio", { name: "Choose a model…" }));
-    expect(await screen.findByRole("option", { name: "Model Two" })).toHaveAttribute(
-      "aria-selected",
+    // The list stays: the chosen model's levels stand beside it.
+    expect(agentsList()).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Model Two" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    const settings = screen.getByRole("group", { name: "Agents' model settings" });
+    const levels = await within(settings).findByRole("group", { name: "Effort" });
+    expect(within(levels).getByRole("button", { name: "Default" })).toHaveAttribute(
+      "aria-pressed",
       "true",
     );
-    const footer = screen.getByRole("group", { name: "Agents' model settings" });
-    await user.click(within(footer).getByRole("button", { name: "Reasoning: Default" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    await user.click(within(levels).getByRole("button", { name: "High" }));
     expect(onChange).toHaveBeenLastCalledWith({
       kind: "model",
       providerInstanceId: providerA,
@@ -276,11 +285,19 @@ describe("the Agents row of a thread's model picker", () => {
     });
     await user.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => expect(agentsRow()).toHaveAccessibleName("Agents: Model Two · High"));
+    expect(agentsList()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
 
     // A model with no levels is named alone.
     await user.click(agentsRow());
     await user.click(await screen.findByRole("menuitemradio", { name: "Choose a model…" }));
     await user.click(await screen.findByRole("option", { name: "Model One" }));
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Agents' model settings" })).toHaveTextContent(
+        "No settings for this model.",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => expect(agentsRow()).toHaveAccessibleName("Agents: Model One"));
     expect(onChange).toHaveBeenLastCalledWith({
       kind: "model",
@@ -310,9 +327,8 @@ describe("the Agents row of a thread's model picker", () => {
 
     agentsRow().focus();
     await user.keyboard("{Enter}");
-    const items = await screen.findAllByRole("menuitemradio");
-    expect(items.length).toBe(4);
-    await user.keyboard("{End}{Enter}");
+    expect(await screen.findAllByRole("menuitemradio")).toHaveLength(4);
+    await chooseLast(user);
     expect(await findAgentsList()).toBeVisible();
     // Focus lands in the search field, so typing filters the list.
     await waitFor(() =>
@@ -329,8 +345,7 @@ describe("the Agents row of a thread's model picker", () => {
     // Back by keyboard returns the same way. The list takes focus as it
     // opens, so Back is reached once focus has landed.
     await user.keyboard("{Enter}");
-    await screen.findAllByRole("menuitemradio");
-    await user.keyboard("{End}{Enter}");
+    await chooseLast(user);
     const back = await screen.findByRole("button", { name: "Back" });
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search models" })).toHaveFocus(),
@@ -340,10 +355,9 @@ describe("the Agents row of a thread's model picker", () => {
     await waitFor(() => expect(agentsList()).toBeNull());
     await waitFor(() => expect(agentsRow()).toHaveFocus());
 
-    // The arrows walk the list and Enter chooses, then focus returns to the row.
+    // The arrows walk the list and Enter chooses; Escape then returns to the row.
     await user.keyboard("{Enter}");
-    await screen.findAllByRole("menuitemradio");
-    await user.keyboard("{End}{Enter}");
+    await chooseLast(user);
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search models" })).toHaveFocus(),
     );
@@ -353,6 +367,8 @@ describe("the Agents row of a thread's model picker", () => {
       providerInstanceId: providerA,
       modelId: modelTwo,
     });
+    expect(screen.getByRole("option", { name: "Model Two" })).toHaveFocus();
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(agentsRow()).toHaveFocus());
 
     // With the list left, Escape closes the picker as before.
@@ -360,7 +376,7 @@ describe("the Agents row of a thread's model picker", () => {
     await waitFor(() => expect(screen.queryByRole("listbox", { name: "Models" })).toBeNull());
   });
 
-  it("starts on the footer again when the picker is opened after being closed in the list", async () => {
+  it("starts on the thread's own models again when the picker is opened after being closed in the list", async () => {
     const user = userEvent.setup();
     render(<Picker settings={switchOn} />);
     await openPicker(user);

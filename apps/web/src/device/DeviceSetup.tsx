@@ -2,7 +2,6 @@ import { Check, CircleDashed, CircleX, RefreshCw } from "../ui/icons";
 import { InfoTip } from "../shell/PaneBar";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
-import type { IconComponent } from "../ui/icons";
 import { DeviceCard } from "./DeviceCard";
 import type { DeviceSetupCheck } from "./deviceModel";
 
@@ -12,7 +11,6 @@ import type { DeviceSetupCheck } from "./deviceModel";
  */
 export function DeviceSetup(props: {
   readonly title: string;
-  readonly icon?: IconComponent;
   readonly checks: ReadonlyArray<DeviceSetupCheck>;
   readonly note?: string;
   readonly checking: boolean;
@@ -27,7 +25,7 @@ export function DeviceSetup(props: {
             disabled={props.checking}
             onClick={props.onCheckAgain}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {/* The same Check again as every tool's state: the retry glyph, then the words. */}
             <RefreshCw aria-hidden="true" size={16} />
@@ -40,7 +38,6 @@ export function DeviceSetup(props: {
           text={props.note ?? `Octant checks these on ${computer}. Nothing is installed for you.`}
         />
       }
-      {...(props.icon === undefined ? {} : { icon: props.icon })}
       title={props.title}
     >
       <ul className="device-checks">

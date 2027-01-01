@@ -57,7 +57,7 @@
   display: grid;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .extensions-settings__body:has(
@@ -65,10 +65,6 @@
 ) {
   gap: 0;
   padding-top: 0;
-}
-
-.extensions-settings__body > .connectors > .connectors__row:first-child {
-  border-top: 0;
 }
 
 .extensions-settings__cards {
@@ -79,25 +75,17 @@
   list-style: none;
 }
 
-/* A row reads icon, name over source, then state and actions, all on one
-   centre line. The shared card recipe top-aligned the actions against a
-   single text line and let the icon span the description too, so the state
-   word, the buttons, and the icon each sat at a different height. */
+/* A skill is a Settings row: its mark, its name with where it comes from
+   beside it, its sentence under them, and its answers at the end, the mark and
+   the answers centred on the words. */
 .extensions-settings__cards .extcard {
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 2px var(--oct-space-3);
-  padding: 12px 0;
-  border-bottom: 1px solid var(--oct-border-soft);
-}
-
-/* A plugin a person is looking at before it is installed is a review, so it
-   keeps a box of its own. */
-.extensions-settings div.extcard {
-  background: var(--oct-surface);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
+  align-content: center;
+  gap: 0 var(--oct-space-3);
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) 0;
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .extensions-settings__cards .extcard:last-child {
@@ -111,21 +99,49 @@
   color: var(--oct-meta);
 }
 
-.extensions-settings__cards .extcard > .extcard-name {
+/* Where the source does not fit beside the name it goes under it. */
+.extensions-settings__cards .extcard-head {
+  display: flex;
+  flex-wrap: wrap;
   grid-column: 2;
   grid-row: 1;
+  align-items: baseline;
+  gap: 0 var(--oct-space-2);
+  min-width: 0;
+}
+
+/* A skill with no sentence is one line, in the middle of its row. */
+.extensions-settings__cards .extcard:not(:has(> .extcard-desc)) > .extcard-head {
+  grid-row: 1 / span 2;
+}
+
+.extensions-settings__cards .extcard-name {
+  max-width: 100%;
   overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.extensions-settings__cards .extcard > .extcard-src {
+/* "User skill" is a label, not an identifier, so it takes the interface face;
+   the qualified id in Details keeps the monospace. */
+.extensions-settings__cards .extcard-src {
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+}
+
+.extensions-settings__cards .extcard-desc {
   grid-column: 2;
   grid-row: 2;
-  /* "User skill" is a label, not an identifier, so it takes the interface
-     face; the qualified id in Details keeps the monospace. */
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+  text-wrap: pretty;
 }
 
 .extensions-settings__cards .extcard > .extcard-right {
@@ -314,7 +330,7 @@
   line-height: 1.45;
 }
 
-/* Expanded details are facts over hairlines, not a grey well inside the row. */
+/* Expanded details are plain rows of facts, not a grey well inside the row. */
 .extensions-settings__technical-details {
   grid-column: 2 / -1;
   display: grid;
@@ -390,10 +406,9 @@
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
 }
 
 .extensions-settings__instruction-review pre {
@@ -408,13 +423,9 @@
   overflow-wrap: anywhere;
 }
 
-/* The row's second line carries a problem when there is one, in the warning
-   ink, so the list needs no separate status column. */
-.extensions-settings__cards .extcard[data-unavailable="true"] > .extcard-src {
-  color: var(--oct-meta);
-}
-
-.extensions-settings__cards .extcard[data-unavailable="true"] > .extcard-name {
+/* What is in a skill's way stands after where it comes from, so the list needs
+   no column for it, and its name is quieter. */
+.extensions-settings__cards .extcard[data-unavailable="true"] .extcard-name {
   color: var(--oct-muted);
 }
 
@@ -469,7 +480,7 @@
 
 .mcp-server-row + .mcp-server-row,
 .mcp-servers__list + .mcp-servers__left-out {
-  background: linear-gradient(var(--oct-hairline), var(--oct-hairline))
+  background: linear-gradient(var(--oct-part-line), var(--oct-part-line))
     var(--oct-settings-row-inset) 0 / calc(100% - 2 * var(--oct-settings-row-inset)) 1px no-repeat;
 }
 
@@ -477,7 +488,7 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-4);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-settings-row-inset);
+  padding: var(--oct-settings-row-pad) var(--oct-settings-row-inset);
 }
 
 .mcp-server-row__text {
@@ -585,80 +596,23 @@
   gap: var(--oct-space-2);
 }
 
-/* Claude and Codex: an account's name and its program fit in the field, and
-   the note about the account keeps the section's 12px from the rows over it. */
+/* Claude and Codex: an account's name and its program fit in the field. */
 .settings-view .provider-tooling__account,
 .remote-shell .provider-tooling__account {
   width: calc(1.6 * var(--oct-settings-control, 180px));
   max-width: 100%;
 }
 
-.provider-tooling__reach {
-  margin-top: var(--oct-space-3);
+/* The review of a command, where the form it came from stood. */
+.settings-card-section--open > .endpoint-flow__form.provider-tooling__review {
+  padding: var(--oct-space-4) var(--oct-settings-row-inset);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The Installed / Connectors toggle drops under the title when
    both do not fit: at 390px "Connectors" beside it ran 9px past the column. */
 .extensions-settings__section > .settings-section-head {
   flex-wrap: wrap;
-}
-
-/* Connectors: a category heading, then one row per hosted service. */
-.connectors__category {
-  margin: var(--oct-space-4) 0 var(--oct-space-1);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-/* The rows and their text take the column's width rather than their
-   content's: an open key form otherwise held its row at the field's natural
-   width and the Settings column scrolled sideways at 390px. */
-.connectors {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.connectors__row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.connectors__row[data-hidden="true"] {
-  opacity: 0.6;
-}
-
-.connectors__text {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  flex: 1;
-  gap: var(--oct-space-1);
-  min-width: 0;
-}
-
-.connectors__name {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-regular);
-}
-
-.connectors__detail {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  overflow-wrap: anywhere;
-}
-
-/* The global reset strips link styling, so a guide link inside the row's prose read as more prose. */
-.connectors__detail a {
-  color: var(--oct-fg);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 /* A server's connection word, and for one that is not working, why. The
@@ -675,24 +629,6 @@
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
-}
-
-.connectors__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  white-space: nowrap;
-}
-
-.connectors__key {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-}
-
-.connectors__key > input {
-  min-width: 0;
 }
 
 /* Use in a Project: one 3-way override control per Project. */
@@ -733,7 +669,7 @@
   padding-inline: var(--oct-space-2);
 }
 
-/* Settings > Permissions > Network limits: rows over hairlines like every
+/* Settings > Permissions > Network limits: plain rows like every
    Settings list: the list's name with Save at its end, one row per trusted
    place or refused host, and an add row whose fields end the row. The page's
    own sheet (system-settings.css) sets them on the group's edges. */
@@ -762,7 +698,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .safe-networks__places > :first-child,
@@ -838,7 +774,7 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Settings > Servers: one row per registered server over hairlines, and the
+/* Settings > Servers: one row per registered server, and the
    add form as a stacked column. */
 .shield-servers {
   display: grid;
@@ -880,7 +816,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2) var(--oct-space-3);
   padding: var(--oct-space-2) 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .shield-servers__list > :first-child {
@@ -944,8 +880,9 @@
 .shield-servers__public-key {
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
@@ -973,11 +910,11 @@
   column-gap: 24px;
   max-width: none;
   min-height: 44px;
-  padding-block: var(--oct-settings-row-pad, 12px);
+  padding-block: var(--oct-settings-row-pad);
 }
 
 .shield-servers__form > .host-settings__field + .host-settings__field {
-  background: linear-gradient(var(--oct-hairline), var(--oct-hairline)) 0 0 / 100% 1px no-repeat;
+  background: linear-gradient(var(--oct-part-line), var(--oct-part-line)) 0 0 / 100% 1px no-repeat;
 }
 
 .shield-servers__form > .host-settings__field > label {
@@ -1055,7 +992,6 @@
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--oct-space-2) var(--oct-space-3);
   margin: 0;
-  font-size: var(--oct-text-sm);
 }
 
 .member-install__facts dt {
@@ -1091,8 +1027,8 @@
 .member-install__command {
   min-width: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
-  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
@@ -1104,7 +1040,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--oct-text-sm);
 }
 
 .member-install__steps li {

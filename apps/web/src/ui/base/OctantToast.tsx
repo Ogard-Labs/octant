@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "../icons";
+import { X } from "../icons";
+import { OctantToneIcon } from "./OctantAlert";
 import { OctantButton, OctantIconButton } from "./OctantButton";
 
 export interface OctantToastAction {
@@ -83,14 +84,6 @@ export function OctantToast({
           onPointerEnter: () => setPointerOn(true),
           onPointerLeave: () => setPointerOn(false),
         };
-  const Icon =
-    tone === "success"
-      ? CircleCheck
-      : tone === "warning"
-        ? CircleAlert
-        : tone === "danger"
-          ? TriangleAlert
-          : Info;
   // One action stands at the end of the title's line, before Dismiss, as one
   // 24px button, so it keeps its place whatever the words' length and the
   // words keep the notice's width under it. Inline after the words, Undo read
@@ -118,7 +111,7 @@ export function OctantToast({
       role={tone === "danger" ? "alert" : "status"}
       {...hold}
     >
-      <Icon aria-hidden="true" className="toast__icon" size={16} />
+      <OctantToneIcon className="toast__icon" tone={tone} />
       <div className="toast__content">
         <strong className="toast-title">{title}</strong>
         <p>{detail}</p>

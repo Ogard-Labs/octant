@@ -28,6 +28,7 @@ import { factLine } from "../surface/factLine";
 import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
 
 /** Finished threads shown before Show all, so a long list stays below what asks something. */
 const FINISHED_ROWS = 25;
@@ -201,6 +202,13 @@ function FinishedRow(props: {
     });
   const row = (
     <OctantButton className="page-row__open" onClick={open} type="button" variant="bare">
+      <StatusMark
+        state={
+          isFinishedEntry(props.entry)
+            ? THREAD_STATUS_PRESENTATION.unread
+            : THREAD_STATUS_PRESENTATION.failed
+        }
+      />
       <span className="page-row__title">
         {card.title}
         {outcome.length === 0 ? null : <span className="oct-meta">{factLine(outcome)}</span>}

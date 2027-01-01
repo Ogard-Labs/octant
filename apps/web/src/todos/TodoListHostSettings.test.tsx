@@ -72,6 +72,8 @@ describe("Settings › Data & storage › To-dos", () => {
   it("holds the list here while this computer keeps to-dos", () => {
     page(false);
     expect(screen.getByRole("combobox", { name: "Keep the list on" })).toBeDisabled();
-    expect(screen.getByText(/already keeps to-dos, so the list stays here/)).toBeVisible();
+    expect(
+      screen.getByText(/keeps your to-dos, notes and prompts, and they cannot be moved yet/),
+    ).toBeVisible();
   });
 });

@@ -79,7 +79,7 @@ it.each(["low", "high"] as const)(
       "Where to rename: Code, Docs",
     ]);
     expect(answers.getByText("Yes, until 3.0")).toBeVisible();
-    expect(screen.queryByText(/2 tool calls/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/other tool/)).not.toBeInTheDocument();
   },
 );
 
@@ -239,6 +239,7 @@ describe("TurnActivityRows", () => {
     );
     const call = screen.getByRole("button", { name: "bash, needs you: permission" });
     expect(call.closest("details")).toHaveAttribute("data-state", "waiting");
+    expect(within(call).getByText("Waiting for you")).toBeVisible();
     expect(container.querySelector(".octant-spinner")).toBeNull();
     expect(container.querySelector(".turn-activity__duration")).toBeNull();
   });
@@ -271,6 +272,38 @@ describe("TurnActivityRows", () => {
     fireEvent.click(screen.getByRole("button", { name: "bash, stopped" }));
     expect(within(row).getByText("You stopped this before it finished.")).toBeInTheDocument();
     expect(row).not.toHaveTextContent("App-managed");
+  });
+  it("reads a denied call as denied, shut and unmarked, with the reason inside", () => {
+    const { container } = render(
+      <TurnActivityRows
+        activity={{
+          rows: [
+            {
+              kind: "tool",
+              id: "denied",
+              toolName: "bash",
+              argument: "bun run build",
+              state: "failed",
+              summary: "Denied, so it did not run. Reason: Ask Sam first.",
+              durationMs: 30_000,
+            },
+          ],
+          reasoning: "",
+        }}
+        running={false}
+        settled
+      />,
+    );
+    const row = container.querySelector<HTMLDetailsElement>('details[data-state="denied"]')!;
+    expect(row.open).toBe(false);
+    // It never ran, so the time spent on the question is not its time.
+    expect(row.querySelector(".turn-activity__duration")).toHaveTextContent(/^Denied$/);
+    expect(row.querySelector(".turn-activity__status svg")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^bash.*, denied$/ }));
+    expect(
+      within(row).getByText("Denied, so it did not run. Reason: Ask Sam first."),
+    ).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/failed/i);
   });
   it("follows a stopped call's timing with the word stopped", () => {
     render(
@@ -559,9 +592,9 @@ describe("TurnActivityRows", () => {
     };
     render(<TurnActivityRows activity={settled} running={false} settled />);
 
-    const fold = disclosure("2 tool calls: 1 command, 1 edit");
+    const fold = disclosure("Ran 1 command, edited 1 file");
     expect(fold.open).toBe(false);
-    expect(screen.getByRole("button", { name: "2 tool calls: 1 command, 1 edit" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Ran 1 command, edited 1 file" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -569,7 +602,7 @@ describe("TurnActivityRows", () => {
     expect(screen.getByText("Check the failing suite first.")).not.toBeVisible();
   });
 
-  it("summarizes adjacent successes by count and filename without folding through a failure", async () => {
+  it("says what adjacent successes did and to which files, without folding through a failure", async () => {
     const user = userEvent.setup();
     render(
       <TurnActivityRows
@@ -605,16 +638,16 @@ describe("TurnActivityRows", () => {
         }}
       />,
     );
-    const first = screen.getByRole("button", { name: /2 tool calls/ });
+    const first = screen.getByRole("button", { name: "Read 1 file, edited 1" });
     const failure = screen.getByRole("button", { name: "Read, failed" });
-    const last = screen.getByRole("button", { name: "1 tool call: 1 read" });
-    expect(first).toHaveTextContent("2 tool calls");
+    const last = screen.getByRole("button", { name: "Read 1 file" });
+    expect(first).toHaveTextContent("Read 1 file, edited 1page.ts");
     expect(first).toHaveAccessibleDescription("page.ts");
     expect(first.compareDocumentPosition(failure) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(failure.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("File unavailable")).toBeVisible();
     expect(last).toHaveAccessibleDescription("button.ts");
-    await user.click(screen.getByRole("button", { name: /2 tool calls/ }));
+    await user.click(first);
     await user.click(screen.getByRole("button", { name: "Edit, done" }));
     expect(screen.getByText("Updated the page")).toBeVisible();
     expect(last).toHaveAttribute("aria-expanded", "false");
@@ -633,10 +666,9 @@ describe("TurnActivityRows", () => {
     expect(screen.getByText("Check the failing suite first.")).toBeVisible();
     rerender(<TurnActivityRows activity={activity} running={false} settled />);
     expect(screen.getByText("Check the failing suite first.")).toBeVisible();
-    expect(disclosure("1 tool call: 1 command").open).toBe(false);
-    // Calls of one kind are counted once.
-    expect(screen.getByRole("button", { name: "1 tool call: 1 command" })).toHaveTextContent(
-      /^1 tool call$/,
+    expect(disclosure("Ran 1 command").open).toBe(false);
+    expect(screen.getByRole("button", { name: "Ran 1 command" })).toHaveTextContent(
+      /^Ran 1 command$/,
     );
   });
 
@@ -667,7 +699,7 @@ describe("TurnActivityRows", () => {
     );
 
     expect(screen.getByRole("button", { name: "Apply the edit, waiting" })).toBeVisible();
-    const fold = disclosure("1 tool call: 1 read");
+    const fold = disclosure("Read 1 file");
     expect(fold.open).toBe(false);
     expect(screen.getByText("ok")).not.toBeVisible();
   });
@@ -675,7 +707,7 @@ describe("TurnActivityRows", () => {
   it("leaves a live turn unfolded even when marked settled", () => {
     render(<TurnActivityRows activity={mixed} running settled />);
 
-    expect(screen.queryByRole("button", { name: /tool call/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ran/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bash, done" })).toBeVisible();
   });
 
@@ -696,7 +728,7 @@ describe("TurnActivityRows", () => {
       </>,
     );
 
-    const folds = screen.getAllByRole("button", { name: /^1 tool call/ });
+    const folds = screen.getAllByRole("button", { name: /^(Read 1 file|Ran 1 command)$/ });
     await user.click(folds[0]!);
     expect(folds[0]!.closest("details")).toHaveProperty("open", true);
     expect(folds[1]!.closest("details")).toHaveProperty("open", false);
@@ -816,7 +848,7 @@ describe("the Reply detail level", () => {
       },
     ],
   };
-  const fold = "2 tool calls: 1 command, 1 edit";
+  const fold = "Ran 1 command, edited 1 file";
 
   function atLevel(level: ReplyDetailLevel, node: ReactNode) {
     return <ReplyDetailContext.Provider value={level}>{node}</ReplyDetailContext.Provider>;
@@ -1178,7 +1210,8 @@ describe("a run of reads and searches", () => {
         settled
       />,
     );
-    expect(screen.getByRole("button", { name: /4 tool calls/ })).toHaveAccessibleDescription(
+    // A read whose words name no file still counts as one.
+    expect(screen.getByRole("button", { name: "Read 4 files" })).toHaveAccessibleDescription(
       "Risks.md, Launch plan.md +1",
     );
   });
@@ -1186,7 +1219,7 @@ describe("a run of reads and searches", () => {
   it("counts what the settled turn did in the fold's summary", () => {
     render(<TurnActivityRows activity={looks} running={false} settled />);
     expect(
-      screen.getByRole("button", { name: "4 tool calls: 2 reads, 1 search, 1 edit" }),
+      screen.getByRole("button", { name: "Read 2 files, searched 1 time, edited 1 file" }),
     ).toBeVisible();
   });
 });
@@ -1300,7 +1333,7 @@ describe("activity row marks and names", () => {
       />,
     );
     expect(container.querySelector(".turn-activity__duration")).toBeEmptyDOMElement();
-    await userEvent.click(screen.getByRole("button", { name: "1 tool call: 1 read" }));
+    await userEvent.click(screen.getByRole("button", { name: "Read 1 file" }));
     await userEvent.click(screen.getByRole("button", { name: "Read, done" }));
     expect(container).not.toHaveTextContent("Tool completed.");
     expect(screen.getByText("Nothing more was recorded for this call.")).toBeVisible();
@@ -1374,20 +1407,7 @@ describe("the tool list", () => {
     ],
   };
 
-  it("names what ran by kind in the folded group's accessible name and shows marks with counts", () => {
-    render(
-      <TurnActivityRows
-        activity={{ ...ran, rows: ran.rows.slice(0, 4) }}
-        running={false}
-        settled
-      />,
-    );
-    const group = screen.getByRole("button", { name: "4 tool calls: 3 commands, 1 read" });
-    expect(group.querySelectorAll(".turn-activity__kind-count")).toHaveLength(2);
-    expect(group).toHaveTextContent("3");
-  });
-
-  it("shows at most four kinds in the group and says how many more there were", () => {
+  it("says in one sentence what a folded group did, in the order the work began", () => {
     render(
       <TurnActivityRows
         activity={{ ...ran, rows: ran.rows.filter((row) => row.id !== "e") }}
@@ -1395,12 +1415,33 @@ describe("the tool list", () => {
         settled
       />,
     );
-    const group = screen.getByRole("button", { name: /^7 tool calls: 3 commands/ });
-    const counts = group.querySelectorAll(".turn-activity__kind-count");
-    expect(counts).toHaveLength(5);
-    expect(counts[4]).toHaveTextContent("+1");
+    const group = screen.getByRole("button", {
+      name: "Ran 3 commands, read 1 file, searched 1 time, made 1 web request, made 1 connector call",
+    });
+    // The whole sentence is what is drawn too; a narrow row cuts its end.
+    expect(group.querySelector(".turn-activity__name")).toHaveTextContent(/^Ran 3 commands,/);
+    expect(group.querySelector(".turn-activity__name")).toHaveTextContent(/1 connector call$/);
+    expect(group.querySelector(".turn-activity__files")).toHaveTextContent("main.ts");
   });
-
+  it("counts a file a folded group read and changed once for each", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: ["Read", "Read", "Edit", "Edit"].map((toolName, index) => ({
+            kind: "tool",
+            id: String(index),
+            toolName,
+            state: "completed",
+            argument: index === 3 ? "src/app/other.ts" : "src/app/main.ts",
+          })),
+        }}
+        running={false}
+        settled
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Read 1 file, edited 2" })).toBeVisible();
+  });
   it("gives each call one row with its first line and its duration, and keeps its mark reserved", () => {
     const { container } = render(<TurnActivityRows activity={ran} running />);
     const row = container.querySelector('details[data-kind="tool"]') as HTMLElement;
@@ -1875,9 +1916,9 @@ describe("a reply written around its calls", () => {
     );
     expect(order()).toEqual([
       "I will look.",
-      "2 tool calls: 2 commands",
+      "Ran 2 commands",
       "Found it.",
-      "1 tool call: 1 command",
+      "Ran 1 command",
       "Done.",
     ]);
   });
@@ -2017,10 +2058,10 @@ describe("a reply written around its calls", () => {
     );
     expect(order()).toEqual([
       "I will look.",
-      "1 tool call: 1 artifact call",
+      "Worked on an artifact",
       "Artifact card",
       "Found it.",
-      "1 tool call: 1 command",
+      "Ran 1 command",
       "Done.",
     ]);
   });

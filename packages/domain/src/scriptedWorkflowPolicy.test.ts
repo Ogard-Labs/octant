@@ -172,6 +172,10 @@ describe("scripted workflow policy", () => {
     });
     expect(checkScriptedWorkflowNewCall(run, call("check-2"), 200)).toEqual({ status: "allowed" });
     expect(checkScriptedWorkflowNewCall(run, call("-bad"), 200).status).toBe("refused");
+    expect(checkScriptedWorkflowNewCall(run, call("Read the files"), 200)).toMatchObject({
+      status: "refused",
+      message: expect.stringMatching(/^Step name "Read the files" is not allowed\. .*no spaces/),
+    });
     expect(checkScriptedWorkflowNewCall(run, call("check-2"), 1)).toEqual({ status: "limit" });
   });
 

@@ -152,7 +152,7 @@ describe("a connector call's app in the thread", () => {
     render(
       <TurnActivityRows activity={settled} connectorApps={turn(run)} running={false} settled />,
     );
-    const fold = screen.getByRole("button", { name: /^2 tool calls/ });
+    const fold = screen.getByRole("button", { name: /connector call/ });
     expect(fold).toHaveAttribute("aria-expanded", "false");
     // The tool row stays in the page, so find-in-page still reaches its text.
     expect(screen.getByText("Forecast for Oslo.")).toBeInTheDocument();

@@ -1,12 +1,31 @@
+/* Delivery: destinations, the plan a person approves, and what was delivered,
+   as rows on the panel's own ground, parted by room. */
 .ship-panel {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  font-size: var(--oct-text-detail);
 }
 
-.ship-panel__title {
+.ship-panel p {
   margin: 0;
-  font-size: var(--oct-text-sm);
+}
+
+.ship-panel
+  > :is(
+    .ship-panel__empty,
+    .ship-panel__notice,
+    .ship-panel__plan,
+    .ship-panel__build,
+    .ship-panel__receipt,
+    .ship-panel__form,
+    .ship-panel__history
+  ) {
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+}
+
+.ship-panel__title,
+.ship-panel__target-name {
+  color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -16,15 +35,11 @@
 .ship-panel__meta-line,
 .ship-panel__target-where,
 .ship-panel__target-state {
-  margin: 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
 }
 
 .ship-panel__targets {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -33,27 +48,26 @@
 .ship-panel__target {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.4rem;
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
 }
 
 .ship-panel__target-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.ship-panel__target-name {
-  font-size: var(--oct-text-sm);
+  gap: var(--oct-space-2);
 }
 
 .ship-panel__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--oct-space-2);
+  padding-top: var(--oct-space-1);
+}
+
+.ship-panel__actions:empty {
+  display: none;
 }
 
 .ship-panel__plan,
@@ -63,21 +77,40 @@
 .ship-panel__history {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  padding: 0.4rem;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
+  gap: var(--oct-space-2);
 }
 
-.ship-panel__plan-line {
-  margin: 0;
-  font-size: var(--oct-text-sm);
+/* Its rows already keep the panel's inset. */
+.ship-panel__history .ship-panel__target {
+  padding: 0;
+  border: 0;
 }
 
-.ship-panel__plan-digest {
-  margin: 0;
+/* The full names behind the short line, for a person who checks them. */
+.ship-panel__details-summary {
+  min-height: 24px;
   color: var(--oct-meta);
+}
+
+.ship-panel__facts {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: 0;
+}
+
+.ship-panel__details .ship-panel__facts {
+  padding-block: var(--oct-space-1);
+  padding-inline-start: var(--oct-space-6);
+}
+
+.ship-panel__facts dt {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.ship-panel__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
-  overflow-wrap: anywhere;
 }

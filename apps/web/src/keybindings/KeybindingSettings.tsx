@@ -467,7 +467,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                           setRecording(recording === row.id ? undefined : row.id);
                         }}
                         size="sm"
-                        variant={recording === row.id ? "outline" : "ghost"}
+                        variant={recording === row.id ? "secondary" : "ghost"}
                       >
                         {recording === row.id ? (
                           "Press the keys, Delete to clear or Esc to cancel"

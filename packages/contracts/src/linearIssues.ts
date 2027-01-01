@@ -129,12 +129,18 @@ export const LinearIssueComment = Schema.Struct({
 });
 export type LinearIssueComment = typeof LinearIssueComment.Type;
 
+/** Linear's own four priorities; an issue with none has no value. */
+export const LinearIssuePriority = Schema.Literals(["urgent", "high", "medium", "low"]);
+export type LinearIssuePriority = typeof LinearIssuePriority.Type;
+
 export const LinearIssueDetail = Schema.Struct({
   id: LinearNodeId,
   identifier: LinearIssueIdentifier,
   title: safeText(256),
   state: LinearIssueState,
   assignee: Schema.optional(safeText(128)),
+  /** Absent where the issue has none, and from a host that predates it. */
+  priority: Schema.optional(LinearIssuePriority),
   teamId: Schema.optional(LinearNodeId),
   teamKey: Schema.optional(safeText(16)),
   projectId: Schema.optional(LinearNodeId),

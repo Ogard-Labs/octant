@@ -3,7 +3,7 @@
 .agent-hierarchy {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-6);
+  gap: var(--oct-space-4);
 }
 
 /* With nothing to list and no session under it, the panel is its pane's one
@@ -87,10 +87,10 @@
 .agent-run-graph__card {
   position: absolute;
   display: flex;
-  border: 1px solid var(--oct-border);
+  border: 1px solid transparent;
   border-inline-start-width: 2px;
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
 }
 
 /* The edge colour repeats the state; the icon and the word beside it carry it
@@ -234,7 +234,7 @@
   display: grid;
   gap: var(--oct-space-1);
   padding-bottom: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .agent-run-detail__title {
@@ -292,8 +292,9 @@
   display: grid;
   gap: var(--oct-space-1);
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .agent-run-detail__brief p {
@@ -333,7 +334,7 @@
   align-items: flex-start;
   gap: var(--oct-space-2);
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .agent-run-detail__steer {
@@ -506,9 +507,8 @@
   min-width: 0;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-fill-4);
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   overflow-wrap: anywhere;
@@ -594,6 +594,11 @@
   min-width: 0;
 }
 
+/* The way to the asker starts on the line's own edge where it wraps. */
+.child-requests__asker > button {
+  padding-inline: 0;
+}
+
 /* Over a question card the lines start where the card's words do. */
 .child-requests > :is(.child-requests__asker, .oct-meta) {
   padding-inline: var(--oct-space-4);
@@ -633,8 +638,9 @@
 .agent-hierarchy__compare-member {
   display: flex;
   min-width: 0;
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
 }
 
 /* One control per member; the recipe's fixed height would clip its facts. */

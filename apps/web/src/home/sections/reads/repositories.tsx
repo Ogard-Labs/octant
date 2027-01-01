@@ -67,7 +67,7 @@ export function useYourRepositoriesReading(
           onClick={() => onClone(row)}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Clone
         </OctantButton>

@@ -9505,6 +9505,7 @@ describe("FolderlessThreadService", () => {
       executing: false,
       awaitingInput: true,
       awaitingKind: "approval",
+      askEndsOnArchive: true,
     });
   });
 

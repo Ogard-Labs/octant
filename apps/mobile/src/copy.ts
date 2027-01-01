@@ -277,6 +277,7 @@ export const MOBILE_COPY = {
   toolStatusDone: t("Done"),
   toolStatusFailed: t("Failed"),
   toolStatusStopped: t("Stopped"),
+  toolStatusDenied: t("Denied"),
   threadViewReturn: t("Conversation"),
   searchMessages: t("In threads"),
   searchToolOutput: t("Tool output"),
@@ -839,9 +840,7 @@ export const MOBILE_COPY = {
   accentSectionTitle: t("Accent"),
   accentColour: t("Color"),
   accentMono: t("Mono"),
-  accentHelp: t(
-    "Color highlights links, active tabs, and work in progress. Mono uses neutral tones.",
-  ),
+  accentHelp: t("Color highlights links and active tabs. Mono uses neutral tones."),
   accentIncreasedContrastHelp: t(
     "Mono stays active while Increase Contrast is enabled on this device.",
   ),
@@ -862,6 +861,7 @@ export const MOBILE_COPY = {
   backgroundPictureSoftGlow: t("Soft glow"),
   backgroundPictureSoftGraphite: t("Graphite"),
   backgroundPictureSoftSunset: t("Sunset"),
+  backgroundPictureSignal: t("Signal"),
   backgroundPictureAtmosphere: t("Atmosphere"),
   backgroundPictureCustom: t("Your photo"),
   backgroundPicturePlain: t("Plain"),

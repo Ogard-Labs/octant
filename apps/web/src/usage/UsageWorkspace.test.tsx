@@ -639,13 +639,13 @@ describe("UsageWorkspace", () => {
     const section = await screen.findByRole("region", { name: "Cache efficiency" });
     expect(
       within(section).getByRole("meter", { name: "Project pull requests hit rate" }),
-    ).toHaveValue(0.8);
+    ).toHaveValue(80);
     expect(
       within(section).getByRole("meter", { name: "Project pull requests miss rate" }),
-    ).toHaveValue(1 - 0.8);
+    ).toHaveValue(20);
     expect(within(section).getByText("20%")).toBeVisible();
     expect(within(section).getByRole("meter", { name: "Cache traffic read share" })).toHaveValue(
-      0.75,
+      75,
     );
   });
 

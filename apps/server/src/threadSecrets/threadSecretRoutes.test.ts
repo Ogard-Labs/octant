@@ -309,7 +309,7 @@ describe("a thread secret's card on a phone", () => {
     expect(h.answeredElsewhere).not.toHaveBeenCalled();
     const answered = await h.fromDevice(h.answer());
     expect(await answered?.text()).toBe('{"status":"accepted"}');
-    expect(h.answeredElsewhere).toHaveBeenCalledWith(THREAD);
+    expect(h.answeredElsewhere).toHaveBeenCalledWith(THREAD, "host-person");
     expect(await h.asked).toMatchObject({ status: "saved" });
     expect(records).toContainEqual(
       expect.objectContaining({

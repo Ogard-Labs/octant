@@ -38,6 +38,39 @@ export interface CheckoutProjectLinkedThreadFact {
   }>;
 }
 
+type ThreadPullRequestRecord = NonNullable<
+  CheckoutProjectLinkedThreadFact["pullRequestNumbers"]
+>[number];
+
+/**
+ * The thread's records with each pull request a person linked by hand beside
+ * them. A link counts as a read made when the person linked it: it lists the
+ * pull request, an older unlink gives way to it and a newer one holds over it,
+ * and it is never the thread working on that pull request.
+ */
+export function withHandLinkedPullRequests(
+  records: ReadonlyArray<ThreadPullRequestRecord>,
+  linked:
+    | ReadonlyArray<{
+        readonly owner: string;
+        readonly repository: string;
+        readonly number: number;
+        readonly linkedAt: string;
+      }>
+    | undefined,
+): ReadonlyArray<ThreadPullRequestRecord> {
+  if (linked === undefined || linked.length === 0) return records;
+  return [
+    ...records,
+    ...linked.map((entry) => ({
+      number: entry.number,
+      observedAt: entry.linkedAt,
+      repository: { owner: entry.owner, name: entry.repository },
+      viewedOnly: true as const,
+    })),
+  ];
+}
+
 /** Whether two repository names are one repository. */
 export type SameCodeProjectRepository = (
   left: CodeProjectPullRequestRepositoryIdentity,

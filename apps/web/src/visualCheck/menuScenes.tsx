@@ -1,3 +1,4 @@
+import { createRef } from "react";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { CommandPaletteDialog } from "../palette/CommandPaletteDialog";
@@ -10,13 +11,18 @@ import {
   ComposerContextMeterGate,
   ComposerContextMeterProvider,
 } from "../context/composerContextMeterScope";
+import { ContextInspector } from "../context/ContextInspector";
+import { contextFixture } from "../context/contextFixtures";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
 import { RailAccount } from "../shell/SidebarProfile";
 import { SidebarRail } from "../shell/SidebarRail";
 import { ThreadNotesProvider, type ThreadNotesServices } from "../threadNotes/ThreadNotes";
 import { ThreadStatsProvider } from "../threadStats/threadStatsScope";
+import { SavedNotesContext } from "../todos/savedNotes";
 import { TurnActionMenu } from "../transcript/TurnActionMenu";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import "../ui/base/octant-form-dialog.css";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { Archive, Bookmark, Globe, Info, Layers, ListChecks } from "../ui/icons";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
@@ -28,6 +34,7 @@ import {
   SIDEBAR_THREADS,
   STOREFRONT,
 } from "./fixtures";
+import { SAVED_NOTES } from "./savedNotesFixture";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -38,6 +45,7 @@ import { drawn } from "./surfaceScenes";
 
 const noop = (): void => undefined;
 const nowhere = { current: null };
+const inspectorFocus = createRef<HTMLButtonElement>();
 
 function AccountMenuScene() {
   return (
@@ -68,27 +76,30 @@ function AccountMenuScene() {
 
 function MessageMenuScene() {
   return (
-    <section aria-label="Thread conversation" className="checkout-workspace">
-      <div className="checkout-workspace__conversation transcript-scroll">
-        <div className="checkout-workspace__transcript thread-column">
-          <TurnActionMenu
-            actions={[
-              { label: "Fork from here", value: "fork" },
-              { label: "Rewind to here…", value: "rewind" },
-              { label: "Mark as checkpoint…", value: "checkpoint-mark" },
-              { label: "Review changes since this message", value: "review-since" },
-              { label: "Restore files to this point…", value: "restore-files" },
-              { label: "Copy message", value: "copy-references", startsGroup: true },
-            ]}
-            onAction={noop}
-          >
-            <article aria-label="Assistant message" className="turn-agent">
-              The composer keeps focus after you send now.
-            </article>
-          </TurnActionMenu>
+    <SavedNotesContext value={SAVED_NOTES}>
+      <section aria-label="Thread conversation" className="checkout-workspace">
+        <div className="checkout-workspace__conversation transcript-scroll">
+          <div className="checkout-workspace__transcript thread-column">
+            <TurnActionMenu
+              actions={[
+                { label: "Fork from here", value: "fork" },
+                { label: "Rewind to here…", value: "rewind" },
+                { label: "Mark as checkpoint…", value: "checkpoint-mark" },
+                { label: "Review changes since this message", value: "review-since" },
+                { label: "Restore files to this point…", value: "restore-files" },
+                { label: "Copy message", value: "copy-references", startsGroup: true },
+              ]}
+              onAction={noop}
+              words={{ kind: "prompt", text: "Keep the focus in the composer after I send." }}
+            >
+              <article aria-label="Assistant message" className="turn-agent">
+                The composer keeps focus after you send now.
+              </article>
+            </TurnActionMenu>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </SavedNotesContext>
   );
 }
 
@@ -319,5 +330,29 @@ export const MENU_RENDERERS = [
       </OctantConfirmDialog>
     ),
     settled: drawn(".octant-confirmation"),
+  },
+  {
+    id: "dialog-context-inspector",
+    render: () => (
+      <OctantDialog
+        className="octant-form-dialog context-inspector-dialog"
+        initialFocus={inspectorFocus}
+        label="Context inspector"
+        labelledBy="context-inspector-title"
+        onClose={noop}
+        open
+      >
+        <ContextInspector
+          busy={false}
+          initialFocus={inspectorFocus}
+          onClose={noop}
+          onRebuild={noop}
+          onSetExcluded={noop}
+          onSetPinned={noop}
+          snapshot={contextFixture({ health: "watch" })}
+        />
+      </OctantDialog>
+    ),
+    settled: drawn(".context-inspector"),
   },
 ];

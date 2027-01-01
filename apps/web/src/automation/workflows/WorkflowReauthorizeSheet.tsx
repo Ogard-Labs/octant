@@ -255,7 +255,7 @@ export function WorkflowReauthorizeSheet(props: WorkflowReauthorizeSheetProps) {
     <WorkflowSheetFrame
       foot={
         <>
-          <OctantButton onClick={props.onClose} ref={closeButton} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} ref={closeButton} type="button" variant="secondary">
             Close
           </OctantButton>
           <OctantButton disabled={!canReauthorize} onClick={() => void reauthorize()} type="button">

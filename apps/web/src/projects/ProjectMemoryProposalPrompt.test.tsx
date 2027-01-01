@@ -67,8 +67,8 @@ describe("ProjectMemoryProposalPrompt", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
-      ["Save to memory", "solid"],
+      ["Decline", "secondary"],
+      ["Save to memory", "ask"],
     ]);
     expect(fake.decideMemoryProposal).not.toHaveBeenCalled();
 

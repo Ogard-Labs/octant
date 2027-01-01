@@ -66,7 +66,7 @@ export function PersonalMoveControls({
         Octant lost contact. Check the move before shutting down.
         <OctantButton
           size="sm"
-          variant="outline"
+          variant="secondary"
           disabled={busy}
           onClick={() => void run({ kind: "inspect" })}
         >
@@ -206,7 +206,7 @@ export function PersonalMoveControls({
           {link() === undefined ? null : (
             <OctantButton
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 const url = link();
                 if (url) openExternalUrl(getInjectedHostBridge(), url);

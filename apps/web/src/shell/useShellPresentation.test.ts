@@ -161,50 +161,48 @@ describe("capability-bearing background fetches", () => {
   });
 });
 
-describe("saying why Transparency is off", () => {
+describe("saying why Glass is off", () => {
   it("names the reason for every refusal the desktop app can give, and for a browser", () => {
     const mac = { platform: "MacIntel" };
     const win = { platform: "Win32" };
     const linux = { platform: "Linux x86_64" };
 
     expect(glassOffNote("reduced-transparency", true, mac)).toBe(
-      "Transparency is off because macOS Reduce transparency is on.",
+      "Glass is off because macOS Reduce transparency is on.",
     );
     expect(glassOffNote("increased-contrast", true, mac)).toBe(
-      "Transparency is off because macOS Increase contrast is on.",
+      "Glass is off because macOS Increase contrast is on.",
     );
     expect(glassOffNote("thermal-pressure", true, mac)).toMatch(
-      /^Transparency is off because this Mac is/,
+      /^Glass is off because this Mac is/,
     );
 
     expect(glassOffNote("reduced-transparency", true, win)).toBe(
-      "Transparency is off because Windows transparency effects are off.",
+      "Glass is off because Windows transparency effects are off.",
     );
     expect(glassOffNote("increased-contrast", true, win)).toBe(
-      "Transparency is off because Windows high contrast is on.",
+      "Glass is off because Windows high contrast is on.",
     );
     expect(glassOffNote("thermal-pressure", true, win)).toMatch(
-      /^Transparency is off because this computer is/,
+      /^Glass is off because this computer is/,
     );
 
     expect(glassOffNote("reduced-transparency", true, linux)).toBe(
-      "Transparency is off because system reduced transparency is on.",
+      "Glass is off because system reduced transparency is on.",
     );
     expect(glassOffNote("increased-contrast", true, linux)).toBe(
-      "Transparency is off because system high contrast is on.",
+      "Glass is off because system high contrast is on.",
     );
     expect(glassOffNote("thermal-pressure", true, linux)).toMatch(
-      /^Transparency is off because this computer is/,
+      /^Glass is off because this computer is/,
     );
 
     expect(glassOffNote("unsupported-platform", true, mac)).toMatch(
-      /^Transparency is off because this system cannot/,
+      /^Glass is off because this system cannot/,
     );
-    expect(glassOffNote(null, true, mac)).toMatch(
-      /^Transparency is off because the desktop app has not/,
-    );
+    expect(glassOffNote(null, true, mac)).toMatch(/^Glass is off because the desktop app has not/);
     expect(glassOffNote("reduced-transparency", false, mac)).toMatch(
-      /^Transparency is off because a browser window/,
+      /^Glass is off because a browser window/,
     );
   });
 

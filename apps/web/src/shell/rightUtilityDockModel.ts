@@ -221,13 +221,27 @@ const DOCK_EDGE_ALLOWANCE = 8;
  */
 export const TILED_DOCK_MIN_WIDTH = 2 * DOCK_COLUMN_MIN_WIDTH + DOCK_EDGE_ALLOWANCE;
 
-/** A readable conversation, clearance and the inspector, at the default interface size. */
-export const ENVIRONMENT_CARD_WIDTH = 328;
+/** Environment as a card under the thread's header, at the default interface size. */
+const ENVIRONMENT_CARD_WIDTH = 280;
 
+/** Environment pinned as a column of the thread's pane, at the default interface size. */
+const ENVIRONMENT_COLUMN_WIDTH = 320;
+
+/** How far the card stands inside the pane's trailing edge (dock.css). */
+export const ENVIRONMENT_CARD_INSET = 12;
+
+/**
+ * The card, the column, and the pane that holds a readable conversation beside
+ * the wider of the two, so pinning never turns on whether there is room.
+ */
 export function environmentWidths(fontSize: number) {
   const scale = Math.max(1, fontSize / DEFAULT_THEME_SETTINGS.typography.ui.size);
-  const inspector = Math.ceil(ENVIRONMENT_CARD_WIDTH * scale);
-  return { inspector, minimum: Math.ceil(480 * scale) + 12 + inspector };
+  const column = Math.ceil(ENVIRONMENT_COLUMN_WIDTH * scale);
+  return {
+    card: Math.ceil(ENVIRONMENT_CARD_WIDTH * scale),
+    column,
+    minimum: Math.ceil(480 * scale) + 12 + column,
+  };
 }
 
 /**
@@ -339,8 +353,8 @@ export function threadBoxMinimum(
 /** The least each pane of a split keeps beside the side panel. */
 const SPLIT_PANE_MIN_WIDTH = 440;
 
-/** The divider between two panes of a split (`.workspace-split__resize`). */
-const SPLIT_DIVIDER_WIDTH = 7;
+/** The line between two panes of a split; its handle lies over their edges. */
+const SPLIT_DIVIDER_WIDTH = 1;
 
 /** How many panes stand side by side across the workspace at its widest row. */
 export function sideBySidePanes(layout: WorkspaceLayoutNode): number {

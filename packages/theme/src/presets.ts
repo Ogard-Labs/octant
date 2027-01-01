@@ -214,7 +214,7 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
     base["accent-text"] = readableAccent(accent, "light", [
       surfaces.base,
       surfaces.card,
-      surfaces.decision,
+      surfaces.popup,
       sidebar,
       floating,
     ]);
@@ -263,7 +263,7 @@ function tintedTokens(mode: ThemePresetMode, spec: TintedPresetSpec): Record<str
   base["accent-text"] = readableAccent(accent, "dark", [
     surfaces.base,
     surfaces.card,
-    surfaces.decision,
+    surfaces.popup,
     sidebar,
     floating,
   ]);

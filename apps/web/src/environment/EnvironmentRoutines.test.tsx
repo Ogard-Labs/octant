@@ -11,6 +11,7 @@ import {
   automationSummaryFixture,
 } from "@octant/domain/automation-fixtures";
 import { useState, type ComponentProps } from "react";
+import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { EnvironmentAddMenu } from "./EnvironmentAddMenu";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
 import { useRoutineAdds } from "./useRoutineAdds";
@@ -830,6 +831,58 @@ describe("EnvironmentRoutines", () => {
     expect(
       within(screen.getByRole("listitem", { name: "Verify after Laptop tests" })).getByText(
         /Cannot be checked on Laptop/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("names the thread it waits on by its title, where this window lists it", async () => {
+    const target = {
+      targetThreadId: otherThread,
+      targetMode: "code",
+      targetProjectId: AUTOMATION_UI_TEST_IDS.project,
+      condition: "turn-finished",
+      armedAt: "2026-08-10T10:00:00.000Z",
+      expiresAt: "2026-08-17T10:00:00.000Z",
+    };
+    const waiting = automationSummaryFixture({
+      id: nextId(),
+      displayName: "Continue after the build",
+      originThreadId: thisThread,
+      targetPolicy: "same-thread",
+      trigger: { kind: "thread-finished", ...target },
+      nextDueAt: null,
+      finishWait: {
+        waitId: "cc000000-0000-4000-8000-000000000004",
+        ...target,
+        state: "armed",
+        updatedAt: "2026-08-10T10:00:00.000Z",
+      },
+    } as never);
+    render(
+      <ThreadReferencesContext.Provider
+        value={
+          {
+            chat: [],
+            work: [],
+            code: [{ threadId: otherThread, title: "Build the importer" }],
+            withProviderMark: (thread: unknown) => thread,
+            projects: [],
+            onOpen: vi.fn(),
+          } as never
+        }
+      >
+        <Panel
+          client={client([waiting])}
+          mode="work"
+          projectId={AUTOMATION_UI_TEST_IDS.project}
+          threadId={thisThread}
+        />
+      </ThreadReferencesContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Automations 1" }));
+    expect(
+      within(screen.getByRole("listitem", { name: "Continue after the build" })).getByText(
+        /Waiting on “Build the importer”/,
       ),
     ).toBeInTheDocument();
   });

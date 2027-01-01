@@ -148,7 +148,7 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
     />
   );
   return (
-    <InCardFoot slot="note">
+    <InCardFoot>
       <section aria-label="Notes for the lead" className="thread-harness-steering">
         {queue === undefined ? null : (
           <UnreachedSteeringFollowUp
@@ -211,7 +211,7 @@ export function ThreadHarnessSteering(props: ThreadHarnessSteeringProps) {
                 disabled={busy || draft.trim().length === 0}
                 size="sm"
                 type="submit"
-                variant={inCard ? "secondary" : "outline"}
+                variant="secondary"
               >
                 Send note
               </OctantButton>

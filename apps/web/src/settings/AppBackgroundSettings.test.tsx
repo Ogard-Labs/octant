@@ -11,7 +11,7 @@ import {
   type SidebarBackgroundMetadata,
 } from "@octant/contracts/theme";
 import { ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
-import { DEFAULT_CHARACTER_SET, resolveAppBackground } from "@octant/domain/theme-policy";
+import { resolveAppBackground } from "@octant/domain/theme-policy";
 import { AppBackgroundSettings, type BackgroundImageLibrary } from "./AppBackgroundSettings";
 
 afterEach(cleanup);
@@ -59,21 +59,36 @@ function library(overrides: Partial<BackgroundImageLibrary> = {}): BackgroundIma
   };
 }
 
-/** One of the six grounds, as its tile. */
-function source(name: string): HTMLElement {
-  return within(screen.getByRole("radiogroup", { name: "Application background" })).getByRole(
-    "radio",
-    { name },
-  );
+/** A background to choose, as its tile: on the page, or under More backgrounds. */
+function tile(name: string): HTMLElement {
+  return screen.getByRole("radio", { name, hidden: true });
 }
 
-/** Opens the fold that holds where the ground shows and how it is drawn. */
-async function openAdjust(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByText("Adjust"));
+/** Opens one of the section's folds, unless it already stands open. */
+async function openFold(
+  user: ReturnType<typeof userEvent.setup>,
+  title: "More backgrounds" | "Effect",
+) {
+  const heading = screen.getByText(title, { selector: ".setfold__title" });
+  if (heading.closest("details")?.open !== true) await user.click(heading);
+}
+
+/** Chooses a background as a person does, opening More backgrounds when it is there. */
+async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
+  if (tile(name).closest("details") !== null) await openFold(user, "More backgrounds");
+  await user.click(tile(name));
+}
+
+/** The rows that draw the background in use, by the end of their setting's name. */
+function rows(): ReadonlyArray<string> {
+  return [...document.querySelectorAll<HTMLElement>(".setrow[data-setting-id]")]
+    .map((row) => row.dataset["settingId"] ?? "")
+    .filter((id) => id.startsWith("app-background-"))
+    .map((id) => id.slice("app-background-".length));
 }
 
 describe("AppBackgroundSettings", () => {
-  it("offers every ground as a tile the renderer draws, None as the plain page", () => {
+  it("offers each landscape as a tile the renderer draws, a photo, and None as the plain page", () => {
     render(
       <AppBackgroundSettings
         background={DEFAULT_APP_BACKGROUND}
@@ -81,15 +96,172 @@ describe("AppBackgroundSettings", () => {
         onChange={vi.fn()}
       />,
     );
-    const drawn = ["None", "Pictures", "Your photo", "Pixels", "ASCII", "Flowing"].map((name) =>
-      source(name).querySelector(".app-backdrop")?.getAttribute("data-octant-app-backdrop"),
+    const names = within(screen.getByRole("radiogroup", { name: "Scenery" }))
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("aria-label") ?? "");
+    expect(names).toEqual([
+      "Ridges",
+      "Dunes",
+      "Aurora",
+      "Fjord",
+      "Lighthouse",
+      "Undersea",
+      "Your photo",
+      "None",
+    ]);
+    const drawn = names.map(
+      (name) => tile(name).querySelector<HTMLElement>(".app-backdrop")?.dataset["scene"],
     );
     // Your photo has none to draw until one is chosen.
-    expect(drawn).toEqual([undefined, "builtin", undefined, "pixels", "characters", "flowing"]);
-    for (const backdrop of source("Pixels").querySelectorAll(".app-backdrop > *")) {
-      expect(backdrop).toHaveAttribute("data-animated", "false");
+    expect(drawn).toEqual([
+      "ridges",
+      "dunes",
+      "aurora",
+      "fjord",
+      "lighthouse",
+      "undersea",
+      undefined,
+      undefined,
+    ]);
+    expect(tile("Ridges")).toBeChecked();
+  });
+
+  it("keeps the other backgrounds in one closed fold that names the one in use", async () => {
+    const user = userEvent.setup();
+    const drawnAs = (background: AppBackground) => (
+      <AppBackgroundSettings background={background} library={library()} onChange={vi.fn()} />
+    );
+    const { rerender } = render(drawnAs(DEFAULT_APP_BACKGROUND));
+    const fold = screen.getByText("More backgrounds").closest("details");
+    const summary = fold?.querySelector("summary");
+    expect(fold).not.toHaveAttribute("open");
+    expect(summary).toHaveTextContent("Rays, streaks, flowing color and pictures");
+
+    await openFold(user, "More backgrounds");
+    const drawn = within(screen.getByRole("radiogroup", { name: "Drawn backgrounds" }));
+    expect(drawn.getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"))).toEqual([
+      "Burst",
+      "Drift",
+      "Flowing",
+      "Two-tone photo",
+    ]);
+    // A tile holds one frame of a background that moves.
+    for (const name of ["Burst", "Drift", "Flowing"]) {
+      const layers = tile(name).querySelectorAll(".app-backdrop > *");
+      expect(layers.length).toBeGreaterThan(0);
+      for (const layer of layers) expect(layer).toHaveAttribute("data-animated", "false");
     }
-    expect(source("Pixels")).toBeChecked();
+
+    rerender(drawnAs({ ...DEFAULT_APP_BACKGROUND, scene: "burst" }));
+    expect(summary).toHaveTextContent("Burst");
+    expect(tile("Burst")).toBeChecked();
+    rerender(
+      drawnAs({ ...DEFAULT_APP_BACKGROUND, kind: "builtin", presetId: "warm-walnut-planks" }),
+    );
+    expect(summary).toHaveTextContent("Warm walnut");
+    expect(tile("Warm walnut")).toBeChecked();
+  });
+
+  it.each([
+    ["a landscape", { kind: "pixels", scene: "fjord" }, ["dots", "strength", "motion", "scope"]],
+    [
+      "a landscape behind everything",
+      { kind: "pixels", scene: "fjord", scope: "everywhere" },
+      ["dots", "strength", "motion", "scope"],
+    ],
+    [
+      "a photo",
+      { kind: "photo", backgroundId: PHOTO_ID, effect: "none" },
+      ["photo", "strength", "scope", "effect"],
+    ],
+    [
+      "a scene in the theme's ink",
+      { kind: "pixels", scene: "burst" },
+      ["motion", "scope", "effect", "effect-cell", "effect-tones"],
+    ],
+    [
+      "a photo in two tones",
+      { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
+      ["photo", "scope", "effect", "effect-cell", "effect-tones"],
+    ],
+    ["flowing color", { kind: "flowing" }, ["motion", "scope"]],
+    ["a picture", { kind: "builtin", presetId: "soft-glow" }, ["scope", "effect"]],
+    ["none", { kind: "none" }, []],
+  ])("offers %s only the rows that change how it is drawn", (_, background, offered) => {
+    render(
+      <AppBackgroundSettings
+        background={decodeAppBackground(background)}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(rows()).toEqual(offered);
+  });
+
+  it("draws a landscape in fine, medium or coarse dots, as strongly as a person likes", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, scene: "aurora" }}
+        library={library()}
+        onChange={onChange}
+      />,
+    );
+    const dots = within(screen.getByRole("group", { name: "Dots" }));
+    expect(dots.getByRole("button", { name: "Medium" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(dots.getByRole("button", { name: "Coarse" }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scene: "aurora", effectCell: 5 }),
+    );
+
+    const strength = screen.getByRole("slider", { name: "Strength" });
+    expect(strength).toHaveValue("100");
+    // None is the way to have nothing, so the slider ends before a smudge.
+    expect(strength).toHaveAttribute("min", "30");
+    fireEvent.change(strength, { target: { value: "40" } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ scene: "aurora", strength: 40, photoOpacity: dials.photoOpacity }),
+    );
+  });
+
+  it("keeps the place of a strength saved fainter than the slider goes now", () => {
+    render(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, strength: 15 as never }}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("slider", { name: "Strength" })).toHaveValue("15");
+  });
+
+  it.each([
+    [
+      { scene: "ridges", scope: "welcome" },
+      /behind the message box and your start screens\. Its light comes on/,
+      "Message box",
+    ],
+    [
+      { scene: "ridges", scope: "everywhere" },
+      /behind the whole window\. Its light comes on/,
+      "Everything",
+    ],
+    [{ scene: "burst", scope: "everywhere" }, /behind everything in the window/, "Everything"],
+    [{ scene: "burst", scope: "welcome" }, /behind your start screens/, "Start screens"],
+  ] as const)("says where the background stands: %o", (background, sentence, pressed) => {
+    render(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, ...background }}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(sentence)).toBeVisible();
+    const where = within(screen.getByRole("radiogroup", { name: "Where the background shows" }));
+    expect(where.getByRole("radio", { name: pressed })).toBeChecked();
+    // The whole window stands first.
+    expect(where.getAllByRole("radio")[0]).toHaveAccessibleName("Everything");
   });
 
   it("saves the plain page as soon as it is chosen, keeping the dials", async () => {
@@ -103,7 +275,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(source("None"));
+    await user.click(tile("None"));
 
     // It says which ground it replaced, so choosing that source brings it back.
     expect(onChange).toHaveBeenLastCalledWith({
@@ -127,7 +299,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(source("Your photo"));
+    await user.click(tile("Your photo"));
 
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole("img", { name: "No photo chosen" })).toBeInTheDocument();
@@ -145,7 +317,7 @@ describe("AppBackgroundSettings", () => {
     });
   });
 
-  it("draws the picture its tile shows at once, and opens the catalog for another", async () => {
+  it("saves a picture as soon as it is chosen, and shows the one in use as chosen", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const preset = ZEN_BUILTIN_BACKGROUNDS[0];
@@ -158,7 +330,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(source("Pictures"));
+    await choose(user, preset.title);
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
       ...leftPixels,
@@ -173,7 +345,7 @@ describe("AppBackgroundSettings", () => {
         onChange={onChange}
       />,
     );
-    expect(screen.getByText("All pictures").closest("details")).toHaveAttribute("open");
+    expect(tile(preset.title)).toBeChecked();
     expect(screen.getByRole("img", { name: `${preset.title} preview` })).toHaveAttribute(
       "src",
       preset.src,
@@ -186,52 +358,32 @@ describe("AppBackgroundSettings", () => {
     });
   });
 
-  it("offers a Scene only while the pixel ground is the source", async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(
-      <AppBackgroundSettings
-        background={{ ...DEFAULT_APP_BACKGROUND, kind: "pixels", scene: "ridges" }}
-        library={library()}
-        onChange={vi.fn()}
-      />,
-    );
-    await openAdjust(user);
-    expect(screen.getByRole("radiogroup", { name: "Pixel ground scene" })).toBeInTheDocument();
-
-    rerender(
-      <AppBackgroundSettings
-        background={{ ...DEFAULT_APP_BACKGROUND, kind: "flowing" }}
-        library={library()}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(screen.queryByRole("radiogroup", { name: "Pixel ground scene" })).toBeNull();
-  });
-
-  it("saves the pixel ground in one choice, then picks its scene, sizes, shades, and stills it", async () => {
+  it("saves a scene in the theme's ink at the shades it is drawn for, then its print and motion", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(
       <AppBackgroundSettings
-        background={{ ...DEFAULT_APP_BACKGROUND, kind: "none" }}
+        background={DEFAULT_APP_BACKGROUND}
         library={library()}
         onChange={onChange}
       />,
     );
 
-    await user.click(source("Pixels"));
-    // It opens on Ridges at the four shades the scenes are drawn for.
+    await choose(user, "Burst");
+    // The eight a landscape was saved with were never a choice.
     expect(onChange).toHaveBeenLastCalledWith({
       ...dials,
       kind: "pixels",
-      scene: "ridges",
+      scene: "burst",
       effectTones: 4,
     });
 
     const { scene: _scene, ...withoutScene } = DEFAULT_APP_BACKGROUND;
     const field = { ...withoutScene, kind: "pixels" as const };
     rerender(<AppBackgroundSettings background={field} library={library()} onChange={onChange} />);
-    await openAdjust(user);
+    // A row saved before scenes existed shows Drift.
+    expect(tile("Drift")).toBeChecked();
+    await openFold(user, "Effect");
     // The field is always printed: no "Off", and it dithers until told otherwise.
     const effect = screen.getByRole("group", { name: "Background effect" });
     expect(within(effect).queryByRole("button", { name: "Off" })).toBeNull();
@@ -241,14 +393,6 @@ describe("AppBackgroundSettings", () => {
     );
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Colors" })).toBeInTheDocument();
-    // A row saved before scenes existed shows Drift; the picker offers all four.
-    const scene = within(screen.getByRole("radiogroup", { name: "Pixel ground scene" }));
-    expect(scene.getByRole("radio", { name: "Drift" })).toBeChecked();
-    expect(scene.getAllByRole("radio")).toHaveLength(4);
-    await user.click(scene.getByRole("radio", { name: "Burst" }));
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "pixels", scene: "burst" }),
-    );
     const motion = screen.getByRole("group", { name: "Background motion" });
     expect(within(motion).getByRole("button", { name: "Wave" })).toHaveAttribute(
       "aria-pressed",
@@ -258,7 +402,7 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ motion: "still" }));
   });
 
-  it("saves a photo under the Picture scene as part of the pixel ground, not as a photo ground", async () => {
+  it("saves a photo under Two-tone photo as part of the pixel ground, not as a photo ground", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
@@ -276,22 +420,6 @@ describe("AppBackgroundSettings", () => {
     );
   });
 
-  it("saves the ASCII field as the ground in one choice, keeping every dial", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(
-      <AppBackgroundSettings
-        background={DEFAULT_APP_BACKGROUND}
-        library={library()}
-        onChange={onChange}
-      />,
-    );
-
-    await user.click(source("ASCII"));
-
-    expect(onChange).toHaveBeenLastCalledWith({ ...dials, ...leftPixels, kind: "characters" });
-  });
-
   it("saves flowing color as the ground in one choice, then stills the field", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -303,7 +431,7 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    await user.click(source("Flowing"));
+    await choose(user, "Flowing");
     expect(onChange).toHaveBeenLastCalledWith({ ...dials, ...leftPixels, kind: "flowing" });
 
     const field = { ...DEFAULT_APP_BACKGROUND, kind: "flowing" as const };
@@ -420,12 +548,13 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    const tile = screen.getByRole("radio", { name: selected.title });
-    expect(tile).toHaveAttribute("aria-checked", "true");
+    await openFold(user, "More backgrounds");
+    const chosen = tile(selected.title);
+    expect(chosen).toHaveAttribute("aria-checked", "true");
     expect(
-      within(tile).getByRole("img", { name: `${selected.title} preview` }),
+      within(chosen).getByRole("img", { name: `${selected.title} preview` }),
     ).toBeInTheDocument();
-    expect(document.querySelectorAll(".settings-app-background__preset")).toHaveLength(
+    expect(document.querySelectorAll(".settings-ground-tile__picture")).toHaveLength(
       ZEN_BUILTIN_BACKGROUNDS.length,
     );
 
@@ -453,19 +582,21 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole("slider", { name: "Photo strength" }), {
+    fireEvent.change(screen.getByRole("slider", { name: "Strength" }), {
       target: { value: "75" },
     });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ photoOpacity: 75 }));
+    expect(onChange.mock.lastCall?.[0]).not.toHaveProperty("strength");
   });
 
-  it("prints a picture as it is, pixelated, or dithered, offers motion only once printed, and never dots", async () => {
+  it("prints a picture as it is, pixelated, or dithered, and offers a still picture no motion", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const walnut = {
       ...DEFAULT_APP_BACKGROUND,
       kind: "builtin" as const,
       presetId: "warm-walnut-planks" as never,
+      scope: "welcome" as const,
     };
     const { rerender } = render(
       <AppBackgroundSettings background={walnut} library={library()} onChange={onChange} />,
@@ -485,16 +616,7 @@ describe("AppBackgroundSettings", () => {
     );
     expect(screen.getByRole("slider", { name: "Pixel size" })).toBeInTheDocument();
     expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
-    // A print stays still until a person asks it to wave.
-    const motion = screen.getByRole("group", { name: "Background motion" });
-    expect(within(motion).getByRole("button", { name: "Still" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(motion).getByRole("button", { name: "Wave" }));
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ effect: "pixelate", motion: "wave" }),
-    );
+    expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
 
     rerender(
       <AppBackgroundSettings
@@ -509,23 +631,6 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ effect: "dither", effectTones: 5 }),
     );
-
-    // ASCII starts at a readable character size, leaves the pixels' own size
-    // alone, and offers no tones or Motion.
-    await user.click(screen.getByRole("button", { name: "ASCII" }));
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ effect: "ascii", effectCell: 3 }),
-    );
-    rerender(
-      <AppBackgroundSettings
-        background={{ ...walnut, effect: "ascii" }}
-        library={library()}
-        onChange={onChange}
-      />,
-    );
-    expect(screen.getByRole("slider", { name: "Character size" })).toHaveValue("14");
-    expect(screen.queryByRole("slider", { name: "Colors" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
   });
 
   it("reads a photo saved before the effect choice as dithered", () => {
@@ -563,30 +668,6 @@ describe("AppBackgroundSettings", () => {
     );
   });
 
-  it("folds the built-in pictures behind the chosen one until asked to change it", async () => {
-    const user = userEvent.setup();
-    render(
-      <AppBackgroundSettings
-        background={{
-          ...DEFAULT_APP_BACKGROUND,
-          kind: "builtin",
-          presetId: "warm-walnut-planks" as never,
-        }}
-        library={library()}
-        onChange={vi.fn()}
-      />,
-    );
-    // The catalog is a fold under the tiles that names the picture in use on
-    // its closed row.
-    const catalog = document.querySelector(".setgroup > details.settings-app-background__catalog");
-    expect(catalog?.querySelector("summary")).toHaveTextContent("All pictures");
-    expect(catalog?.querySelector("summary")).toHaveTextContent("Warm walnut");
-    expect(catalog).not.toHaveAttribute("open");
-    await user.click(screen.getByText("All pictures"));
-    expect(catalog).toHaveAttribute("open");
-    expect(screen.getByRole("radio", { name: "Warm walnut" })).toBeChecked();
-  });
-
   it("gives a still picture's tile no caption line, and a moving one the word Animated", () => {
     render(
       <AppBackgroundSettings
@@ -601,15 +682,13 @@ describe("AppBackgroundSettings", () => {
     );
     // An empty caption under every still tile made the tile taller than what
     // it holds, and the chosen tile's ground ran far below its name.
-    const still = screen.getByRole("radio", { name: "Warm walnut" });
-    expect(still.querySelector(".settings-app-background__preset-motion")).toBeNull();
-    const moving = screen.getByRole("radio", { name: "Waving dots animated" });
-    expect(moving.querySelector(".settings-app-background__preset-motion")).toHaveTextContent(
-      "Animated",
-    );
+    expect(tile("Warm walnut").querySelector(".settings-ground-tile__motion")).toBeNull();
+    expect(
+      tile("Waving dots animated").querySelector(".settings-ground-tile__motion"),
+    ).toHaveTextContent("Animated");
   });
 
-  it("starts a fresh install on the Ridges pixel ground", () => {
+  it("starts a fresh install on Ridges, whole and behind everything", () => {
     const onChange = vi.fn();
     render(
       <AppBackgroundSettings
@@ -619,12 +698,11 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    expect(source("Pixels")).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Ridges", hidden: true })).toBeChecked();
-    // The closed fold says how it is drawn and where it shows.
-    expect(screen.getByText("Adjust").closest("summary")).toHaveTextContent(
-      "Ridges · Dither · Shows on start screens",
-    );
+    expect(tile("Ridges")).toBeChecked();
+    const dots = within(screen.getByRole("group", { name: "Dots" }));
+    expect(dots.getByRole("button", { name: "Medium" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Everything" })).toBeChecked();
+    expect(screen.getByRole("slider", { name: "Strength" })).toHaveValue("100");
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -637,8 +715,8 @@ describe("AppBackgroundSettings", () => {
       />,
     );
 
-    expect(source("None")).toBeChecked();
-    expect(screen.queryByText("Adjust")).toBeNull();
+    expect(tile("None")).toBeChecked();
+    expect(rows()).toEqual([]);
   });
 
   it("has no separate sidebar switch when the ground is behind everything", async () => {
@@ -648,22 +726,15 @@ describe("AppBackgroundSettings", () => {
       ...DEFAULT_APP_BACKGROUND,
       kind: "builtin" as const,
       presetId: "warm-walnut-planks" as never,
+      scope: "welcome" as const,
     };
     const { rerender } = render(
       <AppBackgroundSettings background={walnut} library={library()} onChange={onChange} />,
     );
     expect(screen.queryByRole("switch", { name: "Cover the sidebar" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("slider", { name: "Photo strength" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("slider", { name: "Strength" })).not.toBeInTheDocument();
 
-    await openAdjust(user);
-    await user.click(
-      within(screen.getByRole("group", { name: "Where the background shows" })).getByRole(
-        "button",
-        {
-          name: "Everything",
-        },
-      ),
-    );
+    await user.click(screen.getByRole("radio", { name: "Everything" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...walnut, scope: "everywhere" });
 
     rerender(
@@ -842,156 +913,28 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("radio", { name: "sunrise.png" })).toBeInTheDocument();
   });
 
-  describe("character field customization", () => {
-    const characters = { ...DEFAULT_APP_BACKGROUND, kind: "characters" as const };
+  it("shows a ground saved as the field of characters as the landscape it is drawn as, and saves that", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <AppBackgroundSettings
+        background={decodeAppBackground({ kind: "characters", scope: "everywhere" })}
+        library={library()}
+        onChange={onChange}
+      />,
+    );
+    expect(tile("Ridges")).toBeChecked();
+    expect(screen.queryByRole("textbox", { name: "Characters" })).toBeNull();
 
-    it("offers its characters only while the character field is the ground", async () => {
-      const user = userEvent.setup();
-      const { rerender } = render(
-        <AppBackgroundSettings
-          background={{ ...DEFAULT_APP_BACKGROUND, kind: "none" }}
-          onChange={vi.fn()}
-        />,
-      );
-      expect(screen.queryByText("Adjust")).toBeNull();
-      rerender(<AppBackgroundSettings background={characters} onChange={vi.fn()} />);
-      await openAdjust(user);
-      expect(screen.getByRole("textbox", { name: "Characters" })).toBeInTheDocument();
-    });
-
-    it("updates the ground as a person types their own characters", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(<AppBackgroundSettings background={characters} onChange={onChange} />);
-      await openAdjust(user);
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.clear(field);
-      await user.type(field, "01");
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: "characters", characterSet: "01" }),
-      );
-    });
-
-    it("keeps the last good set and says why when an emoji is typed", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(
-        <AppBackgroundSettings
-          background={{ ...characters, characterSet: "01" }}
-          onChange={onChange}
-        />,
-      );
-      await openAdjust(user);
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.type(field, "😀");
-      expect(onChange).not.toHaveBeenCalled();
-      expect(screen.getByText(/Emoji and spaces are left out/)).toBeInTheDocument();
-    });
-
-    it("moves density and speed on the ground", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(<AppBackgroundSettings background={characters} onChange={onChange} />);
-      await openAdjust(user);
-      fireEvent.change(screen.getByRole("slider", { name: "Density" }), {
-        target: { value: "80" },
-      });
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterDensity: 80 }));
-      fireEvent.change(screen.getByRole("slider", { name: "Speed" }), { target: { value: "0" } });
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterSpeed: 0 }));
-    });
-
-    it("resets the characters, density and speed to the default field", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      render(
-        <AppBackgroundSettings
-          background={{
-            ...characters,
-            characterSet: "01",
-            characterDensity: 80,
-            characterSpeed: 10,
-            characterPattern: "rings",
-          }}
-          onChange={onChange}
-        />,
-      );
-      await openAdjust(user);
-      await user.click(screen.getByRole("button", { name: "Reset" }));
-      const next = onChange.mock.calls.at(-1)?.[0];
-      expect(next).toMatchObject({ kind: "characters" });
-      expect(next).not.toHaveProperty("characterSet");
-      expect(next).not.toHaveProperty("characterDensity");
-      expect(next).not.toHaveProperty("characterSpeed");
-      expect(next).not.toHaveProperty("characterPattern");
-    });
-
-    it("saves the chosen pattern once on pick, and shows all in turn when none is stored", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      const onPreview = vi.fn();
-      render(
-        <AppBackgroundSettings background={characters} onChange={onChange} onPreview={onPreview} />,
-      );
-      await openAdjust(user);
-      const pattern = screen.getByRole("combobox", { name: "Character pattern" });
-      expect(pattern).toHaveTextContent("All in turn");
-      await user.click(pattern);
-      expect(await screen.findAllByRole("option")).toHaveLength(4);
-      await user.click(screen.getByRole("option", { name: "Rings" }));
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ kind: "characters", characterPattern: "rings" }),
-      );
-    });
-
-    it("keeps a saved character set alongside the built-in starters", async () => {
-      const user = userEvent.setup();
-      const copy = { ...characters, characterSet: "AB", characterDensity: 60 };
-      render(<AppBackgroundSettings background={copy} onChange={vi.fn()} />);
-      await openAdjust(user);
-      await user.click(screen.getByRole("combobox", { name: "Starter character set" }));
-      await screen.findByRole("option", { name: "Binary" });
-      expect(screen.queryByText("From plugins")).toBeNull();
-      expect(screen.getByRole("textbox", { name: "Characters" })).toHaveValue("AB");
-    });
-
-    it("previews slider and typing changes and saves once when the person lets go", async () => {
-      const user = userEvent.setup();
-      const onChange = vi.fn();
-      const onPreview = vi.fn();
-      render(
-        <AppBackgroundSettings background={characters} onChange={onChange} onPreview={onPreview} />,
-      );
-      await openAdjust(user);
-      const density = screen.getByRole("slider", { name: "Density" });
-      fireEvent.change(density, { target: { value: "60" } });
-      fireEvent.change(density, { target: { value: "70" } });
-      expect(onPreview).toHaveBeenCalledTimes(2);
-      expect(onChange).not.toHaveBeenCalled();
-      fireEvent.pointerUp(density);
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterDensity: 70 }));
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.clear(field);
-      await user.type(field, "01");
-      expect(onChange).toHaveBeenCalledTimes(1);
-      await user.keyboard("{Enter}");
-      expect(onChange).toHaveBeenCalledTimes(2);
-      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ characterSet: "01" }));
-    });
-
-    it("clears the typed text and the note when Reset is pressed", async () => {
-      const user = userEvent.setup();
-      render(<AppBackgroundSettings background={characters} onChange={vi.fn()} />);
-      await openAdjust(user);
-      const field = screen.getByRole("textbox", { name: "Characters" });
-      await user.type(field, "😀");
-      expect(screen.getByText(/Emoji and spaces are left out/)).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Reset" }));
-      expect(screen.queryByText(/Emoji and spaces are left out/)).toBeNull();
-      expect(field).toHaveValue(DEFAULT_CHARACTER_SET);
-    });
+    await user.click(screen.getByRole("button", { name: "Fine" }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "pixels",
+        scene: "ridges",
+        scope: "everywhere",
+        effectCell: 2,
+      }),
+    );
   });
 
   describe("bringing back the ground a person left", () => {
@@ -1026,18 +969,16 @@ describe("AppBackgroundSettings", () => {
         leave: unmount,
         saved,
         user,
-        choose: async (name: string) => {
-          await user.click(source(name));
-        },
-        /** Chooses a source and waits for the ground it brings. */
+        choose: (name: string) => choose(user, name),
+        /** Chooses a background and waits until it is in use. */
         bring: async (name: string) => {
           const before = saved.length;
-          await user.click(source(name));
+          await choose(user, name);
           await waitFor(() => expect(saved.length).toBeGreaterThan(before));
         },
         /** Changes how the ground in use is drawn, as a person does to try it. */
         tune: async (group: string, choice: string) => {
-          await openAdjust(user);
+          if (group === "Background effect") await openFold(user, "Effect");
           const options = within(screen.getByRole("group", { name: group }));
           await user.click(options.getByRole("button", { name: choice }));
         },
@@ -1065,9 +1006,9 @@ describe("AppBackgroundSettings", () => {
     };
     /** A setting to change on each ground, unlike the photos' own. */
     const trying = {
-      Pictures: ["Background effect", "ASCII"],
-      Pixels: ["Background effect", "Dither"],
-      ASCII: ["Background motion", "Still"],
+      "Lofoten night": ["Background effect", "Pixelate"],
+      Burst: ["Background effect", "Dither"],
+      Fjord: ["Dots", "Coarse"],
       Flowing: ["Background motion", "Still"],
     } as const;
     const others = Object.keys(trying) as ReadonlyArray<keyof typeof trying>;
@@ -1087,19 +1028,12 @@ describe("AppBackgroundSettings", () => {
           coversSidebar: true,
         },
       ],
+      ["Soft glow", { kind: "builtin", presetId: "soft-glow", photoOpacity: 30 }],
       [
-        "ASCII",
-        {
-          kind: "characters",
-          characterSet: "01",
-          characterDensity: 80,
-          characterSpeed: 10,
-          characterPattern: "rings",
-          scope: "everywhere",
-        },
+        "Two-tone photo",
+        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID, effectTones: 6 },
       ],
-      ["Pictures", { kind: "builtin", presetId: "soft-glow", photoOpacity: 30 }],
-      ["Pixels", { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID, effectTones: 6 }],
+      ["Fjord", { kind: "pixels", scene: "fjord", effectCell: 5, strength: 60 }],
       ["Flowing", { kind: "flowing", motion: "still" }],
     ])("brings %s back with its tuning after None", async (name, background) => {
       const view = openBackground(background);
@@ -1134,20 +1068,20 @@ describe("AppBackgroundSettings", () => {
 
     it("knows the photo and its print again once Settings has been closed", async () => {
       const view = openBackground(tunedPhoto);
-      await view.bring("Pictures");
+      await view.bring("Lofoten night");
       view.leave();
 
       const again = openBackground(view.saved.at(-1));
-      const tile = source("Your photo").querySelector(".app-backdrop__photo");
-      expect(tile).toHaveAttribute("data-effect", "pixelate");
-      expect(tile).toHaveStyle({ opacity: "0.71" });
+      const picture = tile("Your photo").querySelector(".app-backdrop__photo");
+      expect(picture).toHaveAttribute("data-effect", "pixelate");
+      expect(picture).toHaveStyle({ opacity: "0.71" });
       await again.bring("Your photo");
 
       expect(drawn(again.saved.at(-1))).toEqual(drawn(tunedPhoto));
     });
 
     it("starts a first photo whole and with no effect, and leaves the ground before it its own", async () => {
-      const field = { kind: "pixels", scene: "ridges", effect: "pixelate", effectTones: 6 };
+      const field = { kind: "pixels", scene: "burst", effect: "pixelate", effectTones: 6 };
       const view = openBackground(field);
 
       await view.choose("Your photo");
@@ -1159,24 +1093,37 @@ describe("AppBackgroundSettings", () => {
         effect: { kind: "none" },
       });
 
-      await view.bring("Pixels");
+      await view.bring("Burst");
       expect(drawn(view.saved.at(-1))).toEqual(drawn(field));
     });
 
+    it("starts a first photo whole after a landscape a person made faint", async () => {
+      const faint = { kind: "pixels", scene: "dunes", strength: 25 };
+      const view = openBackground(faint);
+
+      await view.choose("Your photo");
+      await view.user.click(await screen.findByRole("radio", { name: "harbour.png" }));
+      expect(drawn(view.saved.at(-1))).toMatchObject({ kind: "photo", photoOpacity: 1 });
+      expect(view.saved.at(-1)).not.toHaveProperty("strength");
+
+      await view.bring("Dunes");
+      expect(drawn(view.saved.at(-1))).toEqual(drawn(faint));
+    });
+
     it.each([
-      ["a picture", "Pictures", { kind: "builtin", presetId: "lofoten-night" }, "Pixels"],
-      ["the pixel ground of a fresh install", "Pixels", DEFAULT_APP_BACKGROUND, "Pictures"],
+      ["a picture", "Lofoten night", { kind: "builtin", presetId: "lofoten-night" }, "Burst"],
+      ["the landscape of a fresh install", "Ridges", DEFAULT_APP_BACKGROUND, "Lofoten night"],
       [
         "a pixel ground from before scenes",
-        "Pixels",
+        "Drift",
         { kind: "pixels", motion: "still" },
-        "Pictures",
+        "Lofoten night",
       ],
       [
-        "a photo in pixels",
-        "Pixels",
+        "a photo in two tones",
+        "Two-tone photo",
         { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
-        "Pictures",
+        "Lofoten night",
       ],
     ])(
       "draws %s as it was after an effect was tried on another ground",
@@ -1197,27 +1144,27 @@ describe("AppBackgroundSettings", () => {
       ["a fresh install", DEFAULT_APP_BACKGROUND],
       ["an old photo", oldPhoto],
       [
-        "a picture printed as ASCII",
+        "a picture once printed as ASCII",
         { kind: "builtin", presetId: "lofoten-night", effect: "ascii" },
       ],
       ["a photo None put aside", { kind: "none", previous: oldPhoto }],
-      ["a photo in pixels", { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID }],
+      ["a photo in two tones", { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID }],
     ])("draws on every tile what choosing it brings, from %s", async (_, ground) => {
       const drawing = (name: string) => {
-        const tile = source(name).querySelector<HTMLElement>(".app-backdrop");
-        const layer = tile?.querySelector<HTMLElement>(":scope > *");
+        const backdrop = tile(name).querySelector<HTMLElement>(".app-backdrop");
+        const layer = backdrop?.querySelector<HTMLElement>(":scope > *");
         return {
-          ground: tile?.dataset["octantAppBackdrop"],
-          scene: tile?.dataset["scene"],
+          ground: backdrop?.dataset["octantAppBackdrop"],
+          scene: backdrop?.dataset["scene"],
           effect: layer?.dataset["effect"],
           strength: layer?.style.opacity,
           picture: layer?.style.getPropertyValue("--app-backdrop-image"),
         };
       };
-      for (const name of ["Pictures", "Your photo", "Pixels", "ASCII", "Flowing"]) {
+      for (const name of ["Aurora", "Your photo", "Burst", "Two-tone photo", "Flowing"]) {
         const view = openBackground(ground);
         const before = drawing(name);
-        if (before.ground !== undefined && source(name).getAttribute("aria-checked") !== "true") {
+        if (before.ground !== undefined && tile(name).getAttribute("aria-checked") !== "true") {
           await view.bring(name);
           expect(drawing(name)).toEqual(before);
         }
@@ -1225,54 +1172,40 @@ describe("AppBackgroundSettings", () => {
       }
     });
 
-    it("prints the photo the Your picture tile shows", async () => {
+    it("prints the photo in use when Two-tone photo is chosen", async () => {
       const view = openBackground(oldPhoto);
-      await view.bring("Pixels");
-      await openAdjust(view.user);
-      const scenes = within(screen.getByRole("radiogroup", { name: "Pixel ground scene" }));
 
-      await view.user.click(scenes.getByRole("radio", { name: "Your picture" }));
+      await view.bring("Two-tone photo");
 
-      await waitFor(() =>
-        expect(view.saved.at(-1)).toMatchObject({
-          kind: "pixels",
-          scene: "picture",
-          backgroundId: PHOTO_ID,
-        }),
-      );
+      expect(view.saved.at(-1)).toMatchObject({
+        kind: "pixels",
+        scene: "picture",
+        backgroundId: PHOTO_ID,
+      });
     });
 
-    it("shows no photo on the Your picture tile while the pixel ground has none to print", async () => {
-      // Your picture was chosen before there was a photo; the one added since is Your photo's.
-      const view = openBackground({ kind: "pixels", scene: "picture" });
-      await view.choose("Your photo");
+    it("asks for a photo when Two-tone photo is chosen without one, and saves nothing before", async () => {
+      const view = openBackground(DEFAULT_APP_BACKGROUND);
+
+      await view.choose("Two-tone photo");
+
+      expect(screen.getByRole("img", { name: "No photo chosen" })).toBeVisible();
+      expect(view.saved).toHaveLength(0);
       await view.user.click(await screen.findByRole("radio", { name: "harbour.png" }));
-      await view.bring("Pixels");
-      expect(drawn(view.saved.at(-1))).toMatchObject({ kind: "pixels", scene: "drift" });
-      await openAdjust(view.user);
-
-      const scenes = within(screen.getByRole("radiogroup", { name: "Pixel ground scene" }));
-      const tile = scenes.getByRole("radio", { name: "Your picture" });
-      expect(tile).toBeChecked();
-      expect(tile.querySelector(".app-backdrop")).not.toBeInTheDocument();
-      expect(tile.querySelector("svg")).toBeInTheDocument();
-
-      await view.user.click(screen.getByRole("radio", { name: "harbour.png" }));
       expect(drawn(view.saved.at(-1))).toMatchObject({ scene: "picture", backgroundId: PHOTO_ID });
-      expect(tile.querySelector(".app-backdrop")).toHaveAttribute("data-scene", "picture");
     });
 
-    it("shows Dither on the pixel ground when the picture before it was printed as ASCII", async () => {
-      const view = openBackground({ kind: "builtin", presetId: "lofoten-night", effect: "ascii" });
+    it("shows no photo on the Two-tone photo tile while it has none to print", async () => {
+      // Saved before there was a photo to print.
+      const view = openBackground({ kind: "pixels", scene: "picture" });
+      const twoTone = tile("Two-tone photo");
+      expect(twoTone).toBeChecked();
+      expect(twoTone.querySelector(".app-backdrop")).not.toBeInTheDocument();
+      expect(twoTone.querySelector("svg")).toBeInTheDocument();
 
-      await view.bring("Pixels");
-      await openAdjust(view.user);
-
-      const effect = within(screen.getByRole("group", { name: "Background effect" }));
-      expect(effect.getByRole("button", { name: "Dither" })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      await view.user.click(await screen.findByRole("radio", { name: "harbour.png" }));
+      expect(drawn(view.saved.at(-1))).toMatchObject({ scene: "picture", backgroundId: PHOTO_ID });
+      expect(twoTone.querySelector(".app-backdrop")).toHaveAttribute("data-scene", "picture");
     });
 
     it.each([
@@ -1282,10 +1215,10 @@ describe("AppBackgroundSettings", () => {
       ],
       ["an old photo", oldPhoto],
     ])(
-      "brings the print of %s back once ASCII or no effect has been tried on it",
+      "brings the print of %s back once another or no effect has been tried on it",
       async (_, ground) => {
         const view = openBackground(ground);
-        for (const tried of ["ASCII", "Off"]) {
+        for (const tried of ["Pixelate", "Off"]) {
           await view.tune("Background effect", tried);
           expect(drawn(view.saved.at(-1))).not.toEqual(drawn(ground));
           await view.tune("Background effect", "Dither");
@@ -1294,68 +1227,50 @@ describe("AppBackgroundSettings", () => {
       },
     );
 
-    it("draws the pixel ground at the pixel size when the picture before it was printed as ASCII", async () => {
-      const picture = {
-        kind: "builtin",
-        presetId: "lofoten-night",
-        effect: "dither",
-        effectCell: 4,
-      };
-      const view = openBackground(picture);
-      await view.tune("Background effect", "ASCII");
-
-      await view.bring("Pixels");
-
-      expect(drawn(view.saved.at(-1)).effect).toEqual({ kind: "dither", cell: 4, levels: 4 });
-      expect(screen.getByRole("slider", { name: "Pixel size" })).toHaveValue("4");
-    });
-
     it("shows the outline on a tile whose photo can no longer be read", async () => {
       openBackground(oldPhoto, { fetch: vi.fn(async () => Promise.reject(new Error("gone"))) });
 
-      await waitFor(() => expect(source("Your photo").querySelector("svg")).toBeInTheDocument());
+      await waitFor(() => expect(tile("Your photo").querySelector("svg")).toBeInTheDocument());
     });
 
     it("takes the outline off a tile that no longer asks for the photo it could not read", async () => {
-      const view = openBackground(
-        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
-        {
-          list: vi.fn(async () => []),
-          fetch: vi.fn(async () => Promise.reject(new Error("gone"))),
-        },
-      );
-      await view.bring("Flowing");
-      const outline = () => source("Pixels").querySelector("svg");
+      const view = openBackground(oldPhoto, {
+        list: vi.fn(async () => [photo(UPLOADED_ID, "sunrise.png")]),
+        fetch: vi.fn(async (id: string) => {
+          if (id === PHOTO_ID) throw new Error("gone");
+          return new Blob([new Uint8Array([0x89, 0x50])], { type: "image/png" });
+        }),
+      });
+      const outline = () => tile("Your photo").querySelector("svg");
       await waitFor(() => expect(outline()).toBeInTheDocument());
 
-      await view.bring("Pixels");
+      await view.user.click(await screen.findByRole("radio", { name: "sunrise.png" }));
 
-      const drawing = source("Pixels").querySelector(".app-backdrop");
-      expect(drawing).toHaveAttribute("data-scene", "drift");
-      expect(outline()).not.toBeInTheDocument();
+      await waitFor(() => expect(outline()).not.toBeInTheDocument());
     });
 
     it("starts another source from its own defaults, not from what None put aside", async () => {
       const view = openBackground({ kind: "builtin", presetId: "soft-glow" });
 
       await view.choose("None");
-      await view.choose("Pixels");
+      await view.choose("Dunes");
 
-      expect(view.saved.at(-1)).toMatchObject({ kind: "pixels", scene: "ridges" });
+      expect(view.saved.at(-1)).toMatchObject({ kind: "pixels", scene: "dunes" });
       expect(view.saved.at(-1)).not.toHaveProperty("presetId");
     });
 
     it.each([
-      ["None", "none"],
-      ["Flowing", "flowing"],
+      ["Your photo", "None", "none"],
+      ["Your photo", "Flowing", "flowing"],
+      ["Two-tone photo", "Lofoten night", "builtin"],
     ])(
-      "asks for a photo again after %s when the remembered one has left the library",
-      async (other, kind) => {
+      "asks for a photo again when %s is chosen after %s and the remembered one has left the library",
+      async (name, other, kind) => {
         const list = vi.fn(async () => []);
         const view = openBackground({ kind: "photo", backgroundId: PHOTO_ID }, { list });
 
         await view.choose(other);
-        await view.choose("Your photo");
+        await view.choose(name);
 
         expect(await screen.findByRole("img", { name: "No photo chosen" })).toBeVisible();
         await waitFor(() => expect(list).toHaveBeenCalled());
@@ -1363,19 +1278,6 @@ describe("AppBackgroundSettings", () => {
         expect(view.saved.at(-1)).toMatchObject({ kind });
       },
     );
-
-    it("brings the pixel ground back without a photo that has left the library", async () => {
-      const view = openBackground(
-        { kind: "pixels", scene: "picture", backgroundId: PHOTO_ID },
-        { list: vi.fn(async () => []) },
-      );
-
-      await view.bring("Pictures");
-      await view.bring("Pixels");
-
-      expect(view.saved.at(-1)).toMatchObject({ kind: "pixels", scene: "picture" });
-      expect(view.saved.at(-1)).not.toHaveProperty("backgroundId");
-    });
 
     it("keeps a setting changed while the library answers for the photo", async () => {
       const answers: Array<(photos: ReadonlyArray<SidebarBackgroundMetadata>) => void> = [];
@@ -1385,7 +1287,7 @@ describe("AppBackgroundSettings", () => {
       await view.bring("Flowing");
 
       await view.choose("Your photo");
-      await view.tune("Where the background shows", "Everything");
+      await view.choose("Everything");
       await act(async () => {
         for (const answer of answers) answer([photo(PHOTO_ID, "harbour.png")]);
       });

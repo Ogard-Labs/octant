@@ -4,6 +4,7 @@ import type {
   ProviderToolingSection,
   ProviderToolingSectionKind,
 } from "@octant/contracts";
+import { providerToolingListFailureMessage } from "@octant/domain";
 
 /**
  * Reads what a provider's list commands print. Everything here is data from a
@@ -47,7 +48,13 @@ export function readSection(input: {
 }): ProviderToolingSection {
   const lines = textLines(input.output);
   if (input.timedOut) {
-    return section(input.kind, "failed", [], [], "The provider did not answer in time.");
+    return section(
+      input.kind,
+      "failed",
+      [],
+      [],
+      providerToolingListFailureMessage({ ...input, startFailed: false }),
+    );
   }
   if (input.exitCode !== 0) {
     if (MISSING_COMMAND.test(input.output)) {
@@ -64,7 +71,7 @@ export function readSection(input: {
       "failed",
       [],
       lines.slice(0, MAXIMUM_LINES),
-      "The provider's command did not succeed.",
+      providerToolingListFailureMessage({ ...input, startFailed: false }),
     );
   }
   const entries = parse(input.provider, input.kind, input.output);

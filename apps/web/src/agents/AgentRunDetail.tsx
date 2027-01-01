@@ -8,6 +8,7 @@ import {
   agentRunResultHeldLine,
   agentRunWaitingLine,
   agentRunWaitTakesResume,
+  agentRunWaitsOnPerson,
 } from "./agentsCenterModel";
 import { ArrowLeft } from "../ui/icons";
 import { useId, useState } from "react";
@@ -133,7 +134,7 @@ export function AgentRunDetail(props: {
           {row.task}
         </h2>
         <p className="agent-run-detail__status">
-          <SubagentStatusIcon lifecycleStatus={status} />
+          <SubagentStatusIcon asksPerson={agentRunWaitsOnPerson(row)} lifecycleStatus={status} />
           <span className="agent-run-detail__state">{subagentStatusWord(status)}</span>
           <span>· {facts.join(" · ")}</span>
         </p>

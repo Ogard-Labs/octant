@@ -16,29 +16,29 @@ import {
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { ChevronLeft, Info, Pin, PinOff, X } from "../ui/icons";
+import { markHolds } from "../ui/holds";
+import { ChevronLeft, Pin, X } from "../ui/icons";
 import {
   ENVIRONMENT_DISMISS_EVENT,
   escapeStaysInForm,
   PANE_TOOL_OPENED_EVENT,
+  PANEL_TOOL_OPENED_EVENT,
   useEnvironmentCardHost,
 } from "./environmentCardHost";
 import { useEnvironmentPinned, writeEnvironmentPinned } from "./environmentPinned";
 import { holdEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
-import { environmentWidths } from "./rightUtilityDockModel";
+import { ENVIRONMENT_CARD_INSET, environmentWidths } from "./rightUtilityDockModel";
 import { useBehindSettings } from "./SettingsStage";
 import { useComposerClearance } from "./useComposerClearance";
 import { useSidebarDrawerViewport } from "./useShellPresentation";
 
-/** Unpinned beside the thread, the card stands this far inside its track's
- * trailing edge (dock.css): the inset comes out of the card, so the thread
- * keeps the width the placement rules measured for it. */
-const UNPINNED_CARD_INSET = 8;
-
 /** The least room between the conversation and a card in the margin beside it. */
 const MARGIN_CARD_GAP = 24;
+
+/** What the thread's live cards keep between them and the card beside them. */
+const LIVE_CARD_GAP = 8;
 
 /** What stands at a thread's foot, as wide as the conversation over it. */
 const CONVERSATION_FOOT = ".thread-composer, .composer-notices--alone";
@@ -160,12 +160,13 @@ export interface FloatingEnvironmentProps {
 }
 
 /**
- * Environment's card, under a header that names it and holds Pin and Close
- * wherever the card stands, so neither ever moves. Unpinned it is only as tall
- * as what it holds. It floats in the margin beside the conversation where that
- * holds it, so opening it moves nothing, and has a track of its own where it
- * does not. While the side panel holds a tool it floats over the thread, which
- * keeps its width. Pinned it is a column of the pane.
+ * Environment, under a head that names it and holds Pin and Close wherever it
+ * stands. Unpinned it is a card under the thread's header, only as tall as what
+ * it holds, so the header's buttons stay where they were pressed. It floats in
+ * the margin beside the conversation where that holds it, so opening it moves
+ * nothing, and has a track of its own where it does not. While the side panel
+ * holds a tool it floats over the thread, which keeps its width. Pinned it is a
+ * column of the pane, from the window's top row to its foot.
  * Pin and Close stay mounted outside the scroll area while the thread's
  * details arrive or change, so they keep the keyboard and stay within reach on
  * a short pane.
@@ -183,8 +184,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const pinned = useEnvironmentPinned();
   const canPin = host?.classList.contains("workspace-pane__environment") === true;
   const pinnedHere = pinned && canPin;
-  const { inspector, minimum } = environmentWidths(useTypographyProjection("ui").fontSize);
-  const fits = usePaneFits(host, minimum);
+  const widths = environmentWidths(useTypographyProjection("ui").fontSize);
+  const fits = usePaneFits(host, widths.minimum);
   const panels = useContext(PaneDockToolsContext);
   const maximized = panels?.sidePanelMaximized === true;
   // An empty panel already on screen is free space. A panel explicitly
@@ -201,7 +202,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     canPin && !maximized && props.tools !== undefined && !lendsPicker && !(pinned && fits);
   const margin = useMarginHolds(
     host,
-    inspector + MARGIN_CARD_GAP,
+    widths.card + ENVIRONMENT_CARD_INSET + MARGIN_CARD_GAP,
     canPin && !pinnedHere && !useTools && !floats && fits,
   );
   const placement = useTools
@@ -230,11 +231,14 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   useLayoutEffect(() => {
     const pane = overThread ? host?.closest<HTMLElement>(".workspace-pane") : null;
     if (!pane) return;
-    pane.style.setProperty("--octant-environment-over-width", `${String(inspector)}px`);
+    pane.style.setProperty(
+      "--octant-environment-over-width",
+      `${String(widths.card + LIVE_CARD_GAP)}px`,
+    );
     return () => {
       pane.style.removeProperty("--octant-environment-over-width");
     };
-  }, [overThread, host, inspector]);
+  }, [overThread, host, widths.card]);
   const phone = useSidebarDrawerViewport();
   const cardRef = useRef<HTMLElement | null>(null);
   const clearance = useComposerClearance(cardRef, sheet || floats, paneOf);
@@ -305,6 +309,11 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     window.addEventListener(PANE_TOOL_OPENED_EVENT, onClose);
     return () => window.removeEventListener(PANE_TOOL_OPENED_EVENT, onClose);
   }, [placement, onClose]);
+  useEffect(() => {
+    if (stand !== "covering") return;
+    window.addEventListener(PANEL_TOOL_OPENED_EVENT, onClose);
+    return () => window.removeEventListener(PANEL_TOOL_OPENED_EVENT, onClose);
+  }, [stand, onClose]);
   const pending = panels?.pendingCount ?? (host?.dataset.waiting === "true" ? 1 : 0);
   useEffect(() => {
     if (card === null) return;
@@ -327,8 +336,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     };
   }, [card, host, pinnedHere, placement, maximized]);
 
-  // The unpinned card ends on a row of its own: what the thread can be given.
-  const footed = overThread || (placement === "column" && !pinnedHere);
+  // A card has the floating material and ends on a row of its own: what the
+  // thread can be given.
+  const standsAsCard = overThread || (placement === "column" && !pinnedHere);
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const note =
     props.note === undefined ? null : <p className="floating-environment__note">{props.note}</p>;
@@ -340,13 +350,15 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       <div
         className="floating-environment__pictures"
         ref={holdEnvironmentPictureSlot}
-        style={pinnedHere ? undefined : { width: inspector - UNPINNED_CARD_INSET }}
+        style={pinnedHere ? undefined : { width: widths.card }}
       />
     ) : null;
   const element = (
     <section
       aria-label="Environment"
-      className="floating-environment"
+      className={
+        standsAsCard ? "floating-environment floating-environment--card" : "floating-environment"
+      }
       data-pinned={pinnedHere && !floats ? "true" : undefined}
       data-placement={placement}
       hidden={covered || undefined}
@@ -372,26 +384,19 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           ...(sheet
             ? {}
             : {
-                width: footed
-                  ? inspector - UNPINNED_CARD_INSET
-                  : placement === "column"
-                    ? inspector
-                    : "100%",
+                width: standsAsCard ? widths.card : placement === "column" ? widths.column : "100%",
               }),
         } as CSSProperties
       }
     >
       <header className="floating-environment__controls">
-        <h2 className="floating-environment__title">
-          <Info aria-hidden="true" size={16} />
-          Environment
-        </h2>
+        <h2 className="floating-environment__title">Environment</h2>
         {canPin ? (
           <OctantTooltip label={pinLabel}>
             <IconButton
               aria-pressed={pinnedHere}
               className="floating-environment__control text-muted-foreground"
-              icon={pinnedHere ? PinOff : Pin}
+              icon={Pin}
               label={pinLabel}
               onClick={() => writeEnvironmentPinned(!pinned)}
               title=""
@@ -423,12 +428,12 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       )}
       <div className="floating-environment__body">
         {props.children}
-        {footed ? null : note}
+        {standsAsCard ? null : note}
       </div>
-      {!footed ? null : (
+      {!standsAsCard ? null : (
         <footer className="floating-environment__foot">
           {/* ThreadEnvironmentPanel draws its Add menu here. */}
-          <div data-octant-environment-foot />
+          <div data-octant-environment-foot ref={markHolds} />
           {note}
         </footer>
       )}

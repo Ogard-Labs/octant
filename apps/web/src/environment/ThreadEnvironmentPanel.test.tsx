@@ -79,7 +79,7 @@ describe("the thread environment panel", () => {
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
   });
 
-  it("reads in four parts: the computer, the folder with its Git, what runs, and usage", () => {
+  it("reads in four parts: the computer and folder, its Git, what runs, and usage", () => {
     render(
       <Panel
         git={<p>Branch and changes</p>}
@@ -88,12 +88,12 @@ describe("the thread environment panel", () => {
         threadMove={movable}
       />,
     );
-    const parts = ["Computer", "Folder and Git", "Running", "Usage"].map((name) =>
+    const parts = ["Computer and folder", "Git", "Running", "Usage"].map((name) =>
       screen.getByRole("group", { name }),
     );
     expect(parts.map((part) => part.getAttribute("data-environment-group"))).toEqual([
       "place",
-      "folder",
+      "git",
       "running",
       "usage",
     ]);
@@ -101,10 +101,10 @@ describe("the thread environment panel", () => {
       [...document.querySelectorAll(".environment-list > .environment-part")].map((part) =>
         part.getAttribute("aria-label"),
       ),
-    ).toEqual(["Computer", "Folder and Git", "Running", "Usage"]);
-    const [computer, folder, running] = parts;
-    expect(computer).toHaveTextContent("Studio");
-    expect(folder).toHaveTextContent(/Octant.*Worktree.*Branch and changes/);
+    ).toEqual(["Computer and folder", "Git", "Running", "Usage"]);
+    const [place, git, running] = parts;
+    expect(place).toHaveTextContent(/Studio.*Octant.*Worktree/);
+    expect(git).toHaveTextContent("Branch and changes");
     expect(running).toHaveTextContent("Two agents");
   });
 
@@ -118,7 +118,7 @@ describe("the thread environment panel", () => {
     const region = await screen.findByRole("region", { name: "Environment details" });
     expect(within(region).queryByRole("heading")).toBeNull();
     expect(within(region).queryByRole("button", { name: "Environment" })).toBeNull();
-    for (const caption of ["Environment", "Computer", "Folder and Git", "Running", "Usage"]) {
+    for (const caption of ["Environment", "Computer and folder", "Git", "Running", "Usage"]) {
       expect(within(region).queryByText(caption)).toBeNull();
     }
   });

@@ -71,11 +71,14 @@ export const decodeCloudCredentialReference = Schema.decodeUnknownSync(
 /**
  * What to create. Image, size and region are the provider's own names, which
  * the target plugin validates; the setup script runs once on the new machine.
+ * `environment` names the provider's own bundle of account secrets and sign-ins
+ * to put on the machine. Without it the target passes nothing from the account.
  */
 export const CloudMachineRecipe = Schema.Struct({
   image: boundedToken(256),
   size: boundedToken(128),
   region: boundedToken(128),
+  environment: Schema.optional(boundedToken(128)),
   setupScript: Schema.optional(
     Schema.String.check(
       Schema.isMaxLength(MAX_CLOUD_MACHINE_SETUP_SCRIPT_BYTES),
@@ -157,7 +160,9 @@ export const decodeCloudMachineDescription = Schema.decodeUnknownOption(
  * Where a machine's creation stands. `creating` is journaled before the
  * provider is asked, so a machine that was paid for is never unrecorded;
  * `creation-uncertain` means the provider's answer never arrived or could not
- * be read, and a machine may exist that the person must check for themselves.
+ * be read, and a machine may exist; a refresh looks for it at the provider.
+ * A `created` machine without an endpoint exists, but its connection is not set
+ * up yet; binding its Project finishes that.
  */
 export const CloudMachineLifecycle = Schema.Literals([
   "creating",

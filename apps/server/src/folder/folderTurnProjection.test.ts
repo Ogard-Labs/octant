@@ -382,6 +382,27 @@ describe("a folder turn's steered child results and messages", () => {
     expect(restored.turnLastSequenceOf(decodeFolderTurnRequestId(ids.request))).toBe(9);
   });
 
+  it("sends the person to the workflow run that owns a cut-off turn, and to a new message otherwise", () => {
+    const firstRow = rows[0];
+    if (firstRow === undefined) throw new Error("Expected accepted row");
+    for (const owned of [true, false]) {
+      const projection = new FolderTurnProjection();
+      projection.apply(firstRow.payload as never, { aggregateVersion: 1 });
+      settleFolderTurnsCutOffByRestart({
+        projection,
+        journal: { append: () => [] as never },
+        actorId: ids.provider,
+        uuid: () => ids.run,
+        settledAt: "2026-08-11T12:05:00.000Z",
+        ownedByWorkflowRun: (turn) => owned && String(turn.requestId) === ids.request,
+      });
+      const message = projection.lookup(decodeFolderTurnRequestId(ids.request))?.failure?.message;
+      expect(message).toContain(
+        owned ? "Continue it from its workflow run." : "Send a new message to continue.",
+      );
+    }
+  });
+
   it("marks a turn a restart cut off with a restart cause that says whether it reached its provider", () => {
     const firstRow = rows[0];
     if (firstRow === undefined) throw new Error("Expected accepted row");

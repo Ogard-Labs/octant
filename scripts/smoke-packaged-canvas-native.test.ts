@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   publicLinkMenuLabel,
   emptyDestinationTrigger,
+  showsCardAccount,
   showsCardQuestion,
   showsFixtureCanvasTab,
   showsOwnedSharePayload,
@@ -148,6 +149,22 @@ describe("packaged Canvas approval card", () => {
     expect(showsOwnedSharePayload(card(kind, ...rows))).toBe(false);
   });
 
+  it.each(['"kind®: "canvas-public-share-document",', '"kin : "canvas-public-share-document",'])(
+    "reads the kind when Vision misreads its key as in %s",
+    (row) => {
+      expect(showsPublicShareKind(card(row))).toBe(true);
+    },
+  );
+
+  it.each([
+    '"kind®: "canvas-share-document",',
+    '"kin : "canvas-public-share",',
+    '"mankind": "canvas-public-share-document",',
+    '"summary": "canvas-public-share-document",',
+  ])("refuses another key or kind in %s", (row) => {
+    expect(showsPublicShareKind(card(row))).toBe(false);
+  });
+
   it("refuses another kind of file and another Canvas", () => {
     const title = '"title": "Weekly signups brief",';
     expect(showsPublicShareKind(card(title))).toBe(false);
@@ -167,6 +184,24 @@ describe("packaged Canvas approval card", () => {
       expect(showsCardQuestion([{ text: "Export" }, { text }], question)).toBe(true);
     },
   );
+
+  it.each([
+    "Posts as 127.0.0.1:49570",
+    " Posts as 127.0.0.1.49570",
+    "Don't export Approve export Posts as 127.0.0.1:49570",
+  ])("finds whose name the export carries in %j", (text) => {
+    expect(showsCardAccount([{ text: "Export" }, { text }], "127.0.0.1:49570")).toBe(true);
+  });
+
+  it.each([
+    "Posts as 127.0.0.1:49571",
+    "Posts as 127.0.0.1.495700",
+    "Posts as 127.0.0.2:49570",
+    "Posts as Ada",
+    "Version 1 Posts as 127.0.0.1:49570",
+  ])("refuses another account in %j", (text) => {
+    expect(showsCardAccount([{ text }], "127.0.0.1:49570")).toBe(false);
+  });
 
   it("refuses a longer row, another destination and a question shown twice", () => {
     expect(showsCardQuestion([{ text: "Export to Public link failed" }], question)).toBe(false);

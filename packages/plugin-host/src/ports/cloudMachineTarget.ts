@@ -91,6 +91,13 @@ export interface CloudMachineActInput {
   readonly sshPublicKey?: string;
 }
 
+export interface CloudMachineFindInput {
+  readonly requestId: string;
+  readonly name: string;
+  readonly credential: CloudCredentialHandle;
+  readonly sshPublicKey?: string;
+}
+
 export interface CloudMachineTarget {
   readonly kind: CloudMachineTargetContributionKind;
   /**
@@ -100,7 +107,17 @@ export interface CloudMachineTarget {
    */
   readonly hosts?: ReadonlyArray<string>;
   readonly create: (input: {
+    /**
+     * The host's own id for this creation, journaled before the call. The
+     * target must put it on the machine in the same request that creates it,
+     * so `find` can recover a machine whose answer was lost.
+     */
+    readonly requestId: string;
     readonly name: string;
+    /**
+     * Without `recipe.environment` the target must keep the account's secrets
+     * and sign-ins off the machine, whatever the provider does by default.
+     */
     readonly recipe: CloudMachineRecipe;
     readonly credential: CloudCredentialHandle;
     /**
@@ -112,6 +129,14 @@ export interface CloudMachineTarget {
      */
     readonly sshPublicKey?: string;
   }) => Promise<CloudMachineCreateResult>;
+  /**
+   * Looks for the machine `create` made for `requestId`, and changes nothing
+   * but the machine's own SSH sign-in. `accepted` carries the endpoint only
+   * when the machine is ready to connect. `missing` asserts that the provider
+   * lists no machine that could be this one; a target that cannot tell refuses
+   * or throws.
+   */
+  readonly find: (input: CloudMachineFindInput) => Promise<CloudMachineActResult>;
   readonly describe: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;
   readonly suspend: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;
   readonly resume: (input: CloudMachineActInput) => Promise<CloudMachineActResult>;

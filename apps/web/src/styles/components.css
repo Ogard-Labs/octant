@@ -14,7 +14,7 @@
 
 /* In-page cards have a small opaque lift above the workspace. The
    inspector shares the workspace itself and decisions have their own step. */
-.octant-card {
+.octant-card:where(:not(.callout)) {
   --oct-meta: var(--octant-text-secondary);
   --muted-foreground: var(--octant-text-secondary);
   background: var(--octant-card-surface);
@@ -26,7 +26,7 @@
   outline-offset: -1px;
 }
 
-html[data-octant-increased-contrast="true"] .octant-card {
+html[data-octant-increased-contrast="true"] .octant-card:where(:not(.callout)) {
   outline-color: var(--octant-border-strong);
 }
 
@@ -65,7 +65,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
    quiet fill and no edge, the word at the meta size. A chip with a glyph
    carries its colour there and keeps the word in the neutral ink, so a chip
    that says Running or Waiting never reads as an alarm; one without a glyph
-   colours the word itself when the state passed or failed. Amber belongs to
+   colours the word itself when the state passed or failed. Ember belongs to
    the mark of a wait on the person, never to a chip.
    The round badge is for a count or a tag; it is not drawn here. */
 .octant-status-chip {
@@ -127,12 +127,17 @@ html[data-octant-increased-contrast="true"] .octant-card {
 
 /* ── Floating surfaces ─────────────────────────────────────────────── */
 
-/* The decision stack shares control aliases with menus but keeps its own palette. */
+/* A card that asks is the glass at a thread's foot (octant.css), so what it
+   holds is washes and hairlines of the ink on whatever comes through. */
 :where(.ask-card:not(.canvas-choice *)) {
-  --octant-float-control: var(--octant-ask-control);
-  --octant-float-hover: var(--octant-ask-hover);
-  --octant-float-pressed: var(--octant-ask-pressed);
-  --octant-float-line: var(--octant-ask-line);
+  --octant-float-control: var(--oct-fill-2);
+  --octant-float-hover: var(--oct-wash-pressed);
+  --octant-float-pressed: color-mix(
+    in oklab,
+    var(--oct-wash-ink) calc(17% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
+  --octant-float-line: var(--oct-hairline);
 }
 
 /* Every floating surface re-bases the fills and lines of what it holds on
@@ -158,16 +163,16 @@ html[data-octant-increased-contrast="true"] .octant-card {
 .folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .code-board__view-popover,
+.design-studio__ask,
+.design-studio__connect-hint,
+.design-studio__floating-bar,
 .palette,
 .toast {
-  /* A surface that paints the card colour paints the float here, and an
-     outline button rests clear on it, not in the page's colour. */
+  /* A surface that paints the card colour paints the float here. */
   --oct-surface: var(--octant-float);
-  --octant-outline-rest: transparent;
   --octant-control: var(--octant-float-control);
   --octant-control-hover: var(--octant-float-hover);
   --octant-control-pressed: var(--octant-float-pressed);
-  --secondary: var(--octant-float-control);
   --muted: var(--octant-float-control);
   --accent: var(--octant-float-hover);
   --border: var(--octant-float-line);
@@ -175,19 +180,27 @@ html[data-octant-increased-contrast="true"] .octant-card {
   /* The soft line is mixed for the page: on a dark float it was one step from
      the fill, so the palette's footer had no line to see. */
   --oct-border-soft: var(--octant-float-line);
-  /* Muted read 3.6:1 on a dark float: meta takes the secondary ink. */
+  /* The page's quiet and status inks fall under 4.5:1 on a lit row over a
+     bright picture, so every name they go by is the float's own here. */
+  --octant-text-secondary: var(--octant-float-meta);
   --octant-text-muted: var(--octant-float-meta);
+  --oct-fg-2: var(--octant-float-meta);
+  --oct-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
+  --octant-danger-text: var(--octant-float-danger);
+  --oct-danger-fg: var(--octant-float-danger);
+  --destructive: var(--octant-float-danger);
+  --octant-warning-text: var(--octant-float-warning);
+  --octant-success-text: var(--octant-float-success);
+  --oct-success-fg: var(--octant-float-success);
+  --oct-field-hint: var(--octant-float-hint);
 }
 
-/* Level 4, floating: frosted over the page content behind it (a blur and a
-   saturation lift), the in-page card's one hairline outline (drawn inside the
-   edge, so it follows the corner and no border or shadow ring doubles it), and
-   one drop that stands it off the page. A white ring and a lit top line made a
-   menu read as a different material from the cards (2026-12-09). The frost is
-   for content behind the window's own page; it is not asked to blur the
-   desktop. */
+/* Level 4, floating: polished glass over whatever is behind it, one edge of
+   light drawn inside the shape, so it follows the corner, and one soft drop
+   that stands it off the page (styles.css has the material). The frost is for
+   content behind the window's own page; it is not asked to blur the desktop. */
 .octant-dialog__popup,
 .octant-sheet__popup,
 .workspace-disclosure,
@@ -199,8 +212,12 @@ html[data-octant-increased-contrast="true"] .octant-card {
 [data-slot="select-content"],
 [data-slot="combobox-content"],
 .octant-preview-card,
+.octant-tooltip--card,
+.workspace-drag-preview,
+.computer-use-activity,
 .guided-tour__card,
 .thread-info__panel,
+.floating-environment--card,
 .folderless-composer__command-typeahead,
 .thread-mention__typeahead,
 .palette,
@@ -208,13 +225,30 @@ html[data-octant-increased-contrast="true"] .octant-card {
   background: var(--octant-float-glass);
   background-image: var(--octant-depth-sheen);
   border: 0;
-  /* A float's corner is the large token (a menu's rows sit 8px inside it, so
-     the row's 8px corner is concentric); a dialog and a sheet take one more. */
+  /* A menu's rows stand 4px inside this corner and take the medium one, so the
+     two are concentric; a dialog and a sheet take one step more. */
   border-radius: var(--oct-radius-lg);
   box-shadow: var(--octant-shadow-pop);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
   backdrop-filter: var(--octant-float-blur);
+}
+
+/* The same glass on a part that stays where it is, over a picture: Zen's
+   windows, bars and sheets. Its edge weighs nothing, so the keyboard's edge wins
+   on a window that takes the focus. Its quiet ink is the secondary one, which
+   reads over any picture. */
+.octant-glass {
+  --oct-meta: var(--octant-text-secondary);
+  background: var(--octant-float-glass);
+  border: 0;
+  border-radius: var(--oct-radius-lg);
+  box-shadow: var(--octant-shadow-pop);
+  backdrop-filter: var(--octant-float-blur);
+}
+:where(.octant-glass) {
+  outline: 1px solid var(--octant-glass-edge);
+  outline-offset: -1px;
 }
 
 /* A dialog and a sheet are a step above a menu. */
@@ -225,18 +259,26 @@ html[data-octant-increased-contrast="true"] .octant-card {
   border-radius: var(--oct-radius-xl);
 }
 
-/* Modal dialogs stand cleanly off the dimmed window with a crisp hairline
-   edge and deeper grounding drop shadow. */
+/* A dialog's one drop is deeper: it stands over the dimmed window. */
+.octant-dialog__popup,
+.octant-sheet__popup {
+  --octant-dialog-edge: var(--octant-glass-edge);
+  --octant-float-glass: var(--octant-modal-glass);
+}
+/* Settings' sheet is solid while the window itself is glass: the apps behind the
+   window are sharp, no blur of the page reaches them, and another app's lines
+   stayed readable through its rows even at 96%. */
+html[data-octant-host-vibrancy="active"] .octant-sheet__popup {
+  --octant-modal-glass: var(--octant-float);
+}
 .octant-dialog__popup {
   box-shadow: var(--octant-shadow-dialog);
-  outline-color: var(--oct-hairline-strong);
 }
 .octant-dialog__popup p {
   text-wrap: wrap;
 }
 
-/* Reduced transparency and increased contrast take the frost off a browser's
-   floats; the desktop app's are solid already (styles.css). */
+/* Reduced transparency and increased contrast take the frost off every float. */
 html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
@@ -250,8 +292,13 @@ html[data-octant-reduced-transparency="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
+    .floating-environment--card,
     .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -270,8 +317,13 @@ html[data-octant-increased-contrast="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
+    .floating-environment--card,
     .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -283,29 +335,20 @@ html[data-octant-increased-contrast="true"]
 
 /* A float opened from inside another float (a tooltip over a picker, a select
    in a dialog, a submenu) stands in front of it: the lighter fill, always
-   opaque, and the strong hairline. Its controls step up from that fill. A
-   typeahead is opaque for another reason: the composer it hangs from already
-   has a backdrop filter, so its own blur sees nothing and the transcript's
-   words read through the command names. */
+   opaque, since a glass on a glass would blur the same page twice, and a real
+   edge. */
 [data-over-float][data-over-float] {
   --octant-float: var(--octant-float-over);
   --octant-float-glass: var(--octant-float-over);
   --octant-float-blur: none;
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--oct-wash-ink));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--oct-wash-ink));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--oct-wash-ink));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--oct-wash-ink));
   border-color: var(--oct-hairline-strong);
   outline-color: var(--oct-hairline-strong);
 }
 
-.folderless-composer__command-typeahead,
-.thread-mention__typeahead {
-  --octant-float-glass: var(--octant-float);
-  --octant-float-blur: none;
-}
-
 @media (prefers-reduced-transparency: reduce) {
+  html:root {
+    --octant-glass-edge: var(--oct-hairline-strong);
+  }
   :is(
     .octant-dialog__popup,
     .octant-sheet__popup,
@@ -318,8 +361,13 @@ html[data-octant-increased-contrast="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
+    .floating-environment--card,
     .folderless-composer__command-typeahead,
     .thread-mention__typeahead,
     .palette,
@@ -344,21 +392,12 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-/* LOCKED (maintainer decision, 2026-12-13). Every decision above the
-   composer has one opaque surface and a quiet edge. The writing field's
-   blur stays with the field. Canvas forms keep the page material above. */
+/* A card that asks has the message box's glass, edge and shadow (octant.css),
+   so a thread's foot is one material. Canvas forms keep the page material
+   above. */
 .ask-card:not(.canvas-choice *) {
-  --oct-surface: var(--octant-decision-surface);
-  --octant-float-meta: var(--octant-ask-meta);
-  /* The page's soft line, as these cards drew it before floats took their own. */
-  --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
+  --oct-surface: var(--oct-composer-tint);
   max-width: none;
-  border: 0;
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-decision-surface);
-  box-shadow: var(--octant-shadow-card-float);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
 /* Under increased contrast the card takes a real border below, and the
@@ -381,13 +420,11 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
   }
 }
 
-/* A person's message is a fill alone, as a quiet bubble; the cards around it
-   keep the hairline. With no edge the fill is all that sets it apart, so it is
-   a step past a card's. Forced colours and increased contrast draw their own
-   borders below. */
+/* A person's message is a wash of the ink alone, a step past a card's. It lies
+   on the sheet its thread is read on, which holds the picture back from its
+   words. Forced colours and increased contrast draw their own borders below. */
 .turn-user .bubble {
-  --turn-bubble: color-mix(in srgb, var(--octant-surface-muted) 75%, var(--octant-workspace));
-  background: var(--turn-bubble);
+  background: var(--oct-fill-3);
   outline: 0;
 }
 
@@ -418,37 +455,77 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
 html[data-octant-theme-mode="light"] {
   --oct-field-hint: var(--octant-text-muted);
 }
+/* A field is a fill with no line round it, as a quiet button is. Its border
+   stays, clear, so focus, a refused value and forced colours can draw it
+   without moving anything, and the fill runs under it to the field's edge. */
 .oct-field {
-  border-color: var(--oct-hairline);
-  background: var(--oct-fill-4);
+  border-color: transparent;
+  background: var(--oct-fill-3);
+  background-clip: border-box;
 }
 .oct-field:hover {
-  border-color: var(--oct-hairline-strong);
-  background: var(--oct-fill-3);
+  background: var(--oct-fill-2);
 }
 .oct-field:focus-visible {
   border-color: var(--input);
 }
+html[data-octant-increased-contrast="true"]
+  :is(
+    .oct-field,
+    .sidebar-search__field,
+    .sidebar__head-row > .shell-icon-button,
+    .sidebar__list-menu > .code-project-views__filter
+  ) {
+  border-color: var(--octant-border-strong);
+}
+/* These have no border to colour, so the line is an outline and moves nothing.
+   A group that stands as a list has no tray to outline. */
+html[data-octant-increased-contrast="true"]
+  :is(
+    [data-slot="toggle-group"]:not([data-orientation="vertical"]),
+    .ask-fold:not(:focus-visible),
+    .pr-detail__split,
+    .pr-detail__ask:not(:focus-within),
+    .composer-field__actions
+      button:is([data-variant="default"], [data-variant="ink"]):not(:focus-visible)
+  ) {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+/* A folded request takes focus without the keyboard, and keeps its line then. */
+html[data-octant-increased-contrast="true"]:not([data-octant-input="keyboard"])
+  .ask-stack
+  > .ask-fold {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+/* What is chosen is a wash a step off its ground, too little on its own here:
+   the open page or thread, the tab in view, one of several choices, the row the
+   keyboard stands on in a menu or a picker, a tool that is on. The line is the
+   mark, so it takes an ink and not an edge's grey. The keyboard's own edge
+   stands over it. */
+html[data-octant-increased-contrast="true"]
+  :is(
+    :is(button, a, [role="option"], [role="treeitem"])[aria-current]:not([aria-current="false"]),
+    [role="tab"][aria-selected="true"],
+    [role="treeitem"][aria-selected="true"],
+    button[aria-pressed="true"]:not(
+        .octant-chip,
+        .picture-tile,
+        .chart-legend button,
+        .canvas-block__chart-legend-item
+      ),
+    [data-slot="toggle-group-item"][data-pressed],
+    [data-slot="radio-group-item"][data-checked]:not(.decision-form *),
+    [data-slot="listbox-option"][data-active="true"],
+    .composer-model-picker__rail-item--active,
+    .composer-model-picker__row[data-selected="true"],
+    .oct-menu-option[data-highlighted]
+  ):not(:focus-visible) {
+  outline: 1px solid var(--octant-text-muted);
+  outline-offset: -1px;
+}
 
-/* Input and secret ask cards use deeper recessed fields with crisp accent
-   focus borders so multi-field prompts feel calm, tactile, and unmistakable. */
-.ask-card .oct-field {
-  min-height: 36px;
-  border-color: var(--oct-hairline-strong);
-  background: var(--octant-well);
-}
-.ask-card .oct-field:hover {
-  border-color: var(--octant-ask-theme-border-strong, var(--octant-border-strong));
-  background: var(--octant-well);
-}
-.ask-card .oct-field:focus {
-  border-color: var(--octant-accent);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--octant-accent) 22%, transparent);
-}
-:root[data-octant-style="mono"] .ask-card .oct-field:focus {
-  border-color: var(--oct-fg-strong);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--oct-fg-strong) 18%, transparent);
-}
 /* A refused value keeps its danger edge in every state. The rules above sit
    outside a cascade layer, so they outrank the utilities a field carries
    (`aria-invalid:border-destructive`, `focus-visible:bg-accent`): a bad email
@@ -459,8 +536,7 @@ html[data-octant-theme-mode="light"] {
    edge while the person typed in it. */
 .oct-field[aria-invalid="true"],
 .oct-field[aria-invalid="true"]:is(:hover, :focus),
-html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus,
-:root[data-octant-style="mono"] .ask-card .oct-field[aria-invalid="true"]:focus {
+html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus {
   border-color: var(--destructive);
 }
 
@@ -482,7 +558,11 @@ html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus,
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
@@ -497,6 +577,22 @@ html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus,
   .canvas-choice .ask-card,
   .octant-chip {
     border: 1px solid CanvasText;
+  }
+  /* Buttons no box belongs to: one drawn as words, whose box would touch them,
+     and an answer that stands inside its choice's own edge. */
+  button[data-variant="link"],
+  .provider-question-card__choice > button[role="radio"] {
+    border-color: Canvas;
+  }
+  /* These have no border to spare, and a size that must not move. */
+  .board-card,
+  .octant-status-chip,
+  .artifact-tags__chip,
+  .ask-fold:not(:focus-visible),
+  html:not([data-octant-input="keyboard"]) .ask-stack > .ask-fold,
+  .tool-well {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 
   .octant-chip[aria-pressed="true"],
@@ -522,7 +618,11 @@ html[data-octant-increased-contrast="true"]
     [data-slot="select-content"],
     [data-slot="combobox-content"],
     .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
     .guided-tour__card,
+    .octant-glass,
     .thread-info__panel,
     .floating-environment,
     .ask-card:not(.canvas-choice *),
@@ -641,11 +741,10 @@ html[data-octant-increased-contrast="true"]
    rule does not ask for the Mac window's mark: that mark is absent in full
    screen, on Windows and Linux and in a browser, where a sheet is a sheet
    all the same. A dialog keeps the mark, as before. The sheet's scrim is its
-   own, lighter than a dialog's. Words never show THROUGH the sheet:
-   it is solid (rule below). Only paint changes: the content stays in place
+   own, lighter than a dialog's. Only paint changes: the content stays in place
    and inert, keeps its focus target and returns exactly as it was, and a
-   screen reader loses nothing. A menu or popover is not modal and keeps the
-   dense float; reduced transparency and increased contrast keep the opaque
+   screen reader loses nothing. A menu or popover is not modal and leaves the
+   window as it is; reduced transparency and increased contrast keep the opaque
    float and need neither.
    Navigator's panel is a sheet of its own, and what is softened is what it
    holds: its fill and its outline stay, as the stage's do, where a blur on the
@@ -711,105 +810,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     ) {
     transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
   }
-}
-
-html[data-octant-native-host="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: color-mix(in srgb, var(--octant-float) 66%, transparent);
-}
-
-html[data-octant-native-host="true"][data-octant-theme-mode="light"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: color-mix(in srgb, var(--octant-float) 78%, transparent);
-}
-
-/* Where a ground is drawn behind the window (a picture, pixels, characters), a
-   modal surface keeps it out of its text: at 66% the pixel ground's ridges ran
-   across Settings' rows and swatches. The glass coat alone, with no ground
-   drawn, stays at the normal alpha above. */
-html[data-octant-native-host="true"][data-octant-app-backdrop="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: color-mix(in srgb, var(--octant-float) 96%, transparent);
-}
-
-/* A sheet is solid in the desktop app. Under Glass the window lets
-   the apps behind it through, and no blur in the page can reach them: at 80%
-   over a 28px backdrop blur, and again at 96%, another app's text stayed
-   readable through a sheet's rows. The doubled class wins over the modal rules
-   above whatever their order, and the second form repeats the backdrop mark so
-   it wins over the backdrop-modal rule too. The window is as transparent in
-   macOS full screen, so the rule follows the desktop window's mark, not the
-   titlebar inset's. */
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-sheet__popup.octant-sheet__popup,
-html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-sheet__popup.octant-sheet__popup {
-  background: var(--octant-float);
-  backdrop-filter: none;
-}
-
-/* Modal dialogs stay solid elevated floats in desktop windows as well so
-   background headings, sidebar rows, or backdrops never bleed through modal
-   text. The tour's card stands on the same ground: at 96% the page behind it
-   showed through its picture. */
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-dialog__popup.octant-dialog__popup,
-html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-dialog__popup.octant-dialog__popup,
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .guided-tour__card {
-  background: var(--octant-float);
-  backdrop-filter: none;
-}
-
-/* A dialog opened over a sheet is solid too. The window behind a dialog is
-   blurred past reading, which is what lets a dialog be 66% of its fill; the
-   sheet is not one of those layers, so its rows and headings stood sharp
-   behind the dialog and read through every line of it (2026-11-30). */
-html[data-octant-native-host="true"][data-octant-sheet-open="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .octant-dialog__popup.octant-dialog__popup {
-  background: var(--octant-float);
-  backdrop-filter: none;
-}
-
-/* Outside the desktop window (paired browser / local CLI browser), dialogs do
-   not blur the shell behind them, and a 66% translucent sheet or modal lets
-   sharp workspace headings bleed directly through Settings, Welcome, and
-   Command Palette. Paint browser sheets and dialogs as solid floats. */
-html:not([data-octant-desktop-window="true"]):not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(.octant-sheet__popup, .octant-dialog__popup) {
-  background: var(--octant-float);
-  backdrop-filter: none;
 }
 
 /* A popup grows out of the point it is anchored to; a dialog has no anchor
@@ -987,7 +987,7 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-fg);
   background: transparent;
   border: 0;
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-md);
   font: inherit;
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
@@ -1051,7 +1051,6 @@ html[data-octant-reduced-motion="true"]
         .surface__inner,
         .artifact-library,
         .automation-center__list-pane,
-        .workflows__start,
         .code-project-pull-requests
       )
       > .surface-empty
@@ -1090,20 +1089,15 @@ html[data-octant-reduced-motion="true"]
   pointer-events: none;
 }
 
-/* The native activity overlay may keep translucency because it floats above
-   the workspace instead of behaving like an application menu or form. Its
-   edge is a float's: the card's one hairline outline inside the edge (it is
-   painted over the picture, so it follows the corner there too) and the drop.
-   A lit top line and a white border made it read as the glass the floats had
-   dropped (2026-12-09). */
+/* The activity overlay over the workspace is a float as the others are. */
 .thread-activity-pip__card,
 .thread-activity-pip__collapsed-controls {
-  background: var(--octant-glass-bg);
+  background: var(--octant-float-glass);
   border: 0;
   box-shadow: var(--octant-shadow-pop);
-  outline: 1px solid var(--oct-hairline);
+  outline: 1px solid var(--octant-glass-edge);
   outline-offset: -1px;
-  backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
+  backdrop-filter: var(--octant-float-blur);
 }
 
 /* ── Accessibility and capability fallbacks ────────────────────────── */
@@ -1133,9 +1127,30 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
 
 /* No backdrop-filter support: keep surfaces readable with an opaque fill. */
 @supports not (backdrop-filter: blur(1px)) {
-  .thread-activity-pip__card,
-  .thread-activity-pip__collapsed-controls {
-    background: var(--octant-floating);
+  :is(
+    .octant-dialog__popup,
+    .octant-sheet__popup,
+    .workspace-disclosure,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    .octant-preview-card,
+    .octant-tooltip--card,
+    .workspace-drag-preview,
+    .computer-use-activity,
+    .guided-tour__card,
+    .octant-glass,
+    .thread-info__panel,
+    .floating-environment--card,
+    .folderless-composer__command-typeahead,
+    .thread-mention__typeahead,
+    .thread-activity-pip__card,
+    .thread-activity-pip__collapsed-controls,
+    .toast
+  ) {
+    background: var(--octant-float);
   }
 }
 
@@ -1239,8 +1254,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The running line ("Working · 12s · Read") closes a running turn, under its
-   reply and task list. Its mark and word are the in-progress blue every other
-   running thing has; the clock and the step stay quiet. It stands clear of the
+   reply and task list. Its mark is the in-progress blue every other running
+   thing has, its word is ink, and the clock and the step stay quiet. It stands clear of the
    reply above, so it reads as the turn's state and not as its last line. It shrinks its
    step to an ellipsis instead of wrapping, and the clock keeps tabular digits
    so a tick never moves the words beside it; the step moves only when the
@@ -1256,7 +1271,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-header__live-word {
-  color: var(--oct-in-progress);
+  color: var(--oct-fg-2);
 }
 
 .turn-header__elapsed {
@@ -1294,6 +1309,11 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   line-height: var(--oct-leading-detail);
 }
 
+/* A paragraph's space from the reply it closes. */
+.turn-header__reason--after {
+  margin-top: var(--oct-space-3);
+}
+
 .turn-header__resend {
   display: flex;
   flex-wrap: wrap;
@@ -1301,9 +1321,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: var(--oct-space-3) 0 0;
 }
 
-/* What a turn did, gathered on one quiet ground between the turn's header and
-   its reply: a 34px row for each call with its mark, its name in the reading
-   ink, its argument beside it in the meta ink and its time at the end. While a
+/* What a turn did, as plain lines between the turn's header and its reply, their
+   marks on the reply's own edge: a 30px row for each call with its mark, its
+   name in the reading ink, its argument beside it in the meta ink and its time
+   at the end. While a
    call runs its ring stands in the mark's place, and so does the sign of one
    that failed or waits, so a call that finishes swaps one glyph and moves
    nothing. The chevron keeps the last column and is drawn under the pointer,
@@ -1326,9 +1347,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--oct-space-1);
-  background: var(--octant-card);
-  border-radius: var(--oct-radius-md);
+  margin-inline: calc(-1 * var(--oct-space-2));
 }
 
 .turn-activity__card:empty {
@@ -1344,7 +1363,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  min-height: 34px;
+  min-height: 30px;
   overflow: hidden;
   padding: 0 var(--oct-space-2);
   cursor: default;
@@ -1377,8 +1396,19 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__disclosure > summary:is(:hover, :focus-visible) > .turn-activity__chevron,
-.turn-activity__disclosure[open] > summary > .turn-activity__chevron,
-.turn-activity__disclosure--toolchain > summary > .turn-activity__chevron {
+.turn-activity__disclosure[open] > summary > .turn-activity__chevron {
+  opacity: 1;
+}
+
+/* Steps folded into a sentence stand behind their arrow, where a single call
+   has the mark of its kind, so the column says which rows hold others. */
+.turn-activity__disclosure:is(
+    .turn-activity__disclosure--toolchain,
+    .turn-activity__disclosure--group
+  )
+  > summary
+  > .turn-activity__chevron {
+  order: 0;
   opacity: 1;
 }
 
@@ -1415,38 +1445,36 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-fg-strong);
 }
 
-.turn-activity__count {
-  flex: none;
-  color: var(--oct-muted);
-  font-weight: var(--oct-weight-regular);
+/* What was done, and after it the files' names where they fit whole: the line
+   is one line tall, so names without room wrap out of sight. */
+.turn-activity__said {
+  display: flex;
+  height: 1lh;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: var(--oct-space-2);
+  overflow: hidden;
+}
+
+.turn-activity__said > .turn-activity__name {
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .turn-activity__files {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
+  flex: none;
+  font-size: var(--oct-text-detail);
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-.turn-activity__disclosure--toolchain > summary {
-  column-gap: var(--oct-space-2);
-}
-
-.turn-activity__disclosure--toolchain .turn-activity__kinds {
-  flex: 0 1 auto;
-  font-weight: var(--oct-weight-regular);
-  flex-wrap: wrap;
-  max-height: max(16px, 1lh);
-  align-content: start;
-  row-gap: var(--oct-space-2);
-}
-
-/* The settled fold ("2 tool calls · 1 file edited") is a row like any other;
-   the calls it opens onto stand under it on the same ground, in its columns. */
+/* The calls a sentence opens onto hang from its arrow on one line. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
+  margin-inline-start: calc(var(--oct-space-2) + var(--oct-icon-md) / 2);
+  padding-inline-start: var(--oct-space-2);
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__disclosure--thinking > summary .turn-activity__name {
@@ -1460,7 +1488,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   align-items: center;
   gap: var(--oct-space-2);
   min-width: 0;
-  min-height: 34px;
+  min-height: 30px;
   padding: 0 var(--oct-space-2);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
@@ -1489,21 +1517,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-meta);
 }
 
-/* The collapsed group names what ran: a mark and a count per kind. */
-.turn-activity__kinds {
-  display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  gap: var(--oct-space-3);
-  color: var(--oct-meta);
-}
-
-.turn-activity__kind-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
 /* A tool row's own words (its first line or file name) follow its name in the
    meta ink on one line, so the row keeps its height whatever the call said. */
 .turn-activity__duration {
@@ -1513,21 +1526,22 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-variant-numeric: tabular-nums;
 }
 
-/* A call that runs, waits or failed says so in the mark's place; one that is
-   done keeps its own mark, and its state is spoken. */
-.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"])
+/* A call that runs or failed says so in the mark's place. One that is done
+   keeps its own mark, and so does one that waits for the person, which says it
+   in words at the row's end; the state of both is spoken. */
+.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"], [data-state="waiting"])
   > summary
   > .turn-activity__kind-icon {
   display: none;
 }
 
-.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"])
+.turn-activity__disclosure[data-kind="tool"]:not([data-state="completed"], [data-state="waiting"])
   > summary
   > .turn-activity__status {
   order: -1;
 }
 
-.turn-activity__disclosure[data-kind="tool"][data-state="completed"]
+.turn-activity__disclosure[data-kind="tool"]:is([data-state="completed"], [data-state="waiting"])
   > summary
   > .turn-activity__status {
   position: absolute;
@@ -1567,7 +1581,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__status-icon--running {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 /* A tool row whose result brought outside content in. Quiet when nothing was
@@ -1604,8 +1618,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   color: var(--oct-danger-fg);
 }
 
-.turn-activity__disclosure[data-state="waiting"] .turn-activity__status-icon {
-  color: var(--octant-warning-text);
+.turn-activity__held {
+  flex: none;
 }
 
 /* The journaled summary, expanded: detail-size mono on a surface set into
@@ -1631,7 +1645,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   gap: 8px;
   margin: 2px var(--oct-space-1) var(--oct-space-2) 32px;
   padding: var(--oct-space-2) var(--oct-space-3);
-  background: var(--octant-well);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -1721,6 +1735,135 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-size: var(--oct-text-detail);
 }
 
+/* One quiet line under a reply about how its turn went, with the one thing that
+   can be done about it after the words. */
+.reply-note {
+  display: flex;
+  min-height: 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+}
+
+/* A card in a reply that offers something and holds nothing up: the card fill
+   without an edge, its mark and its question on the first line, and its answers
+   on a bar at its foot, where a card over the message box has them. */
+.reply-card {
+  min-width: 0;
+  margin-top: var(--oct-space-3);
+  overflow: clip;
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-lg);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  overflow-wrap: anywhere;
+}
+
+.reply-card__head {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--oct-space-2);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-3) 0;
+  color: var(--oct-meta);
+}
+
+/* The mark is as tall as the first line, so it stands level with its words. */
+.reply-card__head > svg {
+  height: 1lh;
+}
+
+.reply-card__title {
+  grid-column: 2;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+}
+
+.reply-card__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-2);
+  min-width: 0;
+  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-3)
+    calc(var(--oct-space-5) + var(--oct-icon-md));
+}
+
+.reply-card__body p {
+  margin: 0;
+}
+
+/* One thing of several: its words, then what can be done with it. */
+.reply-card__rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reply-card__row {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1)
+    calc(var(--oct-space-5) + var(--oct-icon-md));
+}
+
+.reply-card__row:last-child {
+  padding-bottom: var(--oct-space-2);
+}
+
+.reply-card__row > :first-child {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.reply-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2)
+    calc(var(--oct-space-5) + var(--oct-icon-md));
+  background: var(--oct-fill-4);
+}
+
+.reply-card__asks {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--oct-meta);
+}
+
+/* Two answers to one question go to the next line together. */
+.reply-card__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+@media (forced-colors: active) {
+  .reply-card {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+html[data-octant-increased-contrast="true"] .reply-card {
+  outline: 1px solid var(--octant-border-strong);
+  outline-offset: -1px;
+}
+
 /* A page a tool published outside this host (a Claude artifact): a quiet
    link card under the rows that stays visible when the toolchain folds. It
    never frames the page; the link opens in the person's browser. */
@@ -1776,92 +1919,53 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   list-style: none;
 }
 
-.routine-receipt-card {
+/* A thing a turn made or published: its mark, its name over one quiet line about
+   it, and the way to it at the end. Where the whole row is that way, it answers
+   the pointer. */
+.made-row {
   display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--oct-row-two-h);
   align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  color: var(--oct-fg);
-}
-
-.routine-receipt-card__icon {
-  flex: none;
-  color: var(--oct-meta);
-}
-
-.routine-receipt-card__text {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.routine-receipt-card__label,
-.routine-receipt-card__detail {
-  overflow: hidden;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-3);
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-lg);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.routine-receipt-card__title {
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.published-page-card {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-fill-4);
-  color: var(--oct-fg);
+  line-height: var(--oct-line-detail);
   text-decoration: none;
 }
 
-.published-page-card:hover {
-  border-color: var(--oct-border);
+a.made-row:hover {
+  background: var(--octant-control-hover);
 }
 
-.published-page-card__text {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.published-page-card__title {
-  overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.published-page-card__detail {
-  overflow: hidden;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.published-page-card__icon {
+.made-row > svg {
   flex: none;
-  color: var(--oct-meta);
+}
+
+.made-row__text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.made-row__name,
+.made-row__about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.made-row__name {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.made-row__about {
+  font-size: var(--oct-text-xs);
 }
 
 .turn-activity__published-page {
@@ -1887,11 +1991,12 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   font-size: var(--oct-text-detail);
 }
 
+/* The frame an artifact in a thread wears. */
 .published-snapshot__markdown {
   min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-card);
 }
 
 /* The one-time offer under a thread's first Canvas, and the account card's
@@ -1952,40 +2057,75 @@ html[data-octant-window-inactive="true"] .octant-checkbox:is(:checked, :indeterm
   border-color: var(--octant-divider-strong);
 }
 
-/* The thumb for the owned slider recipe. `appearance: none` removes the one the
-   browser drew, so each engine's thumb pseudo-element has to be named — they
-   cannot be combined into one selector list, because an engine drops the whole
-   rule when it does not recognise a selector in it. */
+/* A slider is a row of dots with a thumb on it: two-pixel squares three pixels
+   apart, in the accent up to the thumb and in the strong divider past it. The
+   dots leave a gap around the thumb rather than stand under a ring in the page's
+   colour, which showed as a disc on glass. */
+.octant-slider-field {
+  --oct-slider-ink: var(--primary);
+  --oct-slider-x: calc(8px + (100% - 16px) * var(--oct-slider-at, 0));
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+}
+.octant-slider-field::before {
+  position: absolute;
+  inset: calc(50% - 4px) 0 auto;
+  height: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--oct-slider-ink) var(--oct-slider-x),
+    var(--octant-divider-strong) 0
+  );
+  mask-image:
+    radial-gradient(circle 11px at var(--oct-slider-x) 50%, transparent 97%, var(--oct-fg)),
+    linear-gradient(90deg, var(--oct-fg) 2px, transparent 0),
+    linear-gradient(var(--oct-fg) 2px, transparent 0);
+  mask-size:
+    100% 100%,
+    3px 3px,
+    3px 3px;
+  mask-composite: intersect;
+  content: "";
+  pointer-events: none;
+}
+.octant-slider-field[data-disabled="true"]::before {
+  opacity: var(--oct-disabled-opacity);
+}
+
+/* `appearance: none` removes the thumb the browser drew, so each engine's own
+   has to be named. They cannot be combined into one selector list, because an
+   engine drops the whole rule when it does not recognise a selector in it. */
 .octant-slider {
+  position: relative;
   block-size: 24px;
   background: transparent;
 }
 .octant-slider::-webkit-slider-runnable-track {
   block-size: 4px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-divider-strong);
+  background: transparent;
 }
 .octant-slider::-moz-range-track {
   block-size: 4px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-divider-strong);
+  background: transparent;
 }
 .octant-slider::-webkit-slider-thumb {
   appearance: none;
-  margin-top: -5px;
-  inline-size: 14px;
-  block-size: 14px;
+  margin-top: -6px;
+  inline-size: 16px;
+  block-size: 16px;
   border-radius: 50%;
-  background: var(--primary);
-  border: 2px solid var(--background);
+  background: var(--oct-slider-ink, var(--primary));
   cursor: grab;
 }
 .octant-slider::-moz-range-thumb {
-  inline-size: 14px;
-  block-size: 14px;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 0;
   border-radius: 50%;
-  background: var(--primary);
-  border: 2px solid var(--background);
+  background: var(--oct-slider-ink, var(--primary));
   cursor: grab;
 }
 .octant-slider:active::-webkit-slider-thumb {
@@ -1994,19 +2134,164 @@ html[data-octant-window-inactive="true"] .octant-checkbox:is(:checked, :indeterm
 .octant-slider:active::-moz-range-thumb {
   cursor: grabbing;
 }
-/* Behind another window the thumb's fill is the control hover, which in dark
-   is close to the card under it: the disc showed only where it crossed the
-   track. It takes the track's ink as its edge. The desktop host alone sets
-   the attribute, so only its engine's thumb is named. */
-html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
-  border-color: var(--octant-divider-strong);
+/* Behind another window the accent steps down to the control hover, which in
+   dark is close to the card under it, so the thumb and its dots take a quiet
+   ink. The desktop host alone sets the attribute. */
+html[data-octant-window-inactive="true"] .octant-slider-field {
+  --oct-slider-ink: var(--oct-meta);
 }
 @media (pointer: coarse) {
   .octant-slider {
     block-size: 44px;
   }
 }
+/* A finger has 44px of every button, and the button looks as it did: what grows
+   is a clear area over it. A button with words grows up and down only, since its
+   neighbour in the row begins where it ends. A small tool takes 4px at each side
+   too, half the gap a row of tools has or more; one that stands alone takes all
+   it needs. A choice in a list is left out: the
+   next one touches it, so the row itself is made taller. The rule stands in the
+   base layer, so a button placed by its feature stays where that put it. */
+@layer base {
+  @media (pointer: coarse) {
+    :is(
+      button.octant-control-line,
+      button.shell-icon-button,
+      button.sidebar-navigation__thread-action,
+      button.sidebar-rail__button,
+      button.automation-row__menu-toggle,
+      button.code-project-views__filter,
+      button.todo-row__check,
+      button.work-pill__open,
+      button.pr-checks-trigger,
+      .octant-switch
+    ):not([role="option"], [role="radio"], [role="treeitem"], [data-slot="listbox-option"]) {
+      position: relative;
+    }
+    :is(button[data-size^="icon"], button.shell-icon-button, button.code-project-views__filter) {
+      --touch-side: min(0px, max(-4px, (100% - var(--oct-touch-min)) / 2));
+    }
+    :is(
+      button.sidebar-navigation__thread-action,
+      button.sidebar-rail__button,
+      button.automation-row__menu-toggle,
+      button.todo-row__check,
+      .octant-switch
+    ) {
+      --touch-side: min(0px, (100% - var(--oct-touch-min)) / 2);
+    }
+    :is(
+        button.octant-control-line,
+        button.shell-icon-button,
+        button.sidebar-navigation__thread-action,
+        button.sidebar-rail__button,
+        button.automation-row__menu-toggle,
+        button.code-project-views__filter,
+        button.todo-row__check,
+        button.work-pill__open,
+        button.pr-checks-trigger,
+        .octant-switch
+      ):not(
+        [role="option"],
+        [role="radio"],
+        [role="treeitem"],
+        [data-slot="listbox-option"]
+      )::after {
+      position: absolute;
+      inset: min(0px, (100% - var(--oct-touch-min)) / 2) var(--touch-side, 0px);
+      content: "";
+    }
+  }
+}
+/* What opens a whole row or a part of a page is as tall as the finger needs. */
+@media (pointer: coarse) {
+  /* A run of tabs that scrolls sideways cuts what stands out of it, so it takes
+     the room above and below itself, and gives it back outside. */
+  html
+    :is(
+      .pr-detail__bar-lead > [role="tablist"],
+      .dock-tile__lead .panel-tabs,
+      .side-panel-bar__tabs
+    ) {
+    height: var(--oct-touch-min);
+    margin-block: calc(-1 * var(--oct-space-2));
+    overflow-y: hidden;
+  }
+  html
+    :is(
+      .turn-activity__disclosure > summary,
+      .home-section__head,
+      .home-section__face,
+      .home-section__destination,
+      .page-section__fold,
+      .page-row__open,
+      .todo-row__open,
+      .sidebar-fold,
+      .review-file,
+      .questionnaire__option
+    ) {
+    min-height: var(--oct-touch-min);
+  }
+}
 @media (forced-colors: active) {
+  /* The fill of an icon button that is on is dropped here, so it takes the
+     system's selected colours, as a checked box does. A button with a tooltip
+     carries the tooltip's slot, so its size says what it is. */
+  button[data-size^="icon"][aria-pressed="true"]:is(*, :hover) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* What is chosen is told by a fill too: the open page or thread in a list,
+     the tab in view, one of several choices, the row the keyboard stands on in
+     a menu or a picker. Each already says so in an attribute, so one line in
+     the system's highlight colour covers them all. A chart's legend is left
+     out: there every series shown is a pressed button. The root adds the weight
+     that outranks the rules which hide a focus edge (octant.css): a menu's row
+     holds the focus, and lost its only mark to them. */
+  html:root
+    :is(
+      :is(button, a, [role="option"], [role="treeitem"]):is(
+        [aria-current]:not([aria-current="false"]),
+        [role="tab"][aria-selected="true"]
+      ),
+      [role="treeitem"][aria-selected="true"],
+      button[aria-pressed="true"]:not(
+          [data-size^="icon"],
+          .octant-chip,
+          .picture-tile,
+          .chart-legend button,
+          .canvas-block__chart-legend-item
+        ),
+      [data-slot="toggle-group-item"][data-pressed],
+      [data-slot="radio-group-item"][data-checked]:not(.decision-form *),
+      [data-slot="listbox-option"][data-active="true"],
+      .composer-model-picker__rail-item--active,
+      .composer-model-picker__row[data-selected="true"],
+      .oct-menu-option[data-highlighted]
+    ) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+
+    /* The keyboard on what is already chosen: a second line inside the first. */
+    &:focus-visible:not(.oct-menu-option) {
+      outline: 5px double Highlight;
+      outline-offset: -5px;
+    }
+  }
+  /* An icon names its own ink, which this mode leaves alone in a drawing: a
+     quiet grey or a state's hue would stand on whatever ground the system has.
+     It takes the colour of the words beside it, a selected button's included. */
+  svg[class*="octant-icon-"] {
+    color: inherit !important;
+  }
+  /* The browser marks a hit in its own two colours, but keeps how clear our
+     fill was: black words on a third of a yellow could not be read. */
+  mark {
+    background-color: Mark;
+    color: MarkText;
+  }
   .octant-checkbox {
     border: 1px solid ButtonText;
     background: Field;
@@ -2018,6 +2303,9 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
   .octant-checkbox::after {
     border-color: HighlightText;
   }
+  .octant-slider-field::before {
+    display: none;
+  }
   .octant-slider::-webkit-slider-runnable-track {
     border: 1px solid ButtonText;
     background: Field;
@@ -2028,11 +2316,9 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
   }
   .octant-slider::-webkit-slider-thumb {
     background: Highlight;
-    border-color: Canvas;
   }
   .octant-slider::-moz-range-thumb {
     background: Highlight;
-    border-color: Canvas;
   }
 }
 
@@ -2157,6 +2443,21 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
   }
 }
 
+/* One of several threads side by side can be narrower than a phone: there the
+   line holds who answered and the actions, and the time would lie under them.
+   Narrower still, the provider's mark says who. */
+@container turn-foot (width < 280px) {
+  .turn-actions__model ~ .turn-time {
+    display: none;
+  }
+}
+
+@container turn-foot (width < 160px) {
+  .turn-actions__model > .provider-glyph ~ span {
+    display: none;
+  }
+}
+
 .turn-actions__buttons {
   display: flex;
   flex: none;
@@ -2204,6 +2505,77 @@ html[data-octant-increased-contrast="true"] .turn-actions__buttons {
    than with the lazily loaded Settings page: opened from a sidebar dialog
    before Settings, its buttons fell back to block layout and stacked above and
    below the value. */
+/* A number is the shared field (`oct-field`) at the width of a number. The
+   number and its unit stand together at the field's end, on one inset, so on a
+   page every value ends on one x whether it has a unit or not: with a slot kept
+   for a unit in every field, a number without one stood in the middle of an
+   empty box. The range the field takes comes under it, outside the box. */
+.octant-number-field {
+  display: inline-grid;
+  grid-template-columns: auto;
+  justify-items: end;
+}
+
+.octant-number-field__box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  box-sizing: border-box;
+  width: calc(var(--oct-control-column) * 0.6);
+  height: var(--octant-field-h, round(2rem, 2px));
+  padding-inline: calc(var(--oct-space-3) - 1px);
+  cursor: text;
+}
+
+/* The box wears the field's focus and its refusal, since the number inside it
+   has no edge of its own. */
+.octant-number-field__box:focus-within {
+  border-color: var(--input);
+}
+
+html:not([data-octant-input="keyboard"]) .octant-number-field__box:focus-within {
+  border-color: color-mix(in srgb, var(--octant-text-strong) 30%, transparent);
+}
+
+html .octant-number-field__box.octant-number-field__box[data-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+/* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
+.octant-number-field:focus-within {
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
+}
+
+.octant-number-field__input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  appearance: textfield;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--oct-text-detail);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.octant-number-field__suffix {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--oct-text-detail);
+  white-space: nowrap;
+}
+
+.octant-number-field__input::-webkit-inner-spin-button,
+.octant-number-field__input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
 /* The value and its unit share one flexible column so a stepper that spells out
    `px` is exactly as wide as one that does not. Sized from the two of them, the
    font-size and line-height steppers in the same group differed by 16px. */
@@ -2213,13 +2585,18 @@ html[data-octant-increased-contrast="true"] .turn-actions__buttons {
   grid-template-columns: 30px minmax(0, 1fr) auto 30px;
   align-items: center;
   overflow: hidden;
-  background: var(--oct-fill-4);
-  border: 1px solid var(--oct-hairline);
+  background: var(--oct-fill-3);
+  background-clip: border-box;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
 }
 
 .octant-number-stepper:hover {
-  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-2);
+}
+
+html[data-octant-increased-contrast="true"] .octant-number-stepper {
+  border-color: var(--octant-border-strong);
 }
 
 /* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
@@ -2248,7 +2625,7 @@ html[data-octant-increased-contrast="true"] .turn-actions__buttons {
   appearance: textfield;
   background: transparent;
   color: var(--foreground);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   text-align: center;
 }
 

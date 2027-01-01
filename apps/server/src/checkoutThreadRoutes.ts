@@ -1,3 +1,4 @@
+import type { MarkAnsweredElsewhere } from "./automation/turnsAnsweredElsewhere";
 import { encodeCheckoutFailure } from "@octant/contracts/thread-responses";
 import {
   THREAD_COMMAND_PATH,
@@ -306,6 +307,7 @@ import {
   principalIsDirectlyPaired,
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
+  principalAnswererKind,
 } from "./clientPrincipal";
 import {
   authenticateRoutePrincipal,
@@ -841,7 +843,7 @@ export interface CheckoutThreadRouteDependencies {
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers its approval or question, before the turn takes it.
    */
-  readonly answeredElsewhere?: (threadId: string) => void;
+  readonly answeredElsewhere?: MarkAnsweredElsewhere;
   readonly proposeFindingLesson?: (
     windowId: WindowId,
     finding: CodeReviewFinding,
@@ -1096,15 +1098,15 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
       ...(sessionNow && { sessionNow }),
     };
 
+    const personsOwnWindow = callerAuthority === "local-window" && !agentGrantSession;
     const checkWaitSession = () =>
-      callerAuthority === "local-window" &&
-      !agentGrantSession &&
-      liveAdmissionCurrent() &&
-      admissionCurrent()
+      personsOwnWindow && liveAdmissionCurrent() && admissionCurrent()
         ? dependencies.service.checkWaitSession?.(authenticatedWindowId, pullRequestSession)
         : undefined;
     const withCodeReadState = <T extends CheckoutThreadNavigation>(answer: T): T => ({
       ...(checkWaitSession()?.decorate(answer) ?? answer),
+      // Only the window that may link a pull request is told that it can.
+      ...(personsOwnWindow && { pullRequestLinkSupported: true as const }),
       activity: withReadStateForRequest(
         request,
         answer.activity,
@@ -1358,14 +1360,17 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
           // device starts threads, answers them and stops
           // them, and nothing else (maintainer decision, 2026-11-20).
           if (
-            command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest &&
-            (callerAuthority !== "local-window" || agentGrantSession)
+            (command?.kind === THREAD_COMMAND.checkout.linkPullRequest ||
+              command?.kind === THREAD_COMMAND.checkout.unlinkPullRequest) &&
+            !personsOwnWindow
           ) {
             return failureResponse(
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can unlink a pull request from a thread.",
+                  command.kind === THREAD_COMMAND.checkout.linkPullRequest
+                    ? "Only you, from a window or a device you paired, can link a pull request to a thread."
+                    : "Only you, from a window or a device you paired, can unlink a pull request from a thread.",
               },
               403,
               origin,
@@ -1689,7 +1694,10 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
             (operation.kind === "answer-provider-approval" ||
               operation.kind === "answer-provider-input")
           ) {
-            dependencies.answeredElsewhere?.(String(operation.threadId));
+            dependencies.answeredElsewhere?.(
+              String(operation.threadId),
+              principalAnswererKind(principalContext.principal),
+            );
           }
           const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(

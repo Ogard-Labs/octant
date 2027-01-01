@@ -1,7 +1,7 @@
 import { DiffStat } from "../ui/DiffStat";
 import "../styles/thread-plan.css";
 import type { ThreadPlanStepId, ThreadPlanStepStatus } from "@octant/contracts";
-import { Check, CircleCheck, ListChecks, LoaderCircle } from "../ui/icons";
+import { Check, CircleCheck, ListChecks, StateWorking } from "../ui/icons";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -63,7 +63,7 @@ export function ThreadTaskViewer(props: ThreadTaskViewerProps) {
     plan.status !== "proposed" && activeIndex === -1
       ? CircleCheck
       : plan.status !== "proposed" && props.turnRunning
-        ? LoaderCircle
+        ? StateWorking
         : ListChecks;
   const changedFilesLabel =
     props.changedFiles === undefined ? undefined : formatChangedFilesLabel(props.changedFiles);

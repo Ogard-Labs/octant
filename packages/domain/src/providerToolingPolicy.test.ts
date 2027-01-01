@@ -3,6 +3,7 @@ import type { ProviderToolingProvider, ProviderToolingRequest } from "@octant/co
 import {
   buildProviderToolingCommand,
   formatProviderToolingCommandLine,
+  providerToolingFailureMessage,
 } from "./providerToolingPolicy";
 
 function build(provider: ProviderToolingProvider, request: ProviderToolingRequest) {
@@ -288,5 +289,43 @@ describe("provider tooling commands", () => {
         env: [{ name: "LOG_LEVEL", value: "debug" }],
       }).status,
     ).toBe("ok");
+  });
+
+  it("refuses to remove a plugin that comes with Claude Code, and still removes an added one", () => {
+    const uninstall = (provider: "claude" | "codex", marketplace: string) =>
+      buildProviderToolingCommand(provider, {
+        kind: "plugin-uninstall",
+        plugin: "tidy",
+        marketplace,
+      });
+    expect(uninstall("claude", "builtin")).toMatchObject({
+      status: "refused",
+      reason: "unsupported",
+      message: "tidy comes with Claude Code and cannot be removed.",
+    });
+    expect(uninstall("claude", "market").status).toBe("ok");
+    expect(uninstall("codex", "builtin").status).toBe("ok");
+  });
+
+  it("says which change failed and what to do next", () => {
+    const message = (patch: Partial<Parameters<typeof providerToolingFailureMessage>[0]>) =>
+      providerToolingFailureMessage({
+        provider: "claude",
+        commandKind: "plugin-uninstall",
+        name: "tidy",
+        startFailed: false,
+        timedOut: false,
+        answered: true,
+        ...patch,
+      });
+    expect(message({})).toBe(
+      "Claude Code could not remove the plugin tidy. Open the output to see why, then try again.",
+    );
+    expect(message({ answered: false })).toMatch(/did not say why\. Run the same command/);
+    expect(message({ timedOut: true })).toMatch(/took too long to remove .* Choose Refresh/);
+    expect(message({ startFailed: true })).toMatch(/nothing changed\. Check that it is installed/);
+    expect(message({ commandKind: "marketplace-add", name: undefined })).toMatch(
+      /could not add the plugin marketplace\./,
+    );
   });
 });

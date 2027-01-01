@@ -201,7 +201,7 @@ export function ConnectProveDialog(props: {
         </OctantFieldDescription>
       )}
       <OctantDialogFooter {...(typing && empty ? { reason, reasonId: `${id}-reason` } : {})}>
-        <OctantButton onClick={close} type="button" variant="outline">
+        <OctantButton onClick={close} type="button" variant="secondary">
           Cancel
         </OctantButton>
         {typing ? (
@@ -218,7 +218,7 @@ export function ConnectProveDialog(props: {
           <OctantButton
             onClick={() => openSignInPage(props.externalUrlHost, waiting)}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Open it again
           </OctantButton>
@@ -228,7 +228,7 @@ export function ConnectProveDialog(props: {
               disabled={connect.busy}
               onClick={() => void ask({ kind: "ask-email-code", address, email, then })}
               type="button"
-              variant={passkeys ? "outline" : "default"}
+              variant={passkeys ? "secondary" : "default"}
             >
               {mailDoes ? "Use a code" : "Code from the server"}
             </OctantButton>

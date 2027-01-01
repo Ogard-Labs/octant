@@ -144,7 +144,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
             }
           }}
           aria-label="Thread access details"
-          className="task-access-details__report flex max-h-[min(50vh,30rem)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain"
+          className="task-access-details__report flex min-w-0 flex-col gap-2"
         >
           <p>
             These are this computer&apos;s reported limits. Every action is checked again when it
@@ -263,7 +263,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
                       <OctantButton
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         onClick={recover(limit.recovery)}
                       >
                         {limit.recovery === "provider-settings"
@@ -286,7 +286,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
                 <OctantButton
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   onClick={context.onOpenProtectedFiles}
                 >
                   Protected file guidance
@@ -310,7 +310,7 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
             <OctantButton type="button" size="sm" variant="ghost" onClick={close}>
               Close access details
             </OctantButton>
-            <OctantButton type="button" size="sm" variant="outline" onClick={read.refresh}>
+            <OctantButton type="button" size="sm" variant="secondary" onClick={read.refresh}>
               Refresh access report
             </OctantButton>
           </div>

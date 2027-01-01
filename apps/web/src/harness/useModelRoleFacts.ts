@@ -18,7 +18,7 @@ function when(
   const at = new Date(isoTime);
   return Number.isNaN(at.getTime())
     ? undefined
-    : formatClockTime(at, { hour: "2-digit", minute: "2-digit" }, timestampFormat);
+    : formatClockTime(at, { timeStyle: "short" }, timestampFormat);
 }
 
 /**

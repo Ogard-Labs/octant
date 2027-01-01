@@ -10,11 +10,12 @@ recording, explorables, and data apps, are built, and so is 10, creating and
 editing with agents, except the pictures an import leaves out; nothing else
 here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
-[Canvas public links](canvas-public-links.md) own every shipped rule, and those
-rules hold until a phase ships. When a phase ships, its rules move into the
-owning specification in the same PR, with its own Canvas schema version and,
-where a share draws it, its own share version. Each phase is built only on its
-own go-ahead.
+[Canvas public links](canvas-public-links.md) own every shipped rule. What is
+built is described only there, and nothing on this page decides how a built
+screen looks: it keeps the principles, the decisions, what was rejected, and the
+open questions. When a phase ships, its rules move into the owning specification
+in the same PR, with its own Canvas schema version and, where a share draws it,
+its own share version. Each phase is built only on its own go-ahead.
 
 The aim is for every artifact a person keeps (a document, a sheet, a
 presentation, a dashboard, a diagram, a design) to look finished and calm on the
@@ -300,10 +301,9 @@ any moment.
 - **Quick starts (built).** **New document**, **New sheet**, and **New
   presentation** open a blank, editable artifact at once, in the workspace
   theme, and a look chosen afterwards restyles it. A new document is its title
-  and one empty text to write in, with a hint and no section heading. The Create artifact chooser
-  offers them beside the recipes and your templates. The Artifacts library
-  offers them in its **New** menu and, before anything is made, as start tiles,
-  each beside a new Chat thread.
+  and one empty text to write in. The Create artifact chooser offers them with
+  the recipes and your templates. The Artifacts library offers them under
+  **New** and when nothing is made yet, each with a new Chat thread.
 - **Composer commands (built).** Octant's own `/` list gains `/doc`, `/sheet`,
   `/deck`, and `/design`, under **Artifacts**. Each opens the thread's newest
   artifact of that kind beside the conversation, or, with words after it
@@ -330,11 +330,10 @@ any moment.
 - **Ask about a selection (built).** Selected text, cells, a slide, or layers
   offer quick actions (rewrite, shorten, expand, translate, explain this
   formula, chart this range, visualize this point) and a free prompt
-  ([Asking about a selection](canvas.md#asking-about-a-selection)). The bar
-  stands under what it asks about, never over it: under a passage selected
-  in the document editor, under a range or a formula cell in a sheet being
-  worked, and under a slide whose ask button is pressed. Layers picked in
-  Design Studio gain the text actions in its ask bar. Each action sends a
+  ([Asking about a selection](canvas.md#asking-about-a-selection)). They never
+  cover or move what is selected: a passage in the document editor, a range or a
+  formula cell in a sheet being worked, or a slide. Layers picked in Design
+  Studio gain the text actions too. Each action sends a
   short prompt naming the Canvas, its version, and the part, as a queued turn
   of the Canvas's own thread, the way a comment reaches the agent, with the
   block as the context selection. **Translate…** opens the free prompt with
@@ -360,7 +359,7 @@ any moment.
   for one. The agent answers in the thread with a line per comment saying what
   it changed, and the person resolves them. A comment can be on several
   parts at once (blocks, nodes, edges, rows, frames, or layers), up to eight:
-  **Add a part** in the drawer adds them, and the comment is listed on each.
+  **Add a part** adds them, and the comment is listed on each.
   Comments belong to the Canvas rather than a version and no share carries
   them, so this needs neither a Canvas schema version nor a share version.
 - **Imports (built).** **Import document…** opens a Word document, a Markdown
@@ -661,8 +660,8 @@ the chart checks, at Canvas schema version 42
 starts unfiltered and draws a chart's series together, so it stays at share
 version 25. The share viewer's filters followed at share version 38, as the
 host works them out, with no Canvas schema change, and so did the chart check
-for overlapping callouts. A drill opens under the chart rather than beside
-it, so it reads in a narrow dock. A metric or a table reads a sheet, and opens
+for overlapping callouts. A drill opens with the chart and reads in a narrow
+dock. A metric or a table reads a sheet, and opens
 the rows behind it, from Canvas schema version 56, and a share carries those
 rows as values from share version 39. Phase 13 built
 charts in a look ([Canvas: Looks](canvas.md#looks)), with no schema change,
@@ -679,7 +678,7 @@ version 30. Explorables were built in phase 14.
   host, so the share viewer filters without reading a sheet; a public link
   carries none, as nothing on it runs.
 - **Drill into a reading.** Selecting a bar, a slice, or a cell bound to a sheet
-  opens the rows behind it in a side table. This is view state. _Built for a
+  opens the rows behind it as a table. This is view state. _Built for a
   metric and a table:_ each reads a sheet through a `sourceSheet` of its own
   (a metric's cell or a total over a range, a table's range) at Canvas schema
   version 56, which the host writes into the block on every save, as a

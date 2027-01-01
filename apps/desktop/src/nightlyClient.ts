@@ -49,6 +49,7 @@ import {
 import { createRendererNavigationPolicy } from "./rendererNavigationPolicy";
 import { protectWindowTitle } from "./desktopDisplayMask";
 import { installCanvasFrameGuards, isolateEachCanvasFrameDocument } from "./canvasFrameGuard";
+import { liftHostConnectionLimit } from "./hostConnections";
 import { openNightlyClientWindow } from "./nightlyClientWindow";
 import { createNightlyClientRecovery } from "./nightlyClientRecovery";
 import { createNightlyAppUpdates } from "./nightlyAppUpdates";
@@ -122,6 +123,7 @@ export async function runNightlyClient(
   const linkArguments = (args: ReadonlyArray<string>) =>
     args.filter((argument) => argument.startsWith(`${identity.scheme}://`));
   isolateEachCanvasFrameDocument(app.commandLine);
+  liftHostConnectionLimit(app.commandLine);
   await app.whenReady();
   app.setAsDefaultProtocolClient(identity.scheme);
   const windows = new Map<number, BrowserWindow>();

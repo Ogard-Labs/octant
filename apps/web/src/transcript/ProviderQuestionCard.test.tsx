@@ -70,8 +70,8 @@ describe("a provider question's card", () => {
         .getAllByRole("button")
         .map((answer) => [answer.textContent, answer.getAttribute("data-variant")]),
     ).toEqual([
-      ["Dismiss", "ghost"],
-      ["Next", "solid"],
+      ["Dismiss", "secondary"],
+      ["Next", "ask"],
     ]);
     unmount();
     render(<ProviderQuestionCard onAnswer={vi.fn()} options={[]} prompt="Name the branch?" />);

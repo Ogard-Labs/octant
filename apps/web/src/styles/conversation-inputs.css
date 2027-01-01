@@ -22,20 +22,13 @@
   font-size: inherit;
 }
 .continuation-dialog {
-  /* The shared popup caps a width set here at its 420px default. */
   --octant-dialog-width: var(--oct-dialog-md);
-  max-height: calc(100dvh - var(--oct-space-6));
-  overflow: auto;
   overflow-wrap: anywhere;
 }
-/* The title and each part's heading take the dialog recipe's sizes; this
-   dialog only spaces them, with more room above a part than under its
-   heading, so its four blocks of text read as four. */
-.continuation-dialog h2 {
-  margin: 0 0 var(--oct-space-3);
-}
+/* More room above a part than under its heading, so the blocks of text read
+   apart. */
 .continuation-dialog h3 {
-  margin: var(--oct-space-5) 0 var(--oct-space-2);
+  margin: var(--oct-space-4) 0 var(--oct-space-1);
 }
 .continuation-dialog p {
   margin-block: var(--oct-space-2);
@@ -50,18 +43,42 @@
 .continuation-dialog dd {
   margin: 0;
 }
-.continuation-dialog__link {
-  display: block;
-  margin-block: var(--oct-space-3);
+/* A box to tick stands on its words' first line. */
+.continuation-dialog__tick {
+  display: flex;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
 }
-
-.continuation-dialog__input-choice {
+/* What stays on for later visits is set apart from the offer above it. */
+.continuation-dialog__later {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin-block-start: var(--oct-space-3);
+  padding-block-start: var(--oct-space-3);
+  border-block-start: 1px solid var(--oct-hairline);
+}
+.continuation-dialog__later p {
+  margin: 0;
+}
+.continuation-dialog__screens {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.continuation-dialog__screen,
+.continuation-dialog__links {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-2);
 }
-.continuation-dialog__input-choice button {
-  white-space: normal;
-  height: auto;
-  min-height: var(--oct-space-8);
+.continuation-dialog__screen {
+  min-height: var(--oct-row-h);
+}
+.continuation-dialog__screen > :last-child {
+  margin-inline-start: auto;
+}
+.continuation-dialog__screen-state {
+  color: var(--oct-meta);
 }

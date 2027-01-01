@@ -1193,7 +1193,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             onClick={() => void keepCopy()}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             <Copy aria-hidden="true" size={16} />
             Keep a copy
@@ -1288,7 +1288,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                   onClick={() => setSelectedVersionId(undefined)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Back to current
                 </OctantButton>
@@ -1540,7 +1540,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                 disabled={shares?.busy === true}
                 onClick={() => setConfirmPartialCopy(false)}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Cancel
               </OctantButton>
@@ -1744,7 +1744,7 @@ function SharedReportDialog(props: {
       </div>
 
       <OctantDialogFooter>
-        <OctantButton onClick={copyId} type="button" variant="outline">
+        <OctantButton onClick={copyId} type="button" variant="secondary">
           {copied ? "Copied share ID" : "Copy share ID"}
         </OctantButton>
         <OctantButton onClick={props.onClose} type="button" variant="default">

@@ -181,6 +181,23 @@ describe("Checkout turn decisions", () => {
     ]);
   });
 
+  it("finds the decision that waits now in a Project the window has not opened, and names it so", async () => {
+    const { decisions } = fixture({
+      message: ["Should I update the guide?\n\n", decisionBlock],
+      admitted: false,
+      admittedOnceOpened: true,
+    });
+    const read = { history: new DecisionHistory(), suggestions: [], onUnopened: vi.fn() };
+    const rows = await decisions.listForWindow(windowId, read);
+    expect(rows).toMatchObject([{ kind: "decision", text: "Merge it now?" }]);
+    expect(read.onUnopened).toHaveBeenCalledExactlyOnceWith(rows[0]);
+    // Suggestions are read once the window opens the Project.
+    expect(read.suggestions).toEqual([]);
+
+    const closed = fixture({ message: [decisionBlock], admitted: false });
+    expect(await closed.decisions.listForWindow(windowId, read)).toEqual([]);
+  });
+
   it("rechecks authority without replaying unchanged history and never reads an unauthorized reply", async () => {
     const { decisions, sources } = fixture({ message: [decisionBlock] });
     const history = new DecisionHistory();
@@ -260,6 +277,7 @@ function fixture(options: {
   readonly newerTurn?: "running" | "completed";
   readonly unreadable?: boolean;
   readonly admitted?: boolean;
+  readonly admittedOnceOpened?: boolean;
   /** The model the turn recorded at its start; the turn records none when null. */
   readonly ranOn?: string | null;
 }) {
@@ -337,6 +355,7 @@ function fixture(options: {
   const sources = {
     threads: vi.fn(async () => [thread(options.thread)]),
     admitsTurn: vi.fn(async () => options.admitted ?? true),
+    admitsTurnOnceOpened: vi.fn(async () => options.admittedOnceOpened ?? false),
     runtimeWorks: vi.fn(() => works),
     replay: vi.fn((input: { readonly afterCursor: number; readonly operationId: string }) =>
       frames.filter(

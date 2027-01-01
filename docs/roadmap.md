@@ -15,10 +15,11 @@ confinement and update boundaries
 
 Core built foundation:
 
-- **Chat, Work, and Code** — server-enforced modes, No-project scratch folders,
-  checkout-bound Code Projects and multi-repo worktree sets, read-only Plan
-  access, Work and Code coordinators, Ship `git-branch` delivery, Git/PR
-  workflows, and host-local routines.
+- **[One kind of thread](architecture.md#one-thread-and-its-bindings)** — what a
+  thread can do follows from what it is given: nothing, a folder (with No-project
+  scratch folders) or a checkout (with multi-repo worktree sets). Read-only Plan
+  access, coordinators, Ship `git-branch` delivery, Git/PR workflows, and
+  host-local routines.
 - **Durable local-first host** — authoritative SQLite journal, rebuildable
   projections, automatic startup projection recovery, retention/purge with
   tombstones, Secret guard, Octant Shield, and user-owned artifact replica sync.
@@ -40,7 +41,7 @@ Core built foundation:
   separately. Paired browsers support host administration. The iOS and
   Android apps are companion clients.
 - **[Move a thread](design/hub-and-spokes.md#moving-a-personal-conversation)**
-  — take an idle Chat, Work or Code thread to another of your own approved
+  — take an idle thread to another of your own approved
   computers. The source stays read-only after release. Prepare several
   moves before shutting down or send a separate Git handover.
 
@@ -91,10 +92,11 @@ Active planned and remaining tracks live in Linear:
 Intentionally out of scope; changing any item requires an approved design
 change:
 
-- **Octant-operated cloud accounts, hosted relays, push gateways, or
-  telemetry** — Octant stays local-first and privacy-preserving by default;
-  remote reach uses LAN, Tailscale, SSH, and self-hosted infrastructure such as
-  the person's own [Octant Connect](design/octant-connect.md).
+- **A cloud account Octant needs, telemetry, or an Octant-operated hosted
+  service other than the one public [Octant Connect](design/octant-connect.md)** —
+  Octant stays local-first and privacy-preserving by default. Everything works
+  without a Connect. Remote reach also uses LAN, Tailscale, SSH, or a Connect the
+  person runs.
 - **Delegation or thread moves through group membership, visitor-link
   comment posting into threads, roster trust migration, boot-without-login Mac
   daemons, and enterprise org-SSO relays for child CLIs** — retired in favor of
@@ -114,7 +116,7 @@ change:
 - **Force-pushes an agent starts on its own initiative, general task Kanban,
   unstructured fan-out race surfaces, auto-installing provider runtimes, core
   capabilities depending on optional extensions, Apple physical devices and App
-  Store Connect release, file/event routines in Chat, `readOnlyHint`
+  Store Connect release, file/event routines without a folder, `readOnlyHint`
   pre-suggestion, multi-repo submodule commits/rewinds, deferred board
   stack/host badges, a separate Chat background-task origin marker, non-driver
   package admission through the provider-driver flow, and Octant-managed

@@ -458,10 +458,6 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
     count: 1,
     reason: "the delivery panel inside draws it",
   },
-  [`${WEB_SOURCE}/extensions/LibraryView.tsx`]: {
-    count: 1,
-    reason: "the item's mark stands beside its name",
-  },
   [`${WEB_SOURCE}/onboarding/FirstRunOnboarding.tsx`]: {
     count: 1,
     reason: "each step's heading stands beside the list of steps",

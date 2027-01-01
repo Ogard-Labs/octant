@@ -6,6 +6,8 @@ import {
   GitMerge,
   GraduationCap,
   History,
+  MessageSquarePlus,
+  NotebookPen,
   ReviewDiff,
   RotateCcw,
   Smartphone,
@@ -15,10 +17,20 @@ import {
 } from "../ui/icons";
 import { PhoneContinuationContext, type PhoneLocation } from "../continuity/PhoneContinuation";
 import { useContext, type ReactNode } from "react";
+import type { SavedNoteKind } from "@octant/contracts/saved-notes";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
+import { useSaveWords } from "./useSaveWords";
 
 export type TurnAction = OctantMenuItem;
+
+/** A message's own words, which its menu offers to keep: a sent one as a prompt, a reply as a note. */
+export interface TurnWords {
+  readonly kind: SavedNoteKind;
+  readonly text: string;
+  /** The steps a reply was written around, so its answer can be told from a line on the way. */
+  readonly steps?: ReadonlyArray<{ readonly replyBytes?: number | undefined }> | undefined;
+}
 
 /** Each action's glyph, by its value, so the three modes' menus cannot differ in one. */
 const ACTION_ICONS: Readonly<Record<string, IconComponent<16>>> = {
@@ -37,6 +49,8 @@ const ACTION_ICONS: Readonly<Record<string, IconComponent<16>>> = {
   rewind: Undo2,
   "rewind-message": Undo2,
   "rewind-reply": Undo2,
+  "save-note": NotebookPen,
+  "save-prompt": MessageSquarePlus,
   "teach-repo": GraduationCap,
 };
 
@@ -59,6 +73,8 @@ export interface TurnActionMenuProps {
   readonly actions: ReadonlyArray<TurnAction>;
   readonly children: ReactNode;
   readonly onAction: (value: string) => void;
+  /** Left out while a reply is still being written, and for what the person did not write. */
+  readonly words?: TurnWords | undefined;
   /** The control's name; a turn with two menus names the second one. */
   readonly label?: string;
 }
@@ -71,14 +87,27 @@ export interface TurnActionMenuProps {
  */
 export function TurnActionMenu(props: TurnActionMenuProps) {
   const offer = useContext(PhoneContinuationContext);
-  const actions = (
+  const saving = useSaveWords(props.words);
+  const offered =
     props.location && offer
       ? [...props.actions, { label: "Continue on phone…", value: "continue-on-phone" }]
-      : props.actions
+      : props.actions;
+  if (offered.length === 0) return props.children;
+  // Beside the copying, which stands last; under a line where nothing copies.
+  const actions = (
+    saving === undefined
+      ? offered
+      : [
+          ...props.actions,
+          props.actions.length === 0 || props.actions.some(({ value }) => value.startsWith("copy-"))
+            ? saving.action
+            : { ...saving.action, startsGroup: true },
+          ...offered.slice(props.actions.length),
+        ]
   ).map(withIcon);
-  if (actions.length === 0) return props.children;
   const onAction = (value: string) => {
-    if (value === "continue-on-phone" && props.location) offer?.(props.location);
+    if (saving !== undefined && value === saving.action.value) saving.save();
+    else if (value === "continue-on-phone" && props.location) offer?.(props.location);
     else props.onAction(value);
   };
   return (

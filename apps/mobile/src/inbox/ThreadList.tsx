@@ -16,7 +16,6 @@ import { ThreadSelectionFooter, ThreadSelectionHeader } from "./ThreadSelectionB
 import type { ThreadSelection } from "./useThreadSelection";
 import { useSettleAll, useSettleableRows } from "./useSettleAll";
 import { THREAD_SHELVES, type ThreadListItem } from "./threadArrangement";
-import { ThreadShelfHeading } from "./ThreadShelfHeading";
 import { WORKBENCH_FULL_HEIGHT } from "../navigation/columns";
 import { usePageScroll } from "../navigation/pageScroll";
 import {
@@ -93,18 +92,6 @@ export function ThreadList(props: {
   const drawn = useRef<ReactElement | undefined>(undefined);
   const renderItem = useCallback(
     ({ item }: { readonly item: ThreadListItem }) => {
-      if (item.kind === "heading" && item.foldable && THREAD_SHELVES.has(item.groupId)) {
-        return (
-          <ThreadShelfHeading
-            count={item.count}
-            folded={item.folded}
-            inset={inset === true}
-            label={item.label}
-            onToggle={onToggleGroup === undefined ? undefined : () => onToggleGroup(item.groupId)}
-            testID={`mobile-home-group-${item.groupId}-toggle`}
-          />
-        );
-      }
       const settleRows =
         item.kind === "heading" && item.settleRows !== undefined ? settleable(item.settleRows) : [];
       const settles = keys === undefined && settleRows.length >= 2;
@@ -143,6 +130,7 @@ export function ThreadList(props: {
           }
           folded={item.folded}
           inset={inset}
+          shelf={THREAD_SHELVES.has(item.groupId)}
           label={item.label}
           action={
             settles && !item.folded
@@ -227,6 +215,7 @@ export function ThreadList(props: {
       ListFooterComponent={keys === undefined ? props.footer : undefined}
       ListFooterComponentStyle={footerColumn}
       ListHeaderComponent={keys === undefined ? props.header : undefined}
+      ListHeaderComponentStyle={footerColumn}
       testID={props.testID}
     />
   );

@@ -84,11 +84,16 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* A block's comment marker usually hangs past its right edge, which in the
-   grid is the gap or the next cell; inside a cell it sits in the corner. */
-.canvas-dashboard__cell > .canvas-block > .canvas-block__comment-marker {
-  top: var(--oct-space-1);
-  right: var(--oct-space-1);
+/* View chart data waits out of sight under a chart that has no key for it to
+   stand beside. In a tile the room it keeps is the tile's own foot, so the
+   frame ends under the chart and not under an empty line. */
+@media (hover: hover) {
+  .canvas-dashboard__cell
+    .canvas-block__chart
+    > :not(.chart-legend)
+    + .canvas-block__tools:not([open]) {
+    margin-block: calc(-1 * var(--oct-space-1)) calc(-1 * var(--oct-space-2));
+  }
 }
 
 @container canvas-dashboard (min-width: 36rem) {

@@ -7,12 +7,14 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { resetBrowserCardActivityForTests } from "./threadActivity/browserCardActivity";
 import {
   checkoutShellBootstrap,
   checkoutThreadId,
   client,
   codes,
   leaveSettings,
+  liveBrowserSnapshot,
   openSettingsFromSidebar,
   projectWindowCapability,
   projects,
@@ -280,8 +282,9 @@ describe("dock tool ownership and optional-read suspension", () => {
     expect(terminalOperations("stop-terminal")).toHaveLength(0);
   });
 
-  it("clears a queued pane-local panel launch when the host refuses pane activation", async () => {
+  it("drops a page asked for from another pane when the host refuses to change panes", async () => {
     window.localStorage.clear();
+    resetBrowserCardActivityForTests();
     const user = userEvent.setup();
     const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000877");
     const baseShell = checkoutShellBootstrap();
@@ -336,8 +339,20 @@ describe("dock tool ownership and optional-read suspension", () => {
       return originalExecute(command);
     });
 
+    // Only the thread at rest has a page open, so only its pane shows a card.
+    const page = liveBrowserSnapshot("30000000-0000-4000-8000-000000000096", secondThreadId);
+    const browserClient = {
+      inspectThread: vi.fn(async (input: { readonly threadId: string }) =>
+        String(input.threadId) === String(secondThreadId)
+          ? page
+          : { status: "idle", threadId: input.threadId, evidence: [] },
+      ),
+      listApprovals: vi.fn(async () => []),
+      listCaptures: vi.fn(async () => ({ captures: [], recording: null })),
+    };
     render(
       <App
+        browserAutomationClient={browserClient as never}
         checkoutThreadClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
@@ -358,8 +373,7 @@ describe("dock tool ownership and optional-read suspension", () => {
       { name: "Workspace pane: Sibling thread" },
       { timeout: 5_000 },
     );
-    // Start with the side panel hidden so launching it from the inactive pane
-    // is observable.
+    // Start with the side panel hidden, so whether the page opens it shows.
     const hideSidePanel = screen.queryByRole("button", { name: "Hide side panel" });
     if (hideSidePanel !== null) {
       await user.click(hideSidePanel);
@@ -368,14 +382,14 @@ describe("dock tool ownership and optional-read suspension", () => {
       );
     }
 
-    // Clicking the inactive pane's side-panel button queues a launch and tries
-    // to activate that pane; the host refuses activation, clearing the queue.
-    await user.click(within(siblingPane).getByRole("button", { name: "Show side panel" }));
+    // The page's card asks for the side panel, which is the thread's in use: the
+    // pane is to change first, and the host says no.
+    const card = await within(siblingPane).findByRole("group", { name: "Browser preview" });
+    await user.click(within(card).getByRole("button", { name: "Open in side panel" }));
     await waitFor(() => expect(refusedCount).toBeGreaterThan(0), { timeout: 5_000 });
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
 
-    // Later focusing the sibling pane normally succeeds, and the previously
-    // refused panel launch must NOT fire unexpectedly.
+    // The pane is taken later, and what was refused then does not open now.
     refuseActivate = false;
     await user.click(siblingPane);
     await waitFor(() => expect(siblingPane).toHaveAttribute("data-active", "true"), {

@@ -146,6 +146,7 @@ const PICTURES: ReadonlyArray<GroundPicture> = [
   "soft-glow",
   "soft-graphite",
   "soft-sunset",
+  "signal",
   "atmosphere",
   ...GROUND_PATTERNS,
   "custom",

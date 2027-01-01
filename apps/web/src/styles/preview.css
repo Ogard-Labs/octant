@@ -26,9 +26,18 @@
 }
 
 .preview-shell__header {
+  min-height: var(--oct-tool-bar-h);
   flex-shrink: 0;
+  box-sizing: border-box;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
+}
+
+/* A viewer's own row belongs to the same head: one line stands under both. */
+.preview-shell:has(> .preview-shell__body > .preview-viewer > .preview-viewer__chrome)
+  > .preview-shell__header {
+  box-shadow: none;
 }
 
 .preview-shell__actions {
@@ -42,8 +51,9 @@
 }
 
 .preview-shell__header h2 {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  margin: 0;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -55,6 +65,26 @@
   overflow: auto;
 }
 
+/* Nothing to show is one line on the middle every tool's empty state has. */
+.preview-shell__body > p[role="status"] {
+  box-sizing: border-box;
+  max-width: 48ch;
+  margin: 0 auto;
+  padding: max(var(--oct-space-4), calc(50% - var(--oct-space-3))) var(--oct-surface-gutter) 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.preview-shell__handoff-status {
+  flex: none;
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 .preview-viewer {
   display: flex;
   width: 100%;
@@ -63,7 +93,6 @@
   flex: 1 1 auto;
   flex-direction: column;
   color: var(--oct-fg);
-  background: var(--oct-bg);
   font-size: var(--oct-text-sm);
   line-height: var(--oct-leading-body);
 }
@@ -73,9 +102,10 @@
   display: flex;
   align-items: center;
   gap: 0 var(--oct-space-2);
-  min-height: var(--oct-control-height-sm);
-  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
+  min-height: var(--oct-tool-bar-h);
+  box-sizing: border-box;
+  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
   flex-wrap: wrap;
 }
 
@@ -104,7 +134,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-4);
+  padding: var(--oct-space-4) var(--oct-surface-gutter);
 }
 
 .preview-viewer__body--flush {
@@ -115,6 +145,7 @@
    lines, so the glyph pins to the first line instead of the middle. */
 .preview-fidelity-notice {
   align-items: flex-start;
+  padding-inline: var(--oct-surface-gutter);
 }
 
 .preview-fidelity-notice > svg {
@@ -218,9 +249,9 @@
   margin: 0 auto var(--oct-space-6);
   max-width: 720px;
   padding: var(--oct-space-6) var(--oct-space-8);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
   color: var(--oct-fg);
-  border: 1px solid var(--oct-border);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   box-shadow: var(--oct-elev-raised);
   white-space: pre-wrap;
@@ -320,8 +351,8 @@
   flex: none;
   align-items: flex-start;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-block: 1px solid var(--oct-border);
+  padding: var(--oct-space-2) var(--oct-surface-gutter);
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
   font: var(--oct-text-xs) / var(--oct-leading-body) var(--oct-font-mono);
 }
 
@@ -329,7 +360,7 @@
   flex: none;
   min-width: 4ch;
   padding-right: var(--oct-space-3);
-  border-right: 1px solid var(--oct-border);
+  border-right: 1px solid var(--oct-hairline);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -435,7 +466,7 @@
 }
 
 /* A range that can be edited. A changed cell takes the sheet's own 3px edge in
-   the neutral ink: a changed value isn't waiting for anyone, so never amber. */
+   the neutral ink: a changed value isn't waiting for anyone, so never ember. */
 .preview-workbook .preview-table[data-editable] td {
   cursor: cell;
   user-select: none;
@@ -580,10 +611,8 @@
 
 .preview-document [data-paragraph][data-selected="true"] {
   border-radius: 2px;
-  --preview-chosen: color-mix(in oklab, var(--oct-accent) 14%, var(--oct-bg));
-
-  background: var(--preview-chosen);
-  box-shadow: 0 0 0 var(--oct-space-1) var(--preview-chosen);
+  background: var(--oct-fill-2);
+  box-shadow: 0 0 0 var(--oct-space-1) var(--oct-fill-2);
   /* Drawn where the system takes over the colours, and nowhere else. */
   outline: 1px solid transparent;
   outline-offset: 1px;
@@ -659,8 +688,8 @@
 
 .preview-slides__slide {
   padding: var(--oct-space-5) var(--oct-space-6);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--octant-card-surface);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-md);
   aspect-ratio: 4 / 3;
   display: flex;
@@ -753,10 +782,18 @@ html[data-octant-increased-contrast="true"] .preview-slides__slide {
 .document-text-well {
   margin: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   background: var(--octant-well);
   font-size: var(--oct-text-xs);
+}
+
+/* Over a field with the same text to edit, it is set as the field is, so the
+   texts compare line by line. */
+.document-text-well--field {
+  padding: var(--oct-space-2);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-label);
 }
 
 .preview-shell__document {

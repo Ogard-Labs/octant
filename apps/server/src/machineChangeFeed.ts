@@ -5,6 +5,7 @@ import {
 } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
+import { SAVED_NOTE_AGGREGATE_TYPE } from "@octant/contracts/saved-notes";
 import { TODO_AGGREGATE_TYPE, TODO_LIST_HOST_AGGREGATE_TYPE } from "@octant/contracts/todos";
 import {
   BROWSER_CAPTURE_AGGREGATE_TYPE,
@@ -519,7 +520,13 @@ function topicsForEvent(event: {
         ? [THREAD_NAVIGATION_TOPIC.text]
         : [THREAD_NAVIGATION_TOPIC.folder];
   }
-  if (aggregateType === TODO_AGGREGATE_TYPE || aggregateType === TODO_LIST_HOST_AGGREGATE_TYPE) {
+  // Notes and prompts share the to-dos' topic: a window that does not know a
+  // topic refuses the frame that names it.
+  if (
+    aggregateType === TODO_AGGREGATE_TYPE ||
+    aggregateType === TODO_LIST_HOST_AGGREGATE_TYPE ||
+    aggregateType === SAVED_NOTE_AGGREGATE_TYPE
+  ) {
     return ["todos"];
   }
   if (aggregateType === CANVAS_CHOICE_ANSWER_AGGREGATE_TYPE) {

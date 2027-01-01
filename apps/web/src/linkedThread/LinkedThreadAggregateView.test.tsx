@@ -1,7 +1,8 @@
 import type { LinkedThreadAggregate } from "@octant/contracts";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { LinkedThreadAggregateView } from "./LinkedThreadAggregateView";
+import { reviewedAttempts } from "./parallelRunComparison.test-support";
 
 const aggregate = {
   aggregateId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -32,13 +33,52 @@ const aggregate = {
 } as unknown as LinkedThreadAggregate;
 
 describe("LinkedThreadAggregateView", () => {
-  it("renders aggregate status and per-thread links without collapsing to all-or-nothing", () => {
-    render(<LinkedThreadAggregateView aggregate={aggregate} />);
-    expect(screen.getByRole("status", { name: "Aggregate status" })).toHaveTextContent("Partial");
-    expect(screen.getByRole("link", { name: "Reviewer 1" })).toHaveAttribute(
-      "href",
-      "/threads/22222222-2222-4222-8222-222222222222",
+  it("says how many threads started, opens each one, and says why one did not", () => {
+    const open = vi.fn();
+    render(<LinkedThreadAggregateView aggregate={aggregate} onOpenThread={open} />);
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 2 started");
+    fireEvent.click(screen.getByRole("button", { name: "Reviewer 1" }));
+    expect(open).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222", "Reviewer 1");
+    expect(screen.queryByRole("button", { name: "Reviewer 2" })).toBeNull();
+    expect(screen.getByText("Provider capacity unavailable.").closest("li")).toHaveTextContent(
+      "Not started",
     );
-    expect(screen.getByText("Provider capacity unavailable.")).toBeInTheDocument();
+    // The host's own id for a result says nothing to a person.
+    expect(screen.queryByText(/linked-thread:/)).toBeNull();
+  });
+
+  it("gives a thread whose work is compared one row, which opens it", () => {
+    const open = vi.fn();
+    const compared = {
+      ...aggregate,
+      requestedCount: 4,
+      results: [
+        ...reviewedAttempts.entries.map(({ label, threadId }, index) => ({
+          targetIndex: index + 1,
+          label,
+          status: "created",
+          threadId,
+        })),
+        { targetIndex: 4, label: "Attempt D", status: "failed" },
+      ],
+    } as unknown as LinkedThreadAggregate;
+    render(
+      <LinkedThreadAggregateView
+        aggregate={compared}
+        onOpenThread={open}
+        runs={{
+          comparison: reviewedAttempts,
+          busy: false,
+          onBringHome: () => {},
+          onRefresh: () => {},
+        }}
+      />,
+    );
+    expect(screen.getAllByText("Attempt A")).toHaveLength(1);
+    expect(
+      within(screen.getByRole("list", { name: "Its threads" })).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Attempt B" }));
+    expect(open).toHaveBeenCalledWith("thread-b", "Attempt B");
   });
 });

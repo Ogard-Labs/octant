@@ -105,7 +105,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
       });
     } catch {
       setProblem({
-        text: "Type the tool's name as the provider writes it. For a tool from an MCP server, type the server's name, two underscores and the tool's name.",
+        text: "As the provider names it. For a tool from an MCP server, type the server's name, two underscores and the tool's name.",
         field,
       });
       return false;
@@ -181,7 +181,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
             ))
           )}
           <SettingRow
-            description="Type the tool's name as the provider writes it."
+            description="As the provider names it."
             more="For a tool from an MCP server, type the server's name, two underscores and the tool's name, such as github__create_issue. Codex can block only shell, view_image, web_search and tools from MCP servers."
             htmlFor={`${ids}-tool`}
             label="Block a tool"

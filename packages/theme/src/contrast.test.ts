@@ -8,7 +8,7 @@ import {
   paintedRoles,
   workspaceSurfaces,
 } from "./contrast";
-import { LIGHT_SEARCH_HIT } from "./editorColors";
+import { SEARCH_HIT } from "./editorColors";
 import { THEME_PRESETS, resolveThemePresetTokens } from "./presets";
 
 describe("theme contrast validation", () => {
@@ -51,11 +51,17 @@ describe("the colours a window paints", () => {
     }
   });
 
-  it("keeps the words on a search hit readable in every light preset", () => {
+  it("keeps the words on a search hit readable in every preset", () => {
     for (const { name, mode, role } of schemes) {
-      if (mode !== "light") continue;
-      for (const mark of [LIGHT_SEARCH_HIT.match, LIGHT_SEARCH_HIT.current]) {
-        expect(contrastRatio(role("text-primary"), mark), `${name} on ${mark}`).toBeGreaterThan(
+      const marked: ReadonlyArray<readonly [words: string, mark: string]> =
+        mode === "light"
+          ? [
+              [role("text-primary"), SEARCH_HIT.match],
+              [role("text-primary"), SEARCH_HIT.current],
+            ]
+          : [[role("workspace"), SEARCH_HIT.current]];
+      for (const [words, mark] of marked) {
+        expect(contrastRatio(words, mark), `${name} on ${mark}`).toBeGreaterThan(
           MINIMUM_CONTRAST["normal-text"],
         );
       }
@@ -71,7 +77,7 @@ describe("the colours a window paints", () => {
     }
   });
 
-  it("keeps a card, a float and a card that asks in the page's own hue", () => {
+  it("keeps a card, a float and the message box in the page's own hue", () => {
     // What a menu is mixed from once leaned warm over a cool page.
     const lean = (hex: string) => {
       const { c, h } = hexToOklch(hex);
@@ -80,7 +86,7 @@ describe("the colours a window paints", () => {
     };
     for (const { name, surfaces } of schemes) {
       const [a, b] = lean(surfaces.base);
-      for (const part of ["card", "popup", "decision", "composer"] as const) {
+      for (const part of ["card", "popup", "composer"] as const) {
         const [x, y] = lean(surfaces[part]);
         expect(Math.hypot(x - a, y - b), `${name} ${part}`).toBeLessThan(0.009);
       }
@@ -105,7 +111,9 @@ describe("the colours a window paints", () => {
         }
       }
       for (const under of spoken) {
-        expect(meetsContrast(role("text-secondary"), under, "normal-text"), name).toBe(true);
+        for (const ink of ["text-secondary", "progress-text"]) {
+          expect(meetsContrast(role(ink), under, "normal-text"), `${name} ${ink}`).toBe(true);
+        }
       }
     }
   });

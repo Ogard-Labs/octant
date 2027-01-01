@@ -120,12 +120,14 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { DocumentPaneActive } from "../preview/documentComposer";
 import { ComposerContextMeterGate } from "../context/composerContextMeterScope";
 import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./SplitWorkspace";
+import type { EndedThreadState } from "./paneThreadStates";
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
 import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
 import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveControls";
+import type { PullRequestLinking } from "../environment/LinkedPullRequestsDialog";
 import type { ProviderController } from "../providers/useProviderController";
 import {
   modelRolePickerGroups,
@@ -229,6 +231,8 @@ const CoordinatorWorkerAskRows = lazy(() =>
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
+import { useOpenStage } from "../theme/openStage";
+import { onlyStartScreens, SceneryContext, StageScenery } from "../theme/Scenery";
 import {
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
@@ -893,6 +897,8 @@ export interface WorkspaceViewProps {
   >;
   /** Threads parked on the person, by whether each asks a question or a permission. */
   readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
+  /** Threads whose turn ended and that nobody has looked at since, by how it ended. */
+  readonly endedThreadStates?: ReadonlyMap<string, EndedThreadState>;
   /** Mirrors the sidebar preference for the compact pane tab mark. */
   readonly showProviderIcons?: boolean;
   /** Host names by host id, for the pane title's environment mark. */
@@ -997,6 +1003,8 @@ export interface WorkspaceViewProps {
   readonly onOpenImageSettings?: () => void;
   /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
   readonly onOpenConnectorSettings?: () => void;
+  /** Opens Settings where public links to artifacts are turned on. */
+  readonly onOpenPublicLinkSettings?: () => void;
   readonly onOpenSettings?: () => void;
   /** Opens Settings on the Orchestration section when available. */
   readonly onOpenOrchestrationSettings?: () => void;
@@ -1203,6 +1211,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     return facts;
   }, [checkoutThreadNavigation, projectNamesById]);
 
+  const scenery = useContext(SceneryContext);
+  const startOnly = onlyStartScreens(props.layout);
+  useOpenStage(startOnly && props.hidden !== true);
   const keptViews = useWorkspaceViewStore(
     workspaceContentStorageKey(
       props.projectServerUrl ?? globalThis.location?.origin ?? "",
@@ -1240,10 +1251,12 @@ export function WorkspaceView(props: WorkspaceViewProps) {
               className="workspace"
               hidden={props.hidden}
               inert={props.hidden || undefined}
-              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+              {...(props.welcomeGround === true && startOnly
                 ? { "data-octant-start-only": "true" }
                 : {})}
+              {...(scenery === undefined ? {} : { "data-octant-scenery": "true" })}
             >
+              <StageScenery layout={props.layout} />
               {inlineNotice ? null : contextToast()}
               <SplitWorkspace
                 key={JSON.stringify(props.workspace.contextByMode[props.mode])}
@@ -1386,6 +1399,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 {...(props.waitingThreadAsks === undefined
                   ? {}
                   : { waitingThreadAsks: props.waitingThreadAsks })}
+                {...(props.endedThreadStates === undefined
+                  ? {}
+                  : { endedThreadStates: props.endedThreadStates })}
                 {...(props.showProviderIcons === undefined
                   ? {}
                   : { showProviderIcons: props.showProviderIcons })}
@@ -1433,15 +1449,8 @@ function newThreadTab(
  * `ShellFrame`), and it is shown only while every pane holds a start screen:
  * a thread beside one paints its own fill over it. The stage exists only while
  * a ground is configured, so a person who chose "None" keeps the exact page
- * they had.
+ * they had. A landscape is the stage's own (`StageScenery`) and needs none.
  */
-function onlyStartScreens(layout: WorkspaceLayoutNode): boolean {
-  if (layout.kind === "split") {
-    return onlyStartScreens(layout.first) && onlyStartScreens(layout.second);
-  }
-  return layout.surface.kind === "welcome" || layout.surface.kind === "draft-thread";
-}
-
 function onWelcomeGround(surface: WorkspaceTab, hasGround: boolean, content: ReactNode) {
   if (!hasGround) return content;
   if (surface.kind !== "welcome" && surface.kind !== "draft-thread") return content;
@@ -2776,6 +2785,14 @@ function renderCodeTab(
                     },
                   })}
               checkoutKind={activeCheckout?.kind}
+              {...(activeThread === undefined || activeCheckout?.kind !== "remote-root"
+                ? {}
+                : {
+                    serverThread: {
+                      projectId: activeThread.projectId,
+                      checkoutId: activeThread.checkoutId,
+                    },
+                  })}
               {...(activeThread !== undefined &&
               activeCheckout?.kind === "plain-folder" &&
               props.hostBridge !== undefined
@@ -2890,7 +2907,18 @@ function renderCodeTab(
               onExecute={checkoutThreadController.execute}
               {...(props.onOpenReview === undefined
                 ? {}
-                : { onOpenChanges: () => props.onOpenReview?.(tab.threadId) })}
+                : {
+                    onOpenChanges: () => props.onOpenReview?.(tab.threadId),
+                    ...(activeThread === undefined
+                      ? {}
+                      : {
+                          onOpenChange: (path: string) =>
+                            props.onOpenReview?.(tab.threadId, {
+                              checkoutId: activeThread.checkoutId,
+                              path,
+                            }),
+                        }),
+                  })}
               {...(props.usageDashboardClient === undefined
                 ? {}
                 : { usageDashboardClient: props.usageDashboardClient })}
@@ -3685,6 +3713,7 @@ function renderNonCodeTab(
           {...(props.onOpenSettings === undefined
             ? {}
             : { onOpenConnectSettings: props.onOpenSettings })}
+          onOpenPublicLinkSettings={props.onOpenPublicLinkSettings}
           {...(props.imageGenerationClient === undefined
             ? {}
             : { imageResults: props.imageGenerationClient })}
@@ -4533,6 +4562,7 @@ function threadPullRequestProps(
   readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   readonly onLinkIssue: (reference: string) => Promise<string | undefined>;
   readonly onUnlinkIssue: (issue: LinkedIssueRef) => Promise<string | undefined>;
+  readonly pullRequestLinking?: PullRequestLinking;
 } {
   const entry = checkoutThreadController.navigation?.find(
     (item) => String(item.threadId) === threadId,
@@ -4575,6 +4605,8 @@ function threadPullRequestProps(
     ...(linkedIssues === undefined ? {} : { linkedIssues }),
     onLinkIssue: (reference) => changeLinks({ kind: THREAD_COMMAND.checkout.linkIssue, reference }),
     onUnlinkIssue: (issue) => changeLinks({ kind: THREAD_COMMAND.checkout.unlinkIssue, issue }),
+    ...(checkoutThreadController.bootstrap?.pullRequestLinkSupported === true &&
+      pullRequestLinkingOf(props, checkoutThreadController, threadId)),
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {
@@ -4583,6 +4615,43 @@ function threadPullRequestProps(
         projectRepositoryHost(props.projects, identity.projectId),
       );
       if (url !== undefined) openExternalUrl(hostBridge, url);
+    },
+  };
+}
+
+/**
+ * What linking a pull request by hand needs: the repository `#12` stands for
+ * (the thread's own, or the Project's where the thread works in a plain
+ * folder), the host an address must name, and the two commands.
+ */
+function pullRequestLinkingOf(
+  props: WorkspaceViewProps,
+  controller: CheckoutThreadController,
+  threadId: string,
+): { readonly pullRequestLinking?: PullRequestLinking } {
+  const thread = controller.bootstrap?.threads.find((entry) => String(entry.id) === threadId);
+  if (thread === undefined) return {};
+  const project = props.projects.find((entry) => String(entry.id) === String(thread.projectId));
+  const connected =
+    project?.type === THREAD_ROUTE.checkout ? project.connectedRepository : undefined;
+  const own = thread.deliveryTarget.proposedBaseRepository;
+  const change =
+    (act: CheckoutThreadController["linkPullRequest"]): PullRequestLinking["onLink"] =>
+    async (identity) => {
+      const outcome = await act(thread.id, identity);
+      return outcome.status === "ok" ? undefined : outcome.message;
+    };
+  return {
+    pullRequestLinking: {
+      projectId: thread.projectId,
+      repository:
+        own.startsWith("local/") && connected !== undefined
+          ? `${connected.owner}/${connected.repository}`
+          : own,
+      host: projectRepositoryHost(props.projects, String(thread.projectId)),
+      client: controller.client,
+      onLink: change(controller.linkPullRequest),
+      onUnlink: change(controller.unlinkPullRequest),
     },
   };
 }

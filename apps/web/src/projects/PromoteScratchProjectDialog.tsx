@@ -119,7 +119,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
             disabled={submitting}
             onClick={requestClose}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>

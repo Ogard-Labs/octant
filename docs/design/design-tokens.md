@@ -74,7 +74,7 @@ when the original was an expression.
   "$type": "color",
   "$value": { "colorSpace": "srgb", "components": [0.8627, 0.8627, 0.8706], "alpha": 0.14, "hex": "#dcdcde" }
 },
-"oct-radius-md": { "$type": "dimension", "$value": { "value": 12, "unit": "px" } },
+"oct-radius-md": { "$type": "dimension", "$value": { "value": 8, "unit": "px" } },
 "oct-motion-fast": { "$type": "duration", "$value": { "value": 150, "unit": "ms" } }
 ```
 
@@ -132,7 +132,7 @@ Every other role is painted as written: the workspace, the fills, the borders, t
 strong, reading and faint inks, the accent, the status surfaces and the palette.
 
 _Why._ A theme's fills and lines are chosen against its workspace colour, so that is
-the colour they stand on, in every Transparency setting
+the colour they stand on, at every setting of Glass
 ([The page and what is painted](../../DESIGN.md#colour-roles-and-surfaces)).
 
 The stylesheet fallback holds the painted values of the default theme, so `tokens.css`
@@ -187,227 +187,220 @@ them; a value change is a change here, then a re-copy.
 
 ## Using the tokens by role
 
-Reach for a role, not a number. The rules below are DESIGN.md's; the section
-that owns each is named.
+Reach for a role, not a number. The rules below are DESIGN.md's, in the form a
+page outside the app needs; the section that owns each is named.
 
-**Type** ([Type](../../DESIGN.md#type)). The interface is 14px by default in the platform
-face; code and identifiers use `--oct-font-mono`. There are eight roles and the
-export carries each recipe as `--oct-role-<role>-{family,size,weight,tracking,leading}`:
-title, title-hero, page-title, section-label, row-label, row-detail, meta,
-meta-mono. A role exports only what its recipe sets: tracking exists for the
-title, the hero and meta-mono alone, because text of 17 steps and under keeps
-the face's own spacing, and meta-mono's size is one step under the meta line
-(`--oct-text-2xs`). The hero exports size, tracking and leading only, so a consumer takes
-its family and weight from the title role. A title is never the size and weight of the text it heads. Weights are
-one ladder: regular for reading, medium for labels and names, strong for
-emphasis (400, 500 and 600, on every display), and `--oct-weight-title` for the large title alone. Nothing is set
-between steps (no 11.5 or 12.5px), and every step is drawn on a whole pixel.
+**Type** ([Type](../../DESIGN.md#type)). The interface is 14px by default in the
+platform face; code and identifiers use `--oct-font-mono`. There are eight roles
+and the export carries each recipe as
+`--oct-role-<role>-{family,size,weight,tracking,leading}`: title, title-hero,
+page-title, section-label, row-label, row-detail, meta, meta-mono. A role exports
+only what its recipe sets: tracking exists for the title, the hero and meta-mono
+alone, and meta-mono's size is one step under the meta line (`--oct-text-2xs`).
+The hero exports size, tracking and leading only, so a consumer takes its family
+and weight from the title role. Weights are one ladder: regular for reading,
+medium for labels and names, strong for emphasis (400, 500 and 600), and
+`--oct-weight-title` for the large title alone. Nothing is set between steps.
 
-**Spacing** ([Spacing](../../DESIGN.md#spacing)).
-A 4px scale: `--oct-space-1` to `--oct-space-12` (4, 8, 12, 16, 20, 24, 32, 48).
-Use a gap for stacks and groups. A padding or margin off the scale is a defect.
+**Spacing** ([Spacing](../../DESIGN.md#spacing)). A 4px scale: `--oct-space-1` to
+`--oct-space-12` (4, 8, 12, 16, 20, 24, 32, 48). Use a gap for stacks and groups.
 
-**Control and row heights.** `--oct-rail-button-h` (28px) is the height of an
-icon control and of the default button; `--oct-menu-row-h` (28px) is a menu or
-picker row. `--oct-nav-row-h` (32px) is a navigation or list row.
-`--oct-rail-face-h` (36px) sets the rail buttons and the mode row height.
-`--oct-pane-header-h` (42px) is every header on the window's stage,
-`--oct-window-row-h` (44px, that and the 2px above it, `--oct-sheet-top`) is where the sidebar and
-a pane's body start, and `--oct-toolbar-h` (44px) is a header that is not on the
-stage. `--oct-control-height` and
-`-sm` (44 and 34px) are the touch sizes, not the desktop default.
+**Control and row heights** ([Heights](../../DESIGN.md#heights)).
+`--oct-rail-button-h` (28px) is the height of an icon control and of the default
+button. `--oct-menu-row-h` (32px) is a menu or picker row, and `--oct-nav-row-h`
+(32px) a navigation or list row. `--oct-rail-face-h` (36px) sets the rail buttons
+and the mode row height. `--oct-pane-header-h` (42px) is every header on the
+window's stage, `--oct-window-row-h` (44px, that and the 2px above it,
+`--oct-sheet-top`) is where the sidebar and a pane's body start, and
+`--oct-toolbar-h` (44px) is a header that is not on the stage.
+`--oct-tool-bar-h` (36px) is a tool's own bar beside or under a thread.
+`--oct-control-height` and `-sm` (44 and 34px) are the touch sizes, not the
+desktop default.
 
-**Radius** ([Radii](../../DESIGN.md#radii)). Four numbers and
-a round exception. A control's outline is `--oct-radius-sm` (8px): every button,
-field, tab, menu and option row, filled list row, chip, and a capsule or track
-that only groups controls. A container's outline is `--oct-radius-md` (12px): a
-card, panel, well and a bubble. A floating surface (a menu, popover, select list,
-hover card, palette, toast) and approval cards use `--oct-radius-lg` (16px).
-The composer at every height, dialogs and sheets use
-`--oct-radius-xl` (20px).
-`--oct-radius-inset` (8px) is an object resting inside a container.
-`--oct-radius-pill` is only for what is inherently round (a switch's track, an
-avatar, a status dot, a count badge, a spinner, a meter); never a control. A part
-inside a control takes the control radius less the padding between them, never
-below 2px, and a control inside a container keeps the control radius whatever
-the container's. A radius is a token, `0`, `50%`, or the 1 to 4px of a chart
-mark, never a bare pixel value. There is no `--oct-radius-composer`.
+Under a finger (`pointer: coarse`) `--oct-row-h` and `--oct-menu-row-h` are 44px
+and `--oct-menu-row-two-h` 52px. A button keeps the size it is drawn at and gets
+a clear area 44px high around it. Icon tools side by side share the room between
+them, so each stays narrower than 44px and never answers for its neighbour.
 
-**Hairlines.** Panes and the lines between rows are divided by one 1px line in the
-ink at 10% (`--oct-hairline`; the app's pane line, the one beside the sidebar included, is ink 9% in
-dark and 14% in light);
-`--octant-border` is a card's edge on a surface that draws one, and
-`--octant-border-strong` is a field's edge. The line must register on the
-surface it separates, so never hand-pick a grey.
+**Marks over an artwork** (`--oct-artwork-mark` and `-on`). What marks a part of a design, a picture or
+a preview is one blue on every theme, since the ink accent was lost on the artwork's own ink.
 
-**Colour.** Ink is `--oct-fg` (primary), `--oct-muted` (labels and detail) and
-`--oct-meta` (timestamps, hints). A fact in a list is its name in muted ink and
-its value in primary ink. The accent marks what is chosen (a checked box, a
-slider) and is never a button's fill or decoration; status colours always travel with text or a
-shape. Normal text holds 4.5:1, large text and non-text marks 3:1
+**Radius** ([Radii](../../DESIGN.md#radii)). `--oct-radius-sm` (6px) is a control,
+a row or a chip. `--oct-radius-md` (8px) is a container: a group, a well, a
+message. `--oct-radius-lg` (12px) is what floats, and a card.
+`--oct-radius-xl` (14px) is a dialog, a sheet and what stands at a thread's foot.
+A menu's rows stand 4px inside its edge and take the 8px corner, so the two are
+concentric. `--oct-radius-inset` (6px) is an object
+resting inside a container. `--oct-radius-pill` is only for what is inherently
+round, never a control. A part inside a control takes the control radius less the
+padding between them, never below 2px. A radius is a token, `0`, `50%`, or the 1
+to 4px of a chart mark, never a bare pixel value.
+
+**Dialogs** ([Dialogs and sheets](../../DESIGN.md#dialogs-and-sheets)). A dialog
+is a title row, its content and one bar of answers, in one of four widths:
+`--oct-dialog-sm` (440px) asks one thing,
+`-md` (560px) is a form, `-lg` (820px) holds two columns or a list, and `-xl`
+(960px) shows a document or a picture. `octant-dialog__actions` as the last part
+becomes the bar by itself. A dialog is as tall as what it holds until the window
+ends; then the content scrolls between the title and the bar, and the title takes
+a ground and a hairline. Words are 14px, a field's label 13px and 4px over the
+field, and fields stand 12px apart. What a person chooses between is rows
+(`octant-options` and `octant-option`: a radio mark, the name, what it means),
+with no box round an option or a group.
+
+**Lines** ([Lines](../../DESIGN.md#lines)). `--oct-hairline` divides rows and
+edges a card; `--octant-border` is a card's edge on a surface that draws one, and
+`--octant-border-strong` is a field's edge. Never hand-pick a grey: a line must
+register on the surface it separates.
+
+**Colour** ([Colour roles](../../DESIGN.md#colour-roles-and-surfaces)). Ink is
+`--oct-fg` (primary), `--oct-muted` (labels and detail) and `--oct-meta`
+(timestamps, hints). The accent marks what is chosen (a checked box, a switch that
+is on) and fills the one primary button on a screen, never another button and
+never as decoration. Status colours always travel with text or a shape. Normal
+text holds 4.5:1, large text and non-text marks 3:1
 ([Accessibility](../../DESIGN.md#accessibility)).
 
-**Icons.** Three sizes: `--oct-icon-md` (16: the default and every control, the
-rail's and a header's too), `--oct-icon-xs` (12: disclosure chevrons and marks
-beside small text) and 24, an empty page's mark, which has no token because the
-drawing carries its own width. Icons are drawn in `currentColor`, with no stroke
-or fill to set ([Icons](../../DESIGN.md#icons)). `--oct-icon-lg` (20) is a box,
-not a drawing: a column or a logo that a 16px icon is centred in. `--oct-icon-sm` (14) is not an icon size: it
-is the box of a checkbox and the marks the ask cards draw in CSS.
+**Icons** ([Icons](../../DESIGN.md#icons)). `--oct-icon-md` (16) is the default
+and every control, `--oct-icon-xs` (12) stands beside small text, and an empty
+page's mark is 24, which has no token because the drawing carries its own width.
+Icons are drawn in `currentColor`, with no stroke or fill to set. `--oct-icon-lg`
+(20) is a box, not a drawing: a column that a 16px icon is centred in.
+`--oct-icon-sm` (14) is not an icon size: it is the box of a checkbox and the
+marks the ask cards draw in CSS.
 
 ## The app feel
 
-Controls stay compact and flat, and so do the window's frame and, by default, its cards. Each rule names the section that owns it. Where a rule is
-in the stylesheets and not in DESIGN.md, it is marked **implemented, not
-specified** with its `file:line` at the time this page was written.
+What a page outside the app must do to read as one with it. The rules are
+DESIGN.md's; this section says which tokens and which CSS carry them.
 
 ### Workspace and card depth
 
-Source: [Depth](../../DESIGN.md#depth).
+Source: [Depth](../../DESIGN.md#depth) and
+[Translucency](../../DESIGN.md#translucency).
 
 The window sets `data-octant-depth` to `flat` (default), `subtle` or `raised`.
-The Appearance sample resolves the same roles in its own colour scheme. An ordinary card,
-a board card and the selected thread use `--octant-depth-sheen` and
-`--octant-depth-shadow`. Flat, increased contrast and forced colours set
-both to `none`. The window's frame, control fills, overlay separation, composer and
+The Appearance sample resolves the same roles in its own colour scheme. An
+ordinary card, a board card and the selected thread use `--octant-depth-sheen` and
+`--octant-depth-shadow`. Flat, increased contrast and forced colours set both to
+`none`. The window's frame, control fills, overlay separation, composer and
 decision card paint are independent of this setting.
 
-| Level      | What it is                                                                           | Tokens                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| 0 Ground   | The sidebar's ground: the rail and the sidebar's rows, with nothing drawn round them | `--octant-sidebar-opaque`, no shadow                                                                         |
-| 1 Pane     | The page's ground beside it; its panes are flat and share edges                      | `--octant-workspace`, one 1px line where it meets the sidebar and between two panes, no corner and no shadow |
-| 2 Card     | An ordinary in-page card                                                             | `--octant-card-surface`, hairline, and the chosen depth, none by default                                     |
-| 3 Control  | A filled button, a chip, a segmented thumb                                           | `--octant-control`: a flat fill                                                                              |
-| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                         | `--octant-well` or the field fill, one hairline at most                                                      |
-| 4 Floating | A menu, popover, hover card, toast, dialog, sheet                                    | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`                       |
+| Level      | What it is                                                   | Tokens                                                                                          |
+| ---------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| 0 Ground   | The sidebar's ground                                         | `--octant-sidebar-opaque`, no shadow                                                            |
+| 1 Pane     | The page's ground beside it; its panes share edges           | `--octant-workspace`, one line between two panes, no corner and no shadow                       |
+| 2 Card     | An ordinary in-page card, one object acted on as a whole     | `--octant-card-surface`, hairline, and the chosen depth, none by default                        |
+| 3 Control  | A filled button, a chip, a segmented thumb                   | `--octant-control`: a flat fill                                                                 |
+| 3 Well     | A segmented track, a capsule of buttons, a stepper, a search | `--octant-well` or the field fill, one hairline at most                                         |
+| 4 Floating | A menu, popover, hover card, toast, dialog, sheet            | `--octant-float-glass` over `--octant-float-blur`, `--octant-glass-edge`, `--octant-shadow-pop` |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
-  as names so a recipe reads what a surface is. The primary button is the strong
-  ink as one flat fill.
-- **A well is a flat fill**: darker than what it is in (`--octant-well`), no
-  inner shadow.
-- **A card is for one object a person acts on as a whole**, not for a plain list,
-  an empty state or a header.
-- **Popups follow the workspace.** The theme derives the opaque base for
-  menus, pickers, dialogs and sheets from the page's colour, stepped 72%
-  toward the control fill in dark and mixed with 75% white in light (sRGB). An explicit floating override
-  wins in its mode. Controls, hover, pressed states and internal dividers
-  mix in 4%, 7%, 10% and 10% strong ink respectively. Keep the choice check
-  visible when another row has focus. Only the pointed-at or focused menu
-  row gets a fill.
-- **Menus are frosted in a browser and opaque on desktop.** Browser menus
-  draw the popup at 90% in dark and 94% in light over a blur. In the desktop
-  app `--octant-float-glass` is the opaque theme float, without blur, with or
-  without Glass, so every surface filled with it is solid there. Dialogs and the
-  Settings page stay opaque ([Translucency](../../DESIGN.md#translucency)).
-  A float takes a backdrop filter only through `--octant-float-blur`
-  (`bun run ui:check`). The pop shadow draws one outer hairline and the
-  lift, so a floating surface sets no border. A reduced-transparency or
-  increased-contrast preference puts the opaque `--octant-float` back. What sits
-  on a floating surface steps up from it (`--octant-float-control`, `-hover`,
-  `-pressed`, `-line`).
-- **Panes are flat.** They share edges on the page's ground, which runs to the
-  window's edges with no outline or corner of its own, so a pane has
-  no shadow (it would fall on its neighbour); only the one line divides it from
-  the next.
-- **The row being shown is a flat fill**; the row under the pointer is a lighter
-  wash. Here and pointed-at are two states.
+  as names so a recipe reads what a surface is.
+- **Popups follow the workspace.** The theme derives the opaque base for menus,
+  pickers, dialogs and sheets (`--octant-float`) from the page's colour. An
+  explicit floating override wins in its mode. What sits on a floating surface is
+  a wash of the ink over it (`--octant-float-control`, `-hover`, `-pressed`,
+  `-line`).
+- **What floats, and a thread's foot, is polished glass** (maintainer request,
+  2026-12-31: few borders, and the background shining through). About half is
+  fill (`--octant-float-glass`, and `--octant-foot-glass` for the message box and
+  what stands over it) and half is what lies behind it, out of focus
+  (`--octant-float-blur`, `--octant-foot-blur`). A dialog and a sheet stand on a
+  dimmed window and take a fuller fill (`--octant-modal-glass`). One edge of light
+  is drawn inside the shape (`--octant-glass-edge`), and one soft drop stands it
+  off the page.
+- **The blur sets a brightest and a darkest tone.** Its last two steps cut what is
+  behind a dark glass off at white and then bring all of it down, and do the same
+  from the other end behind a light one. A dark landscape comes through as it is,
+  and a white photo is no brighter than the glass can carry. On a float the quiet
+  inks lean towards the words (`--octant-float-meta`, `-danger`, `-warning`,
+  `-success`, `-hint`). `floatContrastContract.test.ts` holds all of them at 4.5:1
+  over a white and a black page in every preset, on a lit row too.
+- **Few lines inside.** Room parts two groups, or `--octant-float-rule`, a line
+  just seen. The bar a panel ends in is a shade of its own (`--octant-panel-foot`)
+  with no line over it; increased contrast and forced colours draw one there
+  (`--octant-panel-foot-line`).
+- **Where glass gives way.** A float opened from a float is opaque and a step
+  lighter, since a glass on a glass would blur the same page twice. Under a window
+  that is glass itself the fills are fuller, because no filter in the page reaches
+  the desktop, and a sheet is solid. A float takes a backdrop filter only through
+  `--octant-float-blur` (`bun run ui:check`). A reduced-transparency or
+  increased-contrast preference, and a browser that draws no backdrop filter, put
+  the opaque `--octant-float` and a real edge back.
+- **Here and pointed-at are two states.** The row being shown is a flat fill, and
+  the row under the pointer a lighter wash.
 - Forced colours drops every shadow, so a popup, card or chip takes a 1px
   system-colour border there; increased contrast takes the strong border.
+- A wash alone does not tell what is chosen in either mode. A chosen row, tab,
+  choice or tool, and the menu row in hand, takes a line: 2px of the system's
+  highlight colour in forced colours, 1px of the muted ink in increased
+  contrast. Keyboard focus is drawn apart from it.
+- In forced colours an icon takes its button's ink. A picture of a theme, a
+  scene or an artifact's look keeps its own colours, since they are what it shows.
 
 ### Density
 
-Source: [Type](../../DESIGN.md#type),
-[Spacing](../../DESIGN.md#spacing).
+Source: [Type](../../DESIGN.md#type), [Heights](../../DESIGN.md#heights).
 
-- The interface is 14px by default, on whole pixels: names and running text are 14px, a task
-  title is 15px at medium weight with 21px leading, and facts use 13px on
-  18px. Reserve 12px on 16px for captions. Nothing essential sits under 12px at the
-  default size and above.
-- Controls are 28px tall by default (20, 24, 28 and 32 across the sizes), rows
-  32px, a menu row 28px, a header on the stage 42px. A page that sets a bigger control
-  for a desktop surface is not using the system.
-- Padding is on the 4px scale and small: a button's inline padding is
-  `--oct-space-2`, a card row's is `--oct-space-4`.
-- Implemented, not specified: the default control's 28px comes from the button
-  recipe's rem step rounded to a whole 2px
-  (`apps/web/src/ui/shadcn/button.tsx:62`), and the only 28px tokens are
-  `--oct-rail-button-h` and `--oct-menu-row-h` (`octant.css:224`, `:237`).
-  `--oct-control-height` is 44px (`octant.css:214`), the touch size, which
-  DESIGN.md states as "44px by default".
+Controls are 28px tall by default (20, 24, 28 and 32 across the sizes) and rows
+32px. A page that sets a bigger control for a desktop surface is not using the
+system. Padding is on the 4px scale and small: a button's inline padding is
+`--oct-space-2`, a card row's is `--oct-space-4`. Nothing essential sits under
+12px at the default size.
 
 ### Alignment
 
-Source: [Spacing](../../DESIGN.md#spacing),
-[Page shell](../../DESIGN.md#page-shell), [Settings page](../../DESIGN.md#settings-page).
+Source: [Spacing](../../DESIGN.md#spacing), [Page
+shell](../../DESIGN.md#page-shell), [Settings page](../../DESIGN.md#settings-page).
 
-- **One gutter per surface.** A page has one inline inset and everything stands
-  on it. A grouped card takes a 16px inset for everything inside, including
-  content that is not a row, and its row hairlines are inset by the same 16px so
-  the line starts where the text does. A Settings section has no card: its rows
-  and its hairlines start where its heading does.
-- **Text and icons share a left edge within a surface.** A Back control's glyph
-  sits on the content's left edge; every leading icon in the sidebar stands on
-  the nav inset (`--oct-nav-inset`), so no row's text begins to the left of
-  another's.
-- **Icon columns have one width.** Navigation, the Project tree and the thread
-  list use the same icon column; the title sits after it. In the recipes the icon
-  column is `--oct-icon-lg` wide and the glyph `--oct-icon-md`, centred in it.
-- **Controls on a row share a centreline.** A pane's header, the window's controls, a
-  tool's bar and the bottom panel's toolbar are all `--oct-pane-header-h` high, so a
-  28px tab and a 24px or 28px icon control sit on one line.
-- **Optical alignment of icons with text.** Centre a glyph in a grid box the size
-  of its column rather than nudging it with margin. Implemented, not specified:
-  the one baseline nudge in the stylesheets is the spinner's
-  `vertical-align: -3px` (`octant.css:1947`); DESIGN.md has no rule for an
-  icon beside a line of text, so a consumer should centre with `align-items` and
-  check the result by eye at 13px.
+- **One gutter per surface.** A page has one inline inset and everything stands on
+  it. A card's row hairlines are inset by its own padding, so a line starts where
+  the text does.
+- **Icon columns have one width.** In the recipes the icon column is
+  `--oct-icon-lg` wide and the glyph `--oct-icon-md`, centred in it. Centre a
+  glyph in a box the size of its column rather than nudging it with margin.
+- **Controls on a row share a centreline.** Every header on the stage is
+  `--oct-pane-header-h` high.
 
 ### Behaviour that makes it feel native
 
-Source: [Motion](../../DESIGN.md#motion),
-[Type](../../DESIGN.md#type),
-[Accessibility](../../DESIGN.md#accessibility).
+Source: [Motion](../../DESIGN.md#motion), [Type](../../DESIGN.md#type),
+[Focus](../../DESIGN.md#focus), [Accessibility](../../DESIGN.md#accessibility).
 
-- **No text selection on chrome.** Words in the chrome do not select when the
-  pointer drags across them; reading matter (a message, a diff, a value, an
+- **No text selection on chrome.** Reading matter (a message, a diff, a value, an
   error, a field) opts back in. Pictures and links do not lift off as drag ghosts.
   Recipes: `.oct-root` turns selection off and `.oct-selectable` turns it on.
 - **The pointer stays an arrow on controls**, disabled ones too. The hand is for a
   real link only.
 - **Focus rings only for keyboard focus.** The edge is one neutral outline
-  (`--oct-focus-edge`) and shows only on `:focus-visible`; a pointer press paints
-  nothing, and a dialog handing focus back to its opener paints no ring after a
-  click. A control filled with the accent inverts the edge to
-  `--oct-focus-edge-on-accent`. Implemented, not specified: the edge's geometry,
-  a 2px outline inset by 2px so it moves no layout and a scroller cannot clip it
-  (`octant.css:468`), and the pointer-modality switch that suppresses it
-  (`octant.css:518`; DESIGN.md names `data-octant-input` but not the CSS).
-- **Instant press feedback.** A press darkens the fill on the same frame: the recipes
-  turn the transition off while a control is pressed, and there is no scale. A disabled control is drawn at `--oct-disabled-opacity`
-  with no hover fill and no pointer events.
-- **150 to 200ms motion with the standard easing.** Colour settles in
-  `--oct-motion-fast` (150ms) with `--oct-ease-color`; geometry and overlays in 150ms
-  with `--oct-ease-motion`, and an overlay leaves faster, in `--oct-dur-fast`
-  (100ms). There is no decorative entrance and no ambient motion behind work.
-  Only opacity, scale and translate change on an overlay. A dialog, a sheet
-  and the sidebar's slide settle on `--oct-ease-spring-surface`, a damped spring in
-  CSS `linear()`; nothing else takes it.
+  (`--oct-focus-edge`) on `:focus-visible`, inset so it moves no layout and a
+  scroller cannot clip it. A pointer press paints nothing, and a dialog handing
+  focus back to its opener paints no ring after a click (the window's
+  `data-octant-input` says how it was last used). A control filled with the accent
+  inverts the edge to `--oct-focus-edge-on-accent`.
+- **The pointer is answered in the same frame.** Hover, focus and press change a
+  fill, an ink or an edge with no transition, and nothing moves or scales. A
+  disabled control is drawn at `--oct-disabled-opacity` with no hover fill and no
+  pointer events.
+- **Short motion.** Feedback and an arriving overlay take `--oct-motion-fast` with
+  `--oct-ease-color` or `--oct-ease-motion`, geometry `--oct-motion-base`, and an
+  overlay leaves faster, in `--oct-dur-fast`. Only opacity, scale and translate
+  change on an overlay. A dialog, a sheet and the sidebar's slide settle on
+  `--oct-ease-spring-surface`, a damped spring in CSS `linear()`; nothing else
+  takes it. Nothing decorative enters or leaves. The one thing that moves by
+  itself behind a page is a [background](application-ground.md) the person chose.
 - **Respect reduced motion and reduced transparency.** Under
   `prefers-reduced-motion`, or Octant's own Reduce motion setting, transitions (the
-  spring included) and animations stop without removing state;
-  a running indicator keeps a shape that reads as busy. Under
-  `prefers-reduced-transparency` frosted panels go solid.
-- **Platform face at the plain weights.** The platform face at 400, 500 and 600, with grayscale
-  smoothing on a dense display (1.5 pixels per point or more) and the system's own fuller strokes
-  on a standard one ([Type](../../DESIGN.md#type)),
-  normal tracking on everything under display size, `text-rendering: optimizeLegibility`, no
-  synthetic bold.
-- Implemented, not specified: `text-wrap: pretty` on paragraphs and `balance` on
-  headings (`octant.css:452`, `:458`); tabular figures wherever a number is
-  compared (`apps/web/src/styles.css:829`, `:1108`; DESIGN.md names them per
-  surface, never as a rule); `font-optical-sizing: auto` (`octant.css:434`).
+  spring included) and animations stop without removing state; a running indicator
+  keeps a shape that reads as busy. Under `prefers-reduced-transparency` every
+  glass goes solid.
+- **Platform face at the plain weights,** with grayscale smoothing on a dense
+  display and the system's own strokes on a standard one,
+  `text-rendering: optimizeLegibility`, `font-optical-sizing: auto` and no
+  synthetic bold. Paragraphs take `text-wrap: pretty`, headings `balance`, and a
+  number that is compared takes tabular figures.
 
 ## Appendix: minimum recipes
 
@@ -415,16 +408,16 @@ Source: [Motion](../../DESIGN.md#motion),
 or shadow of its own; a few tints are mixed from exported colour tokens. A test
 refuses a raw colour or a token the export does not define. Add `class="oct-root"` to the page and use:
 
-| Recipe      | Classes                                                                                               | Built from                                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                                   |
-| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                                     |
-| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                                         |
-| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                                       |
-| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                                         |
-| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--oct-hairline`, `--octant-shadow-pop`, `--oct-menu-row-h` |
-| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h`           |
-| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                             |
+| Recipe      | Classes                                                                                               | Built from                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                                        |
+| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                                          |
+| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                                              |
+| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                                            |
+| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                                              |
+| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--octant-glass-edge`, `--octant-shadow-pop`, `--oct-menu-row-h` |
+| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h`                |
+| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                                  |
 
 The button, in full, as the template for the others:
 
@@ -457,12 +450,15 @@ The button, in full, as the template for the others:
 
 `demo.html` renders all of them in dark and, with `#light` on the address, in
 light. It links only `tokens.css` and `recipes.css` and needs no network. Open it
-after a token change: soft corners, flat fills and hairlines are the pass
-condition; a bevel, a gradient or a drop shadow on a resting control is a
-regression.
+after a token change.
 
 ## Known limits
 
+- The recipes trail the app in three places, and the app is right. `--primary`
+  still draws the strong ink where the app fills the primary button with the
+  accent. The controls still ease their colour on hover. The pane layout still draws the
+  stage as a sheet with a corner and an outline, where the app's panes are square
+  and share edges.
 - The export carries each token's default value. The app overrides some of them
   by context, and the export does not:
   - Glass (`.shell.shell--material-translucent`, `apps/web/src/styles/shell.css`)
@@ -471,13 +467,12 @@ regression.
     them;
   - `--oct-contrast-scale` (1 unless a Custom preset sets a step) scales the
     washes and the hairline;
-  - some layers repoint `--oct-surface` (`apps/web/src/styles/surface.css:994`
-    to the card fill, `:1009` to the floating surface under reduced
-    transparency);
+  - some layers repoint `--oct-surface` (`apps/web/src/styles/surface.css`: to the card fill, and to the floating
+    surface under reduced transparency);
   - increased contrast swaps the three text roles for their high-contrast values
-    (`apps/web/src/styles.css:4835`);
+    (`apps/web/src/styles.css`);
   - at 680px and narrower the hero title's size is replaced by `--oct-text-2xl`
-    (`apps/web/src/styles/surface.css:665`).
+    (`apps/web/src/styles/surface.css`).
 - `apps/share` declares its own hand-written radius and type set for an embedded
   frame (`apps/share/src/frames.ts`), with its own values (4 and 8px radii,
   rem sizes) for a sandboxed document that loads nothing. It does not consume the

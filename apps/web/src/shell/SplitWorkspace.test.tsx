@@ -3,6 +3,7 @@ import {
   decodePaneId,
   decodeWorkspaceLayoutNode,
   decodeWorkspaceTab,
+  type PaneId,
   type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import { decodeThreadBoardPullRequestSummary } from "@octant/contracts";
@@ -13,6 +14,7 @@ import { useContext } from "react";
 import { createPortal } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitCallbacks, splitLayout } from "../App.test-fixtures";
+import { ComposerRestContext } from "../composer/composerRest";
 import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
 import { SplitWorkspace, type SplitWorkspaceProps } from "./SplitWorkspace";
 import { ThreadHeaderActionsContext } from "./draftHeaderTools";
@@ -351,6 +353,51 @@ describe("a pane's tab bar", () => {
     );
     expect(document.querySelector(".workspace-pane__status")).toBeNull();
   });
+
+  it("gives a thread's own tab what its row says, and leaves a file its mark", () => {
+    const file = {
+      kind: "code-file" as const,
+      id: "00000000-0000-4000-8000-000000000760",
+      mode: "code" as const,
+      threadId: tab(1).threadId,
+      title: "README.md",
+      relativePath: "README.md",
+    };
+    const states = {
+      runningThreadIds: new Set([tab(1).threadId]),
+      waitingThreadAsks: new Map([[tab(2).threadId, "approval" as const]]),
+      endedThreadStates: new Map([
+        [tab(0).threadId, "unread" as const],
+        [tab(3).threadId, "failed" as const],
+      ]),
+    };
+    const drawn = (activePaneId: string) => (
+      <SplitWorkspace
+        {...splitCallbacks()}
+        activePaneId={activePaneId as never}
+        contentTabs={new Map([[firstPaneId, [tab(0), tab(1), file, tab(2), tab(3)] as never]])}
+        layout={decodeWorkspaceLayoutNode({
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000611",
+          paneId: String(firstPaneId),
+          surface: tab(0),
+        })}
+        mode="chat"
+        renderSurface={(surface) => surface.title}
+        {...states}
+      />
+    );
+    const name = (title: string) => screen.getByRole("tab", { name: new RegExp(`^${title}`) });
+    const { rerender } = render(drawn(String(firstPaneId)));
+    // The person is looking at this one, so that it finished is no news.
+    expect(name("Thread 0")).toHaveAccessibleName("Thread 0");
+    expect(name("Thread 1")).toHaveAccessibleName("Thread 1, working");
+    expect(name("README.md")).toHaveAccessibleName("README.md");
+    expect(name("Thread 2")).toHaveAccessibleName("Thread 2, needs you: permission");
+    expect(name("Thread 3")).toHaveAccessibleName("Thread 3, failed");
+    rerender(drawn(String(secondPaneId)));
+    expect(name("Thread 0")).toHaveAccessibleName("Thread 0, finished");
+  });
 });
 
 describe("SplitWorkspace", () => {
@@ -579,91 +626,81 @@ describe("SplitWorkspace", () => {
     expect(screen.getByRole("img", { name: "Runs on a remote host" })).toBeVisible();
   });
 
-  it("says Working beside the title of a thread whose turn is executing, and nothing else", () => {
-    const threadId = "00000000-0000-4000-8000-000000000614";
-    const layout = decodeWorkspaceLayoutNode({
-      kind: "pane",
-      nodeId: "00000000-0000-4000-8000-000000000611",
-      paneId: String(firstPaneId),
-      surface: {
-        kind: "thread",
-        id: "00000000-0000-4000-8000-000000000613",
-        mode: "code",
-        threadId,
-        title: "Faster issue validation",
-      },
-    });
-    const { rerender } = render(
+  /** What the header of a split's thread says at its right end, the pane in use being the other one. */
+  function restingState(states: Partial<SplitWorkspaceProps>) {
+    const { container } = render(
       <SplitWorkspace
         {...splitCallbacks()}
-        layout={layout}
+        activePaneId={firstPaneId}
+        layout={restingSplit(checkoutThreadTab())}
+        mode="chat"
         renderSurface={(surface) => surface.title}
-        runningThreadIds={new Set([threadId])}
+        {...states}
       />,
     );
+    const header = container.querySelector(
+      `[data-workspace-pane-id="${String(secondPaneId)}"] .workspace-pane__header`,
+    );
+    return header?.querySelector<HTMLElement>(".workspace-pane__status") ?? null;
+  }
+  const { threadId: besideId } = checkoutThreadTab();
 
-    const handle = screen.getByTitle("Drag to move or split");
-    expect(within(handle).getByText("Working")).toBeVisible();
-    // The host says a turn is executing but not when it began, so the chip
+  it("says Working at the end of a split thread's header while its turn runs, and nothing else", () => {
+    const state = restingState({ runningThreadIds: new Set([besideId]) });
+    // The host says a turn is executing but not when it began, so the header
     // claims no elapsed time.
-    expect(within(handle).getByText("Working")).not.toHaveTextContent(/\d/);
-
-    rerender(
-      <SplitWorkspace
-        {...splitCallbacks()}
-        layout={layout}
-        renderSurface={(surface) => surface.title}
-        runningThreadIds={new Set()}
-      />,
-    );
-    expect(screen.queryByText("Working")).not.toBeInTheDocument();
+    expect(state).toHaveTextContent(/^Working$/);
+    expect(state).toHaveAttribute("title", "Working");
+    // It stands after the free run, not in the handle beside the title.
+    expect(state?.previousElementSibling).toHaveClass("workspace-pane__window-drag-space");
   });
 
   it.each(["approval", "user-input"] as const)(
-    "says Needs you beside the title of a thread that asks for %s",
+    "says Needs you at the end of a split thread's header when it asks for %s",
     (ask) => {
-      const threadId = "00000000-0000-4000-8000-000000000614";
-      const layout = decodeWorkspaceLayoutNode({
-        kind: "pane",
-        nodeId: "00000000-0000-4000-8000-000000000611",
-        paneId: String(firstPaneId),
-        surface: {
-          kind: "thread",
-          id: "00000000-0000-4000-8000-000000000613",
-          mode: "code",
-          threadId,
-          title: "Faster issue validation",
-        },
-      });
-      const { rerender } = render(
-        <SplitWorkspace
-          {...splitCallbacks()}
-          layout={layout}
-          renderSurface={(surface) => surface.title}
-          waitingThreadAsks={new Map([[threadId, ask]])}
-        />,
-      );
-
-      const handle = screen.getByTitle("Drag to move or split");
-      const chip = within(handle).getByText("Needs you");
-      expect(chip).toBeVisible();
-      expect(chip).toHaveAttribute("data-tone", "held");
-      expect(screen.queryByText("Working")).not.toBeInTheDocument();
-      // The chip states the wait; it has no spinner to suggest work is going on.
-      expect(chip.querySelector("svg.octant-spinner")).toBeNull();
-      expect(chip.querySelector("svg")).not.toBeNull();
-
-      rerender(
-        <SplitWorkspace
-          {...splitCallbacks()}
-          layout={layout}
-          renderSurface={(surface) => surface.title}
-          waitingThreadAsks={new Map()}
-        />,
-      );
-      expect(screen.queryByText("Needs you")).not.toBeInTheDocument();
+      const state = restingState({ waitingThreadAsks: new Map([[besideId, ask]]) });
+      expect(state).toHaveTextContent(/^Needs you$/);
+      expect(state?.querySelector("[data-tone]")).toHaveAttribute("data-tone", "held");
+      // It states the wait; it has no spinner to suggest work is going on.
+      expect(state?.querySelector(".octant-spinner")).toBeNull();
     },
   );
+
+  it.each([
+    ["unread", "Finished"],
+    ["failed", "Failed"],
+    ["limited", "Limited"],
+  ] as const)("says how a turn ended in a pane one is not in: %s", (ended, word) => {
+    expect(restingState({ endedThreadStates: new Map([[besideId, ended]]) })).toHaveTextContent(
+      new RegExp(`^${word}$`, "u"),
+    );
+  });
+
+  it("does not repeat how a turn ended in the pane in use, whose thread shows it", () => {
+    expect(
+      restingState({
+        activePaneId: secondPaneId,
+        endedThreadStates: new Map([[besideId, "failed"]]),
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves the state of a thread with the window to itself to its card, its last line and the sidebar", () => {
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={decodeWorkspaceLayoutNode({
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000611",
+          paneId: String(firstPaneId),
+          surface: checkoutThreadTab(),
+        })}
+        renderSurface={(surface) => surface.title}
+        waitingThreadAsks={new Map([[besideId, "approval"]])}
+      />,
+    );
+    expect(screen.queryByText("Needs you")).toBeNull();
+  });
 
   it("shows a thread's new title on a pane that was opened under its old one", () => {
     const threadId = "00000000-0000-4000-8000-000000000614";
@@ -1030,7 +1067,7 @@ describe("SplitWorkspace", () => {
 
     const side = within(header).getByRole("button", { name: "Show side panel" });
     await user.click(side);
-    expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith("side", side);
   });
 
   it("offers a text thread and a checkout thread a place in their header for their own menu, before the panel toggles", () => {
@@ -1093,54 +1130,72 @@ describe("SplitWorkspace", () => {
     );
   });
 
-  it("gives a resting thread of a split its own controls, which show its panels and never hide them", async () => {
-    const user = userEvent.setup();
-    const tools = paneTools({ environment: false, sidePanelShown: false });
-    render(
-      <PaneDockToolsContext.Provider value={tools}>
+  it("keeps every button for the pane in use, and gives the other its × alone", () => {
+    function ThreadMenu() {
+      const place = useContext(ThreadHeaderActionsContext);
+      if (place === undefined) return <span>No place offered</span>;
+      return place === null
+        ? null
+        : createPortal(<button type="button">Thread actions</button>, place);
+    }
+    const split = (activePaneId: PaneId) => (
+      <PaneDockToolsContext.Provider value={paneTools({ sidePanelShown: false })}>
         <SplitWorkspace
           {...splitCallbacks()}
-          activePaneId={firstPaneId}
+          activePaneId={activePaneId}
           layout={restingSplit(checkoutThreadTab())}
           mode="chat"
-          renderSurface={(surface) => surface.title}
+          renderSurface={() => <ThreadMenu />}
         />
-      </PaneDockToolsContext.Provider>,
+      </PaneDockToolsContext.Provider>
     );
-    // The focused text thread has no Environment; the resting checkout thread has
-    // Environment, bottom panel (left) and side panel (right) from its mode.
-    expect(headerControls(screen.getByRole("region", { name: "Workspace pane: Chat 0" }))).toEqual([
-      "Show bottom panel",
-      "Show side panel",
-    ]);
-    const rest = screen.getByRole("region", { name: "Workspace pane: Code task" });
-    expect(headerControls(rest)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
-    const environment = within(rest).getByRole("button", { name: "Environment" });
-    expect(environment).toHaveAttribute("aria-pressed", "false");
-    await user.click(environment);
-    expect(tools.onPress).toHaveBeenCalledWith(secondPaneId, "environment", environment, true);
-    const side = within(rest).getByRole("button", { name: "Show side panel" });
-    expect(side).toHaveAttribute("aria-expanded", "false");
-    await user.click(side);
-    expect(tools.onTogglePanel).toHaveBeenCalledWith(secondPaneId, "side", side, true);
+    const buttons = (name: string) =>
+      within(
+        screen
+          .getByRole("region", { name: `Workspace pane: ${name}` })
+          .querySelector<HTMLElement>(".workspace-pane__header")!,
+      )
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+    const { rerender } = render(split(firstPaneId));
+    const inUse = ["Thread actions", "Environment", "Show bottom panel", "Show side panel"];
+    expect(buttons("Chat 0")).toEqual([...inUse, "Close Chat 0"]);
+    expect(buttons("Code task")).toEqual(["Close Code task"]);
+    // A thread without a place would draw its menu on a row of its own.
+    expect(screen.queryByText("No place offered")).toBeNull();
+
+    rerender(split(secondPaneId));
+    expect(buttons("Chat 0")).toEqual(["Close Chat 0"]);
+    expect(buttons("Code task")).toEqual([...inUse, "Close Code task"]);
   });
 
-  it("offers a resting text thread none of the focused checkout thread's controls", () => {
-    render(
-      <PaneDockToolsContext.Provider value={paneTools()}>
-        <SplitWorkspace
-          {...splitCallbacks()}
-          activePaneId={firstPaneId}
-          layout={restingSplit(chatTab(1))}
-          mode="chat"
-          renderSurface={(surface) => surface.title}
-        />
-      </PaneDockToolsContext.Provider>,
+  it("tells the message box of a pane one is not in to rest, with whose thread it is, and no other", () => {
+    const provider = { displayName: "Claude", driverKind: "claude-code" };
+    const rests = new Map<string, unknown>();
+    function Box(props: { readonly title: string }) {
+      rests.set(props.title, useContext(ComposerRestContext));
+      return null;
+    }
+    const split = (props: Partial<SplitWorkspaceProps>) => (
+      <SplitWorkspace
+        {...splitCallbacks()}
+        activePaneId={firstPaneId}
+        layout={restingSplit(checkoutThreadTab())}
+        mode="chat"
+        providerByThreadId={new Map([[besideId, provider]])}
+        renderSurface={(surface) => <Box title={surface.title} />}
+        {...props}
+      />
     );
-    // Chat has no Environment and no bottom panel: only its side panel's toggle.
-    expect(headerControls(screen.getByRole("region", { name: "Workspace pane: Chat 1" }))).toEqual([
-      "Show side panel",
-    ]);
+    const { rerender } = render(split({}));
+    expect(rests.get("Chat 0")).toBeUndefined();
+    expect(rests.get("Code task")).toEqual({ provider });
+    // Provider marks can be turned off; the line is the same without one.
+    rerender(split({ showProviderIcons: false }));
+    expect(rests.get("Code task")).toEqual({ provider: undefined });
+    rerender(split({ activePaneId: secondPaneId }));
+    expect(rests.get("Chat 0")).toEqual({ provider: undefined });
+    expect(rests.get("Code task")).toBeUndefined();
   });
 
   it("draws controls in the focused pane only when the other pane shows no thread", () => {
@@ -1847,39 +1902,6 @@ describe("a thread header that runs out of room", () => {
     expect(nameFolded()).toBe(false);
   });
 
-  it("lets the state's word come back before the Project's name", () => {
-    const tab = checkoutThreadTab();
-    if (!("threadId" in tab)) throw new Error("Expected a thread tab");
-    render(
-      <SplitWorkspace
-        {...splitCallbacks()}
-        activePaneId={secondPaneId}
-        contextLabel="Octant"
-        layout={restingSplit(tab)}
-        mode="code"
-        renderSurface={(surface) => surface.title}
-        waitingThreadAsks={new Map([[String(tab.threadId), "approval"]])}
-      />,
-    );
-    const pane = screen.getByRole("region", { name: "Workspace pane: Code task" });
-    const header = pane.querySelector<HTMLElement>(".workspace-pane__header")!;
-    const chip = header.querySelector<HTMLElement>(".workspace-pane__status")!;
-    const nameFolded = () => header.dataset["nameFolded"] === "true";
-    truncated = true;
-    resize();
-    expect(nameFolded()).toBe(true);
-    expect(chip).toHaveTextContent("Needs you");
-    // 80px of word is folded: the name's own room alone does not bring it back.
-    Object.defineProperty(chip, "scrollWidth", { configurable: true, value: 180 });
-    truncated = false;
-    free = 60 + 8 + 40;
-    resize();
-    expect(nameFolded()).toBe(true);
-    Object.defineProperty(chip, "scrollWidth", { configurable: true, value: 100 });
-    resize();
-    expect(nameFolded()).toBe(false);
-  });
-
   it("drops the Project's name to its mark where the Project has no actions", () => {
     render(
       <SplitWorkspace
@@ -1899,16 +1921,18 @@ describe("a thread header that runs out of room", () => {
     expect(header.dataset["nameFolded"]).toBe("true");
   });
 
-  it("counts the hidden breadcrumb slash and its gap before unfolding the Project's name", () => {
+  it("keeps the Project's name folded where the free run the header keeps leaves the handle no room for it", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
       this: HTMLElement,
     ) {
-      const width = this.matches(".workspace-pane__context-name")
-        ? 40
-        : this.matches(".workspace-pane__crumb")
-          ? 6
-          : 0;
+      const width = this.matches(".workspace-pane__context-name") ? 40 : 0;
       return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+    });
+    let handle = 100;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".workspace-pane__grip") ? handle : 0;
     });
     render(
       <SplitWorkspace
@@ -1923,19 +1947,20 @@ describe("a thread header that runs out of room", () => {
     const header = document.querySelector<HTMLElement>(
       '[data-workspace-pane-id="' + String(secondPaneId) + '"] .workspace-pane__header',
     )!;
+    const lead = header.querySelector<HTMLElement>(".workspace-pane__lead")!;
+    // The lead is 100px wide here and keeps a fifth of it free.
+    lead.style.setProperty("--pane-free-run", "24px");
     truncated = true;
     resize();
     expect(header.dataset["nameFolded"]).toBe("true");
-
-    // Spare room covers name (40) + mark gap (8) + return margin (8) = 56,
-    // plus part of the slash, but not the full slash (6) + grip gap (8) = 70.
-    // Staying folded prevents oscillating between folded and squeezed frames.
+    // The run between the title and the tools is wide, but none of it is the
+    // handle's: unfolded there, the name would be cut and fold again at once.
     truncated = false;
-    free = 62;
+    free = 200;
+    handle = 80;
     resize();
     expect(header.dataset["nameFolded"]).toBe("true");
-
-    free = 70;
+    handle = 20;
     resize();
     expect(header.dataset["nameFolded"]).toBeUndefined();
   });

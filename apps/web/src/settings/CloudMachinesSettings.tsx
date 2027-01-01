@@ -12,13 +12,14 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
+import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingsEmptyRow, SettingsFold } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export type CloudMachinesClient = Required<
   Pick<ServerProjectsClient, "cloudMachinesRead" | "cloudMachinesCommand">
@@ -62,8 +63,7 @@ function isLive(machine: CloudMachine): boolean {
 }
 
 function seen(at: string): string {
-  const time = new Date(at);
-  return Number.isNaN(time.getTime()) ? at : time.toLocaleString();
+  return absoluteTimeFormatter.format(at);
 }
 
 /**
@@ -101,6 +101,7 @@ export function CloudMachinesSettings(props: {
   const [image, setImage] = useState("");
   const [size, setSize] = useState("");
   const [region, setRegion] = useState("");
+  const [environment, setEnvironment] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [credentialReference, setCredentialReference] = useState("");
   const [setupScript, setSetupScript] = useState("");
@@ -224,6 +225,7 @@ export function CloudMachinesSettings(props: {
           image: image.trim(),
           size: size.trim(),
           region: region.trim(),
+          ...(environment.trim() === "" ? {} : { environment: environment.trim() }),
           ...(setupScript.trim() === "" ? {} : { setupScript }),
         },
         ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
@@ -233,6 +235,7 @@ export function CloudMachinesSettings(props: {
     if (!created) return;
     setName("");
     setFolder("");
+    setEnvironment("");
     setSetupScript("");
     setCreating(false);
   }
@@ -262,6 +265,7 @@ export function CloudMachinesSettings(props: {
             // Turning off provisioning still lets people manage existing machines.
             const target = view.targets.find((entry) => entry.targetId === machine.targetId);
             const manageable = created && target !== undefined;
+            const unanswered = machine.lifecycle === "creation-uncertain" && target !== undefined;
             return (
               <li className="shield-servers__server" key={String(machineId)}>
                 <span className="shield-servers__name">{name}</span>
@@ -273,6 +277,18 @@ export function CloudMachinesSettings(props: {
                     : ` · last seen ${seen(machine.stateObservedAt)}`}
                 </span>
                 <span className="shield-servers__row-actions">
+                  {unanswered ? (
+                    <OctantButton
+                      aria-label={`Check again for ${name}`}
+                      disabled={busy}
+                      onClick={() => void send({ kind: "refresh-cloud-machine", machineId })}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Check again
+                    </OctantButton>
+                  ) : null}
                   {manageable ? (
                     <OctantButton
                       aria-label={`Refresh ${name}`}
@@ -359,6 +375,18 @@ export function CloudMachinesSettings(props: {
                       {machine.endpoint.hostKeys === undefined
                         ? "host key not reported; your known hosts decide"
                         : "host key pinned as the provider reported it"}
+                    </p>
+                  ) : null}
+                  {created && machine.endpoint === undefined ? (
+                    <p className="shield-servers__login">
+                      This machine exists and may cost money, but Octant is not connected to it yet.
+                      Choose Bind Project to connect, or destroy it.
+                    </p>
+                  ) : null}
+                  {isLive(machine) && machine.recipe.environment !== undefined ? (
+                    <p className="shield-servers__login">
+                      Account environment: {display.text(machine.recipe.environment, "account")}.
+                      Anything running on this machine can read what it holds.
                     </p>
                   ) : null}
                   {machine.detail === undefined ? null : (
@@ -519,6 +547,25 @@ export function CloudMachinesSettings(props: {
               type="text"
               {...display.field(region, setRegion)}
             />
+          </OctantField>
+          <OctantField>
+            <OctantFieldLabel htmlFor={`${fieldId}-environment`}>
+              Account environment (optional)
+            </OctantFieldLabel>
+            <OctantInput
+              aria-describedby={`${fieldId}-environment-note`}
+              autoCapitalize="off"
+              autoComplete="off"
+              id={`${fieldId}-environment`}
+              spellCheck={false}
+              type="text"
+              {...display.field(environment, setEnvironment, "account")}
+            />
+            <OctantFieldDescription id={`${fieldId}-environment-note`}>
+              Leave blank to keep your account's secrets, GitHub login and AI sign-ins off the
+              machine. Name an environment to put what it holds on the machine, where anything
+              running there can read it.
+            </OctantFieldDescription>
           </OctantField>
           <OctantField>
             <OctantFieldLabel htmlFor={`${fieldId}-api-key`}>

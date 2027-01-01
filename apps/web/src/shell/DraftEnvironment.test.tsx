@@ -47,11 +47,11 @@ describe("a draft's Environment card", () => {
     );
     await user.click(screen.getByRole("button", { name: "Environment" }));
     const card = screen.getByRole("region", { name: "Environment" });
-    expect(within(card).getByRole("group", { name: "Computer" })).toHaveTextContent("Studio");
-    const start = within(card).getByRole("group", { name: "Folder and Git" });
+    const start = within(card).getByRole("group", { name: "Computer and folder" });
+    expect(start).toHaveTextContent("Studio");
     expect(start).toHaveTextContent("Octant");
     expect(start).toHaveTextContent("~/Code/octant");
-    expect(start).toHaveTextContent("mainNew worktree");
+    expect(within(card).getByRole("group", { name: "Git" })).toHaveTextContent("mainNew worktree");
     expect(card).toHaveTextContent("Nothing starts until you send.");
     // Nothing exists yet to open, measure or add to.
     expect(within(card).queryByRole("group", { name: "Running" })).toBeNull();
@@ -64,7 +64,9 @@ describe("a draft's Environment card", () => {
     render(<DraftEnvironment computer={{ name: "Studio", thisComputer: false }} focused />);
     await user.click(screen.getByRole("button", { name: "Environment" }));
     const card = screen.getByRole("region", { name: "Environment" });
-    expect(within(card).getByRole("group", { name: "Folder" })).toHaveTextContent("No Project");
-    expect(within(card).queryByRole("group", { name: "Folder and Git" })).toBeNull();
+    expect(within(card).getByRole("group", { name: "Computer and folder" })).toHaveTextContent(
+      "No Project",
+    );
+    expect(card.querySelector(".environment-branch")).toBeNull();
   });
 });

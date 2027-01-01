@@ -1,6 +1,7 @@
 import { isThreadStream } from "@octant/contracts/thread-route";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { DotMeter } from "../ui/DotMeter";
 import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { displayModelName } from "../providers/providerModelLabel";
@@ -43,6 +44,7 @@ import { LatencyStatsSection } from "./LatencyStatsSection";
 import { useUsageDashboardController } from "./useUsageDashboardController";
 import "./usageWorkspace.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface UsageWorkspaceProps {
   readonly client: UsageDashboardClient | undefined;
@@ -260,7 +262,7 @@ function RecordedUsageWorkspace(
             {controller.stale ? (
               <p aria-label="Stale usage" className="usage-workspace__stale" role="note">
                 These figures are this computer's last successful read of the same query, at{" "}
-                {new Date(dashboard.queryAt).toLocaleString()}. The latest read failed, so newer
+                {absoluteTimeFormatter.format(dashboard.queryAt)}. The latest read failed, so newer
                 usage may be missing.
               </p>
             ) : null}
@@ -298,8 +300,8 @@ function RecordedUsageWorkspace(
               latencyStats={dashboard.latencyStats}
             />
             <p className="usage-workspace__footer">
-              Read from this computer at {new Date(dashboard.queryAt).toLocaleString()}. Retention,
-              export, and reset live in Settings under Usage and data.
+              Read from this computer at {absoluteTimeFormatter.format(dashboard.queryAt)}.
+              Retention, export, and reset live in Settings under Usage and data.
             </p>
           </>
         )}
@@ -614,9 +616,10 @@ function RateMeter(props: { readonly label: string; readonly ratio: number | und
   if (props.ratio === undefined) return <span data-unavailable="true">Unavailable</span>;
   const percent = formatCacheHit(props.ratio);
   return (
-    <>
-      <meter aria-label={props.label} max={1} min={0} value={props.ratio} /> <span>{percent}</span>
-    </>
+    <span className="usage-rate">
+      <DotMeter className="usage-rate__meter" label={props.label} share={props.ratio} />
+      <span>{percent}</span>
+    </span>
   );
 }
 
@@ -629,7 +632,7 @@ function freshnessWords(
     stalenessMs === undefined
       ? ""
       : ` · ${Math.round(stalenessMs / 1000).toLocaleString("en")}s old`;
-  return `${new Date(lastRefreshAt).toLocaleString()}${age}`;
+  return `${absoluteTimeFormatter.format(lastRefreshAt)}${age}`;
 }
 
 function pacingWords(failureStreak: number, retryAt: string | undefined, now: number): string {

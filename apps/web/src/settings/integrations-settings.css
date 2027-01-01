@@ -11,7 +11,7 @@
 }
 
 .settings-view .integration-card__rows > * {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;

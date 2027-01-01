@@ -80,6 +80,8 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
     <>
       <EnvironmentRow
         ariaLabel={`Changes, ${reading.spoken}${opens ? ". Open Review" : ""}`}
+        // What the lines count against stands on the row only where it fits.
+        title={`Changes, ${reading.spoken}`}
         {...(opens ? { onClick: props.onOpenChanges } : {})}
         detail={reading.value}
         icon={ReviewDiff}
@@ -141,7 +143,8 @@ interface ChangesReading {
  * The whole branch against its base where the host measured it, committed and
  * uncommitted together: a thread that commits as it goes read "None" while its
  * work was all there. An older host, a branch with no known base and a tree
- * whose edits undo its commits say what is not committed yet.
+ * whose edits undo its commits say what is not committed yet. The row draws the
+ * lines; the branch over it counts the files.
  */
 function changesReading(
   observation: Extract<CheckoutEnvironmentObservation, { readonly status: "ready" }>,
@@ -171,16 +174,7 @@ function changesReading(
   if (counts.lines === undefined && counts.files === undefined) {
     return { value: "Uncommitted", spoken: "uncommitted", any: true };
   }
-  return {
-    value: (
-      <>
-        {counts.files === undefined ? null : `${counts.files} `}
-        {counts.lines}
-      </>
-    ),
-    spoken: counts.spoken,
-    any: true,
-  };
+  return { value: counts.lines ?? counts.files, spoken: counts.spoken, any: true };
 }
 
 /**

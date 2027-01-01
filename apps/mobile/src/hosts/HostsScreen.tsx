@@ -10,6 +10,7 @@ import { themeName } from "../appearance/lookOptions";
 import { TEXT_SIZE_COPY } from "../appearance/textSizeCopy";
 import { useWideScreenSettings } from "../settings/useWideScreenSettings";
 import { TextSizeSection } from "../appearance/TextSizeSection";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
 import { PHONE_OFFERS_PROVIDER } from "../connect/phoneConnect";
@@ -85,7 +86,6 @@ export type SettingsPage =
 interface SettingsTopicRow {
   readonly id: SettingsTopicId;
   readonly icon: MobileIconName;
-  readonly tone: string;
   readonly detail?: string | undefined;
   /** What the page is set to now, where one word says it. */
   readonly value?: string | undefined;
@@ -339,7 +339,7 @@ export function HostsScreen(props: {
           paddingHorizontal: space.md + space.md,
           marginBottom: space.md,
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         gutter: {
@@ -347,7 +347,7 @@ export function HostsScreen(props: {
           marginBottom: space.sm,
           paddingHorizontal: space.md,
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
       }),
@@ -361,7 +361,6 @@ export function HostsScreen(props: {
       <ListSection footer={MOBILE_COPY.connectBesidePairing}>
         <ListRow
           icon="cloud-outline"
-          iconTone={colors.paletteTeal}
           label={MOBILE_COPY.settingsConnect}
           last
           onPress={() => props.onOpenPage?.({ kind: "connect" })}
@@ -417,13 +416,11 @@ export function HostsScreen(props: {
     {
       id: "general",
       icon: "options-outline",
-      tone: colors.paletteTeal,
       onPress: open({ kind: "general" }),
     },
     {
       id: "notifications",
       icon: "notifications-outline",
-      tone: colors.paletteOrange,
       value: notifiedValue(hosts, notified),
       onPress:
         environment.kind === "live" && hosts.length > 0
@@ -433,14 +430,12 @@ export function HostsScreen(props: {
     {
       id: "appearance",
       icon: "color-palette-outline",
-      tone: colors.palettePurple,
       value: themeInUse(preferences),
       onPress: open({ kind: "appearance" }),
     },
     {
       id: "threads",
       icon: "chatbubbles-outline",
-      tone: colors.paletteBlue,
       value: MOBILE_THREAD_ARRANGEMENTS.find(({ id }) => id === preferences.threadArrangement)
         ?.label,
       onPress: open({ kind: "threads" }),
@@ -448,26 +443,22 @@ export function HostsScreen(props: {
     {
       id: "voice",
       icon: "mic-outline",
-      tone: colors.paletteTeal,
       onPress:
         environment.kind === "live" && hosts.length > 0 ? open({ kind: "voice" }) : undefined,
     },
     {
       id: "navigation",
       icon: "grid-outline",
-      tone: colors.paletteBlue,
       onPress: open({ kind: "navigation" }),
     },
     {
       id: "keyboard",
       icon: "keypad-outline",
-      tone: colors.paletteGreen,
       onPress: wide || searching ? open({ kind: "keyboard" }) : undefined,
     },
     {
       id: "privacy",
       icon: "lock-closed-outline",
-      tone: colors.paletteOrange,
       onPress: offlineDemo ? undefined : open({ kind: "privacy" }),
     },
   ];
@@ -475,19 +466,16 @@ export function HostsScreen(props: {
     {
       id: "usage",
       icon: "speedometer-outline",
-      tone: colors.paletteBlue,
       onPress: hosts.length === 0 ? undefined : props.onOpenUsage,
     },
     {
       id: "clone-repos",
       icon: "git-branch-outline",
-      tone: colors.paletteTeal,
       onPress: hosts.length === 0 ? undefined : props.onOpenCloneRepos,
     },
     {
       id: "connect",
       icon: "cloud-outline",
-      tone: colors.paletteTeal,
       detail: waitsForConnect ? MOBILE_COPY.connectNotAccepted : undefined,
       onPress: connect === undefined ? undefined : open({ kind: "connect" }),
     },
@@ -496,7 +484,6 @@ export function HostsScreen(props: {
     {
       id: "about",
       icon: "information-circle-outline",
-      tone: colors.paletteGreen,
       value: appVersion(),
       onPress: open({ kind: "about" }),
     },
@@ -580,7 +567,6 @@ export function HostsScreen(props: {
             >
               <ListRow
                 icon="qr-code-outline"
-                iconTone={colors.paletteBlue}
                 label={t("Pair a computer")}
                 last={environment.leaveDemo === undefined}
               />
@@ -588,7 +574,6 @@ export function HostsScreen(props: {
                 <ListRow
                   accessory="none"
                   icon="log-out-outline"
-                  iconTone={colors.paletteTeal}
                   label={t("Leave demo and connect")}
                   labelTone={colors.accent}
                   last
@@ -718,7 +703,6 @@ export function HostsScreen(props: {
                 <ListRow
                   detail={environment.label}
                   icon="flask-outline"
-                  iconTone={colors.paletteTeal}
                   label={t("Sample workspace")}
                   last
                 />
@@ -774,12 +758,10 @@ export function HostsScreen(props: {
                       }
                       detailTone={tone === "neutral" ? undefined : healthTint[tone]}
                       icon={status?.kind === "stale" ? "time-outline" : "desktop-outline"}
-                      iconTone={
-                        status?.kind === "stale"
+                      iconColor={
+                        status?.kind === "stale" || tone === "neutral"
                           ? colors.textSecondary
-                          : tone === "neutral"
-                            ? colors.paletteBlue
-                            : healthTint[tone]
+                          : healthTint[tone]
                       }
                       key={host.hostId}
                       label={host.label}
@@ -802,7 +784,6 @@ export function HostsScreen(props: {
                   <ListRow
                     accessory="none"
                     icon="add-circle-outline"
-                    iconTone={colors.paletteGreen}
                     label={MOBILE_COPY.addWorkspace}
                     labelTone={colors.accent}
                     last
@@ -849,7 +830,6 @@ export function HostsScreen(props: {
                     accessory="chevron"
                     detail={tShared(topic.detail)}
                     icon={topic.icon}
-                    iconTone={topic.tone}
                     key={topic.id}
                     label={topic.label}
                     last={index === rows.length - 1}

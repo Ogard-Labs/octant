@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
-import { Pressable } from "react-native";
 import { Text } from "../ui/Text";
 import {
   decideMobileExtensionToolApproval,
@@ -20,6 +19,7 @@ import {
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { OutsideContentNote } from "./OutsideContentNote";
 import { mobileTypography } from "../theme/tokens";
+import { ToolButton } from "../ui/ToolButton";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { t, tShared } from "../language/translate";
@@ -282,17 +282,12 @@ function ExtensionToolApprovalItem(props: {
           : googleApproval?.choices
               .filter(({ choice }) => choice !== "ALLOW_ONCE" && choice !== "DENY_ONCE")
               .map(({ choice, label }) => (
-                <Pressable
-                  accessibilityRole="button"
+                <ToolButton
                   disabled={busy}
-                  hitSlop={8}
                   key={choice}
+                  label={label}
                   onPress={() => void decide("approved", false, choice)}
-                >
-                  <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
-                    {label}
-                  </Text>
-                </Pressable>
+                />
               ))}
         {!props.stale ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>

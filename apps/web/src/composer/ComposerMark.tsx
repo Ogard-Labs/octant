@@ -27,8 +27,6 @@ export function ComposerMark(props: {
   readonly disabled?: boolean | undefined;
   /** What is on can no longer be reached (a desktop that has ended). */
   readonly failed?: boolean | undefined;
-  /** It names where the thread runs: its words outlast the other marks'. */
-  readonly place?: boolean | undefined;
   readonly onPress: (opener: HTMLElement) => void;
 }) {
   const label = props.label ?? props.name;
@@ -53,14 +51,12 @@ export function ComposerMark(props: {
       className="composer-mark window-no-drag"
       disabled={props.disabled === true}
       {...(props.failed === true ? { "data-failed": "true" } : {})}
-      {...(props.place === true ? { "data-place": "true" } : {})}
       onClick={(event) => props.onPress(event.currentTarget)}
       ref={button}
       size="sm"
       title={props.title ?? label}
       type="button"
-      // The strip draws a place's fill and focus edge round what is seen of it.
-      variant={props.place === true ? "bare" : "ghost"}
+      variant="ghost"
     >
       {props.icon}
       <span className="composer-mark__name">{props.name}</span>

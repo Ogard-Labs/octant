@@ -860,6 +860,19 @@ routine or the host's own actor is refused. Links are journaled on the
 Code thread from an issue links it with `source: "created-from"` right after
 the thread's own events. Navigation rows carry `linkedIssues`.
 
+## Linked pull requests
+
+Code commands `link-code-thread-pull-request` and `unlink-code-thread-pull-request`
+`{ threadId, expectedVersion, owner, repository, number }` answer `thread-updated`. Only a person
+may send them, at a window on this computer or on a device they paired at Full. Both are kept on
+the thread's own record, as `linkedPullRequests` (`linkedAt`) and `unlinkedPullRequests`
+(`unlinkedAt`), at most 50 of each, and each takes the pull request off the other list. A link of a
+pull request outside the Project's repository, or of a GitLab merge request, is refused. The
+bootstrap and navigation answers carry `pullRequestLinkSupported` once, only to a window that may
+link.
+
+## Tracker writes
+
 Tracker writes go only through the integration seams:
 
 - Linear plugin operations `read-issue-workflow` (the issue's state and its

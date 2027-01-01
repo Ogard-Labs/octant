@@ -35,6 +35,20 @@ export const GitBranchIdentity = Schema.Union([
 ]);
 export type GitBranchIdentity = typeof GitBranchIdentity.Type;
 
+/** How many uncommitted files a checkout's reading names; `changedFileCount` has them all. */
+export const MAX_ENVIRONMENT_CHANGED_FILES = 12;
+
+/** One uncommitted file, by its path in the checkout. */
+export const EnvironmentChangedFile = Schema.Struct({
+  // Git's own path, which may start or end in a space.
+  path: Schema.String.check(Schema.isMinLength(1)),
+  change: Schema.Literals(["modified", "added", "deleted", "renamed", "untracked", "conflicted"]),
+  /** Absent for a file whose lines were not counted: a binary one, or a new one past the bound. */
+  insertions: Schema.optional(NonNegativeInt),
+  deletions: Schema.optional(NonNegativeInt),
+});
+export type EnvironmentChangedFile = typeof EnvironmentChangedFile.Type;
+
 export const CheckoutEnvironmentReady = Schema.Struct({
   ...BaseFields,
   status: Schema.Literal("ready"),
@@ -57,6 +71,13 @@ export const CheckoutEnvironmentReady = Schema.Struct({
   newFilesUncounted: Schema.optional(Schema.Literal(true)),
   /** Uncommitted paths in the working tree; absent when status could not be parsed. */
   changedFileCount: Schema.optional(NonNegativeInt),
+  /**
+   * The first of those files, for a reader that names what a commit would
+   * take. Only a thread's own reading has them, and an older host sends none.
+   */
+  changedFiles: Schema.optional(
+    Schema.Array(EnvironmentChangedFile).check(Schema.isMaxLength(MAX_ENVIRONMENT_CHANGED_FILES)),
+  ),
   /**
    * Everything the checkout changes against the branch the thread delivers to,
    * from where the two parted: commits and uncommitted work together, new files

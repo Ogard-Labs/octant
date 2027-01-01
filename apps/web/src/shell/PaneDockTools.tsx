@@ -1,40 +1,26 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { decodePaneId, type PaneId } from "@octant/contracts/shell";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { createContext, type RefObject, useContext, useLayoutEffect, useMemo, useRef } from "react";
-import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
+import { createContext, type RefObject, useContext, useLayoutEffect, useRef } from "react";
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
-import { OctantButton } from "../ui/base/OctantButton";
-import { StatusMark } from "../ui/StatusMark";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { Maximize2, Minimize2, PanelBottom, PanelRight } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
-import { isDockToolLaunchable, type DockToolCapabilities } from "./dockToolAvailability";
-import { DOCK_TOOL_BUTTON_ORDER, type DockToolButtonsModel } from "./dockToolButtonsModel";
+import type { DockToolButtonsModel } from "./dockToolButtonsModel";
 import { IconButton } from "./IconButton";
-import {
-  RIGHT_UTILITY_DOCK_SURFACES,
-  type RightUtilityDockSurfaceId,
-} from "./rightUtilityDockModel";
+import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
 /** The two panels a thread's header shows and hides. */
 export type ThreadPanel = "side" | "bottom";
 
-/** Fallback pane id when a standalone test harness omits `activePaneId`. */
-const FALLBACK_ACTIVE_PANE_ID = decodePaneId("00000000-0000-4000-8000-000000000000");
-
 /**
- * What a thread pane's header and expanded side panel bar need to draw their
- * window panel controls: Environment stays at the end of the thread pane's
- * header, while the bottom-panel and side-panel toggles sit together with the
- * bottom-panel toggle on the left — at the thread header's end while the side
- * panel is hidden, and at the side panel bar's trailing edge while it is open.
+ * What the header of the pane in use and the expanded side panel's bar need to
+ * draw their window panel controls: Environment stays at the end of the header,
+ * while the bottom-panel and side-panel toggles sit together with the
+ * bottom-panel toggle on the left — at the header's end while the side panel is
+ * hidden, and at the side panel bar's trailing edge while it is open.
  */
 export interface PaneDockTools {
-  /** The focused thread's tools; the header draws Environment's button from it. */
+  /** The tools of the thread in use; the header draws Environment's button from it. */
   readonly model: DockToolButtonsModel;
-  /** The focused pane id, used when toggling panels from the side panel bar. */
-  readonly activePaneId?: PaneId;
   /** Narrow windows open the side panel as a modal sheet with its own Close button. */
   readonly narrow?: boolean;
   /** The side panel is on screen beside the focused thread. */
@@ -48,33 +34,17 @@ export interface PaneDockTools {
     readonly count: number;
     /** What they all ask for; absent when some ask a question and some a permission. */
     readonly asks?: AskPresentationState | undefined;
+    /** Octant read them out of finished replies, so the thread does not wait. */
+    readonly suggested?: boolean | undefined;
     readonly onOpen: () => void;
   };
   /** The bottom panel is on screen; absent where the thread can have none. */
   readonly bottomPanelShown?: boolean;
-  /**
-   * A press on Environment's button. `fromRest` says the press began while the
-   * pane was not the focused one: it then focuses the pane and shows the card
-   * there, and never closes it.
-   */
-  readonly onPress: (
-    paneId: PaneId,
-    surface: RightUtilityDockSurfaceId,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) => void;
+  /** A press on Environment's button. */
+  readonly onPress: (surface: RightUtilityDockSurfaceId, opener: HTMLElement) => void;
   readonly onMenuAction: (surface: RightUtilityDockSurfaceId, value: string) => void;
-  /**
-   * Shows or hides a panel and keeps its tabs. From a pane at rest the press
-   * focuses that pane and only ever shows the panel, since nothing of that
-   * thread's was on screen to hide.
-   */
-  readonly onTogglePanel: (
-    paneId: PaneId,
-    panel: ThreadPanel,
-    opener: HTMLElement,
-    fromRest: boolean,
-  ) => void;
+  /** Shows or hides a panel and keeps its tabs. */
+  readonly onTogglePanel: (panel: ThreadPanel, opener: HTMLElement) => void;
   /** The side panel covers the thread column and the bottom panel. */
   readonly sidePanelMaximized?: boolean;
   /** Maximizes or restores the side panel; absent while it has no tool to maximize. */
@@ -82,60 +52,6 @@ export interface PaneDockTools {
 }
 
 export const PaneDockToolsContext = createContext<PaneDockTools | undefined>(undefined);
-
-/**
- * What is known of a thread whose pane is not the focused one. Its plan, its
- * delivery target, its Canvas and its written document are read only for the
- * focused thread, so at rest they count as absent.
- */
-const RESTING_CAPABILITIES: DockToolCapabilities = {
-  hasPlanArtifact: false,
-  hasDelivery: false,
-  hasCanvasDocument: false,
-  hasWrittenDocument: false,
-  hasAppleSimulator: false,
-  hasChildRuns: "unknown",
-  addAgentInvoked: false,
-  hasExistingThread: true,
-};
-
-/**
- * The tools of a thread whose pane is not the focused one, from its own mode.
- * Its header draws Environment's button only where that mode has Environment,
- * and the side panel's toggle only where it has a tool: copying the focused
- * thread's would give a Chat pane beside a checkout thread a checkout thread's
- * Environment.
- */
-export function restingDockToolButtons(mode: ThreadRoute): DockToolButtonsModel {
-  const capabilities =
-    mode === THREAD_ROUTE.text
-      ? { ...RESTING_CAPABILITIES, folderlessMode: true }
-      : RESTING_CAPABILITIES;
-  const tools = RIGHT_UTILITY_DOCK_SURFACES.filter(
-    (surface) =>
-      (surface.modes as ReadonlyArray<ThreadRoute>).includes(mode) &&
-      isDockToolLaunchable(surface.id, capabilities),
-  ).map((surface) => ({
-    id: surface.id,
-    label: surface.label,
-    pressed: false,
-    open: false,
-    press: { kind: "open" } as const,
-    tabIds: [],
-    menu: [],
-  }));
-  const environment = tools.find((tool) => tool.id === "environment");
-  return {
-    buttons: DOCK_TOOL_BUTTON_ORDER.flatMap((id) =>
-      tools.filter((tool) => tool.id === id && tool !== environment),
-    ),
-    more: tools.filter((tool) => !DOCK_TOOL_BUTTON_ORDER.includes(tool.id)),
-    ...(environment === undefined ? {} : { environment }),
-  };
-}
-
-/** How long after a press began its click may still arrive. */
-const REST_PRESS_WINDOW_MS = 1_000;
 
 function PanelToggleButtons(props: {
   readonly bottomShown: boolean;
@@ -198,107 +114,40 @@ function PanelToggleButtons(props: {
 }
 
 /**
- * The controls at the end of a thread pane's header, in every pane of a split:
- * how many decisions wait on the person, while any do, then Environment,
- * followed by the bottom-panel
- * toggle (left) and the side-panel toggle (right) while the side panel is
- * hidden (maintainer decision, 2026-12-06). Once the side panel expands on a
- * wide window, both panel toggles move to the far right of the side panel's own
- * bar ({@link SidePanelWindowToggles}) and Environment stays anchored to the
- * thread header.
+ * The controls that end the header of the pane in use: Environment, then the
+ * bottom-panel toggle (left) and the side-panel toggle (right) while the side
+ * panel is hidden. Once the side panel expands on a wide window, both panel
+ * toggles move to the far right of the side panel's own bar
+ * ({@link SidePanelWindowToggles}) and Environment stays anchored to the thread
+ * header (maintainer decision, 2026-12-06). A pane the person is not in has
+ * none of them (maintainer decision, 2026-12-30).
  */
-export function PaneDockToolGroup(props: {
-  readonly active: boolean;
-  readonly paneId: PaneId;
-  /** The mode of the thread the pane holds; a pane at rest draws controls only for one. */
-  readonly threadMode?: ThreadRoute | undefined;
-}) {
+export function PaneDockToolGroup() {
   const tools = useContext(PaneDockToolsContext);
-  // When the last press on the group began in a pane at rest, or 0.
-  const restPressAt = useRef(0);
   const sideShortcut = useActionShortcut("toggle-side-panel");
-  const restMode = props.threadMode;
-  const restingModel = useMemo(
-    () => (restMode === undefined ? undefined : restingDockToolButtons(restMode)),
-    [restMode],
-  );
   if (tools === undefined) return null;
-  const model = props.active ? tools.model : restingModel;
-  if (
-    model === undefined ||
-    (model.buttons.length + model.more.length === 0 && model.environment === undefined)
-  ) {
-    return null;
-  }
-  const paneId = props.paneId;
-  // The pane takes the focus on the same pointer or key press, before the
-  // click arrives; what the press does is decided by how the pane stood when
-  // it began.
-  const markPress = () => {
-    restPressAt.current = props.active ? 0 : performance.now();
-  };
-  // The mark only speaks for the click of its own press. A press that never
-  // became a click (a right click, a drag off the button) left it set, and a
-  // later press with no pointer or key event of its own (an assistive press)
-  // was then read as coming from rest and refused to close its tool.
-  // 0 is no mark, not a time: read as one, every press in the first second
-  // after the window opened came from rest.
-  const fromRest = () => {
-    const rest =
-      !props.active ||
-      (restPressAt.current !== 0 && performance.now() - restPressAt.current < REST_PRESS_WINDOW_MS);
-    restPressAt.current = 0;
-    return rest;
-  };
-  // A pane at rest shows its own thread's panels as hidden: the panels on
-  // screen hold the focused thread's tools.
-  const sideShown = props.active && tools.sidePanelShown;
-  const bottomShown = props.active && tools.bottomPanelShown === true;
-  // A text thread has no bottom panel, whichever thread has the focus.
-  const bottomToggled =
-    tools.bottomPanelShown !== undefined && (props.active || restMode !== THREAD_ROUTE.text);
+  const { buttons, environment, more } = tools.model;
+  if (buttons.length + more.length === 0 && environment === undefined) return null;
   // While the side panel is expanded on a wide window, both panel toggles live
   // on the side panel bar's trailing edge so they stay at the window's corner.
-  const togglesInSidePanel = sideShown && tools.narrow !== true;
-  const decisions = props.active ? tools.decisions : undefined;
-  if (model.environment === undefined && togglesInSidePanel && decisions === undefined) return null;
+  const togglesInSidePanel = tools.sidePanelShown && tools.narrow !== true;
+  if (environment === undefined && togglesInSidePanel) return null;
   return (
-    <span
-      className="workspace-pane__header-tools window-no-drag"
-      onKeyDownCapture={markPress}
-      onPointerDownCapture={markPress}
-    >
-      {decisions === undefined ? null : (
-        <OctantTooltip label="Decisions">
-          <OctantButton
-            aria-label={`Decisions, ${decisions.count} waiting${
-              decisions.asks ? `: ${ASK_PRESENTATION[decisions.asks].label.toLowerCase()}` : ""
-            }`}
-            onClick={decisions.onOpen}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            {/* A mixed count takes the question mark every Needs you group takes. */}
-            <StatusMark state={ASK_PRESENTATION[decisions.asks ?? "user-input"]} />
-            {decisions.count}
-          </OctantButton>
-        </OctantTooltip>
-      )}
-      {model.environment === undefined ? null : (
+    <span className="workspace-pane__header-tools window-no-drag">
+      {environment === undefined ? null : (
         <EnvironmentToolButton
-          button={model.environment}
+          button={environment}
           onMenuAction={tools.onMenuAction}
-          onPress={(surface, opener) => tools.onPress(paneId, surface, opener, fromRest())}
+          onPress={tools.onPress}
         />
       )}
       {togglesInSidePanel ? null : (
         <PanelToggleButtons
-          bottomShown={bottomShown}
-          bottomToggled={bottomToggled}
-          onToggle={(panel, opener) => tools.onTogglePanel(paneId, panel, opener, fromRest())}
+          bottomShown={tools.bottomPanelShown === true}
+          bottomToggled={tools.bottomPanelShown !== undefined}
+          onToggle={tools.onTogglePanel}
           sideShortcut={sideShortcut}
-          sideShown={sideShown}
+          sideShown={tools.sidePanelShown}
         />
       )}
     </span>
@@ -315,7 +164,6 @@ export function SidePanelWindowToggles() {
   const sideShortcut = useActionShortcut("toggle-side-panel");
   if (tools === undefined || !tools.sidePanelShown || tools.narrow === true) return null;
   const maximized = tools.sidePanelMaximized === true;
-  const paneId = tools.activePaneId ?? FALLBACK_ACTIVE_PANE_ID;
   return (
     <span className="side-panel-bar__toggles window-no-drag">
       {tools.onToggleSidePanelMaximized === undefined ? null : (
@@ -335,7 +183,7 @@ export function SidePanelWindowToggles() {
       <PanelToggleButtons
         bottomShown={tools.bottomPanelShown === true}
         bottomToggled={tools.bottomPanelShown !== undefined}
-        onToggle={(panel, opener) => tools.onTogglePanel(paneId, panel, opener, false)}
+        onToggle={tools.onTogglePanel}
         sideShortcut={sideShortcut}
         pendingFocus={tools.pendingSidePanelFocus}
         sideShown={tools.sidePanelShown}

@@ -14,13 +14,12 @@ import {
   assignedWorkSeenKey,
   assignedWorkState,
   buildInboxAttentionItems,
-  groupInboxByProject,
-  inboxAttentionMeta,
   inboxFilterCounts,
   inboxThreadProjectId,
   inboxWaitingItems,
   matchesInboxFilter,
   type InboxWaitingItem,
+  orderInboxWaiting,
 } from "./inboxModel";
 
 const signal = (overrides: Partial<ThreadAttentionSignal>): ThreadAttentionSignal => ({
@@ -73,7 +72,7 @@ describe("buildInboxAttentionItems", () => {
     expect(items).toHaveLength(2);
   });
 
-  it("names the Project without splitting threads by host mode", () => {
+  it("carries each Project's name without splitting threads by host mode", () => {
     const signals = [
       signal({ threadId: "c1", source: "code", projectId: "code-project", title: "Release" }),
       signal({ threadId: "w1", source: "work", projectId: "work-project", title: "Minutes" }),
@@ -84,16 +83,9 @@ describe("buildInboxAttentionItems", () => {
       ["work-project", "Notes"],
       ["chat-project", "Ideas"],
     ]);
-    expect(buildInboxAttentionItems(signals, projectNames).map(inboxAttentionMeta)).toEqual([
-      "Input · Ideas",
-      "Input · Notes",
-      "Input · Octant",
-    ]);
-  });
-
-  it("uses just the reason when the Project is not known", () => {
-    const [item] = buildInboxAttentionItems([signal({ source: "code" })], new Map());
-    expect(item === undefined ? undefined : inboxAttentionMeta(item)).toBe("Input");
+    expect(
+      buildInboxAttentionItems(signals, projectNames).map(({ projectName }) => projectName),
+    ).toEqual(["Ideas", "Notes", "Octant"]);
   });
 });
 
@@ -264,7 +256,7 @@ describe("inbox filters", () => {
   });
 });
 
-describe("groupInboxByProject", () => {
+describe("orderInboxWaiting", () => {
   const item = (
     overrides: Partial<Pick<InboxWaitingItem, "projectKey" | "urgent" | "deferred" | "since">> & {
       readonly key: string;
@@ -278,72 +270,21 @@ describe("groupInboxByProject", () => {
     item: { signal: { ...signal({}), reason: "question-asked" } },
     ...overrides,
   });
-  const names = new Map([
-    ["p1", "Alpha"],
-    ["p2", "Beta"],
-    ["p3", "Gamma"],
-  ]);
 
-  it("leads with a Project holding an urgent wait, then the Project that has waited longest", () => {
-    const groups = groupInboxByProject(
-      [
-        item({ key: "a", projectKey: "p1", since: 3000 }),
-        item({ key: "b", projectKey: "p2", since: 2000 }),
-        item({ key: "c", projectKey: "p3", since: 5000, urgent: true }),
-        item({ key: "d", projectKey: undefined, since: 1000 }),
-      ],
-      names,
-    );
-    expect(groups.map((group) => group.name)).toEqual(["Gamma", "No Project", "Beta", "Alpha"]);
-    expect(groups[0]?.urgentCount).toBe(1);
-  });
-
-  it("files a wait whose Project has no known name under the one No Project group", () => {
-    const groups = groupInboxByProject(
-      [
-        item({ key: "unnamed", projectKey: "p9", since: 1000 }),
-        item({ key: "none", projectKey: undefined, since: 2000 }),
-      ],
-      names,
-    );
-    expect(groups.map((group) => group.name)).toEqual(["No Project"]);
-    expect(groups[0]?.items.map((entry) => entry.key)).toEqual(["unnamed", "none"]);
-  });
-
-  it("orders a group urgent first, then oldest first, then deferred", () => {
-    const [group] = groupInboxByProject(
-      [
-        item({ key: "deferred", since: 1000, deferred: true }),
-        item({ key: "newer", since: 4000 }),
-        item({ key: "older", since: 2000 }),
-        item({ key: "urgent", since: 9000, urgent: true }),
-      ],
-      names,
-    );
-    expect(group?.items.map((entry) => entry.key)).toEqual([
+  it("puts urgent waits first, then the longest wait whatever its Project, then deferred ones", () => {
+    const ordered = orderInboxWaiting([
+      item({ key: "deferred-urgent", since: 500, urgent: true, deferred: true }),
+      item({ key: "newer", since: 4000 }),
+      item({ key: "older", projectKey: "p2", since: 2000 }),
+      item({ key: "unknown-age" }),
+      item({ key: "urgent", projectKey: undefined, since: 9000, urgent: true }),
+    ]);
+    expect(ordered.map((entry) => entry.key)).toEqual([
       "urgent",
       "older",
       "newer",
-      "deferred",
+      "unknown-age",
+      "deferred-urgent",
     ]);
-  });
-
-  it("drops a deferred urgent wait below the active ones and lets it lead no group", () => {
-    const groups = groupInboxByProject(
-      [
-        item({
-          key: "deferred-urgent",
-          projectKey: "p1",
-          since: 5000,
-          urgent: true,
-          deferred: true,
-        }),
-        item({ key: "active", projectKey: "p1", since: 3000 }),
-        item({ key: "older-project", projectKey: "p2", since: 1000 }),
-      ],
-      names,
-    );
-    expect(groups.map((group) => group.name)).toEqual(["Beta", "Alpha"]);
-    expect(groups[1]?.items.map((entry) => entry.key)).toEqual(["active", "deferred-urgent"]);
   });
 });

@@ -115,7 +115,7 @@ export function replyMarkdownStyle(
       lineHeight: replyCodeLine * codeScale,
       color: colors.textPrimary,
       backgroundColor: colors.surfaceSolid,
-      borderColor: colors.hairlineStrong,
+      borderColor: colors.edge,
       borderWidth: StyleSheet.hairlineWidth,
       borderRadius: radii.md,
       padding: space.sm,

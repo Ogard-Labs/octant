@@ -2,6 +2,8 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/zen.css";
 import "../styles/zen-surface.css";
 import {
+  ChevronDown,
+  ChevronRight,
   FileText,
   Globe,
   Link,
@@ -19,7 +21,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -72,6 +73,7 @@ import {
 import { ProjectMark } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadAgeAgo } from "../projects/threadRowShortAge";
 import { readableModelId } from "../providers/providerModelLabel";
+import { PageSection } from "../surface/PageSection";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -79,11 +81,9 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { StateWord } from "../ui/StatusMark";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
-import { useLightScheme } from "../theme/useLightScheme";
 import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import { ZenAppearancePanel } from "./ZenAppearancePanel";
 import { ZenGroundEffectLayer } from "./ZenGroundEffectLayer";
-import { useZenFrost } from "./zenFrost";
 import { ZenBar, type ZenSheetName } from "./ZenBar";
 import { ZenAssistant } from "./ZenAssistant";
 import { ZenSheet } from "./ZenSheet";
@@ -816,40 +816,6 @@ export function ZenSurface(props: ZenSurfaceProps) {
             }
           : props.appBackground;
   const groundEffectLayer = resolveGroundEffect(appearance, props.backgroundImageUrl);
-  // Glass shows the ground through itself. Over a picture, Zen's or the one
-  // the application's ground shows, that takes the picture blurred; a colour
-  // or a gradient is already smooth and is shown as it is; and a drawn
-  // ground, or no readable picture, keeps the dense fill.
-  const lightScheme = useLightScheme();
-  const appGroundPicture =
-    forceOpaque || appGround === undefined || props.appBackgroundFetcher === undefined
-      ? undefined
-      : resolveAppGroundPicture(appGround, lightScheme);
-  const appGroundPhotoUrl = useAppGroundPhotoUrl(
-    props.appBackgroundFetcher,
-    appGroundPicture?.kind === "photo" ? appGroundPicture.backgroundId : undefined,
-  );
-  const frostPicture = forceOpaque
-    ? undefined
-    : appGroundPicture === undefined
-      ? resolveGroundPicture(background, props.backgroundImageUrl)
-      : {
-          src: appGroundPicture.kind === "photo" ? appGroundPhotoUrl : appGroundPicture.src,
-          fill: "cover" as const,
-        };
-  const frostUrl = useZenFrost({
-    src: frostPicture?.src,
-    fill: frostPicture?.fill ?? "cover",
-    opacity: appGroundPicture?.kind === "photo" ? appGroundPicture.opacity : 1,
-    viewport: surfaceSize,
-  });
-  const glassGround = forceOpaque
-    ? "plain"
-    : frostUrl !== undefined
-      ? "picture"
-      : background.kind === "solid" || background.kind === "gradient"
-        ? "smooth"
-        : "plain";
   const overlay = Math.max(
     appearance.dimming,
     background.kind === "image" || background.kind === "builtin" ? background.overlay : 0,
@@ -1147,65 +1113,119 @@ export function ZenSurface(props: ZenSurfaceProps) {
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [closeTopPanel]);
 
-  // A pane draws the frost offset by where it stands, so each one is told. A
-  // window's place is its stored geometry; the bars and sheets are placed by
-  // the stylesheet, so theirs is measured whenever layout-affecting state
-  // changes or a pane changes size.
-  useLayoutEffect(() => {
-    const surface = surfaceRef.current;
-    if (surface === null || glassGround === "plain") return;
-    const place = () => {
-      const panes = [...surface.querySelectorAll<HTMLElement>(ZEN_MEASURED_PANES)];
-      const origin = surface.getBoundingClientRect();
-      const rects = panes.map((pane) => pane.getBoundingClientRect());
-      panes.forEach((pane, index) => {
-        const rect = rects[index];
-        if (rect === undefined) return;
-        pane.style.setProperty("--zen-pane-x", `${String(rect.left - origin.left)}px`);
-        pane.style.setProperty("--zen-pane-y", `${String(rect.top - origin.top)}px`);
-      });
-      return panes;
-    };
-    const panes = place();
-    if (typeof ResizeObserver === "undefined") return;
-    let frameId: number | undefined;
-    const schedulePlace = () => {
-      if (typeof requestAnimationFrame !== "function") {
-        place();
-        return;
-      }
-      if (frameId !== undefined) return;
-      frameId = requestAnimationFrame(() => {
-        frameId = undefined;
-        place();
-      });
-    };
-    const observer = new ResizeObserver(schedulePlace);
-    observer.observe(surface);
-    for (const pane of panes) observer.observe(pane);
-    return () => {
-      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(frameId);
-      }
-      observer.disconnect();
-    };
-  }, [
-    glassGround,
-    openSheet,
-    props.barCollapsed,
-    props.space.elements.length,
-    props.space.layout,
-    props.space.spaceId,
-    surfaceSize.height,
-    surfaceSize.width,
-  ]);
+  // A terminal runs in the chosen thread's checkout and a browser in its browsing
+  // context, under that thread's authority. The person picks which one here instead
+  // of first having to focus a card they may not have pinned.
+  const toolTargets =
+    toolTarget === null ? null : (
+      <div
+        aria-label={
+          toolTarget === "terminal" ? "Choose where the terminal runs" : "Choose a browser"
+        }
+        className="zen-add-targets"
+        role="group"
+      >
+        {/* The Project itself comes first: a terminal at its root
+                        or its own browser, with no thread's authority. */}
+        {toolTarget === "terminal" && projectTerminal !== undefined ? (
+          <OctantButton
+            aria-label={`Add terminal for this Project, ${projectTerminal.name}`}
+            className="zen-add-target"
+            onClick={() => {
+              props.onAddProjectTerminal?.(projectTerminal.projectId);
+              setToolTarget(null);
+              setManualPanel(null);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <span className="zen-add-target__title">This Project</span>
+            <span className="zen-add-target__detail">
+              {projectTerminal.name} · a terminal at its root
+            </span>
+          </OctantButton>
+        ) : null}
+        {toolTarget === "terminal" && projectTerminal !== undefined
+          ? projectShellsToPickUp.map((shell) => {
+              const where = projectShellOpenedWhere(shell.openedFrom, "window");
+              return (
+                <OctantButton
+                  aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
+                  className="zen-add-target"
+                  key={String(shell.terminalId)}
+                  onClick={() => {
+                    props.onPickUpProjectTerminal?.(projectTerminal.projectId, shell.terminalId);
+                    setToolTarget(null);
+                    setManualPanel(null);
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  <span className="zen-add-target__title">Running terminal</span>
+                  <span className="zen-add-target__detail">
+                    {projectTerminal.name} · opened {where}
+                  </span>
+                </OctantButton>
+              );
+            })
+          : null}
+        {toolTarget === "browser" && projectBrowser !== undefined ? (
+          <OctantButton
+            aria-label={`Add browser for this Project, ${projectBrowser.name}`}
+            className="zen-add-target"
+            onClick={() => {
+              props.onAddProjectBrowser?.(projectBrowser.projectId);
+              setToolTarget(null);
+              setManualPanel(null);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <span className="zen-add-target__title">This Project</span>
+            <span className="zen-add-target__detail">{projectBrowser.name} · its own browser</span>
+          </OctantButton>
+        ) : null}
+        <p className="zen-add__hint">
+          {(toolTarget === "terminal" ? projectTerminal : projectBrowser) === undefined
+            ? "Choose the thread it belongs to."
+            : "Or choose a thread."}
+        </p>
+        {toolCandidates.length === 0 ? (
+          <p className="zen-add__hint" role="status">
+            {toolTarget === "terminal"
+              ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
+              : "Start a thread with folder access first."}
+          </p>
+        ) : (
+          toolCandidates.map((entry) => (
+            <OctantButton
+              className="zen-add-target"
+              key={String(entry.catalogRef)}
+              onClick={() => {
+                if (toolTarget === "terminal") props.onAddTerminal?.(entry.sourceContext);
+                else props.onAddBrowser?.(entry.sourceContext);
+                setToolTarget(null);
+                setManualPanel(null);
+              }}
+              type="button"
+              variant="ghost"
+            >
+              <span className="zen-add-target__title">{entry.title}</span>
+              <span className="zen-add-target__detail">
+                {entry.hostLabel} · {entry.projectLabel}
+              </span>
+            </OctantButton>
+          ))
+        )}
+      </div>
+    );
 
   return (
     <div
       aria-label="Zen workspace"
       className="zen-surface"
-      data-glass-ground={glassGround}
       data-layout={wall ? "wall" : "arrange"}
+      data-opaque={forceOpaque ? "true" : undefined}
       onKeyDown={handleSurfaceKeyDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointerInteraction}
@@ -1215,17 +1235,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       style={
         {
           ...resolvedBackground.style,
-          "--zen-frost-image":
-            frostUrl !== undefined
-              ? `url("${frostUrl}")`
-              : glassGround === "smooth"
-                ? (resolvedBackground.style.backgroundImage ?? "none")
-                : "none",
-          ...(glassGround === "smooth"
-            ? { "--zen-frost-color": resolvedBackground.style.backgroundColor }
-            : {}),
           "--zen-surface-width": `${String(surfaceSize.width)}px`,
-          "--zen-surface-height": `${String(surfaceSize.height)}px`,
         } as CSSProperties
       }
       tabIndex={0}
@@ -1251,7 +1261,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
           )}
           {/* Beside the space names, the one row no window stands in. */}
           {props.message === undefined ? null : (
-            <div className="zen-surface__message" role="status">
+            <div className="zen-surface__message octant-glass" role="status">
               <span>{props.message}</span>
               {props.onDismissMessage === undefined ? null : (
                 <OctantIconButton
@@ -1274,19 +1284,20 @@ export function ZenSurface(props: ZenSurfaceProps) {
         />
       ) : null}
       {background.kind === "image" && props.backgroundStatus !== "ready" ? (
-        <div className="zen-surface__background-status" role="status">
+        <div className="zen-surface__background-status octant-glass" role="status">
           {props.backgroundStatus === "loading"
             ? "Loading local Zen background…"
             : "Zen background unavailable; using the safe default."}
         </div>
       ) : null}
       {props.space.elements.length === 0 ? (
-        <div className="zen-surface__empty">
-          <strong>Put your threads side by side</strong>
-          <span>
-            Open Threads to pin the ones you are following. Add brings a terminal, a browser, notes,
-            a checklist, or a timer.
-          </span>
+        <div className="zen-surface__empty octant-glass window-no-drag">
+          <span>Put the threads you follow side by side.</span>
+          {openSheet !== undefined ? null : (
+            <OctantButton onClick={openThreads} type="button" variant="secondary">
+              Pin a thread
+            </OctantButton>
+          )}
         </div>
       ) : null}
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>
@@ -1336,7 +1347,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
           return (
             <div
               aria-label={title}
-              className={`zen-el${focusedId === element.elementId ? " zen-element--focused" : ""}`}
+              className={`zen-el octant-glass${focusedId === element.elementId ? " zen-element--focused" : ""}`}
               data-element-id={element.elementId}
               data-locked={element.locked ? "true" : undefined}
               data-minimized={element.minimized ? "true" : undefined}
@@ -1354,7 +1365,6 @@ export function ZenSurface(props: ZenSurfaceProps) {
                 ...(element.minimized ? {} : { height: geometry.height }),
                 zIndex: element.zIndex,
                 opacity: forceOpaque ? 1 : appearance.elementOpacity,
-                ...paneOrigin(geometry.x, geometry.y),
               }}
               tabIndex={0}
             >
@@ -1384,7 +1394,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     title={
                       asks === undefined
                         ? undefined
-                        : `${NEEDS_YOU_PRESENTATION[asks].label}: ${ASK_PRESENTATION[asks].label.toLowerCase()}`
+                        : `${NEEDS_YOU_PRESENTATION.label}: ${ASK_PRESENTATION[asks].label.toLowerCase()}`
                     }
                   >
                     {asks === undefined ? (
@@ -1392,7 +1402,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                         {readableModelId(threadCard.entry.modelId)}
                       </span>
                     ) : (
-                      <StateWord state={NEEDS_YOU_PRESENTATION[asks]} />
+                      <StateWord state={NEEDS_YOU_PRESENTATION} />
                     )}
                     {threadAt === undefined ? null : (
                       <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
@@ -1543,7 +1553,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       {/* The one layout control a desk needs: put everything back in a
           tidy grid. Moving and sizing are the cards' own handles. */}
       {props.space.elements.length < 2 ? null : (
-        <div className="zen-bar zen-surface__controls window-no-drag">
+        <div className="zen-bar octant-glass zen-surface__controls window-no-drag">
           <OctantButton
             aria-label="Tidy windows"
             onClick={() => void tidy()}
@@ -1604,10 +1614,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
           ) : (
             <ZenSheet label="Add to this space" onClose={() => setManualPanel(null)} title="Add">
               <div className="zen-add">
-                <section className="zen-add__section">
-                  <h3 className="zen-appearance__heading">Windows</h3>
-                  <div className="zen-add__tiles">
-                    <AddTile
+                <PageSection label="Windows">
+                  <div className="zen-add__options">
+                    <AddOption
                       icon={MessageCircle}
                       label="Pin a thread"
                       onClick={() => {
@@ -1615,7 +1624,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       }}
                       text="Thread"
                     />
-                    <AddTile
+                    <AddOption
                       disabled={props.onAddTerminal === undefined && projectTerminal === undefined}
                       expanded={toolTarget === "terminal"}
                       icon={Terminal}
@@ -1623,7 +1632,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       onClick={() => setToolTarget(toolTarget === "terminal" ? null : "terminal")}
                       text="Terminal"
                     />
-                    <AddTile
+                    {toolTarget === "terminal" ? toolTargets : null}
+                    <AddOption
                       disabled={props.onAddBrowser === undefined && projectBrowser === undefined}
                       expanded={toolTarget === "browser"}
                       icon={Globe}
@@ -1631,127 +1641,13 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       onClick={() => setToolTarget(toolTarget === "browser" ? null : "browser")}
                       text="Browser"
                     />
+                    {toolTarget === "browser" ? toolTargets : null}
                   </div>
-                  {/* A terminal runs in the chosen thread's checkout and a browser in
-                    its browsing context, under that thread's authority. The person picks which one here instead of first
-                    having to focus a card they may not have pinned. */}
-                  {toolTarget === null ? null : (
-                    <div
-                      aria-label={
-                        toolTarget === "terminal"
-                          ? "Choose where the terminal runs"
-                          : "Choose a browser"
-                      }
-                      className="zen-add-targets"
-                      role="group"
-                    >
-                      {/* The Project itself comes first: a terminal at its root
-                        or its own browser, with no thread's authority. */}
-                      {toolTarget === "terminal" && projectTerminal !== undefined ? (
-                        <OctantButton
-                          aria-label={`Add terminal for this Project, ${projectTerminal.name}`}
-                          className="zen-add-target"
-                          onClick={() => {
-                            props.onAddProjectTerminal?.(projectTerminal.projectId);
-                            setToolTarget(null);
-                            setManualPanel(null);
-                          }}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <span className="zen-add-target__title">This Project</span>
-                          <span className="zen-add-target__detail">
-                            {projectTerminal.name} · a terminal at its root
-                          </span>
-                        </OctantButton>
-                      ) : null}
-                      {toolTarget === "terminal" && projectTerminal !== undefined
-                        ? projectShellsToPickUp.map((shell) => {
-                            const where = projectShellOpenedWhere(shell.openedFrom, "window");
-                            return (
-                              <OctantButton
-                                aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
-                                className="zen-add-target"
-                                key={String(shell.terminalId)}
-                                onClick={() => {
-                                  props.onPickUpProjectTerminal?.(
-                                    projectTerminal.projectId,
-                                    shell.terminalId,
-                                  );
-                                  setToolTarget(null);
-                                  setManualPanel(null);
-                                }}
-                                type="button"
-                                variant="ghost"
-                              >
-                                <span className="zen-add-target__title">Running terminal</span>
-                                <span className="zen-add-target__detail">
-                                  {projectTerminal.name} · opened {where}
-                                </span>
-                              </OctantButton>
-                            );
-                          })
-                        : null}
-                      {toolTarget === "browser" && projectBrowser !== undefined ? (
-                        <OctantButton
-                          aria-label={`Add browser for this Project, ${projectBrowser.name}`}
-                          className="zen-add-target"
-                          onClick={() => {
-                            props.onAddProjectBrowser?.(projectBrowser.projectId);
-                            setToolTarget(null);
-                            setManualPanel(null);
-                          }}
-                          type="button"
-                          variant="ghost"
-                        >
-                          <span className="zen-add-target__title">This Project</span>
-                          <span className="zen-add-target__detail">
-                            {projectBrowser.name} · its own browser
-                          </span>
-                        </OctantButton>
-                      ) : null}
-                      <p className="zen-add-picker__hint">
-                        {(toolTarget === "terminal" ? projectTerminal : projectBrowser) ===
-                        undefined
-                          ? "Choose the thread it belongs to."
-                          : "Or choose a thread."}
-                      </p>
-                      {toolCandidates.length === 0 ? (
-                        <p className="zen-add-picker__hint" role="status">
-                          {toolTarget === "terminal"
-                            ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
-                            : "Start a thread with folder access first."}
-                        </p>
-                      ) : (
-                        toolCandidates.map((entry) => (
-                          <OctantButton
-                            className="zen-add-target"
-                            key={String(entry.catalogRef)}
-                            onClick={() => {
-                              if (toolTarget === "terminal")
-                                props.onAddTerminal?.(entry.sourceContext);
-                              else props.onAddBrowser?.(entry.sourceContext);
-                              setToolTarget(null);
-                              setManualPanel(null);
-                            }}
-                            type="button"
-                            variant="ghost"
-                          >
-                            <span className="zen-add-target__title">{entry.title}</span>
-                            <span className="zen-add-target__detail">
-                              {entry.hostLabel} · {entry.projectLabel}
-                            </span>
-                          </OctantButton>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </section>
+                </PageSection>
 
-                <section className="zen-add__section">
-                  <h3 className="zen-appearance__heading">On this desk</h3>
-                  <div className="zen-add__tiles">
-                    <AddTile
+                <PageSection label="On this desk">
+                  <div className="zen-add__options">
+                    <AddOption
                       disabled={props.onCreateWidget === undefined}
                       icon={NotebookPen}
                       label="Add Notes"
@@ -1761,7 +1657,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       }}
                       text="Notes"
                     />
-                    <AddTile
+                    <AddOption
                       disabled={props.onCreateWidget === undefined}
                       icon={ListChecks}
                       label="Add Checklist"
@@ -1846,10 +1742,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       {referenceProblem}
                     </p>
                   )}
-                  <p className="zen-appearance__note">
+                  <p className="zen-add__hint">
                     Notes, checklists, timers, and links stay local to this Zen space.
                   </p>
-                </section>
+                </PageSection>
               </div>
             </ZenSheet>
           )}
@@ -2089,15 +1985,6 @@ function resolveZenBackgroundStyle(
   };
 }
 
-/** The floating chrome and sheets, which the stylesheet places and the surface measures. */
-const ZEN_MEASURED_PANES =
-  '.zen-bar, .zen-pill, .zen-surface__empty, .zen-research, [data-slot="card"][data-variant="glass"]';
-
-/** Where a pane stands on the surface, for the frost it draws behind itself. */
-function paneOrigin(x: number, y: number): CSSProperties {
-  return { "--zen-pane-x": `${String(x)}px`, "--zen-pane-y": `${String(y)}px` } as CSSProperties;
-}
-
 function sameGeometry(left: ZenGeometry, right: ZenGeometry): boolean {
   return (
     left.x === right.x &&
@@ -2105,95 +1992,6 @@ function sameGeometry(left: ZenGeometry, right: ZenGeometry): boolean {
     left.width === right.width &&
     left.height === right.height
   );
-}
-
-/**
- * The picture the ground shows, when it shows one. An animated picture gives
- * its still frame: glass over a moving picture keeps one frost.
- */
-function resolveGroundPicture(
-  background: ZenAppearance["background"],
-  uploadedImageUrl: string | undefined,
-): { readonly src: string; readonly fill: "cover" | "contain" | "tile" } | undefined {
-  if (background.kind === "builtin") {
-    const preset = getZenBuiltinBackground(background.presetId);
-    const src = "stillSrc" in preset ? preset.stillSrc : preset.src;
-    return { src, fill: background.fill ?? "cover" };
-  }
-  if (background.kind === "image" && uploadedImageUrl !== undefined) {
-    return { src: uploadedImageUrl, fill: background.fill ?? "cover" };
-  }
-  return undefined;
-}
-
-/**
- * The picture the application's ground shows in a space, for the frost, or
- * undefined where a frost of a picture would not match what is on screen.
- * That ground always covers the window, centred, so its frost does too.
- *
- * A pixelated print keeps each cell's average colour, and a dithered one is
- * built to average back to it, so with cells of at most 16px either one
- * blurred 48px is its picture blurred, and a frost of the picture lines up
- * with the ground around the pane. An ASCII print sets a glyph in each cell
- * over the cell's colour at half strength: blurred, it is darker and flatter
- * than its picture, so a frost of the picture would be a brighter patch than
- * the ground, and the pane keeps the dense fill. The drawn grounds (the ASCII
- * field, the pixel ground, Flowing) are drawn live from the theme's ink and
- * accent and hold no picture to blur.
- */
-function resolveAppGroundPicture(
-  ground: ResolvedAppBackground,
-  lightScheme: boolean,
-):
-  | { readonly kind: "asset"; readonly src: string }
-  | { readonly kind: "photo"; readonly backgroundId: string; readonly opacity: number }
-  | undefined {
-  if (ground.effect.kind === "ascii") return undefined;
-  if (ground.kind === "builtin") {
-    // A built-in with a light print follows the window's scheme, plain or printed.
-    const src =
-      lightScheme && ground.backgroundLightUrl !== null
-        ? ground.backgroundLightUrl
-        : ground.backgroundStillUrl;
-    return src === null ? undefined : { kind: "asset", src };
-  }
-  if (ground.kind === "photo" && ground.backgroundId !== null) {
-    return { kind: "photo", backgroundId: ground.backgroundId, opacity: ground.photoOpacity };
-  }
-  return undefined;
-}
-
-/**
- * The application ground's photo as a URL the frost may draw. It is read
- * through the window's own authority, as the ground reads it, and handed
- * over as an object URL: same-origin, so drawing it never taints the frost's
- * canvas. Undefined while it is being read, and when it cannot be.
- */
-function useAppGroundPhotoUrl(
-  fetcher: BackgroundImageFetcher | undefined,
-  backgroundId: string | undefined,
-): string | undefined {
-  const [photo, setPhoto] = useState<{
-    readonly backgroundId: string;
-    readonly url: string;
-  } | null>(null);
-  useEffect(() => {
-    if (fetcher === undefined || backgroundId === undefined) return;
-    let cancelled = false;
-    let url: string | undefined;
-    fetcher(backgroundId)
-      .then((blob) => {
-        if (cancelled) return;
-        url = URL.createObjectURL(blob);
-        setPhoto({ backgroundId, url });
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      if (url !== undefined) URL.revokeObjectURL(url);
-    };
-  }, [fetcher, backgroundId]);
-  return photo !== null && photo.backgroundId === backgroundId ? photo.url : undefined;
 }
 
 /**
@@ -2264,28 +2062,31 @@ function fromOldCanvas(
   );
 }
 
-/** One thing the Add sheet can put on the desk: its mark over its name. */
-function AddTile(props: {
+/** One thing the Add sheet can put on the desk, as a row. */
+function AddOption(props: {
   readonly icon: typeof MessageCircle;
   readonly label: string;
   readonly text: string;
   readonly onClick: () => void;
   readonly disabled?: boolean;
+  /** Set for a row that opens the choices under it. */
   readonly expanded?: boolean;
 }) {
   const Icon = props.icon;
+  const Chevron = props.expanded === true ? ChevronDown : ChevronRight;
   return (
     <OctantButton
       {...(props.expanded === undefined ? {} : { "aria-expanded": props.expanded })}
       aria-label={props.label}
-      className="zen-add__tile"
+      className="zen-add__option"
       disabled={props.disabled === true}
       onClick={props.onClick}
       type="button"
-      variant="outline"
+      variant="ghost"
     >
       <Icon aria-hidden="true" size={16} />
       <span>{props.text}</span>
+      {props.expanded === undefined ? null : <Chevron aria-hidden="true" size={16} />}
     </OctantButton>
   );
 }

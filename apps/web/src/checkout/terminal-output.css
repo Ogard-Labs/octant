@@ -1,6 +1,17 @@
 /* Loaded with the terminal view, so a window that shows no terminal does not
    carry it. */
 
+/* The engine lays a black plate under its cells and under text still being
+   composed. The well is the terminal's ground, and where it is clear the pane is. */
+.terminal-output .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
+.terminal-output .xterm .composition-view {
+  color: var(--oct-fg);
+  background: var(--octant-panel-opaque, var(--octant-workspace));
+}
+
 /* Says in one line why a clicked path opened nothing. */
 .terminal-link-notice {
   flex: none;

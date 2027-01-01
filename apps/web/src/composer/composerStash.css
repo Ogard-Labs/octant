@@ -1,6 +1,3 @@
-/* The shared wide dialog's 560px, the width a dialog with a list to search
-   takes (Find in repository, Describe an automation): 508px was a width of
-   its own. */
 .saved-drafts {
   --octant-dialog-part-margin: 0px;
   --octant-dialog-width: var(--oct-dialog-md);
@@ -61,11 +58,11 @@
   overscroll-behavior: contain;
 }
 .saved-drafts__list li {
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-sm);
   padding-inline-end: var(--oct-space-2);
 }
 .saved-drafts__list li:is(:hover, :focus-within) {
-  background: var(--octant-selection);
+  background: var(--oct-wash-hover);
 }
 .saved-drafts__list .saved-drafts__open {
   flex: 1 1 auto;
@@ -92,7 +89,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
 .saved-drafts__hint,

@@ -1,7 +1,6 @@
 import { pullRequestRowStateMark } from "../checkout/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
-import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
 import type {
@@ -671,7 +670,6 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       <ToolUnavailable
         reason={workspace.status === "error" ? workspace.message : "Its detail could not be read."}
         title={toolCannotOpen("review")}
-        tool="review"
       />
     );
   }
@@ -689,7 +687,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     // pane's one empty state, centred, in words a person reads: a bare
     // sentence at its top left read as a fault.
     if (page) {
-      return <OctantEmpty {...empty} icon={<GitPullRequest size={24} />} layout="line" />;
+      return <OctantEmpty {...empty} layout="line" />;
     }
     return <OctantEmpty message={empty.detail} state="neutral" title={empty.title} />;
   }
@@ -699,7 +697,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       ? "GitLab could not return detail for this merge request."
       : "GitHub could not return detail for this pull request.";
     if (page) return quiet(unavailable);
-    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} tool="review" />;
+    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} />;
   }
 
   // A snapshot that includes GitLab also carries GitHub rows.

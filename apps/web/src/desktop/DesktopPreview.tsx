@@ -8,6 +8,8 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldGroup, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { clockTime } from "../lib/relativeTime";
+import { formatClockTime } from "../theme/timestampFormat";
 
 type Grant = Extract<DesktopPreviewAnswer, { status: "preview-ready" }>["grant"];
 type Review = Extract<DesktopPreviewAnswer, { status: "preview-review" }>;
@@ -168,7 +170,7 @@ export function DesktopPreview(props: {
                   disabled={!available || pending}
                   size="sm"
                   type="submit"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Review preview
                 </OctantButton>
@@ -180,7 +182,7 @@ export function DesktopPreview(props: {
         <div className="desktop-preview__actions">
           <p>
             Inside this desktop, open <code>{grant.guestUrl}</code>. Shared until{" "}
-            {new Date(grant.expiresAt).toLocaleTimeString()}.
+            {clockTime(grant.expiresAt)}.
           </p>
           <OctantButton
             disabled={pending}
@@ -189,7 +191,7 @@ export function DesktopPreview(props: {
             }
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Stop sharing
           </OctantButton>
@@ -210,8 +212,8 @@ export function DesktopPreview(props: {
             }
           >
             Allow this desktop to reach {review.processName} on this computer at port {review.port}{" "}
-            until {new Date(review.expiresAt).toLocaleTimeString()}. Other host ports stay
-            unavailable. Stopping the preview ends new requests; requests already sent may have
+            until {formatClockTime(review.expiresAt, { timeStyle: "medium" })}. Other host ports
+            stay unavailable. Stopping the preview ends new requests; requests already sent may have
             taken effect.
           </OctantConfirmDialog>
         )}

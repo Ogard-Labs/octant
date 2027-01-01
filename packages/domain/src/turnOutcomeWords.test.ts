@@ -4,9 +4,12 @@ import {
   endedForLevelChange,
   folderlessAttemptFailureSentence,
   reviewVerdictWords,
+  deniedCallReason,
+  deniedCallSentence,
   STOPPED_BY_ANOTHER,
   stoppedByAccount,
   stoppedByPerson,
+  toolCallDenied,
   toolCallStopped,
   TURN_ENDED_FOR_LEVEL,
   turnDurationLabel,
@@ -126,6 +129,20 @@ describe("What the person stopped", () => {
     expect(toolCallStopped({ state: "failed", summary: "exit 1" })).toBe(false);
     expect(toolCallStopped({ state: "failed" })).toBe(false);
     expect(toolCallStopped({ state: "completed", summary })).toBe(false);
+  });
+
+  it("tells a call that was denied from one that failed, and keeps the reason given", () => {
+    expect(deniedCallSentence()).toBe("Denied, so it did not run.");
+    expect(deniedCallSentence("  ")).toBe("Denied, so it did not run.");
+    const summary = deniedCallSentence("Use the staging\n database.");
+    expect(summary).toBe("Denied, so it did not run. Reason: Use the staging database.");
+    expect(toolCallDenied({ state: "failed", summary })).toBe(true);
+    expect(toolCallDenied({ state: "failed", summary: "Tool failed." })).toBe(false);
+    expect(toolCallDenied({ state: "failed" })).toBe(false);
+    expect(toolCallDenied({ state: "completed", summary })).toBe(false);
+    expect(deniedCallReason(summary)).toBe("Use the staging database.");
+    expect(deniedCallReason(deniedCallSentence())).toBeUndefined();
+    expect(deniedCallReason(deniedCallSentence("é".repeat(300)))).toBe(`${"é".repeat(239)}…`);
   });
 });
 

@@ -78,7 +78,6 @@ export function workspaceSurfaces(
     popupRow: mixHex(popup, tokens["text-strong"] ?? ink, 0.04),
     selected: options.increasedContrast ? (tokens.selection ?? base) : mixHex(base, ink, 0.11),
     card: raised ?? step(light ? 0.55 : 0.4),
-    decision: popup,
     composer: light ? mixHex(base, "#ffffff", 0.9) : step(0.4),
   } as const;
 }
@@ -134,12 +133,7 @@ export function paintedRoles(
   const ink = painted["text-primary"] ?? getDefaultToken("text-primary", mode);
   const grounds = (...roles: ReadonlyArray<string>): ReadonlyArray<string> =>
     roles.flatMap((role) => painted[role] ?? []);
-  const quiet = [
-    surfaces.base,
-    surfaces.card,
-    surfaces.decision,
-    ...grounds("sidebar", "floating"),
-  ];
+  const quiet = [surfaces.base, surfaces.card, surfaces.popup, ...grounds("sidebar", "floating")];
   const spoken = [
     ...labelSurfaces(surfaces),
     ...grounds("sidebar", "floating", "control", "selection"),
@@ -152,10 +146,14 @@ export function paintedRoles(
     if (color === undefined || overrides?.has(role)) continue;
     painted[role] = readableText(color, ink, under);
   }
-  for (const role of HUED_TEXT_ROLES) {
+  for (const [role, under] of [
+    ...HUED_TEXT_ROLES.map((role) => [role, quiet] as const),
+    // A thread at work says so on the open row too.
+    ["progress-text", spoken] as const,
+  ]) {
     const color = tokens[role];
     if (color === undefined || overrides?.has(role)) continue;
-    painted[role] = readableAccent(color, mode, quiet);
+    painted[role] = readableAccent(color, mode, under);
   }
   return painted;
 }
@@ -186,15 +184,7 @@ export function inksOverGlass(
 }
 
 export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
-  return [
-    paint.base,
-    paint.card,
-    paint.decision,
-    paint.composer,
-    paint.selected,
-    paint.popup,
-    paint.popupRow,
-  ];
+  return [paint.base, paint.card, paint.composer, paint.selected, paint.popup, paint.popupRow];
 }
 
 /**

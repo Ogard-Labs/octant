@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { PageScroll } from "../navigation/pageScroll";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -110,7 +111,7 @@ export function AutomationsScreen(props: {
         list: { width: LIST_COLUMN },
         rule: { width: StyleSheet.hairlineWidth, backgroundColor: colors.hairline },
         content: { flexGrow: 1, paddingBottom: NEW_BUTTON_CLEARANCE + space.lg },
-        column: { width: "100%", maxWidth: 720, alignSelf: "center" },
+        column: { width: "100%", maxWidth: STAGE_COLUMN_WIDTH, alignSelf: "center" },
         filterStrip: { marginBottom: space.xs },
         notice: {
           ...typography.meta,
@@ -263,7 +264,6 @@ export function AutomationsScreen(props: {
               testID: "mobile-automations-clear",
             },
           ]}
-          icon="calendar-outline"
           text={AUTOMATIONS_COPY.noneMatch}
         />
       ) : hosts.some((host) => host.problem === undefined) ? (
@@ -275,11 +275,10 @@ export function AutomationsScreen(props: {
               testID: "mobile-automations-empty-new",
             },
           ]}
-          icon="calendar-outline"
           text={AUTOMATIONS_COPY.empty}
         />
       ) : registered.length === 0 && paired.length === 0 ? (
-        <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.noComputer} />
+        <EmptyPlace text={AUTOMATIONS_COPY.noComputer} />
       ) : null}
     </PageScroll>
   );
@@ -313,7 +312,7 @@ export function AutomationsScreen(props: {
           <View style={styles.rule} />
           <View style={styles.fill}>
             {selected === undefined ? (
-              <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.pickOne} />
+              <EmptyPlace text={AUTOMATIONS_COPY.pickOne} />
             ) : (
               <AutomationDetail
                 beside

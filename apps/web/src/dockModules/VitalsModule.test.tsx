@@ -72,11 +72,11 @@ it("draws the last minutes on a named scale from the second sample on", () => {
     />,
   );
   expect(screen.getByRole("img", { name: "CPU in use, 54%" })).toBeVisible();
-  expect(screen.getByRole("img", { name: "Network: Down 1 MB/s, Up 200 KB/s" })).toBeVisible();
+  expect(screen.getByRole("img", { name: "Network: Up 200 KB/s, Down 1 MB/s" })).toBeVisible();
   // The rates share one scale, topped by a round figure above the highest reading.
   expect(screen.getByText("5 MB/s")).toBeVisible();
   expect(screen.getAllByText("4 min ago")).toHaveLength(2);
-  // Without a reading there is no line, and nothing is drawn as zero.
+  // Without a reading there is no chart, and nothing is drawn as zero.
   expect(container.querySelectorAll(".vitals__chart")).toHaveLength(2);
   // Three samples in, the disk this machine never reported is not still on its way.
   expect(screen.queryByText("Collecting readings…")).toBeNull();

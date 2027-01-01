@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +8,52 @@ import { UnifiedDiffList } from "./UnifiedDiffList";
 import { parseUnifiedDiff } from "./unifiedDiff";
 
 describe("UnifiedDiffList", () => {
+  it("gives every file's line numbers the room the longest in the list needs", () => {
+    const patch = (path: string, start: number) =>
+      [
+        `diff --git a/${path} b/${path}`,
+        `--- a/${path}`,
+        `+++ b/${path}`,
+        `@@ -${String(start)},1 +${String(start)},1 @@`,
+        "-before",
+        "+after",
+      ].join("\n");
+    const digits = (container: HTMLElement) =>
+      container
+        .querySelector<HTMLElement>(".unified-diff")
+        ?.style.getPropertyValue("--unified-diff-digits");
+    const { container, rerender } = render(
+      <UnifiedDiffList files={parseUnifiedDiff(`${patch("a.ts", 7)}\n`)} />,
+    );
+    // Two short files side by side keep one place for their code.
+    expect(digits(container)).toBe("3");
+    rerender(
+      <UnifiedDiffList
+        files={parseUnifiedDiff(`${patch("a.ts", 7)}\n${patch("b.ts", 10_000)}\n`)}
+      />,
+    );
+    expect(digits(container)).toBe("5");
+  });
+
+  it("keeps a file's heading at the top of what scrolls, over solid ground", () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../styles/unified-diff.css"),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const bodies = (selector: string) =>
+      [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter((rule) => rule[1]?.trim() === selector)
+        .map((rule) => rule[2] ?? "")
+        .join("\n");
+    expect(bodies(".unified-diff__file-header")).toMatch(/position: sticky;[^}]*top: 0;/);
+    expect(bodies(".unified-diff__file-header")).toMatch(
+      /background:[^;]*, var\(--octant-panel-opaque, var\(--oct-bg\)\);/,
+    );
+    // A file that scrolled by itself would carry its heading away with it.
+    expect(bodies(".unified-diff__file")).toContain("overflow: clip;");
+    expect(bodies(".unified-diff__file")).not.toMatch(/overflow[^:]*: (?:hidden|auto|scroll)/);
+  });
+
   it("masks rename paths and highlighted lines only for display, keeping actions on the original file", () => {
     const path = "src/home/fixture/.env";
     const previousPath = "src/Users/previous/.env";
@@ -127,6 +175,8 @@ describe("UnifiedDiffList", () => {
       const heading = screen.getByRole("heading", { name: path });
       expect(heading).toHaveAttribute("title", path);
       expect(within(heading).getByText(path.slice(path.lastIndexOf("/") + 1))).toBeVisible();
+      // The same mark the file has in every list.
+      expect(heading.querySelector("[data-file-mark]")).toHaveAttribute("data-file-mark", "react");
     }
   });
 
@@ -533,7 +583,7 @@ describe("UnifiedDiffList", () => {
     }
   });
 
-  it("aligns requestedFile jumps across measured headers, binary notices, and inter-file gaps", async () => {
+  it("lands on the requested file across measured headers, binary notices and each file's own line", async () => {
     const raw = Array.from({ length: 35 }, (_, fileIndex) => {
       const prefix = `src/file-${String(fileIndex).padStart(2, "0")}.ts`;
       if (fileIndex === 2) {
@@ -567,7 +617,8 @@ describe("UnifiedDiffList", () => {
         if (this instanceof HTMLElement) {
           if (this.classList.contains("unified-diff__file-header")) return 50;
           if (this.classList.contains("unified-diff__binary")) return 40;
-          if (this.classList.contains("unified-diff__file-gap")) return 16;
+          // A frame no other number here explains: the list must read it.
+          if (this.classList.contains("unified-diff__file")) return this.clientHeight + 3;
           if (this.classList.contains("unified-diff__line")) return 22;
         }
         return offsetHeightDescriptor?.get?.call(this) ?? 0;
@@ -584,7 +635,7 @@ describe("UnifiedDiffList", () => {
       expect(firstHeader?.dataset.index).toBeDefined();
 
       // Measure a couple of files by scrolling past the start before jumping
-      // so the virtualizer holds non-estimate header, binary, and gap sizes.
+      // so the virtualizer holds measured header and binary sizes.
       scroller.scrollTop = 260;
       fireEvent.scroll(scroller);
 
@@ -599,25 +650,20 @@ describe("UnifiedDiffList", () => {
 
       const targetSection = screen.getByRole("region", { name: "src/file-30.ts" });
       expect(targetSection).toBeVisible();
-      const targetGap = targetSection.previousElementSibling;
-      expect(targetGap).toHaveClass("unified-diff__file-gap");
-      expect((targetGap as HTMLElement | null)?.dataset.index).toBeDefined();
 
       // Sum heights of elements preceding file-30 inside the list container
-      // (topSpacer plus any overscanned sections/gaps above file-30).
+      // (topSpacer plus any overscanned sections above file-30).
       const listContainer = scroller.querySelector<HTMLElement>(".unified-diff--virtualized");
       expect(listContainer).not.toBeNull();
       let measuredTopOfTarget = 0;
       for (const child of Array.from(listContainer?.children ?? [])) {
         if (child === targetSection) break;
         if (!(child instanceof HTMLElement)) continue;
-        if (child.classList.contains("unified-diff__file-gap")) {
-          measuredTopOfTarget += child.offsetHeight;
-        } else if (child.getAttribute("aria-hidden") === "true") {
+        if (child.getAttribute("aria-hidden") === "true") {
           measuredTopOfTarget += Number.parseFloat(child.style.height || "0");
         } else if (child.classList.contains("unified-diff__file")) {
           const header = child.querySelector<HTMLElement>(".unified-diff__file-header");
-          measuredTopOfTarget += (header?.offsetHeight ?? 0) + 2;
+          measuredTopOfTarget += (header?.offsetHeight ?? 0) + 3;
           for (const tr of child.querySelectorAll<HTMLElement>("tr")) {
             const spacer = tr.querySelector<HTMLElement>(".unified-diff__spacer");
             measuredTopOfTarget +=

@@ -26,7 +26,7 @@ const cardVariants = cva(
         // The in-page card's paint is the shared `.octant-card` recipe
         // (components.css), so this card and every feature card match.
         default: "octant-card",
-        glass: "",
+        glass: "octant-glass",
       },
     },
     defaultVariants: { variant: "default" },

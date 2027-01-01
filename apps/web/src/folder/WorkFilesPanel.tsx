@@ -18,6 +18,7 @@ import { createWorkFileListingClient } from "@octant/client-runtime/work-file-li
 import { Folder, RefreshCw } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { HostFileView, type HostFileAnswer } from "../checkout/HostFileView";
 import type { CitedFile } from "../markdown/citedFile";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -425,6 +426,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
                   key={entry.path}
                   title={display.text(entry.path)}
                 >
+                  <Folder aria-hidden="true" className="work-files-panel__mark" size={16} />
                   <FileName
                     className="oct-row-label"
                     name={pathBasename(display.text(entry.path))}
@@ -467,6 +469,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
         const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
         return (
           <PanelTab
+            icon={<FileGlyph path={tab.answer.path} />}
             id={display.enabled ? `host-${index}` : id}
             key={id}
             label={pathBasename(display.text(tab.answer.path))}
@@ -566,9 +569,11 @@ function FileRow(props: {
 }) {
   const path = useFileDisplay().text(props.entry.path);
   const openable = props.onOpen !== undefined && props.entry.preview !== undefined;
+  const mark = <FileGlyph className="work-files-panel__mark" path={props.entry.path} />;
   if (!openable) {
     return (
       <li className="work-files-panel__row" title={path}>
+        {mark}
         <FileName className="oct-row-label" name={pathBasename(path)} />
         <span className="oct-row-detail">{fileDetail(path, props.detail)}</span>
       </li>
@@ -583,6 +588,7 @@ function FileRow(props: {
         type="button"
         variant="bare"
       >
+        {mark}
         <FileName className="oct-row-label" name={pathBasename(path)} />
         <span className="oct-row-detail">{fileDetail(path, props.detail)}</span>
       </OctantButton>

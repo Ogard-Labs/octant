@@ -1,4 +1,8 @@
 import {
+  DEFAULT_ARTIFACT_PALETTE,
+  type ArtifactThumbnailPalette,
+} from "@octant/domain/artifact-picture-palette";
+import {
   CANVAS_DESIGN_VIEWPORT,
   type CanvasBlock,
   type CanvasDefinition,
@@ -67,6 +71,8 @@ export const ARTIFACT_THUMBNAIL_SIZE = { width: 320, height: 200 } as const;
 /** A sidecar is read, not glanced at, so it gets room for more of the document. */
 export const ARTIFACT_SIDECAR_SIZE = { width: 640, height: 900 } as const;
 const PADDING = 12;
+/** The margin every card's picture keeps on all four sides, whatever it draws. */
+const CARD_MARGIN = 18;
 const ROW_GAP = 8;
 /** The room a label keeps between itself and the next thing on its line. */
 const LABEL_GAP = 5;
@@ -109,28 +115,6 @@ const DRAWN_KINDS = new Set<CanvasBlock["kind"]>([
   "whiteboard",
 ]);
 
-export interface ArtifactThumbnailPalette {
-  readonly background: string;
-  readonly ink: string;
-  readonly muted: string;
-  readonly accent: string;
-}
-
-/**
- * A palette that reads on either theme.
- *
- * A preview is drawn once on the host and shown on whatever theme the viewer
- * has, so it cannot pick colours from one. These are chosen to sit legibly on
- * both a light and a dark card, which is why the background is drawn rather
- * than left transparent.
- */
-export const DEFAULT_ARTIFACT_PALETTE: ArtifactThumbnailPalette = {
-  background: "#f4f4f5",
-  ink: "#3f3f46",
-  muted: "#a1a1aa",
-  accent: "#6b7280",
-};
-
 /**
  * The ground, inks and accent of the look a Canvas wears, so its picture is
  * recognised by its colours as it is in the window. A look names all four; a
@@ -160,15 +144,14 @@ function lookPalette(
  * How much larger than on a page a card may draw a block that would otherwise
  * leave most of the card empty. A figure's marks grow well; one that carries
  * words stops sooner, so its labels stay smaller than the card's own title.
- * Prose beside a figure keeps its size.
  */
 const FIGURE_ZOOM: Partial<Record<CanvasBlock["kind"], number>> = {
   chart: 2.4,
   treemap: 2.4,
   heatmap: 2.4,
   timeline: 2.4,
-  design: 3.4,
-  mockup: 3.4,
+  design: 2.4,
+  mockup: 2.4,
   map: 3,
   whiteboard: 3,
   image: 4.4,
@@ -185,29 +168,38 @@ const FIGURE_ZOOM: Partial<Record<CanvasBlock["kind"], number>> = {
   er: 2,
   swimlane: 1.6,
   mindmap: 2,
-  metric: 2,
+  metric: 1.9,
   status: 2,
-  math: 1.6,
+  math: 1.5,
   "bar-list": 1.8,
   "comparison-matrix": 1.6,
 };
 /** The most a dashboard grows, while its grid keeps the columns it has at a page's size. */
 const DASHBOARD_ZOOM = 1.5;
-/** What a page of text alone grows by, so a short one is not two lines in a corner. */
-const PROSE_ZOOM = 1.5;
-/** Drawn at its own size, a figure this close to filling the card is left as it is. */
-const LEAST_ZOOM = 1.1;
-/** The least a figure whose labels share the width still grows, so they are read at 9px. */
-const LABELS_ZOOM = 1.3;
+/**
+ * The one size every card draws words at, a report's as a note's, and the least
+ * it draws a figure at while there is room.
+ */
+const CARD_ZOOM = 1.25;
+/** A phone's screen is narrow, so it grows to the card's height where a page stops at its width. */
+const PHONE_ZOOM = 3.4;
+/** The least a figure whose labels share the width still grows, so they are read. */
+const LABELS_ZOOM = CARD_ZOOM;
 /** What a label may ask of that width before it is cut: about eighteen letters. */
 const LABEL_ROOM = 72;
 
 /** The largest a card draws a figure, and nothing for prose. */
 function figureZoom(item: PreviewItem): number | undefined {
-  const width = ARTIFACT_THUMBNAIL_SIZE.width - PADDING * 2;
+  const width = ARTIFACT_THUMBNAIL_SIZE.width - CARD_MARGIN * 2;
   if (item.kind === "block") {
     // The options of a wide comparison need the whole width for their names.
     if (item.block.kind === "comparison-matrix" && item.block.options.length > 3) return 1;
+    if (
+      (item.block.kind === "design" && item.block.size === "phone") ||
+      (item.block.kind === "mockup" && item.block.device === "phone")
+    ) {
+      return PHONE_ZOOM;
+    }
     // A calendar draws no words, so the days of a few weeks can stand large.
     if (item.block.kind === "heatmap" && item.block.layout === "calendar") return 4;
     const most = FIGURE_ZOOM[item.block.kind];
@@ -269,10 +261,11 @@ function labelsWidth(block: CanvasBlock): number | undefined {
 /**
  * The gallery's card-sized preview, bounded by what the listing contract accepts.
  *
- * The card names the artifact, so the picture leaves its title out, and it is
- * framed to what it draws: figures grow until the page is filled, and a page
- * that holds only figures stands in the middle of the card. Drawn at a page's
- * size, a phone screen was a stamp in the corner of an empty sheet. A Canvas
+ * The card names the artifact, so the picture leaves its title out. Every
+ * picture keeps one margin, sets its words at one size and draws its lines
+ * equally thin, so a shelf of them reads as one set; a figure grows to fill
+ * what the words leave, and a page that holds one stands in the middle of the
+ * card. What does not fit is left out rather than cut at the edge. A Canvas
  * with nothing to draw gives no picture, and the card shows its kind instead.
  */
 export function renderArtifactThumbnail(
@@ -281,60 +274,61 @@ export function renderArtifactThumbnail(
     DEFAULT_ARTIFACT_PALETTE,
 ): string {
   const { width, height } = ARTIFACT_THUMBNAIL_SIZE;
+  const across = width - CARD_MARGIN * 2;
   const items = previewItems(definition.blocks);
-  const prose = items.every((item) => figureZoom(item) === undefined) ? PROSE_ZOOM : 1;
-  /** The items from the top of the card to `bottom`, each up to `most` times its size. */
+  /** The items from the top of the card to `bottom`, figures up to `most` times their size. */
   const layOut = (most: number, bottom: number) => {
     const parts: string[] = [];
-    let y = PADDING;
+    let y = CARD_MARGIN;
     let grows = 0;
-    let onlyFigures = true;
+    let figures = 0;
     for (const item of items) {
       if (y > bottom) break;
-      const figure = figureZoom(item);
-      const limit = figure ?? prose;
-      const zoom = Math.min(most, limit);
-      const drawn =
-        zoom === 1
-          ? drawItem(item, y, palette, width, bottom, definition.blocks)
-          : drawItem(
-              item,
-              0,
-              palette,
-              (width - PADDING * 2) / zoom + PADDING * 2,
-              (bottom - y) / zoom,
-              definition.blocks,
-            );
+      const limit = figureZoom(item);
+      const at = (zoom: number) =>
+        drawItem(
+          item,
+          0,
+          palette,
+          Math.floor(across / zoom) + PADDING * 2,
+          (bottom - y) / zoom,
+          definition.blocks,
+        );
+      let zoom = Math.min(limit ?? CARD_ZOOM, Math.max(most, CARD_ZOOM));
+      let drawn = at(zoom);
       if (drawn === undefined) continue;
+      if (parts.length > 0 && y + drawn.height * zoom > bottom) {
+        // The first figure is what a page is known by, so it is drawn smaller
+        // before it is left out. Words that do not fit end the picture.
+        if (limit === undefined || figures > 0) break;
+        zoom = Math.max(1, Math.floor(((bottom - y) / drawn.height) * 100) / 100);
+        drawn = at(zoom) ?? drawn;
+      }
       parts.push(
-        zoom === 1
-          ? drawn.markup
-          : `<g transform="translate(${String(round(PADDING - PADDING * zoom))} ${String(round(y))}) scale(${String(zoom)})">${drawn.markup}</g>`,
+        `<g transform="translate(${String(round(CARD_MARGIN - PADDING * zoom))} ${String(round(y))}) scale(${String(zoom)})">${evenStrokes(drawn.markup, zoom)}</g>`,
       );
-      if (limit > 1) grows += drawn.height * zoom;
-      onlyFigures &&= figure !== undefined;
+      if (limit !== undefined) figures += 1;
+      if (limit !== undefined && limit > CARD_ZOOM) grows += drawn.height * zoom;
       y += drawn.height * zoom + ROW_GAP;
     }
-    return { parts, height: y - ROW_GAP - PADDING, grows, onlyFigures };
+    return { parts, height: y - ROW_GAP - CARD_MARGIN, grows, figures };
   };
   /** The picture of what fits above `bottom`, with its figures grown to fill it. */
   const picture = (bottom: number): string => {
-    const natural = layOut(1, bottom);
+    const natural = layOut(CARD_ZOOM, bottom);
     if (natural.parts.length === 0) return "";
-    // Gaps, and text beside a figure, keep their size: what grows shares the rest.
-    const room = bottom - PADDING;
+    // Gaps, and the words beside a figure, keep their size: what grows shares the rest.
+    const rest = bottom - CARD_MARGIN - (natural.height - natural.grows);
     const zoom =
-      natural.grows === 0
-        ? 1
-        : Math.floor(((room - (natural.height - natural.grows)) / natural.grows) * 100) / 100;
-    const page = zoom < LEAST_ZOOM ? natural : layOut(zoom, bottom);
-    const spare = height - PADDING * 2 - page.height;
+      natural.grows === 0 ? 1 : Math.floor((rest / natural.grows) * CARD_ZOOM * 100) / 100;
+    const page = zoom <= CARD_ZOOM ? natural : layOut(zoom, bottom);
+    const spare = height - CARD_MARGIN * 2 - page.height;
     const body = page.parts.join("");
     return svgPage(
       width,
       height,
       palette,
-      page.onlyFigures && spare > 1
+      page.figures > 0 && spare > 1
         ? `<g transform="translate(0 ${String(round(spare / 2))})">${body}</g>`
         : body,
     );
@@ -342,10 +336,23 @@ export function renderArtifactThumbnail(
   // A picture over the limit is not cut, since half an SVG is not a smaller
   // picture: one that stops a row or two earlier is drawn in its place.
   for (const rows of [0, 1, 3]) {
-    const markup = picture(height - PADDING - rows * TITLE_BAND);
+    const markup = picture(height - CARD_MARGIN - rows * TITLE_BAND);
     if (markup.length <= MAX_ARTIFACT_PREVIEW_CHARACTERS) return markup;
   }
   return "";
+}
+
+/**
+ * The same drawing with its lines as thin as at its own size. Grown with a
+ * figure, a phone's outline was three times as heavy as a table's. An icon's
+ * strokes are on its group, in the icon's own units, and stay.
+ */
+function evenStrokes(markup: string, zoom: number): string {
+  return markup.replace(
+    /(<(?!g )[^<>]* stroke-width=")([\d.]+)"/g,
+    (_whole, before: string, thick: string) =>
+      `${before}${String(hundredths(Number(thick) / zoom))}"`,
+  );
 }
 
 /**
@@ -922,8 +929,8 @@ function stackedColumns(
         top -= height;
         segments.push(
           column(
-            PADDING + categoryIndex * slot,
-            slot,
+            PADDING + (categoryIndex + (1 - BAR_SHARE) / 2) * slot,
+            slot * BAR_SHARE,
             top,
             height,
             palette,
@@ -950,14 +957,15 @@ function groupedColumns(
     1,
   );
   const slot = width / categories.length;
-  const barWidth = Math.max(2, Math.floor((slot - 3) / seriesCount));
+  const barWidth = Math.max(2, Math.floor((slot * BAR_SHARE) / seriesCount));
+  const inset = (slot - barWidth * seriesCount) / 2;
   return categories
     .map((_point, categoryIndex) =>
       block.series
         .map((series, seriesIndex) => {
           const value = Math.abs(series.points[categoryIndex]?.y ?? 0);
           const height = Math.max(2, Math.round((value / peak) * (CHART_HEIGHT - 4)));
-          const x = PADDING + categoryIndex * slot + 1.5 + seriesIndex * barWidth;
+          const x = PADDING + categoryIndex * slot + inset + seriesIndex * barWidth;
           return column(
             x,
             barWidth,
@@ -1011,6 +1019,9 @@ function barAndLine(
   return columns + lines;
 }
 
+/** What of its place on the axis a category's bars take; the rest is air on both sides. */
+const BAR_SHARE = 0.64;
+
 function simpleBars(
   block: Extract<CanvasBlock, { readonly kind: "chart" }>,
   y: number,
@@ -1027,8 +1038,8 @@ function simpleBars(
     .map((value, index) => {
       const height = Math.max(2, Math.round((Math.abs(value) / peak) * (CHART_HEIGHT - 4)));
       return column(
-        PADDING + index * slot + 1,
-        slot - 3,
+        PADDING + (index + (1 - BAR_SHARE) / 2) * slot,
+        slot * BAR_SHARE,
         y + CHART_HEIGHT - height,
         height,
         palette,
@@ -1051,6 +1062,11 @@ function column(
 
 function round(value: number): number {
   return Math.round(value);
+}
+
+/** A width finer than a whole number, for what a zoom then draws. */
+function hundredths(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 /** Keep a series' opacity readable, however many series share the picture. */

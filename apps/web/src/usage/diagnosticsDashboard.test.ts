@@ -2,7 +2,6 @@ import type { TurnMetricsRecord } from "@octant/contracts";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { diagnosticsDashboard } from "./diagnosticsDashboard";
-import { formatDay } from "./usageHistoryPresentation";
 
 function turn(minute: number, overrides: Record<string, unknown> = {}): TurnMetricsRecord {
   const start = new Date(Date.UTC(2026, 10, 7, 10, minute)).toISOString();
@@ -51,18 +50,17 @@ describe("the Diagnostics dashboard", () => {
     const cost = dashboard.more.find((block) => block.label === "Provider-reported cost");
     expect(cost).toMatchObject({ value: 1.5, delta: 1, unit: "USD" });
     expect(dashboard.more.find((block) => block.label === "Turns")?.sparkline).toEqual([2, 1]);
-    expect(dashboard.turnsOverTime?.series.map((series) => series.seriesId)).toEqual([
-      "finished",
-      "stopped",
-      "failed",
+    expect(dashboard.trend.map(({ at }) => new Date(at).toISOString())).toEqual([
+      "2026-11-07T10:00:00.000Z",
+      "2026-11-07T11:00:00.000Z",
     ]);
-    expect(dashboard.turnsOverTime?.series[0]?.points.map((point) => point.x)).toEqual([
-      `${formatDay("2026-11-07")} 10h`,
-      `${formatDay("2026-11-07")} 11h`,
+    expect(dashboard.trend[0]?.parts.map(({ key, value }) => [key, value])).toEqual([
+      ["finished", 1],
+      ["stopped", 0],
+      ["failed", 1],
+      ["waiting", 0],
     ]);
-    expect(dashboard.troubledShareOverTime?.series[0]?.points.map((point) => point.y)).toEqual([
-      50, 0,
-    ]);
+    expect(dashboard.trend.map((point) => point.troubledShare)).toEqual([0.5, 0]);
   });
 
   it("leaves out a headline or chart nothing measured, instead of drawing zero", () => {
@@ -85,9 +83,7 @@ describe("the Diagnostics dashboard", () => {
     expect(labels).not.toContain("Tool failure rate");
     expect(labels).not.toContain("Provider-reported cost");
     expect(figures.every((block) => block.delta === undefined)).toBe(true);
-    expect(dashboard.speedOverTime).toBeUndefined();
-    // Nothing failed or stopped, so there is no share to draw.
-    expect(dashboard.troubledShareOverTime).toBeUndefined();
+    expect(dashboard.trend.map((point) => point.tokensPerSecond)).toEqual([undefined]);
     expect(dashboard.speedByModel).toBeUndefined();
     expect(dashboard.toolFailures).toBeUndefined();
   });
@@ -127,14 +123,10 @@ describe("the Diagnostics dashboard", () => {
     );
 
     const dashboard = diagnosticsDashboard(report, undefined, undefined);
-    const chartSeries = dashboard.turnsOverTime?.series ?? [];
-    const total = (id: string) =>
-      chartSeries
-        .find((entry) => entry.seriesId === id)
-        ?.points.reduce((sum, point) => sum + point.y, 0);
+    const total = (id: string) => dashboard.trend[0]?.parts.find((part) => part.key === id)?.value;
 
     expect(total("finished")).toBe(2);
-    expect(total("other")).toBe(1);
+    expect(total("waiting")).toBe(1);
     expect(dashboard.headline.find((block) => block.label === "Finished")?.value).toBeCloseTo(
       0.667,
       2,
@@ -156,20 +148,5 @@ describe("the Diagnostics dashboard", () => {
 
     expect(new Set(dashboard.firstTokenByModel?.rows.map((row) => row.label))).toEqual(names);
     expect(new Set(dashboard.speedByModel?.rows.map((row) => row.label))).toEqual(names);
-  });
-
-  it("keeps the year on day labels when the trend crosses a year, so the chart is not refused", () => {
-    const day = (iso: string) => turn(0, { startedAt: iso, endedAt: iso });
-    const report = buildTurnDiagnosticsReport(
-      [day("2025-11-07T10:00:00.000Z"), day("2026-11-07T10:00:00.000Z")],
-      { ...options, bucket: "day" },
-    );
-
-    const dashboard = diagnosticsDashboard(report, undefined, undefined);
-
-    expect(dashboard.turnsOverTime?.series[0]?.points.map((point) => point.x)).toEqual([
-      "2025-11-07",
-      "2026-11-07",
-    ]);
   });
 });

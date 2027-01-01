@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -99,7 +100,7 @@ export function NewThreadScreen(props: {
           fontSize: typography.detail.fontSize,
         },
         // The column a thread's transcript and composer keep.
-        foot: { width: "100%", maxWidth: 760, alignSelf: "center" },
+        foot: { width: "100%", maxWidth: STAGE_COLUMN_WIDTH, alignSelf: "center" },
         // Over the page's end, so it comes and goes without moving anything.
         passing: {
           position: "absolute",
@@ -126,9 +127,9 @@ export function NewThreadScreen(props: {
           alignItems: "center",
           gap: 6,
           paddingHorizontal: 10,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         notice: { gap: 4 },
@@ -147,7 +148,7 @@ export function NewThreadScreen(props: {
           padding: space.md,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.surface,
           gap: space.sm,
         },
@@ -176,7 +177,7 @@ export function NewThreadScreen(props: {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         confirmSecondaryLabel: {
@@ -194,7 +195,7 @@ export function NewThreadScreen(props: {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
         error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
@@ -378,7 +379,6 @@ export function NewThreadScreen(props: {
                     .join(", ")}
                   onPress={() => showOptions(true)}
                   testID="mobile-new-thread-options"
-                  tonal={page.checkout.checked || coordinator}
                 />
               </View>
             )}

@@ -89,7 +89,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
           flex: 1,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
         },
       }).page,

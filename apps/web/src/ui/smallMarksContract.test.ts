@@ -22,43 +22,36 @@ const stylesheets = files(webRoot, (path) => path.endsWith(".css")).map((path) =
 
 /**
  * The spinner, the key cap and the status dot are each drawn by one adapter
- * with one rule. Each was drawn by hand wherever it was needed: eight copies
- * of the spin keyframe in thirteen stylesheets, keyboard hints in three
- * typefaces, and a dot per feature (counted 2026-11-25).
+ * with one rule, so changing one changes it everywhere.
  */
 describe("the three small marks", () => {
   it("turns every spinner with one keyframe, from one rule", () => {
     const keyframes: string[] = [];
     const turning: string[] = [];
     for (const { name, rules } of stylesheets) {
-      for (const match of rules.matchAll(/@keyframes\s+([a-z0-9-]*spin[a-z0-9-]*)/g)) {
+      for (const match of rules.matchAll(/@keyframes\s+([a-z0-9-]*(?:spin|dots)[a-z0-9-]*)/g)) {
         keyframes.push(`${name}: ${match[1] ?? ""}`);
       }
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if (!/animation(?:-name)?:[^;]*\boct-spin\b/.test(block[2] ?? "")) continue;
+        if (!/animation(?:-name)?:[^;]*\boct-dots\b/.test(block[2] ?? "")) continue;
         turning.push(`${name}: ${(block[1] ?? "").trim()}`);
       }
     }
-    expect(keyframes).toEqual(["styles/octant.css: oct-spin"]);
-    expect(turning).toEqual(["styles/octant.css: .octant-spinner"]);
+    expect(keyframes).toEqual(["styles/octant.css: oct-dots"]);
+    expect(turning).toEqual(["styles/octant.css: .octant-spinner > svg"]);
   });
 
-  // A model endpoint's state is a ring that turns while it is checked. It is
-  // a status mark with a turning state, not a spinner glyph, so it keeps a
-  // keyframe of its own, and nothing else may borrow the exemption.
-  it("lets only the endpoint's status ring turn by another keyframe", () => {
+  it("lets nothing turn by another keyframe", () => {
     const other: string[] = [];
     for (const { name, rules } of stylesheets) {
       for (const block of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const body = block[2] ?? "";
         if (!/animation:[^;]*var\(--oct-motion-spin\)/.test(body)) continue;
-        if (/\boct-spin\b/.test(body)) continue;
+        if (/\boct-dots\b/.test(body)) continue;
         other.push(`${name}: ${(block[1] ?? "").trim()}`);
       }
     }
-    expect(other).toEqual([
-      'styles/provider-settings.css: .endpoint-state[data-tone="checking"] > .endpoint-state__dot',
-    ]);
+    expect(other).toEqual([]);
   });
 
   // A feature places a mark through a class of its own. Reaching for the
@@ -111,13 +104,12 @@ describe("the three small marks", () => {
     expect(repainted).toEqual([]);
   });
 
-  it("draws a state's dot with OctantStatusDot, and names the dots that are something else", () => {
+  it("draws a state's dot with OctantStatusDot, which has a rule for every tone", () => {
     const system = stylesheets.find(({ name }) => name === "styles/octant.css")?.rules ?? "";
     for (const tone of ["active", "progress", "success", "warning", "danger", "accent"]) {
       expect(system).toContain(`.octant-status-dot[data-tone="${tone}"]`);
     }
-    // The dots these pages drew themselves are gone; each now only places the
-    // shared dot, or is not in the stylesheet at all.
+    // These pages place the shared dot and never draw one of their own.
     const moved = [
       ".agents-center-row__dot",
       ".host-selector__dot",

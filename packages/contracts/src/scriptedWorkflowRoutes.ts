@@ -456,6 +456,8 @@ export const ScriptedWorkflowRouteRunSummary = Schema.Struct({
     }),
   ),
   outcome: Schema.optional(Schema.String),
+  /** Why an ended run ended so, when it was given a reason. Only `GET run` sends it. */
+  reason: Schema.optional(Schema.String),
   /** When the run ended; an older host sends none. */
   endedAt: Schema.optional(Schema.String),
   /** What a run that is not ended waits on. */

@@ -23,6 +23,7 @@ import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { ExternalLinkedWorktreeStore } from "../checkout/externalLinkedWorktreeStore";
 import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
 import { readCodeSessionConversation } from "../checkout/codeSessionConversation";
+import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { requireJournalHydration } from "../persistence/journalHydration";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -148,6 +149,16 @@ export function wireFoundations(deps: FoundationsDependencies) {
     settledAt,
     uuid: randomUUID,
     actorId: OCTANT_LOCAL_ACTOR_ID,
+    ownedByWorkflowRun: (turn) =>
+      scriptedWorkflowTurnOwner(
+        persistence.scriptedWorkflowProjection,
+        {
+          mode: THREAD_ROUTE.folder,
+          requestId: String(turn.requestId),
+          turnId: String(turn.turnId),
+        },
+        String(turn.threadId),
+      ).status === "owned",
   });
   // Saved after the settlements, on a timer, so readiness never waits on it.
   const folderTurnSnapshots = keepFolderTurnSnapshots({

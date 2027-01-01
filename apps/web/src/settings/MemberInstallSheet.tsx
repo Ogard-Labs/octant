@@ -75,7 +75,7 @@ export function MaskedMemberPlan({ onClose }: { readonly onClose: () => void }) 
         Review the server identity and proposed changes with masking off before continuing.
       </p>
       <OctantDialogFooter>
-        <OctantButton onClick={onClose} type="button" variant="outline">
+        <OctantButton onClick={onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
       </OctantDialogFooter>
@@ -241,7 +241,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             onReady={() => setAttempt((count) => count + 1)}
           />
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Close
             </OctantButton>
           </OctantDialogFooter>
@@ -338,7 +338,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             </dd>
           </dl>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               Cancel
             </OctantButton>
             <OctantButton
@@ -376,7 +376,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             ) : null}
           </div>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
           </OctantDialogFooter>

@@ -113,11 +113,13 @@ describe("the Home page", () => {
   it("says once what it will list when nothing waits, works or finished, over the drawn ground", async () => {
     const { container } = renderHome();
     await waitFor(() =>
-      expect(within(pageHeader()).getByText("Updated just now")).toBeInTheDocument(),
+      expect(within(pageHeader()).getByRole("button", { name: "Refresh Home" })).toHaveAttribute(
+        "title",
+        "Refresh Home · Updated just now",
+      ),
     );
     expect(sectionOrder()).toEqual([]);
     const quiet = container.querySelector<HTMLElement>(".home-columns[data-quiet]");
-    expect(within(quiet!).getByText("Nothing new right now")).toBeVisible();
     expect(
       within(quiet!).getByText(
         "Threads that need you, work or finish show here, from every Project.",
@@ -137,7 +139,7 @@ describe("the Home page", () => {
         recentWork: { ...homeSources().recentWork, listedInSidebar },
       }),
     });
-    expect(await screen.findByText("Nothing new right now")).toBeVisible();
+    expect(await screen.findByText(/^Threads that need you, work or finish/)).toBeVisible();
     expect(screen.queryByText("Nothing here yet")).toBeNull();
   });
 
@@ -225,19 +227,22 @@ describe("the Home page", () => {
       renderHome({
         sources: homeSources({ pullRequests: { ...homeSources().pullRequests, load } }),
       });
-      const age = () => within(pageHeader()).getByRole("status");
-      await waitFor(() => expect(age()).toHaveTextContent(/^Updated 5m ago$/));
+      const said = () => within(pageHeader()).getByRole("status");
+      const refresh = () => within(pageHeader()).getByRole("button", { name: "Refresh Home" });
+      await waitFor(() =>
+        expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated 5m ago"),
+      );
 
       clock.mockRestore();
-      const refresh = () => within(pageHeader()).getByRole("button", { name: "Refresh Home" });
       await userEvent.click(refresh());
-      await waitFor(() => expect(age()).toHaveTextContent(/^Couldn't refresh · Updated 5m ago$/));
+      await waitFor(() => expect(said()).toHaveTextContent(/^Couldn't refresh · Updated 5m ago$/));
       expect(sectionOf("pull-requests")).toHaveTextContent("Pull request 1");
       expect(sectionOf("pull-requests")).not.toHaveTextContent(/could not/i);
 
       load.mockResolvedValue(pullRequestView([pullRequest(1), pullRequest(2)]));
       await userEvent.click(refresh());
-      await waitFor(() => expect(age()).toHaveTextContent(/^Updated just now$/));
+      await waitFor(() => expect(said()).toBeEmptyDOMElement());
+      expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now");
       expect(sectionOf("pull-requests")).toHaveTextContent("Pull request 2");
     } finally {
       clock.mockRestore();
@@ -251,15 +256,19 @@ describe("the Home page", () => {
     const home = (status: "ready" | "failed") =>
       homePage({ sources: { ...finished, board: { ...finished.board, status } } });
     const { rerender } = render(home("ready"));
-    const age = () => within(pageHeader()).getByRole("status");
-    await waitFor(() => expect(age()).toHaveTextContent(/^Updated just now$/));
+    const said = () => within(pageHeader()).getByRole("status");
+    const refresh = () => within(pageHeader()).getByRole("button", { name: "Refresh Home" });
+    await waitFor(() =>
+      expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now"),
+    );
+    expect(said()).toBeEmptyDOMElement();
 
     rerender(home("failed"));
-    await waitFor(() => expect(age()).toHaveTextContent(/^Couldn't refresh/));
+    await waitFor(() => expect(said()).toHaveTextContent(/^Couldn't refresh/));
     expect(sectionOf("finished")).toHaveTextContent("Task 1");
 
     rerender(home("ready"));
-    await waitFor(() => expect(age()).toHaveTextContent(/^Updated just now$/));
+    await waitFor(() => expect(said()).toBeEmptyDOMElement());
   });
 
   it("leaves a read that never answered to its own section", async () => {

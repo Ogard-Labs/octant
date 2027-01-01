@@ -687,8 +687,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
           onPress={props.onStop}
           size={34}
           testID="mobile-composer-stop"
-          // In Send's place it is the one filled button; beside Send it is quiet.
-          variant={showSend ? "ghost" : "send"}
+          // In Send's place it is a quiet tile, as on the desktop; beside Send it is bare.
+          variant={showSend ? "ghost" : "tile"}
         />
       ) : null}
       {showSend ? (

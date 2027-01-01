@@ -91,6 +91,7 @@ import {
   projectExtraFolderRoots,
   resolveStrict,
   threadReachesCheckout,
+  withHandLinkedPullRequests,
 } from "@octant/domain";
 import {
   createCheckoutThreadExtraFolderResolver,
@@ -128,7 +129,6 @@ import {
   pullRequestIdentitiesFromHistory,
   gitlabCreatesFromHistory,
   touchedIssuesFromHistory,
-  type CheckoutThreadKnownPullRequest,
 } from "../checkout/checkoutThreadMetadataService";
 import {
   type CodeProjectPullRequestDetailPort,
@@ -1215,6 +1215,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         readCodeCheckout: persistence.readCodeCheckout,
         receipts: managedWorktreeReceipts,
         setReceipts: managedWorktreeSetReceipts,
+        readAgentRuns: () => persistence.agentRunProjection.snapshot().values(),
       });
     const diskCleanupRoutes = createDiskCleanupRouteHandler({
       scan: (signal) =>
@@ -1782,6 +1783,8 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           unfinishedWork: threadUnfinishedWork,
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
+          turnAsksEndOnArchive: (threadId) =>
+            codeOperationRuntime?.turnAsksEndOnArchive?.(threadId) === true,
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
           ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
@@ -2053,6 +2056,9 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+          pullRequestLinkRefusal: (windowId, target) =>
+            projectPullRequestService.linkRefusal(windowId, target),
+          onPullRequestLinksChanged: () => projectPullRequestService.threadLinksChanged(),
           touchedIssues: {
             issuesFor: (threadId, givenThread) =>
               touchedIssuesOfThread(
@@ -2157,7 +2163,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         readonly repository: { readonly owner: string; readonly name: string };
         readonly checkoutId: string;
         readonly deliveryBranch: string;
-        readonly pullRequestNumbers: ReadonlyArray<CheckoutThreadKnownPullRequest>;
+        readonly pullRequestNumbers: ReturnType<typeof withHandLinkedPullRequests>;
         readonly unlinkedPullRequests?: ReadonlyArray<ThreadUnlinkedPullRequest>;
       }> = [];
       const eligible = persistence.readThreadsWithCheckout().flatMap((thread) => {
@@ -2177,9 +2183,12 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           repository: { owner, name },
           checkoutId: String(thread.checkoutId),
           deliveryBranch: thread.deliveryTarget.branchIntent,
-          pullRequestNumbers: pullRequestIdentitiesFromHistory(
-            histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
-            { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
+          pullRequestNumbers: withHandLinkedPullRequests(
+            pullRequestIdentitiesFromHistory(
+              histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
+              { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
+            ),
+            thread.linkedPullRequests,
           ),
           ...(thread.unlinkedPullRequests === undefined
             ? {}

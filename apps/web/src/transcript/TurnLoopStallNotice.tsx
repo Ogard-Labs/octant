@@ -1,7 +1,6 @@
 import type { TurnLoopNotice, TurnStallNotice } from "@octant/contracts";
 import { turnLoopNoticeSentence, turnStallNoticeSentence } from "@octant/domain";
 import { OctantButton } from "../ui/base/OctantButton";
-import "./turn-loop-stall-notice.css";
 
 export interface TurnLoopStallNoticeProps {
   readonly loopNotice?: TurnLoopNotice;
@@ -23,15 +22,15 @@ export function TurnLoopStallNotice(props: TurnLoopStallNoticeProps) {
   return (
     <>
       {loopNotice === undefined ? null : (
-        <p className="turn-loop-stall-notice" role="note">
+        <p className="reply-note" role="note">
           <span>{turnLoopNoticeSentence(loopNotice)}</span>
           {running && loopNotice.kind === "turn-loop-noticed" && onStop !== undefined ? (
             <OctantButton
-              className="turn-loop-stall-notice__stop"
               disabled={stopping === true}
               onClick={onStop}
+              size="sm"
               type="button"
-              variant="bare"
+              variant="secondary"
             >
               Stop
             </OctantButton>
@@ -39,15 +38,15 @@ export function TurnLoopStallNotice(props: TurnLoopStallNoticeProps) {
         </p>
       )}
       {stallNotice === undefined ? null : (
-        <p className="turn-loop-stall-notice" role="note">
+        <p className="reply-note" role="note">
           <span>{turnStallNoticeSentence(stallNotice)}</span>
           {running && onStop !== undefined ? (
             <OctantButton
-              className="turn-loop-stall-notice__stop"
               disabled={stopping === true}
               onClick={onStop}
+              size="sm"
               type="button"
-              variant="bare"
+              variant="secondary"
             >
               Stop
             </OctantButton>

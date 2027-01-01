@@ -73,6 +73,17 @@ export function isAgentGrantSession(principal: ClientPrincipal): boolean {
 }
 
 /**
+ * `host-person` for an answer the host's own person gave, at a window or on a
+ * device they paired at Full access. Absent for every other principal, an agent's
+ * grant included whatever level it holds.
+ */
+export function principalAnswererKind(principal: ClientPrincipal): "host-person" | undefined {
+  return principalActsAsHostPerson(principal) && !isAgentGrantSession(principal)
+    ? "host-person"
+    : undefined;
+}
+
+/**
  * Whether the principal is a paired device nothing here proves this computer's
  * own person paired: no agent grant's session, and no admission by the person.
  */

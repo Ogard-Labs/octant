@@ -91,7 +91,7 @@ export function CanvasWordDownloadDialog(props: {
         if (preview.kind === "ready") props.onDownload({ versionId, form: "docx", preview });
       }}
       details={
-        <div className="canvas-export__form">
+        <div className="artifact-fields canvas-save-file">
           {preview.kind === "ready" ? (
             <>
               <div

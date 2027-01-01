@@ -271,6 +271,40 @@ export function workflowPauseMessage(pause: RunPause): string | undefined {
   return [...significantWords(message)].every((word) => said.has(word)) ? undefined : message;
 }
 
+/** What stands over the reason a run ended with; a completed run has nothing to explain. */
+const RUN_END_HEADINGS: Readonly<Record<string, string>> = {
+  failed: "Why it failed",
+  stopped: "Why it stopped",
+  skipped: "Why it was skipped",
+  cancelled: "Why it was cancelled",
+};
+
+export interface WorkflowRunEndWords {
+  readonly heading: string;
+  readonly reason: string;
+  readonly next?: string;
+}
+
+/** Why an ended run ended so, or nothing when it completed or its host gave no reason. */
+export function workflowRunEndWords(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "outcome" | "reason">,
+  /** The script itself failed: every step is read and none of them did. */
+  scriptFailed: boolean,
+): WorkflowRunEndWords | undefined {
+  const heading = RUN_END_HEADINGS[run.outcome ?? ""];
+  if (heading === undefined) return undefined;
+  if (run.outcome !== "failed") {
+    return run.reason === undefined ? undefined : { heading, reason: run.reason };
+  }
+  return {
+    heading,
+    reason: run.reason ?? "Octant has no reason recorded for this run.",
+    next: scriptFailed
+      ? "This run can't go on. Fix the workflow's file, review the change, then start a new run."
+      : "This run can't go on. Fix what stopped it, then start a new run.",
+  };
+}
+
 const FILLER = new Set(["the", "a", "an", "is", "was", "were", "it", "its", "this", "that", "s"]);
 
 function significantWords(text: string): ReadonlySet<string> {
@@ -360,12 +394,6 @@ export function workflowButtonNote(
 }
 
 const NEEDS_YOU = WORK_GROUP_PRESENTATION["needs-you"];
-
-/** What a run or a step says while the thread it works in asks the person something. */
-export const WORKFLOW_THREAD_ASKS: StatusPresentation = {
-  ...NEEDS_YOU,
-  label: `${NEEDS_YOU.label} in its thread`,
-};
 
 /** Where a run stands: its state from the shared table, and beside it what it is held on. */
 export interface WorkflowRunStanding {
@@ -499,7 +527,8 @@ export function workflowStepState(
         thread !== undefined &&
         threadsAwaitingPerson.has(`${thread.mode}:${thread.threadId}`)
       ) {
-        return WORKFLOW_THREAD_ASKS;
+        // The run's own state says where; the step's button opens that thread.
+        return NEEDS_YOU;
       }
       // Revoked or suspended, a run starts nothing new, and a turn it already
       // started goes on.

@@ -8,13 +8,14 @@
   padding: 12px 0 0;
 }
 .turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) {
+  --turn-part-column: 1;
   display: grid;
   width: 100%;
   grid-template-columns: fit-content(var(--oct-foot-width)) minmax(auto, 1fr);
   gap: 0 var(--oct-space-1);
 }
-.turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) > * {
-  grid-column: 1;
+.turn-action-menu > * {
+  grid-column: var(--turn-part-column, auto);
 }
 .turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) > .turn-action-menu__more {
   position: static;

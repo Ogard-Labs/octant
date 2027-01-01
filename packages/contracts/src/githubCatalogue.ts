@@ -167,6 +167,8 @@ export const GithubIssueDetail = Schema.Struct({
   updatedAt: isoTimestamp,
   url: githubUrl,
   labels: Schema.Array(safeText(50)).check(Schema.isMaxLength(20)),
+  /** The logins it is assigned to. Absent with none, and from a host that predates it. */
+  assignees: Schema.optional(Schema.Array(safeText(128)).check(Schema.isMaxLength(10))),
   body: boundedBody(ISSUE_BODY_MAX_BYTES),
   bodyTruncated: Schema.Boolean,
   comments: Schema.Array(GithubIssueComment).check(Schema.isMaxLength(10)),

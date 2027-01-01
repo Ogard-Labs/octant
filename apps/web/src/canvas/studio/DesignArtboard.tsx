@@ -232,6 +232,8 @@ export interface StudioPrototypeConnect {
   readonly onLink: (frameId: string, layerId: string, toFrameId: string) => void;
   /** Told when a link starts and stops being drawn, so Studio leaves Escape to it. */
   readonly onDrawing?: (drawing: boolean) => void;
+  /** What a layer of the open frame is called, in the words of its row under Layers. */
+  readonly calledLayer: (layerId: string) => string;
 }
 
 /** A link being drawn from a layer: where its line starts and where the pointer is. */
@@ -245,6 +247,24 @@ interface StudioConnecting {
   readonly target?: string;
   /** Set once the pointer moved while pressed, so a release decides. */
   readonly dragging: boolean;
+}
+
+/** How far from its centre a link's line starts: past the handle's corner and its ring. */
+const CONNECT_LINE_START = 16;
+
+/**
+ * Where the line of a link being drawn leaves its handle, toward the pointer;
+ * nothing while the pointer is still on the handle. The line is painted over
+ * the board, so one from the centre struck out the handle's own mark.
+ */
+function connectLineStart(start: StudioPoint, pointer: StudioPoint): StudioPoint | undefined {
+  const length = Math.hypot(pointer.x - start.x, pointer.y - start.y);
+  if (length <= CONNECT_LINE_START) return undefined;
+  const part = CONNECT_LINE_START / length;
+  return {
+    x: start.x + (pointer.x - start.x) * part,
+    y: start.y + (pointer.y - start.y) * part,
+  };
 }
 
 /** The frame of the artboard under a point, other than the one a link starts in. */
@@ -737,6 +757,10 @@ export function DesignArtboard({
     return () => viewport.removeEventListener("wheel", onWheel);
   }, []);
 
+  const lineStart =
+    connecting?.pointer === undefined
+      ? undefined
+      : connectLineStart(connecting.start, connecting.pointer);
   return (
     <div
       className="design-studio__viewport"
@@ -834,8 +858,9 @@ export function DesignArtboard({
                 {...(connectRole === "candidate" || connectRole === "target"
                   ? { onConnectHere: () => finishConnect(frameId) }
                   : {})}
-                {...(canConnect && width === undefined
+                {...(canConnect && prototype !== undefined && width === undefined
                   ? {
+                      calledLayer: prototype.calledLayer,
                       onConnectStart: (
                         layerId: string,
                         handle: HTMLElement,
@@ -865,10 +890,10 @@ export function DesignArtboard({
       </div>
       {connecting === undefined ? null : (
         <>
-          <p className="design-studio__connect-hint" role="status">
-            {`Link #${connecting.layerId} to a frame: drop it on one, or choose Link here. Esc cancels.`}
+          <p className="design-studio__connect-hint octant-glass" role="status">
+            {`“${prototype?.calledLayer(connecting.layerId) ?? connecting.layerId}”: drop the link on a frame, or choose Link here. Esc cancels.`}
           </p>
-          {connecting.pointer === undefined ? null : (
+          {connecting.pointer === undefined || lineStart === undefined ? null : (
             <svg aria-hidden="true" className="design-studio__connect-line">
               <defs>
                 <marker
@@ -883,12 +908,11 @@ export function DesignArtboard({
                   <path d="M 0 0 L 10 5 L 0 10 z" />
                 </marker>
               </defs>
-              <circle cx={connecting.start.x} cy={connecting.start.y} r={4} />
               <line
                 markerEnd={`url(#${connectMarker})`}
-                x1={connecting.start.x}
+                x1={lineStart.x}
                 x2={connecting.pointer.x}
-                y1={connecting.start.y}
+                y1={lineStart.y}
                 y2={connecting.pointer.y}
               />
             </svg>
@@ -933,6 +957,7 @@ function StudioFrameCanvas({
   onConnectHere,
   onConnectStart,
   onConnectRelease,
+  calledLayer,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: CanvasDesignFrame;
@@ -996,6 +1021,7 @@ function StudioFrameCanvas({
     pressedAt?: StudioPoint,
     fromKey?: boolean,
   ) => void;
+  readonly calledLayer?: (layerId: string) => string;
   readonly onConnectRelease?: (event: PointerEvent<HTMLElement>) => void;
 }) {
   const frameId = String(frame.frameId);
@@ -1721,7 +1747,7 @@ function StudioFrameCanvas({
               moveDraft !== undefined ||
               resizeDraft !== undefined ? null : (
                 <OctantButton
-                  aria-label={`Link #${selectedLayerId} to a frame`}
+                  aria-label={`Link to a frame: ${calledLayer?.(selectedLayerId) ?? selectedLayerId}`}
                   aria-pressed={connectRole === "source"}
                   className="design-studio__connect-handle"
                   data-connect-handle=""

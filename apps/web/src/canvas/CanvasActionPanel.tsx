@@ -167,7 +167,7 @@ function CanvasActionItem(props: {
         <OctantButton
           type="button"
           size="sm"
-          variant={availability.capability.effect === "mutate" ? "secondary" : "outline"}
+          variant="secondary"
           aria-disabled={disabled || running ? true : undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
           onClick={() => {

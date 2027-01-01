@@ -1,7 +1,7 @@
 /* The one bar of a Canvas, wherever it is open (a tab, the side panel) and of
    the Design Studio: 42px on the ground it stands on, its hairline inside, 12px
-   leading and 8px trailing, 4px between 28px controls. What is open and its
-   version stand first, then history and zoom, then the document's own tools;
+   leading and 8px trailing, 4px between 28px controls. The way back, where the
+   bar has one, what is open and its version stand first, then history and zoom, then the document's own tools;
    Comments and Share, in words, and one More end the row. Controls that do not
    fit take a second row in the same bar. */
 .canvas-bar {

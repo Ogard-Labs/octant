@@ -10,6 +10,7 @@ import { WORK_GOAL_LOOP_CEILING, goalLoopBurnDown, goalLoopPauseText } from "@oc
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
+import { DotMeter } from "../ui/DotMeter";
 
 /**
  * How often an open panel re-reads an active loop. A running loop advances its
@@ -188,13 +189,7 @@ export function GoalLoopPanel(props: GoalLoopPanelProps) {
       </p>
 
       <p className="goal-loop__burn">
-        <span
-          aria-label={`Budget spent: ${String(percent)} percent`}
-          className="goal-loop__burn-bar"
-          role="img"
-        >
-          <span className="goal-loop__burn-fill" style={{ inlineSize: `${String(percent)}%` }} />
-        </span>
+        <DotMeter label={`Budget spent: ${String(percent)} percent`} share={burn.fractionSpent} />
         <span className="goal-loop__burn-text">
           {burn.limiting === "none"
             ? "No budget set"

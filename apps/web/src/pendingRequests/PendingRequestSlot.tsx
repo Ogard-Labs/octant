@@ -1,8 +1,9 @@
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
+import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
+  answeredOnlyInThread,
   approvedOnlyInThread,
   isFindOnlyPendingRequest,
   pendingRequestChoices,
@@ -45,6 +46,7 @@ export function requestSlotAnswers(
   const inThread =
     state.deferred ||
     state.questionnaire ||
+    answeredOnlyInThread(request) ||
     isFindOnlyPendingRequest(request) ||
     approvedOnlyInThread(request) ||
     request.kind === "decision";
@@ -132,21 +134,18 @@ export function PendingRequestSlot(props: {
         style={{ minWidth: cut ? held.width : undefined }}
       >
         {answers.map((answer) => (
-          <OctantButton
+          <AskAnswer
             disabled={props.busy}
-            key={answer.words}
-            onClick={onFirstPress(answer.select)}
-            onKeyDown={
+            grantsAccess={
               answer.tone === "proceed" &&
               (props.kind === "approval" || props.kind === "tool-approval")
-                ? preventPermissionEnter
-                : undefined
             }
-            type="button"
-            variant={answer.tone === "proceed" ? "solid" : "secondary"}
+            key={answer.words}
+            onClick={answer.select}
+            tone={answer.tone === "proceed" ? "proceed" : "quiet"}
           >
             {answer.words}
-          </OctantButton>
+          </AskAnswer>
         ))}
       </span>
     </div>

@@ -43,8 +43,8 @@ additional named account profiles on the same host:
   [cookie import](#cookie-import) into a stored profile. An
   extension from another browser reaches Octant only as a copy, through
   [Importing from another browser](#importing-from-another-browser).
-- Chat has no Browser, so it has no profile. A Chat Project has no Project
-  profile.
+- Chat opens only Private pages, so it has no stored profile. A Chat Project has
+  no Project profile.
 - The person signs in manually or approves a selected-item brokered fill under
   the [held Browser sign-in boundary](browser-agent-tool.md#asking-the-person-to-sign-in).
   Octant keeps credential references rather than a password vault. Fill and
@@ -86,8 +86,9 @@ Missing or invalid native metadata refuses creation/use without removing stores.
 
 - The profile is fixed per page. A new page uses its applicable default, initially
   Private. The person changes
-  it from the profile icon after the Browser toolbar's address field
-  (Private, Project, Personal and the named accounts on this host). Changing it opens the same address in the chosen
+  it from the Browser toolbar's profile control (Private, Project, Personal and
+  the named accounts on this host). Changing it opens the same address in the
+  chosen
   profile as a new browsing context; the old context closes, and nothing it held
   (cookies, approvals, an agent's binding) carries over. The host turns "Project"
   into the thread's or window's own Project, so a caller cannot name another
@@ -285,24 +286,24 @@ into one stored profile, so they do not sign in again.
   since macOS Keychain and Full Disk Access apply on this Mac; the host refuses
   every paired device before it reads anything (maintainer decision, 2026-11-19).
 - **Importing again.** The desktop app remembers, for each Octant profile, the
-  browser and browser profile it last imported from and whether that import
-  took the whole of it. The dialog opens on that browser and profile while
-  they are still on this Mac. Where the last import took a whole browser
-  profile, the profile's menu in the Browser toolbar also offers **Import
-  again from** that browser and profile ("Import again from Google Chrome ·
-  Person 1"), which repeats it in one press and says what arrived in the
-  page's notice row. That press is the person's pick like the dialog's
-  Import, in a local window, and the host journals it the same way; nothing
-  repeats an import by itself. An import of one website is not repeated this
-  way, because the site it named is kept nowhere: the dialog opens on the same
-  browser and profile and, from a page, on that page's host. What is
-  remembered is a browser's id and name, a profile's id and name and one flag,
-  in the app's own storage on this Mac: no cookie, name, site, or value. A
-  browser or profile that is gone when it is asked for again is forgotten, and
-  a source that needs Full Disk Access opens the dialog, which explains it.
-  Rationale: a sign-in that expired in Octant is usually still fresh in the
-  browser it came from, and choosing the same browser and profile again each
-  time was the whole cost of bringing it back (maintainer request, 2026-12-20).
+  browser and browser profile it last imported from and whether that import took
+  the whole of it. The dialog opens on that browser and profile while they are
+  still on this Mac. Where the last import took a whole browser profile, the
+  profile's menu in the Browser toolbar also offers **Import again from** that
+  browser and profile ("Import again from Google Chrome · Person 1"), which
+  repeats it in one press and says what arrived in the page. That press is the
+  person's pick like the dialog's Import, in a local window, and the host
+  journals it the same way; nothing repeats an import by itself. An import of
+  one website is not repeated this way, because the site it named is kept
+  nowhere: the dialog opens on the same browser and profile and, from a page, on
+  that page's host. What is remembered is a browser's id and name, a profile's
+  id and name and one flag, in the app's own storage on this Mac: no cookie,
+  name, site, or value. A browser or profile that is gone when it is asked for
+  again is forgotten, and a source that needs Full Disk Access opens the dialog,
+  which explains it. Rationale: a sign-in that expired in Octant is usually
+  still fresh in the browser it came from, and choosing the same browser and
+  profile again each time was the whole cost of bringing it back (maintainer
+  request, 2026-12-20).
 - **Which browsers.** Safari, Chromium-family browsers (Chrome, Chromium, Brave,
   Edge, Vivaldi, Arc, Opera, Dia), and Firefox-family browsers (Firefox, Zen,
   LibreWolf) on macOS (maintainer request, 2026-12-09).
@@ -469,10 +470,10 @@ thread made.
   profile (Project, Personal or named account). A capture of a Private page names none.
 
 The agent's activity on a profile page is visible: while the agent drives one,
-the line under the Browser's toolbar ("The agent is using this page with the
-Personal profile"), or among several pages the tooltip and spoken name of that
-page's tab, and the floating page preview all show the profile's name. The toolbar's profile
-icon shows the page's profile at all times. The person can take the page
+the Browser names the profile ("The agent is using this page with the Personal
+profile"), or among several pages the tooltip and spoken name of that page's tab
+does, and so does the floating page preview. The toolbar shows the page's
+profile at all times. The person can take the page
 from the agent with **Take over**
 ([Person and agent together](browser-agent-tool.md#person-and-agent-together));
 a person-paired device can too (maintainer decision, 2026-11-12; built under
@@ -755,9 +756,11 @@ credential values. Built, with one part remaining:
   nothing. Restoring waits for the host's providers to finish warming,
   because a routine's eligibility reads what its provider supports; a
   provider that is not available then lapses the grant.
-- A restored persistent grant also requests a lease on the background native
-  owner when background native ownership is enabled, so restored grants keep
-  running without a local window holding the Project open.
+- A restored persistent grant that the person reviewed for background ownership
+  also takes a lease on the background native owner when that owner is ready, so
+  it keeps running without a local window holding the Project open. A grant
+  reviewed for a window only is never widened to it, and when the owner is off
+  or not ready the restored grant needs a window.
 
 Credential fill/submit, sign-in, page scripts, uploads and download saves retain
 their separate gates. A delegated session permission authorizes none of them. A named routine may
@@ -866,15 +869,15 @@ Electron alone does not show an extension's toolbar popup or implement most of
 work without it, and takes no extension-support package:
 
 - Choosing an extension in the extensions button's list opens its
-  `action.default_popup` page, or its options page, in a small Octant popover
-  anchored to the button, loaded in the page's profile. The popover is a
-  sandboxed native view in that profile's session: it cannot open windows, is
-  refused every permission, and cannot navigate away from its extension. At most
-  one is open per window; clicking another, pressing Escape, clicking outside
-  it, focus leaving it, its window moving or resizing, a dialog, sheet, palette
-  or menu opening in the window, or the window or its renderer going away
-  closes it. Only an extension the profile's session has loaded can
-  be shown, so a disabled or removed one has no page to open.
+  `action.default_popup` page, or its options page, in an Octant popover, loaded
+  in the page's profile. The popover is a sandboxed native view in that
+  profile's session: it cannot open windows, is refused every permission, and
+  cannot navigate away from its extension. At most one is open per window;
+  clicking another, pressing Escape, clicking outside it, focus leaving it, its
+  window moving or resizing, a dialog, sheet, palette or menu opening in the
+  window, or the window or its renderer going away closes it. Only an extension
+  the profile's session has loaded can be shown, so a disabled or removed one
+  has no page to open.
 - An extension without a popup page is listed and can be chosen. If its manifest
   has an `action`, the click fires `chrome.action.onClicked` in its background
   worker with the active page of the profile in that window as the tab; the
@@ -914,13 +917,13 @@ work without it, and takes no extension-support package:
 
 ### Showing it
 
-- The Browser toolbar shows an extensions button (a box icon between the address field and the profile icon) when at
-  least one extension is enabled in the page's profile. It lists them, opens an
-  extension's options page, and has "Manage extensions…", which opens Settings.
-- When the agent drives a page whose profile has extensions enabled, the
-  button carries a count badge, and the site approval card says so ("2
-  extensions are on in this profile and can read what the agent reads"),
-  because they can read and change what the agent sees.
+- The Browser toolbar shows an extensions button when at least one extension is
+  enabled in the page's profile. It lists them, opens an extension's options
+  page, and has "Manage extensions…", which opens Settings.
+- When the agent drives a page whose profile has extensions enabled, the button
+  says how many, and the site approval card says so ("2 extensions are on in
+  this profile and can read what the agent reads"), because they can read and
+  change what the agent sees.
 - Settings has a Browser extensions list on its Browser page, beside Browser
   profiles: each extension with its version, where it is enabled, Enable per
   profile, and Remove.
@@ -1033,7 +1036,7 @@ outside Chromium; none adds an Octant limit.
 | Reason                      | When                                                                                                                                                        |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `profile-not-local`         | An unproved or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
-| `profile-needs-a-person`    | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                              |
+| `profile-needs-a-person`    | A routine, a subagent, or a terminal Browser grant tries to use a profile page without a current [delegated session permission](#delegated-sessions)        |
 | `profile-unavailable`       | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                       |
 | `source-not-found`          | A cookie import names a browser or profile that is not on this Mac                                                                                          |
 | `invalid`                   | A cookie import's site names no web host                                                                                                                    |
@@ -1080,37 +1083,37 @@ remain explicit, including startup and cleanup errors together. This reuses the
 desktop's existing quit deadline rather than adding a separate watchdog.
 
 A Browser page's favicon is the one image the desktop host fetches for the
-person's tab strip. On the page's `page-favicon-updated` the host takes the first
-http(s) icon address and fetches it once, through the page's own session (so it
-follows the profile and network rules the page already has, without the page's
-cookies), only from a site the context admits for the page itself. A redirect is
-refused, not followed: only the declared address is checked against the admitted
-sites, and an admitted site must not be able to send the host on to an address
-the page is kept from, such as one on this computer or its network. One fetch
-runs per tab; a newer declaration ends the older fetch, and a page that rewrites
-its icon address in a loop starts at most one fetch a second. The fetch has
-a 5 second timeout and a 64 KB cap, accepts only PNG, ICO, JPEG, GIF, WebP and SVG
-by sniffing the bytes (the declared type and the address are not trusted), and
-keeps the result as a `data:` URL in memory for the tab, refetched only when the
-icon address changes. Any failure leaves no icon, which the renderer draws as
-the globe. The icon is never written to disk, its address is never logged, and
-it rides only the person's own reads: the preview read (the `faviconDataUrl`
-of the Browser observation, at most 90,000 characters, validated by the server
-before it is kept) and, for every tab of a context rather than only the front
-one, the desktop's own tab-icons IPC. The strip's read is narrower than the
+person's tab strip. On the page's `page-favicon-updated` the host takes the
+first http(s) icon address and fetches it once, through the page's own session
+(so it follows the profile and network rules the page already has, without the
+page's cookies), only from a site the context admits for the page itself. A
+redirect is refused, not followed: only the declared address is checked against
+the admitted sites, and an admitted site must not be able to send the host on to
+an address the page is kept from, such as one on this computer or its network.
+One fetch runs per tab; a newer declaration ends the older fetch, and a page
+that rewrites its icon address in a loop starts at most one fetch a second. The
+fetch has a 5 second timeout and a 64 KB cap, accepts only PNG, ICO, JPEG, GIF,
+WebP and SVG by sniffing the bytes (the declared type and the address are not
+trusted), and keeps the result as a `data:` URL in memory for the tab, refetched
+only when the icon address changes. Any failure leaves no icon. The icon is
+never written to disk, its address is never logged, and it rides only the
+person's own reads: the preview read (the `faviconDataUrl` of the Browser
+observation, at most 90,000 characters, validated by the server before it is
+kept) and, for every tab of a context rather than only the front one, the
+desktop's own tab-icons IPC. The strip's read is narrower than the
 observation's: the preload and the in-memory Recent list keep only the raster
 types (PNG, ICO, JPEG, GIF, WebP) under the same 90,000-character bound — a
 page's SVG markup never becomes a tab-strip or Recent image. That read is
-person-only in the same way as the preview picture — the window and thread
-must own the context, a context an agent owns answers nobody, and no owner of
-agent kind ever reads any context's images — and it answers as a delta against
-the icon revisions the window already holds, so an unchanged icon never crosses
-the bridge twice and a tab the read no longer lists is forgotten. It is a
-memory read only: it never wakes a hibernated context, never fetches an icon
-to answer, and a row it returns for a sleeping tab carries the retained icon
-marked `sleeping` so the strip draws it dimmed. Today that mark has no reader:
-only execution-owned contexts hibernate, and they have no window to own them,
-so the read refuses them before the sleeping rows are reached — the flag is
+person-only in the same way as the preview picture — the window and thread must
+own the context, a context an agent owns answers nobody, and no owner of agent
+kind ever reads any context's images — and it answers as a delta against the
+icon revisions the window already holds, so an unchanged icon never crosses the
+bridge twice and a tab the read no longer lists is forgotten. It is a memory
+read only: it never wakes a hibernated context, never fetches an icon to answer,
+and a row it returns for a sleeping tab carries the retained icon marked
+`sleeping` so the strip can say so. Today that mark has no reader: only
+execution-owned contexts hibernate, and they have no window to own them, so the
+read refuses them before the sleeping rows are reached — the flag is
 contract-ready for an authorized person presentation of an agent's context
 rather than evidence such a read exists. A top-level navigation, including one
 inside the same site, clears the old icon until the new document declares its
@@ -1248,8 +1251,9 @@ own. None of it is ever part of an agent's tool result.
   update (maintainer request, 2026-11-12). It keeps its reviewed expiry and
   its host/recipient/model/authority/profile/HTTPS binding, and is restored
   only when a clean host close journaled it as still live; a terminal's
-  permission ends with the host. Not built yet: a restored grant takes no
-  lease on the background native owner. It is
+  permission ends with the host. A restored grant reviewed for background
+  ownership takes a lease on the background native owner when that owner is
+  ready. It is
   revalidated before effects and observations; it owns its context and receives
   no parent authority or transfer permission. See [delegated sessions](#delegated-sessions).
   An unproved or restricted device sees only that a signed-in page exists.

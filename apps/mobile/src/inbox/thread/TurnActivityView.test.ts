@@ -637,6 +637,24 @@ it("neither counts nor marks as failed a call the person stopped or a turn left 
   expect(host.textContent).not.toMatch(/failed|cancelled/i);
 });
 
+it("says a denied call was denied, with the reason, and counts no failure", async () => {
+  renderActivity(
+    {
+      ...settled,
+      calls: [
+        { name: "Bash", status: "denied", summary: "Ask Sam first.", argument: "rm -rf build" },
+      ],
+    },
+    false,
+  );
+  const fold = seen("mobile-tool-activity-toggle");
+  expect(fold?.getAttribute("aria-label")).toBe("1 tool call");
+  await act(async () => fold?.click());
+  expect(host.textContent).toContain("Denied");
+  expect(host.textContent).toContain("Ask Sam first.");
+  expect(host.textContent).not.toMatch(/failed/i);
+});
+
 it("says how long a finished turn worked, before its calls or alone when it made none", () => {
   renderActivity(settled, false, "Worked for 1m 5s");
   expect(seen("mobile-tool-activity-toggle")?.textContent).toBe("Worked for 1m 5s · 2 tool calls");

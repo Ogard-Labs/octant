@@ -1,12 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
 import {
   decideMobileBrowserApproval,
   listMobileBrowserApprovals,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
@@ -16,13 +16,13 @@ import {
   type ConfirmedSendResult,
 } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { mobileTypography } from "../theme/tokens";
 import {
   browserApprovalNote,
   browserApprovalView,
   type BrowserApprovalAnswer,
 } from "./browserApprovalPresentation";
-import { AskCard, AskCardHead, AskWell } from "./AskCard";
+import { AskAnswers, AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { t, tShared } from "../language/translate";
 
@@ -107,6 +107,8 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
   );
 }
 
+const denies = (answer: BrowserApprovalAnswer) => answer.decision.decision === "denied";
+
 function BrowserApprovalItem(props: {
   readonly transport: MobileRemoteTransport;
   readonly pending: NonNullable<Awaited<ReturnType<typeof listMobileBrowserApprovals>>>[number];
@@ -168,6 +170,17 @@ function BrowserApprovalItem(props: {
     }
   };
 
+  const answerButton = (answer: BrowserApprovalAnswer) => (
+    <ToolButton
+      ask={answer.id === "once"}
+      busy={busy}
+      key={answer.id}
+      label={answer.label}
+      onPress={() => void decide(answer)}
+      quiet={denies(answer)}
+      testID={`mobile-browser-approval-${answer.id}`}
+    />
+  );
   return (
     <AskSlot requestId={String(pending.approvalId)}>
       <AskCard testID="mobile-browser-approval">
@@ -221,50 +234,12 @@ function BrowserApprovalItem(props: {
           {tShared(view.detail)}
         </Text>
         {props.watchingOnly === true ? null : (
-          <View
-            style={[
-              styles.answers,
-              view.answers.length === 2 && view.answers.some((answer) => answer.id === "once")
-                ? styles.pair
-                : null,
-            ]}
+          <AskAnswers
             testID="mobile-browser-approval-answers"
+            wayOut={view.answers.filter(denies).map(answerButton)}
           >
-            {view.answers.map((answer) => {
-              const isPrimary = answer.id === "once";
-              const isDeny = answer.decision.decision === "denied";
-              return (
-                <Pressable
-                  accessibilityLabel={answer.label}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy, busy }}
-                  disabled={busy}
-                  key={answer.id}
-                  onPress={() => void decide(answer)}
-                  style={[
-                    styles.button,
-                    isPrimary
-                      ? { backgroundColor: colors.proceedFill }
-                      : isDeny
-                        ? { borderColor: colors.hairlineStrong, borderWidth: 1 }
-                        : { backgroundColor: colors.control },
-                    busy ? styles.busy : null,
-                  ]}
-                  testID={`mobile-browser-approval-${answer.id}`}
-                >
-                  <Text
-                    style={[
-                      mobileTypography.detail,
-                      isPrimary ? styles.primaryLabel : styles.answerLabel,
-                      { color: isPrimary ? colors.proceedLabel : colors.textPrimary },
-                    ]}
-                  >
-                    {answer.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+            {view.answers.filter((answer) => !denies(answer)).map(answerButton)}
+          </AskAnswers>
         )}
         {!props.stale ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
@@ -284,22 +259,3 @@ function BrowserApprovalItem(props: {
     </AskSlot>
   );
 }
-
-const styles = StyleSheet.create({
-  pair: { flexDirection: "row", flexWrap: "wrap" },
-  answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
-  button: {
-    minWidth: 96,
-    flexGrow: 1,
-    maxWidth: "100%",
-    minHeight: 44,
-    borderRadius: radii.sm,
-    paddingVertical: mobileSpacing.sm,
-    paddingHorizontal: mobileSpacing.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryLabel: { fontWeight: "600" },
-  answerLabel: { fontWeight: "500" },
-  busy: { opacity: 0.45 },
-});

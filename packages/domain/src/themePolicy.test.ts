@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AppBackgroundLandscape,
   DEFAULT_THEME_SETTINGS,
   decodeSidebarBackground,
   decodeThemeSettings,
@@ -7,8 +8,7 @@ import {
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import {
-  DEFAULT_CHARACTER_SET,
-  cleanCharacterSet,
+  currentAppBackground,
   enforceSidebarBackgroundAccessibility,
   resolveEffectiveSidebarBackground,
   resolveEffectiveThemeMode,
@@ -252,8 +252,8 @@ describe("resolveEffectiveSidebarBackground", () => {
 describe("application background policy", () => {
   const resolvedDefaults = {
     photoOpacity: 0.42,
-    scope: "welcome",
-    coversSidebar: false,
+    scope: "everywhere",
+    coversSidebar: true,
     backgroundUrl: null,
     backgroundStillUrl: null,
     backgroundLightUrl: null,
@@ -322,64 +322,104 @@ describe("application background policy", () => {
     });
   });
 
-  it("pulses the character field, holds it still under reduced motion, and drops it for increased contrast", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: { ...baseSettings.appBackground, kind: "characters", effect: "dither" },
+  it("draws a saved field of characters as the pixel ground, in the same place", () => {
+    const saved = {
+      ...baseSettings.appBackground,
+      kind: "characters" as const,
+      scope: "everywhere" as const,
+      photoOpacity: 40,
+      characterSet: "01",
+      characterDensity: 80,
+      effect: "ascii" as const,
+      effectCell: 18,
     };
-    expect(resolveAppBackground(settings)).toEqual({
+    expect(resolveAppBackground({ ...baseSettings, appBackground: saved })).toEqual({
       ...resolvedDefaults,
-      kind: "characters",
-      characters: { characterSet: DEFAULT_CHARACTER_SET, density: 50, speed: 50, pattern: "cycle" },
+      kind: "pixels",
+      scene: "ridges",
+      landscape: { kind: "ridges", strength: 1, grey: false },
       backgroundId: null,
       backgroundAnimated: true,
+      scope: "everywhere",
+      coversSidebar: true,
+      photoOpacity: 0.4,
+      effect: { kind: "dither", cell: 4, levels: 8 },
     });
-    expect(resolveAppBackground(settings, true)).toMatchObject({
-      kind: "characters",
-      backgroundAnimated: false,
-    });
-    expect(resolveAppBackground({ ...settings, increasedContrast: true }).kind).toBe("none");
+    // A field that was a texture and not a place still moves, unless Still held it.
+    const drift = { ...saved, scene: "drift" as const };
+    expect(resolveAppBackground({ ...baseSettings, appBackground: drift }).backgroundAnimated).toBe(
+      true,
+    );
+    expect(
+      resolveAppBackground({ ...baseSettings, appBackground: { ...drift, motion: "still" } })
+        .backgroundAnimated,
+    ).toBe(false);
   });
 
-  it("cleans typed characters and refuses what the field cannot draw", () => {
-    expect(cleanCharacterSet(" 0 1 1 0 ")).toEqual({ status: "ok", characterSet: "01" });
-    expect(cleanCharacterSet("·•●")).toEqual({ status: "ok", characterSet: "·•●" });
-    expect(cleanCharacterSet("  ")).toEqual({ status: "refused", reason: "empty" });
-    expect(cleanCharacterSet("a😀")).toEqual({ status: "refused", reason: "unsupported" });
-    expect(cleanCharacterSet("a\u202e")).toEqual({ status: "refused", reason: "unsupported" });
-    expect(cleanCharacterSet("a\u0007")).toEqual({ status: "refused", reason: "unsupported" });
-    const many = Array.from({ length: 65 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join("");
-    expect(cleanCharacterSet(many)).toEqual({ status: "refused", reason: "too-long" });
-  });
-
-  it("gives the character field the default set, density and speed, and carries a person's own", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: { ...baseSettings.appBackground, kind: "characters" },
-    };
-    expect(resolveAppBackground(settings).characters).toEqual({
-      characterSet: DEFAULT_CHARACTER_SET,
-      density: 50,
-      speed: 50,
-      pattern: "cycle",
-    });
-    const own = resolveAppBackground({
-      ...settings,
-      appBackground: {
-        ...settings.appBackground,
-        characterSet: "01",
-        characterDensity: 80,
-        characterSpeed: 0,
-        characterPattern: "rings",
+  it("brings back the pixel ground a person had before they chose characters", () => {
+    const saved = {
+      ...baseSettings.appBackground,
+      kind: "characters" as const,
+      scene: "picture" as const,
+      remembered: {
+        pixels: {
+          backgroundId: photoId as never,
+          print: { effect: "pixelate" as const, effectCell: 6, effectTones: 4 },
+        },
       },
+    };
+    expect(currentAppBackground(saved)).toMatchObject({
+      kind: "pixels",
+      scene: "picture",
+      backgroundId: photoId,
+      effect: "pixelate",
+      effectCell: 6,
+      effectTones: 4,
     });
-    expect(own.characters).toEqual({
-      characterSet: "01",
-      density: 80,
-      speed: 0,
-      pattern: "rings",
+  });
+
+  it("keeps characters that stood still standing still as pixels", () => {
+    const saved = {
+      ...baseSettings.appBackground,
+      kind: "characters" as const,
+      scene: "ridges" as const,
+    };
+    const ground = (characterSpeed: number) => ({
+      ...baseSettings,
+      appBackground: { ...saved, characterSpeed },
     });
-    expect(own.backgroundAnimated).toBe(false);
+    expect(resolveAppBackground(ground(0)).backgroundAnimated).toBe(false);
+    expect(resolveAppBackground(ground(50)).backgroundAnimated).toBe(true);
+  });
+
+  it("dithers a picture that was printed in characters, with cells a dither can use", () => {
+    const saved = {
+      ...baseSettings.appBackground,
+      kind: "photo" as const,
+      backgroundId: photoId as never,
+      effect: "ascii" as const,
+      effectCell: 18,
+      effectTones: 5,
+    };
+    expect(resolveAppBackground({ ...baseSettings, appBackground: saved })).toMatchObject({
+      kind: "photo",
+      backgroundId: photoId,
+      effect: { kind: "dither", cell: 3, levels: 5 },
+    });
+    expect(currentAppBackground({ ...saved, effectCell: 4 })).toMatchObject({
+      effect: "dither",
+      effectCell: 4,
+    });
+  });
+
+  it("leaves every other saved ground as it is", () => {
+    const saved = {
+      ...baseSettings.appBackground,
+      kind: "photo" as const,
+      backgroundId: photoId as never,
+      effect: "pixelate" as const,
+    };
+    expect(currentAppBackground(saved)).toBe(saved);
   });
 
   it("moves the dithered pixel field unless a person chose Still or reduced motion holds it", () => {
@@ -422,11 +462,50 @@ describe("application background policy", () => {
       ...baseSettings,
       appBackground: { ...baseSettings.appBackground, kind: "pixels", ...extra } as never,
     });
-    expect(resolveAppBackground(pixels({ scene: "ridges" }))).toMatchObject({
-      kind: "pixels",
-      scene: "ridges",
-      backgroundId: null,
+    for (const landscape of AppBackgroundLandscape.literals) {
+      expect(resolveAppBackground(pixels({ scene: landscape, motion: "wave" }))).toMatchObject({
+        kind: "pixels",
+        scene: landscape,
+        landscape: { kind: landscape, strength: 1, grey: false },
+        backgroundId: null,
+        backgroundAnimated: true,
+      });
+      // It moves on a start screen, until a person or the system asks for a still one.
+      expect(
+        resolveAppBackground(pixels({ scene: landscape, motion: "still" })).backgroundAnimated,
+      ).toBe(false);
+      expect(resolveAppBackground(pixels({ scene: landscape }), true).backgroundAnimated).toBe(
+        false,
+      );
+    }
+    const quiet = pixels({ scene: "dunes", strength: 45 });
+    expect(resolveAppBackground({ ...quiet, style: "mono" }).landscape).toEqual({
+      kind: "dunes",
+      strength: 0.45,
+      grey: true,
     });
+    // Always dots, in one of three sizes with a pixel of page between them. What was chosen for another ground is
+    // kept in the saved row and takes the nearest size here.
+    for (const [effectCell, cell] of [
+      [2, 3],
+      [3, 4],
+      [4, 6],
+      [5, 6],
+      [14, 6],
+    ] as const) {
+      const printed = { effect: "pixelate", effectCell, effectTones: 4 };
+      expect(resolveAppBackground(pixels({ scene: "fjord", ...printed })).effect).toEqual({
+        kind: "dither",
+        cell,
+        levels: 8,
+      });
+      expect(resolveAppBackground(pixels({ scene: "burst", ...printed })).effect).toEqual({
+        kind: "pixelate",
+        cell: effectCell,
+        levels: 4,
+      });
+    }
+    expect(resolveAppBackground(pixels({ scene: "burst" })).landscape).toBeUndefined();
     expect(resolveAppBackground(pixels({ scene: "picture", backgroundId: photoId }))).toMatchObject(
       { scene: "picture", backgroundId: photoId },
     );
@@ -434,15 +513,9 @@ describe("application background policy", () => {
       scene: "drift",
       backgroundId: null,
     });
-    expect(
-      resolveAppBackground({
-        ...baseSettings,
-        appBackground: { ...baseSettings.appBackground, kind: "characters" },
-      }).scene,
-    ).toBeUndefined();
   });
 
-  it("waves a printed picture only when a person chose Wave, and never under reduced motion", () => {
+  it("keeps a printed picture still, whatever motion was saved with it", () => {
     const printed: ThemeSettings = {
       ...baseSettings,
       appBackground: {
@@ -450,42 +523,20 @@ describe("application background policy", () => {
         kind: "photo",
         backgroundId: photoId as never,
         effect: "dither",
+        motion: "wave",
       },
     };
-    // A print saved before motion existed stays still.
-    expect(resolveAppBackground(printed).backgroundAnimated).toBe(false);
-    const waving = {
-      ...printed,
-      appBackground: { ...printed.appBackground, motion: "wave" as const },
-    };
-    expect(resolveAppBackground(waving).backgroundAnimated).toBe(true);
-    expect(resolveAppBackground(waving, true).backgroundAnimated).toBe(false);
-    // A picture shown as it is has no cells to move.
-    const plain = {
-      ...waving,
-      appBackground: { ...waving.appBackground, effect: "none" as const },
-    };
-    expect(resolveAppBackground(plain).backgroundAnimated).toBe(false);
-    // Characters stay still, and are never printed smaller than a glyph can read.
-    const ascii = {
-      ...waving,
-      appBackground: { ...waving.appBackground, effect: "ascii" as const, effectCell: 3 },
-    };
-    expect(resolveAppBackground(ascii).backgroundAnimated).toBe(false);
-    expect(resolveAppBackground(ascii).effect).toEqual({ kind: "ascii", cell: 14, levels: 8 });
-    // The pixel field has no characters, so it keeps the size its cells were given.
+    expect(resolveAppBackground(printed)).toMatchObject({
+      effect: { kind: "dither" },
+      backgroundAnimated: false,
+    });
+    // A picture printed as the pixel ground is as still as any other.
     expect(
-      resolveAppBackground({ ...ascii, appBackground: { ...ascii.appBackground, kind: "pixels" } })
-        .effect,
-    ).toEqual({ kind: "dither", cell: 3, levels: 8 });
-  });
-
-  it("holds the character field still when a person chose Still", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: { ...baseSettings.appBackground, kind: "characters", motion: "still" },
-    };
-    expect(resolveAppBackground(settings).backgroundAnimated).toBe(false);
+      resolveAppBackground({
+        ...printed,
+        appBackground: { ...printed.appBackground, kind: "pixels", scene: "picture" } as never,
+      }),
+    ).toMatchObject({ kind: "pixels", scene: "picture", backgroundAnimated: false });
   });
 
   it("lets the flowing field drift unless a person chose Still, reduced motion holds it, or increased contrast turns it off", () => {
@@ -511,17 +562,20 @@ describe("application background policy", () => {
     expect(resolveAppBackground({ ...settings, increasedContrast: true }).kind).toBe("none");
   });
 
-  it("hands a gradient its light-theme picture beside the dark one", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: { ...baseSettings.appBackground, kind: "builtin", presetId: "soft-glow" },
-    };
-    expect(resolveAppBackground(settings)).toMatchObject({
-      kind: "builtin",
-      backgroundUrl: "zen-backgrounds/soft-glow.jpg",
-      backgroundLightUrl: "zen-backgrounds/soft-glow-light.jpg",
-    });
-  });
+  it.each(["soft-glow", "signal"] as const)(
+    "hands %s its light-theme picture beside the dark one",
+    (presetId) => {
+      const settings: ThemeSettings = {
+        ...baseSettings,
+        appBackground: { ...baseSettings.appBackground, kind: "builtin", presetId },
+      };
+      expect(resolveAppBackground(settings)).toMatchObject({
+        kind: "builtin",
+        backgroundUrl: `zen-backgrounds/${presetId}.jpg`,
+        backgroundLightUrl: `zen-backgrounds/${presetId}-light.jpg`,
+      });
+    },
+  );
 
   it("shows a photo plain when it was saved without the print", () => {
     const settings: ThemeSettings = {

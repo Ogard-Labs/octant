@@ -15,6 +15,7 @@ import {
   type CloudMachineActInput,
   type CloudMachineActResult,
   type CloudMachineCreateResult,
+  type CloudMachineFindInput,
   type CloudMachineHttpsPort,
   type CloudMachineHttpsRequest,
   type CloudMachineRecipe,
@@ -52,12 +53,19 @@ const DEFAULT_RESUME_TIMEOUT_MS = 60_000;
 const DEFAULT_DESTROY_POLL_TIMEOUT_MS = 10_000;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const TRIAL_FALLBACK_TTL_SECONDS = 7_200;
+const MAX_SEARCH_PAGES = 20;
+const MACHINE_LABEL = "octantCloudMachine";
+const REQUEST_LABEL = "octantRequest";
+/** Boat answers these when an earlier request with the same key may have made the machine. */
+const UNSETTLED_CREATE_CODES: ReadonlySet<string> = new Set([
+  "idempotency_in_progress",
+  "idempotency_key_reused",
+]);
 
 export interface BoatCloudMachineTargetOptions {
   readonly https: CloudMachineHttpsPort;
   readonly now?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
-  readonly idempotencyKey?: () => string;
   readonly readyTimeoutMs?: number;
   readonly resumeTimeoutMs?: number;
   readonly destroyPollTimeoutMs?: number;
@@ -74,9 +82,6 @@ export function createBoatCloudMachineTarget(
 ): CloudMachineTarget {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
-  const idempotencyKey =
-    options.idempotencyKey ??
-    (() => `octant-boat-${now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   const readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
   const resumeTimeoutMs = options.resumeTimeoutMs ?? DEFAULT_RESUME_TIMEOUT_MS;
   const destroyPollTimeoutMs = options.destroyPollTimeoutMs ?? DEFAULT_DESTROY_POLL_TIMEOUT_MS;
@@ -237,11 +242,46 @@ export function createBoatCloudMachineTarget(
     }
   }
 
+  /**
+   * The sandboxes in this account that match a query, checked here again by
+   * the caller: a filter the API ignored must never hand back another machine.
+   */
+  async function listSandboxes(
+    query: ReadonlyArray<readonly [string, string]>,
+    handle: CloudCredentialHandle,
+  ): Promise<ReadonlyArray<Record<string, unknown>>> {
+    const listed: Array<Record<string, unknown>> = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_SEARCH_PAGES; page += 1) {
+      const search = new URLSearchParams([["limit", "50"]]);
+      for (const [name, value] of query) search.append(name, value);
+      if (cursor !== undefined) search.append("cursor", cursor);
+      const answer = await api({ method: "GET", path: `/sandboxes?${search.toString()}`, handle });
+      const sandboxes = answer.body?.sandboxes;
+      if (answer.httpStatus !== 200 || !Array.isArray(sandboxes)) {
+        throw new Error(
+          errorDetail(answer.body) ?? `Boat.dev returned HTTP ${answer.httpStatus} on list.`,
+        );
+      }
+      for (const sandbox of sandboxes.map(asRecord)) {
+        if (sandbox !== undefined && sandbox.state !== "cancelled") listed.push(sandbox);
+      }
+      const pageInfo = asRecord(answer.body?.pageInfo);
+      cursor = stringField(pageInfo?.nextCursor) || undefined;
+      const more = pageInfo?.hasMore ?? cursor !== undefined;
+      if (more !== true) return listed;
+      if (cursor === undefined) break;
+    }
+    // A partial list must never read as "there is no such machine".
+    throw new Error("Boat.dev did not return the whole list of machines.");
+  }
+
   return {
     kind: CLOUD_MACHINE_TARGET_CONTRIBUTION_KIND,
     hosts: BOAT_CLOUD_MACHINE_HOSTS,
 
     create: async ({
+      requestId,
       name,
       recipe,
       credential,
@@ -262,27 +302,35 @@ export function createBoatCloudMachineTarget(
         name: name.slice(0, 120),
         type: validated.size,
         snapshots: true,
-        labels: { octantCloudMachine: "true" },
+        labels: { [MACHINE_LABEL]: "true", [REQUEST_LABEL]: requestId },
+        // Without a named environment Boat attaches the account's default one,
+        // which can carry its secrets, GitHub login and AI sign-ins.
+        ...(recipe.environment === undefined
+          ? { noEnv: true }
+          : { environment: recipe.environment }),
         ...(validated.fromSnapshot === undefined ? {} : { from: validated.fromSnapshot }),
         ...(recipe.setupScript === undefined ? {} : { setupScript: recipe.setupScript }),
       };
 
-      const sendCreate = async (ttlSeconds: number | null) =>
+      // One key per body: Boat refuses a key that returns with another body.
+      const sendCreate = async (ttlSeconds: number | null, key: string) =>
         api({
           method: "POST",
           path: "/sandboxes",
           handle: credential,
-          headers: { "Idempotency-Key": idempotencyKey() },
+          headers: { "Idempotency-Key": key },
           body: { ...payloadBase, ttlSeconds },
         });
 
-      let answer = await sendCreate(null);
+      let answer = await sendCreate(null, requestId);
       if (answer.httpStatus === 400 && errorCode(answer.body) === "trial_auto_stop_required") {
-        answer = await sendCreate(TRIAL_FALLBACK_TTL_SECONDS);
+        answer = await sendCreate(TRIAL_FALLBACK_TTL_SECONDS, `${requestId}-trial`);
       }
 
       if (answer.httpStatus !== 200 && answer.httpStatus !== 202) {
-        const mapped = mapCreateRefusal(answer);
+        const code = errorCode(answer.body);
+        const unsettled = code !== undefined && UNSETTLED_CREATE_CODES.has(code);
+        const mapped = unsettled ? undefined : mapCreateRefusal(answer);
         if (mapped !== undefined) return mapped;
         throw new Error(
           errorDetail(answer.body) ?? `Boat.dev returned HTTP ${answer.httpStatus} on create.`,
@@ -319,6 +367,67 @@ export function createBoatCloudMachineTarget(
           endpoint,
         },
       };
+    },
+
+    find: async ({
+      requestId,
+      name,
+      credential,
+      sshPublicKey,
+    }: CloudMachineFindInput): Promise<CloudMachineActResult> => {
+      const found = (
+        await listSandboxes([["label", `${REQUEST_LABEL}=${requestId}`]], credential)
+      ).filter((sandbox) => asRecord(sandbox.labels)?.[REQUEST_LABEL] === requestId);
+      if (found.length > 1) {
+        return {
+          status: "refused",
+          reason: "wrong-state",
+          detail: "Boat.dev lists more than one machine for this request. Check your Boat account.",
+        };
+      }
+      const sandbox = found[0];
+      if (sandbox === undefined) {
+        // Machines made before requests were labelled can only be told by name.
+        const boatName = name.slice(0, 120);
+        const unlabelled = (
+          await listSandboxes(
+            [
+              ["name", boatName],
+              ["label", `${MACHINE_LABEL}=true`],
+            ],
+            credential,
+          )
+        ).some(
+          (candidate) =>
+            candidate.name === boatName &&
+            asRecord(candidate.labels)?.[MACHINE_LABEL] === "true" &&
+            asRecord(candidate.labels)?.[REQUEST_LABEL] === undefined,
+        );
+        return unlabelled
+          ? {
+              status: "refused",
+              reason: "wrong-state",
+              detail:
+                "Boat.dev lists a machine with this name that Octant cannot tie to this request. Check your Boat account.",
+            }
+          : { status: "missing" };
+      }
+      const providerMachineId = stringField(sandbox.id);
+      if (providerMachineId === undefined) {
+        throw new Error("Boat.dev listed a machine without a sandbox id.");
+      }
+      const state = mapBoatState(stringField(sandbox.state));
+      const machine = { providerMachineId, state };
+      if (state !== "running" || sshPublicKey === undefined || sshPublicKey.trim() === "") {
+        return { status: "accepted", machine };
+      }
+      try {
+        const endpoint = await configureSshKey(providerMachineId, sshPublicKey, credential, now());
+        return { status: "accepted", machine: { ...machine, endpoint } };
+      } catch {
+        // The machine exists and can be destroyed even while SSH is not ready.
+        return { status: "accepted", machine };
+      }
     },
 
     describe: async ({
