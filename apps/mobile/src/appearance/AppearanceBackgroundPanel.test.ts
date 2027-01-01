@@ -84,6 +84,7 @@ vi.mock("./AppearanceContext", () => ({
   }),
 }));
 vi.mock("./customThemeDraft", { spy: true });
+vi.mock("../../design-system/landscape", { spy: true });
 vi.mock("./PairedTheme", () => ({
   ThemeSourceSection: () => createElement("section", { "data-testid": "theme-source" }),
 }));
@@ -135,6 +136,8 @@ vi.mock("../ui/SegmentedControl", () => ({
     ),
 }));
 
+import { landscapeSample } from "../../design-system/landscape";
+import { TextSizesContext, USUAL_TEXT_SIZES } from "../ui/textSizes";
 import { AppearanceBackgroundPanel } from "./AppearanceBackgroundPanel";
 import { customThemeGrounds } from "./customThemeDraft";
 import { ThemeEditorSlot } from "./themeEditor";
@@ -168,6 +171,8 @@ function renderPanel(options: {
   readonly editor?: ContextType<typeof ThemeEditorSlot>;
   readonly sample?: boolean;
   readonly onOpenText?: () => void;
+  /** How much larger than usual the person reads. */
+  readonly textSize?: number;
 }) {
   state.preferences = { ...DEFAULT_APPEARANCE, ...options.preferences };
   const host = document.createElement("div");
@@ -185,12 +190,16 @@ function renderPanel(options: {
           reduceTransparencyOverride: options.reduceTransparency,
           increasedContrastOverride: options.increasedContrast,
           children: createElement(
-            ThemeEditorSlot.Provider,
-            { value: options.editor },
-            createElement(AppearanceBackgroundPanel, {
-              sample: options.sample === true,
-              onOpenText: options.onOpenText,
-            }),
+            TextSizesContext.Provider,
+            { value: { ...USUAL_TEXT_SIZES, interface: options.textSize ?? 1 } },
+            createElement(
+              ThemeEditorSlot.Provider,
+              { value: options.editor },
+              createElement(AppearanceBackgroundPanel, {
+                sample: options.sample === true,
+                onOpenText: options.onOpenText,
+              }),
+            ),
           ),
         }),
       );
@@ -225,6 +234,21 @@ describe("the Appearance page", () => {
     const own = renderPanel({});
     expect(own.find("mobile-appearance-picture-custom")).not.toBeNull();
     expect(own.find("theme-source")).not.toBeNull();
+  });
+
+  it("draws a landscape's tile as wide as large text makes it, so none of it is cut off", () => {
+    const widths = () =>
+      new Set(
+        vi
+          .mocked(landscapeSample)
+          .mock.calls.map(([, { height, width }]) => [width, height].join()),
+      );
+    renderPanel({});
+    expect([...widths()]).toEqual(["84,48"]);
+
+    vi.mocked(landscapeSample).mockClear();
+    renderPanel({ textSize: 2 });
+    expect([...widths()]).toEqual(["144,48"]);
   });
 
   it("remembers every background it offers after a restart", async () => {

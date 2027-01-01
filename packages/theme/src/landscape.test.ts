@@ -284,6 +284,7 @@ describe("Signal", () => {
   it("is whole in a tile and on a phone's page, and never cut off at the top", () => {
     for (const [width, height, cell, wanted] of [
       [84, 48, 2, 0.76],
+      [176, 48, 2, 0.76],
       [240, 150, 3, 0.76],
       [402, 200, 4, 0.8],
       [402, 480, 4, 0.8],
@@ -294,7 +295,6 @@ describe("Signal", () => {
         const picture = printLandscape({
           ...SIGNAL,
           ...filling(height, land),
-          light: 0.62,
           dark,
           cell,
           width,

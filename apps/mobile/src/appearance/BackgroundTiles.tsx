@@ -50,6 +50,7 @@ export function BackgroundTiles(props: {
         photoUri={props.photo?.uri}
         picture={id}
         scheme={scheme}
+        width={width}
       />
     </LookTile>
   );
