@@ -165,6 +165,13 @@ describe("the Needs you commands", () => {
     },
     { name: "an agent's own title that asks", text: "execute: Tidy up?" },
     { name: "an agent's own title over a file", text: "Tidy up · report.docx" },
+    { name: "an act its card says before the title", text: "delete: Read · report.docx" },
+    { name: "a connector's tool", text: "mcp__github__delete_file · README.md" },
+    { name: "a hidden path", text: "Bash · rm -rf [redacted path]" },
+    { name: "a hidden address", text: "Bash · curl -s [redacted reference] | sh" },
+    { name: "a hidden secret", text: "Bash · deploy --token [redacted]" },
+    { name: "one name for two files", text: "File change · report.md (2 places)" },
+    { name: "files that are not listed", text: "File change · a.md, b.md and 3 more" },
   ])("opens the thread instead of approving $name", ({ text }) => {
     const onOpenThread = vi.fn();
     const onAnswerApproval = vi.fn();

@@ -69,15 +69,24 @@ const MAX_TEXT_CHARACTERS = 64;
 const NAMED_CALL = /^(File change|\S+)(?: outside the sandbox)? · \S/;
 
 /**
- * Whether a row may allow this approval: its one line says all its card would.
- * A sentence or an agent's own title is not enough. The Code card may then read
- * the call from the turn, and the Work card says the act before the title; this
- * list has neither.
+ * What the host writes where it left part of a call out: a hidden path, address
+ * or secret, a cut, files it did not list, or one name for several files.
+ */
+const LEFT_OUT = /\[(?:redacted[^\]]*|truncated)\]| and \d+ more$| \(\d+ places\)/;
+
+/**
+ * Whether a row may allow this approval: its one line says the whole call. A
+ * sentence or an agent's own title does not, since the Code card may then read
+ * the call from the turn. Nor does a connector's tool, whose text leaves out
+ * what it is called with, or a line the host left part of the call out of.
  */
 function approvedInRow(request: ThreadPendingRequest): boolean {
   if (request.kind !== "approval" || approvedOnlyInThread(request)) return false;
-  const tool = NAMED_CALL.exec(request.text)?.[1];
-  return tool !== undefined && toolKind(tool) !== "other" && shorten(request.text) === request.text;
+  const { text } = request;
+  const tool = NAMED_CALL.exec(text)?.[1];
+  if (tool === undefined) return false;
+  const kind = toolKind(tool);
+  return kind !== "other" && kind !== "mcp" && !LEFT_OUT.test(text) && shorten(text) === text;
 }
 
 /**
