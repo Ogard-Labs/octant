@@ -1,7 +1,7 @@
 import {
   use,
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -46,7 +46,8 @@ function useContentHeight(
   wanted: boolean,
 ): number | undefined {
   const [height, setHeight] = useState<number>();
-  useEffect(() => {
+  // Before the first picture, so the groups under the list do not jump to it.
+  useLayoutEffect(() => {
     const state = wanted ? list.current?.getState() : undefined;
     if (state === undefined) return;
     const read = () => setHeight(list.current?.getState().contentLength);
@@ -246,7 +247,9 @@ export function ThreadList(props: {
   const leaves = StyleSheet.flatten(props.contentContainerStyle)?.paddingBottom;
   const own = typeof leaves === "number" ? leaves : 0;
   const under = shelved ? 0 : Math.max(own, footRoom(page));
-  const tall = content === undefined ? undefined : edge + content - under;
+  // Held to no height, a list would never place its rows, so it is held once it has.
+  const placed = content !== undefined && (content > 0 || above.length === 0);
+  const tall = placed ? edge + content - under : undefined;
   const last = shelved ? shelves : 0;
   const end = tall === undefined || last === undefined ? undefined : top + tall + last;
   const list = (
@@ -261,14 +264,10 @@ export function ThreadList(props: {
       data={above}
       onLayout={(event) => setTop(event.nativeEvent.layout.y)}
       // Over a landscape the last groups follow the rest, and the picture has
-      // what is left of the page. Without one they stand at its foot.
-      style={
-        !shelved
-          ? undefined
-          : page === undefined || tall === undefined
-            ? { flex: 1 }
-            : { flexBasis: tall, flexGrow: 0, flexShrink: 1 }
-      }
+      // what is left of the page. Without one they stand at its foot. Its
+      // height is a limit and not a `flexBasis`, since a phone lays a view out
+      // from the first one it had: the list began at none, and never came up.
+      style={shelved ? { flex: 1, maxHeight: page && tall } : undefined}
       ListFooterComponent={keys === undefined ? props.footer : undefined}
       ListFooterComponentStyle={footerColumn}
       ListHeaderComponent={

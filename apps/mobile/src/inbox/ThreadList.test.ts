@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement, Fragment, type ReactNode } from "react";
+import { act, createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Dimensions } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
+import { PageFootContext } from "../navigation/pageFoot";
+import { createPlaceListState } from "../navigation/placeListState";
 import { flattenThreadGroups } from "./threadArrangement";
 import type { JoinedThreadFolder } from "@octant/domain/thread-folder-catalog";
 import { ThreadList } from "./ThreadList";
@@ -12,12 +15,31 @@ import type { ThreadSelection } from "./useThreadSelection";
 interface ListProps {
   readonly data: ReadonlyArray<{ readonly key: string }>;
   readonly keyboardShouldPersistTaps?: string;
+  readonly ref?: Ref<unknown>;
   readonly renderItem: (info: { readonly item: unknown }) => ReactNode;
+  readonly style?: object;
+  readonly testID?: string;
 }
-const drawn = vi.hoisted(() => ({ taps: undefined as string | undefined }));
+const drawn = vi.hoisted(() => ({
+  taps: undefined as string | undefined,
+  styles: new Map<string | undefined, object | undefined>(),
+  /** How tall a list's contents are, and whom it tells when that changes. */
+  content: 0,
+  told: new Set<() => void>(),
+}));
 vi.mock("@legendapp/list/react-native", () => ({
   LegendList: (props: ListProps) => {
     drawn.taps = props.keyboardShouldPersistTaps;
+    drawn.styles.set(props.testID, props.style);
+    useImperativeHandle(props.ref, () => ({
+      getState: () => ({
+        contentLength: drawn.content,
+        listen: (_part: string, tell: () => void) => {
+          drawn.told.add(tell);
+          return () => drawn.told.delete(tell);
+        },
+      }),
+    }));
     return props.data.map((item) =>
       createElement(Fragment, { key: item.key }, props.renderItem({ item })),
     );
@@ -53,6 +75,7 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
@@ -112,6 +135,48 @@ it("leaves the count to Settle all only where that settles the whole group", () 
 it("lets a tap through while a search field's keyboard is up", () => {
   draw([row("a")]);
   expect(drawn.taps).toBe("handled");
+});
+
+it("lets the list fill the page over the last groups, no taller than what it holds", () => {
+  vi.spyOn(Dimensions, "get").mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+  const host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const group = (id: string) => ({
+    id,
+    label: id,
+    rows: [row(id)],
+    folded: false,
+    foldable: true,
+  });
+  drawn.content = 0;
+  const list = createElement(ThreadList, {
+    items: flattenThreadGroups([group("idle"), group("working")]),
+    selection: { active: false, keys: undefined } as unknown as ThreadSelection,
+    shelves: createPlaceListState().shelves,
+    namesComputer: true,
+    onOpen: () => undefined,
+    testID: "threads",
+  });
+  act(() =>
+    root?.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(PageFootContext, { value: { tabs: true, covered: 34 } }, list),
+      ),
+    ),
+  );
+  // Nothing here lays a page out. A phone does, and reads a `flexBasis` once: a
+  // list whose first was none stayed at no height. Nor is a list that has not
+  // placed its rows held to none, where it never would.
+  expect(drawn.styles.get("threads")).toEqual({ flex: 1 });
+  for (const height of [300, 420]) {
+    drawn.content = height;
+    act(() => drawn.told.forEach((tell) => tell()));
+    expect(drawn.styles.get("threads")).toEqual({ flex: 1, maxHeight: height });
+  }
+  expect(drawn.styles.get("mobile-threads-shelves")).toMatchObject({ flexGrow: 0 });
 });
 
 it("says what waits inside a folded folder, and opens the folder's own sheet from its heading", () => {
