@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
+import { THREAD_RETENTION_EVENT_NAMES } from "@octant/contracts/thread-retention";
 import { readHostStartProgressToken } from "@octant/host-runtime";
 import { randomUUID } from "node:crypto";
 import { Effect, Result } from "effect";
@@ -19,7 +20,12 @@ import { BrowserPageSessions } from "../browser/browserPageSessions";
 import { PersonMemoryStore } from "../personMemory/personMemoryStore";
 import { EventRegistry } from "./eventRegistry";
 import { Journal } from "./journal";
+import { rebuildAll } from "./recovery";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
+import {
+  THREAD_RETENTION_AGGREGATE,
+  THREAD_RETENTION_AGGREGATE_ID,
+} from "./threadRetentionProjection";
 import { OCTANT_LOCAL_ACTOR_ID, ShellService } from "../shellService";
 import { applyMigrations, MIGRATIONS, type Migration } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
@@ -581,6 +587,99 @@ describe("PersistenceLive", () => {
       state: "current",
       integrity: "ok",
     });
+  });
+
+  it("erases at the first startup the to-dos an earlier purge left, which a rebuild could not replay", async () => {
+    const directory = temporaryDirectory();
+    const store = join(directory, "octant.sqlite3");
+    const purged = "00000000-0000-4000-8000-000000000921";
+    const open = () => {
+      const connection = openSqlite(store);
+      applyMigrations(connection, MIGRATIONS, () => now);
+      const { events, projections } = createPhase1RuntimeRegistries();
+      const journal = new Journal({ connection, registry: events, projections, clock: () => now });
+      return { connection, journal, projections, clock: () => now };
+    };
+    const seeded = open();
+    seeded.journal.append({
+      aggregate: {
+        aggregateType: THREAD_RETENTION_AGGREGATE,
+        aggregateId: THREAD_RETENTION_AGGREGATE_ID,
+      },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: "00000000-0000-4000-8000-000000000922",
+          eventName: THREAD_RETENTION_EVENT_NAMES.threadPurged,
+          eventVersion: 1,
+          correlationId: "00000000-0000-4000-8000-000000000923",
+          actor: { kind: "system", actorId: "00000000-0000-4000-8000-000000000902" },
+          occurredAt: now,
+          payload: { kind: "thread-purged", mode: "chat", threadId: purged, purgedAt: now },
+        },
+      ],
+    });
+    seeded.connection
+      .prepare(
+        `INSERT INTO event_journal (
+          event_id, stream, aggregate_id, aggregate_version,
+          event_name, event_version, correlation_id, actor_kind, actor_id,
+          occurred_at, payload_json
+        ) VALUES (?, 'thread-work-list', ?, 1, 'thread.work-updated@1', 1, ?, 'system', ?, ?, ?)`,
+      )
+      .run(
+        "00000000-0000-4000-8000-000000000924",
+        purged,
+        "00000000-0000-4000-8000-000000000923",
+        "00000000-0000-4000-8000-000000000902",
+        now,
+        JSON.stringify({
+          kind: "work-updated",
+          workItem: {
+            id: "00000000-0000-4000-8000-000000000925",
+            threadId: purged,
+            title: "Private to-do",
+            status: "pending",
+            position: 0,
+            origin: "user",
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+          },
+        }),
+      );
+    expect(() => rebuildAll(seeded)).toThrow();
+    // A store in use has applied them already, before the purge.
+    for (const { name } of seeded.projections.all())
+      seeded.connection
+        .prepare(
+          `INSERT INTO projection_checkpoints (projection_name, last_sequence, updated_at)
+           VALUES (?, 2, ?)
+           ON CONFLICT (projection_name) DO UPDATE SET last_sequence = excluded.last_sequence`,
+        )
+        .run(name, now);
+    seeded.connection.close();
+
+    const status = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          return (yield* Persistence).status();
+        }).pipe(
+          Effect.provide(makePersistenceLive({ dataDirectory: directory, clock: () => now })),
+        ),
+      ),
+    );
+    expect(status).toMatchObject({ journalHead: 1, state: "current", integrity: "ok" });
+
+    const swept = open();
+    expect(swept.connection.prepare(`SELECT stream FROM event_journal`).all()).toEqual([
+      { stream: THREAD_RETENTION_AGGREGATE },
+    ]);
+    expect(() => rebuildAll(swept)).not.toThrow();
+    expect(swept.connection.prepare(`SELECT thread_id FROM thread_purge_tombstone`).all()).toEqual([
+      { thread_id: purged },
+    ]);
+    swept.connection.close();
   });
 
   it("boots from exact legacy shell settings without rewriting persisted v1 data", async () => {

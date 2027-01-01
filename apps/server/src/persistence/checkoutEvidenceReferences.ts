@@ -65,12 +65,12 @@ export function collectEvidenceOfThread(
  * Deletes those of the given texts that no event in the journal names any more
  * and that were sent for no other thread: one sent a moment ago is named only
  * once its turn starts. A text another thread also uses stays until that thread
- * is purged too.
+ * is purged too. Returns how many it deleted.
  */
 export function deleteEvidenceNoThreadUses(
   connection: SqliteConnection,
   candidates: ReadonlySet<string>,
-): void {
+): number {
   const unnamed = new Set(candidates);
   const page = connection.prepare(
     `SELECT global_sequence, payload_json FROM event_journal
@@ -96,5 +96,7 @@ export function deleteEvidenceNoThreadUses(
        WHERE sent.content_id = checkout_evidence_content_store.content_id
      )`,
   );
-  for (const id of unnamed) remove.run(id);
+  let removed = 0;
+  for (const id of unnamed) removed += remove.run(id).changes;
+  return removed;
 }

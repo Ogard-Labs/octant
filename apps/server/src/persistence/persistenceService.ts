@@ -87,6 +87,7 @@ import {
   readJournalWatermark,
   recordJournalWatermark,
 } from "./journalWatermark";
+import { sweepPurgeLeftovers } from "./purgeLeftoverSweep";
 import { sweepUnrecordedSessionData } from "./unrecordedSessionSweep";
 import { releaseInheritedGitRequirement } from "./inheritedGitRequirement";
 import {
@@ -767,6 +768,17 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     ) {
       console.warn(
         `Octant removed ${sessionSweep.resumeIdentitiesRemoved} Claude resume identit(ies) and ${sessionSweep.transcriptsRemoved} Octant Harness transcript(s) that no thread or child run records.`,
+      );
+    }
+    // Before the restart reconciliation, which would add to a purged thread's
+    // runtime work.
+    const leftoverSweep = sweepPurgeLeftovers(connection);
+    if (
+      leftoverSweep.status === "swept" &&
+      leftoverSweep.recordsRemoved + leftoverSweep.textsRemoved > 0
+    ) {
+      console.warn(
+        `Octant removed ${leftoverSweep.recordsRemoved} record(s) and ${leftoverSweep.textsRemoved} Code text(s) that earlier thread purges left behind.`,
       );
     }
     const checkoutTurnsCutOffByRestart = reconcileCheckoutThreadRestart({

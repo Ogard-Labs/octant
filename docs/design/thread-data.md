@@ -255,10 +255,16 @@
   for, because no record names a typed answer, or a message that was reworded
   or refused before its turn. A purge therefore erases the text that only the
   purged thread uses, and keeps text another thread still uses until that
-  thread is purged too. Not built: erasing what a purge left before this rule,
-  which is such a thread's Code text and its comments, notes, goal, plan,
-  to-dos and requests, and an answer, or a message reworded or refused before
-  its turn, sent before it, which nothing ties to its thread. Usage records are de-linked,
+  thread is purged too. Purges made before this rule left more behind, so the
+  first startup after the upgrade erases it once, before anything else runs
+  (maintainer decision, 2027-01-01): the comments, notes, runtime work, goals,
+  plans, to-dos and requests that name only purged threads, and the Code text
+  those records or the thread's kept context ledger name, when no other thread
+  uses it. A thread whose own records are still here is left alone, and so is
+  any record or text in doubt. It asks nobody, because it finishes purges that
+  were already confirmed. Not built: erasing the older Code text
+  that no such record names, which is most of it. Nothing ties it to its
+  thread, and nothing in Octant can open it. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the
   thread's identity leaves them (`subject_id` becomes NULL, modelled as a
   `deLinked` usage subject), and replay never re-links a purged thread.
