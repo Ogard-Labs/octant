@@ -232,6 +232,22 @@ describe("code file listing client", () => {
     expect(isRefusedCodeFileWatch(missing)).toBe(true);
     expect((missing as CodeFileListingClientFailure).status).toBe(503);
 
+    // The same status, from a host that has not looked at the checkout yet: it
+    // can open the watch a moment later.
+    const waiting = await client((async () =>
+      Response.json(
+        { category: "waiting", message: "Checkout is unavailable." },
+        { status: 503 },
+      )) as unknown as typeof globalThis.fetch)
+      .watch({ threadId, checkoutId }, controller.signal)
+      .next()
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    expect(waiting).toBeInstanceOf(CodeFileListingClientFailure);
+    expect(isRefusedCodeFileWatch(waiting)).toBe(false);
+
     // A stream that opened and ended is an ordinary drop, unchanged.
     const stream = client((async () => dropped) as unknown as typeof globalThis.fetch).watch(
       { threadId, checkoutId },
