@@ -30,7 +30,6 @@ export function ProductFeedbackEvidence(props: {
       <p>
         Captured{" "}
         <time dateTime={props.capturedAt}>{absoluteTimeFormatter.format(props.capturedAt)}</time>.
-        This is a static capture.
       </p>
       {props.cropDataUrl === undefined ? (
         <p>No image is stored with this capture.</p>

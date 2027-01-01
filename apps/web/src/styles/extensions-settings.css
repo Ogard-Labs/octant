@@ -3,20 +3,6 @@
    what remains here is the group body layout, the in-card detail blocks,
    and the pre-install review panel the system has no vocabulary for. */
 
-.extensions-settings__description {
-  margin: 0 0 var(--oct-space-5);
-  max-width: 60ch;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
-  line-height: 1.45;
-}
-
-.extensions-settings__body .extensions-settings__description,
-.extensions-settings__preview .extensions-settings__description {
-  margin: 0;
-  max-width: none;
-}
-
 .extensions-settings__section {
   display: grid;
   gap: 0;

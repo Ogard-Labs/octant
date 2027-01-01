@@ -156,7 +156,7 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
         footer={
           props.screenshotPrivacy.available && applied && mode !== "hide-in-recents"
             ? privacyDecision === undefined
-              ? MOBILE_COPY.screenshotPrivacyHint
+              ? undefined
               : tShared(privacyDecision.summary)
             : undefined
         }

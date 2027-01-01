@@ -135,7 +135,6 @@ describe("AppBackgroundSettings", () => {
     const fold = screen.getByText("More backgrounds").closest("details");
     const summary = fold?.querySelector("summary");
     expect(fold).not.toHaveAttribute("open");
-    expect(summary).toHaveTextContent("Rays, streaks, flowing color and pictures");
 
     await openFold(user, "More backgrounds");
     const drawn = within(screen.getByRole("radiogroup", { name: "Drawn backgrounds" }));

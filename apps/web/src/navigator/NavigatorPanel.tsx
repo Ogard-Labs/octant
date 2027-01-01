@@ -482,7 +482,6 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         <div className="navigator-panel__setup">
           <p role="status">
             <strong>Choose a model for Navigator</strong>
-            <span>It follows your threads and tells you what is running, waiting or stuck.</span>
           </p>
           {canChooseHere ? (
             <ComposerModelPicker

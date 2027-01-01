@@ -817,7 +817,8 @@ A drawn background showing another scene drops the dead photo quietly, since it
 draws no photo. Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
 sentence only when its label and control do not already say it, and never one
 that restates them. **Details** (`more`) is for a whole further fact with a
-consequence, never for one clause that belongs in the sentence or nowhere. It is
+consequence, never for one clause that belongs in the sentence or nowhere; when
+a row has no sentence, the details mark sits beside its label. It is
 named "More about" the row for assistive technology. A default is named beside a
 value control (`defaultValue`, `atDefault`) rather than in the sentence ([Design
 system: Settings page](../../DESIGN.md)). A safety condition, an assurance or a

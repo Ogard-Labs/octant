@@ -197,9 +197,7 @@ export function StudioAssetsPanel({
           )}
         </div>
         {components.length === 0 ? (
-          <p className="design-studio__panel-note">
-            Make a layer a component to place copies of it that change together.
-          </p>
+          <p className="design-studio__panel-note">No components yet.</p>
         ) : (
           <div className="design-studio__rows">
             {components.map((component) => (
@@ -459,9 +457,7 @@ export function StudioPrototypePanel({
     <div className="design-studio__side-content" data-testid="design-studio-prototype">
       <section className="design-studio__section">
         {selectedLayerId === undefined ? (
-          <p className="design-studio__panel-note">
-            Select a layer, then choose the frame a click on it opens in Play.
-          </p>
+          <p className="design-studio__panel-note">Select a layer to link it.</p>
         ) : block.runsScript === true ? (
           <p className="design-studio__panel-note">
             A running design links frames in its own script; ask the agent to wire it.

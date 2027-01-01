@@ -935,9 +935,6 @@ describe("ProjectOverview", () => {
     const openModels = async () => {
       openTab("Settings");
       const models = screen.getByRole("button", { name: "Manage Models" });
-      expect(models).toHaveAccessibleDescription(
-        "Models and review flows this Project's coordinators and agents use",
-      );
       await user.click(models);
       return screen.getByRole("combobox", { name: "Review flows for this Project" });
     };

@@ -155,7 +155,6 @@ import {
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
 import {
-  CANVAS_REFINE_DESCRIPTION_ID,
   CANVAS_REFINE_TITLE_ID,
   CanvasVersionHistoryPanel,
   ReviseCanvasDraft,
@@ -4628,7 +4627,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <OctantDialogPresence>
         {dialog === "refine" ? (
           <OctantDialog
-            describedBy={CANVAS_REFINE_DESCRIPTION_ID}
             label="Refine artifact"
             labelledBy={CANVAS_REFINE_TITLE_ID}
             onClose={() => setDialog(undefined)}
@@ -4849,11 +4847,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             className="canvas-workspace-tab__share-dialog"
             label="Share artifact"
             labelledBy="canvas-share-title"
-            // The panel's sentence describes the dialog only while the panel
-            // stands.
-            {...(snapshotOverview !== undefined && selectedVersionId !== undefined
-              ? { describedBy: "canvas-share-description" }
-              : {})}
             onClose={() => setDialog(undefined)}
             open
           >

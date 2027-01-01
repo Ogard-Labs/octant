@@ -459,7 +459,6 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                         ),
                       }
                     : {
-                        detail: "Issues created in this Linear workspace are listed here.",
                         icon: <LinearIssue size={24} />,
                         title: "No issues in this workspace",
                       })}

@@ -104,7 +104,6 @@ export function FoundComputers({
   return (
     <>
       <SettingRow
-        description="Lists your online computers on Tailscale that run Octant."
         label="Find computers on Tailscale"
         more={
           <>

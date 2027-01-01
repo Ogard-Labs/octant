@@ -86,12 +86,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
             ))}
             {project && remotes.length > 0 ? (
               <>
-                <SettingRow
-                  settingId="placement-project"
-                  scope="app"
-                  label="Link a Project"
-                  description="Pick one here, then match it to a Project on each other computer."
-                >
+                <SettingRow settingId="placement-project" scope="app" label="Link a Project">
                   <OctantSelectField
                     aria-label="Project on this computer"
                     value={project.id}

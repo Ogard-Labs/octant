@@ -12,6 +12,7 @@ import { OfficeEditorScope } from "../preview/OfficeEditor";
 import { DocumentQuoteScope } from "../preview/DocumentQuote";
 import { PreviewShell } from "../preview/PreviewShell";
 import { usePreviewController } from "../preview/usePreviewController";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { noticeTouches, useCodeFileChangeWatch } from "../checkout/useCodeFileChangeWatch";
 import type { LocalDocument } from "../shell/writtenDocuments";
@@ -169,11 +170,7 @@ function LocalDocumentView(props: ViewProps) {
     return unavailable("document", "This thread can't show the document.");
   }
   if (props.writtenDocumentPath === undefined) {
-    return unavailable(
-      "document",
-      "A document the agent writes in this thread shows here.",
-      "No document yet",
-    );
+    return <OctantEmpty layout="line" title="No document yet" />;
   }
   return (
     <DockDocumentTool

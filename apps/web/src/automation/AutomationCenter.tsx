@@ -495,13 +495,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     {
                       value: "describe",
                       label: "Describe with Octant",
-                      description: "Say what to do and when, in your own words.",
                       icon: <Sparkles aria-hidden="true" size={16} />,
                     },
                     {
                       value: "manual",
                       label: "Create manually",
-                      description: "Set the trigger, task and approval yourself.",
                       icon: <Pencil aria-hidden="true" size={16} />,
                     },
                   ]}
@@ -609,7 +607,6 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       // dialog empty.
                       {
                         label: "Write your own",
-                        detail: "Say what to do and when, in your own words",
                         onSelect: () => setDescribeRequest(""),
                       },
                     ]}

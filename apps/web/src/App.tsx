@@ -13848,7 +13848,6 @@ function LaunchedShell(
                       <Suspense fallback={null}>
                         <NewThreadProjectList
                           coordinator={newThreadProjectList.coordinator}
-                          closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
                           currentProjectId={currentProjectId}
                           offersNoProject={
                             !newThreadProjectList.coordinator &&

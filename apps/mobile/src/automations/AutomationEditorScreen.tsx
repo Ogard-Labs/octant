@@ -325,7 +325,7 @@ function AutomationForm(props: {
       {initial === undefined ? (
         <>
           <ListSection
-            footer={readAs ?? AUTOMATIONS_COPY.describeNote}
+            footer={readAs}
             testID="mobile-automation-describe"
             title={AUTOMATIONS_COPY.describe}
           >

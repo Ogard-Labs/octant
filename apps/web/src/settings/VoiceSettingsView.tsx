@@ -259,10 +259,10 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
               <SettingRow
                 description={
                   props.settings.transcriptionEngine !== undefined
-                    ? "The language you dictate in. Automatic uses this Mac's own."
+                    ? "Automatic uses this Mac's language."
                     : chosenLanguages.length > 1 && chosenLanguages[0] !== undefined
                       ? `OpenAI ${OPENAI_TRANSCRIPTION_MODEL_PRESET} uses all chosen languages (${chosenLanguages.map(languageName).join(", ")}). Other engines use ${languageName(chosenLanguages[0])}.`
-                      : "The language you dictate in. Automatic lets the model work it out."
+                      : "Automatic lets the model detect the language."
                 }
                 focused={props.focusedSetting === settingId("dictation-language")}
                 label="Language"
@@ -277,7 +277,6 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Names and terms dictation should spell your way."
                 focused={props.focusedSetting === settingId("dictation-dictionary")}
                 label="Your dictionary"
                 scope="app"

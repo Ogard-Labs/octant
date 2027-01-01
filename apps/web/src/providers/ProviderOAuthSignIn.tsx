@@ -105,9 +105,7 @@ export function ProviderOAuthSignIn(props: ProviderOAuthSignInProps) {
           Couldn't confirm your sign-in status. Check again before signing in or out.
         </OctantAlert>
       ) : null}
-      {props.state.kind === "cancelled" ? (
-        <p role="status">Sign-in cancelled. You can try again when you're ready.</p>
-      ) : null}
+      {props.state.kind === "cancelled" ? <p role="status">Sign-in cancelled.</p> : null}
       {props.state.kind === "signed-in" ? (
         <p role="status">Signed in as {signedInAccount(props.state.accountLabel, hiding)}</p>
       ) : null}

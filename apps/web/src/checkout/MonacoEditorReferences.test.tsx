@@ -474,7 +474,7 @@ describe("references in the actual Code editor pane", () => {
     );
     f.state.guardedStale = false;
     await user.click(within(region).getByRole("button", { name: "Recheck references" }));
-    await within(region).findByText(/snapshot/);
+    await within(region).findByRole("button", { name: /^Open / });
     expect(f.requests.filter((request) => request.kind === "references")).toHaveLength(1);
     expect(f.requests.filter((request) => request.kind === "capabilities")).toHaveLength(2);
     expect(f.client.save).not.toHaveBeenCalled();
@@ -543,7 +543,7 @@ describe("references in the actual Code editor pane", () => {
     delete f.state.beforeReference;
     await choose(user, "Find references in checkout");
     const region = await screen.findByRole("region", { name: "References" });
-    await within(region).findByText(/snapshot/);
+    await within(region).findByRole("button", { name: /^Open / });
     f.state.wrongRevision = true;
     await act(async () => {
       release();
@@ -601,7 +601,7 @@ describe("references in the actual Code editor pane", () => {
     await screen.findByText("No problems found");
     await choose(user, "Find references in checkout");
     const region = await screen.findByRole("region", { name: "References" });
-    await within(region).findByText(/snapshot/);
+    await within(region).findByRole("button", { name: /^Open / });
     f.state.wrongRevision = true;
     await user.click(within(region).getByRole("button", { name: "Recheck references" }));
     expect(await within(region).findByText(/another file revision/)).toBeVisible();

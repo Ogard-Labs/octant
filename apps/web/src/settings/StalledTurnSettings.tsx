@@ -37,8 +37,7 @@ export function StalledTurnSettings({
         {/* The other three limits are rarely changed, so they stand folded. */}
         <SettingsFold title="More limits">
           <SettingRow
-            description="The same limit for threads at Full access."
-            more="A thread under Strict uses the limit above at every access level."
+            description="A thread under Strict uses the limit above at every access level."
             atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
             defaultValue="Off"
             focused={focusedSetting === settingId("full-access-stalled-turn-limit")}

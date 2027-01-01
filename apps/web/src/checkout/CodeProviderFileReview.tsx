@@ -180,9 +180,7 @@ export function CodeProviderFileReview(props: {
           These changes were saved during the turn and can include other writers. Reviewing them
           here only updates Octant.
         </p>
-      ) : (
-        <p>Compare this edit with the file before the selected turn.</p>
-      )}
+      ) : null}
       {saved && result?.status === "ready" && result.reviewed ? (
         <p role="status">Marked reviewed in Octant.</p>
       ) : null}

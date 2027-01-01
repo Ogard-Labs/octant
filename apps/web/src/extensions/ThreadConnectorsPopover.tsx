@@ -303,9 +303,7 @@ export function ThreadConnectorsPopover(props: ThreadConnectorsPopoverProps) {
                           </li>
                         ))}
                       </ul>
-                    ) : (
-                      <p className="oct-meta">Attached at turn start.</p>
-                    )}
+                    ) : null}
                   </li>
                 ))}
               </ul>

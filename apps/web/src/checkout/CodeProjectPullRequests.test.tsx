@@ -905,9 +905,6 @@ describe("CodeProjectPullRequests", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Add Project" }));
     expect(onAddProject).toHaveBeenCalledTimes(1);
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(
-      screen.getByText("Add a Project with a repository to see pull requests here."),
-    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
   });

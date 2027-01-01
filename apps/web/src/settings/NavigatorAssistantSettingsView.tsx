@@ -62,7 +62,6 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
             atDefault={props.settings.avatar == null && props.settings.avatarColor == null}
             defaultValue="Robot, automatic color"
             focused={props.focusedSetting === settingId("navigator-avatar")}
-            description="Choose a shape and color."
             label="Avatar"
             scope="host"
             settingId="navigator-avatar"

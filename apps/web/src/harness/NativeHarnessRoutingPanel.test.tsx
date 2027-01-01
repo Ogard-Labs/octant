@@ -1183,7 +1183,7 @@ describe("NativeHarnessRoutingPanel choosing agent models per thread", () => {
     const row = await screen.findByRole("group", { name: `${name} setting` });
     expect(row).toHaveAttribute("data-setting-id", "agent-models-per-thread");
     expect(within(row).getByRole("switch", { name })).not.toBeChecked();
-    expect(row).toHaveTextContent("Lets you choose the agents' model when you start a thread.");
+    expect(row).toHaveTextContent("Adds an Agents row to the model picker.");
     const helpers = screen.getByRole("group", { name: "Agents in threads you start setting" });
     expect(helpers.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });

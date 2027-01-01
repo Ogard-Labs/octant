@@ -205,11 +205,7 @@ export function CreateCanvasDraft({
       {/* What follows Title changes with the choice; the dialog holds room for
           the tallest, so choosing a template does not resize it. */}
       <div className="canvas-create-form__details">
-        {quickStart !== undefined ? (
-          <p className="artifact-panel__note">
-            Opens at once, ready to edit by hand or to hand to the thread's agent.
-          </p>
-        ) : libraryTemplate !== undefined ? (
+        {quickStart !== undefined ? null : libraryTemplate !== undefined ? (
           <>
             <p className="artifact-panel__note">{libraryTemplateNote(libraryTemplate)}</p>
             {onRemoveLibraryTemplate === undefined ? null : (
@@ -228,11 +224,7 @@ export function CreateCanvasDraft({
               </span>
             )}
           </>
-        ) : onAskAgentToFill === undefined ? (
-          <p className="artifact-panel__note">
-            Opens with the recipe's sections, each marked with what belongs there.
-          </p>
-        ) : (
+        ) : onAskAgentToFill === undefined ? null : (
           <>
             <label className="artifact-tick">
               <OctantCheckbox
@@ -249,11 +241,7 @@ export function CreateCanvasDraft({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
-            ) : (
-              <p className="artifact-panel__note">
-                Opens with the recipe's sections, each marked with what belongs there.
-              </p>
-            )}
+            ) : null}
           </>
         )}
       </div>

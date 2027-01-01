@@ -292,12 +292,7 @@ export function ConnectSignIn(props: {
         </SettingRow>
       )}
       {service.provider === undefined ? null : (
-        <SettingRow
-          description="Opens in your browser."
-          label={service.provider.name}
-          scope="host"
-          settingId="connect-provider"
-        >
+        <SettingRow label={service.provider.name} scope="host" settingId="connect-provider">
           <OctantButton
             disabled={connect.busy}
             onClick={() => void askBrowser("ask-provider")}

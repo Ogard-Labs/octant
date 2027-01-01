@@ -245,9 +245,6 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
             >
               Use this thread
             </OctantButton>
-            {eligibleThreads.length === 0 ? (
-              <p className="oct-meta">Create a thread in this Project first.</p>
-            ) : null}
           </div>
         ) : (
           <div className="code-project-planner__controls">
@@ -444,10 +441,6 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
               );
             })}
           </ul>
-        ) : activeCoordinatorId !== undefined ? (
-          <p className="oct-meta">
-            Open the coordinator thread to ask it to break work across workers.
-          </p>
         ) : null}
       </section>
     </ProjectOverviewInspector>

@@ -172,14 +172,12 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
             });
           }}
         >
-          <p className="thread-goal__empty" role="note">
-            <Target aria-hidden="true" size={16} />
-            <span>
-              {goal === null
-                ? "No Goal is set for this thread."
-                : "This Goal is complete. Set the next one when you are ready."}
-            </span>
-          </p>
+          {goal === null ? (
+            <p className="thread-goal__empty" role="note">
+              <Target aria-hidden="true" size={16} />
+              <span>No Goal is set for this thread.</span>
+            </p>
+          ) : null}
           <OctantInput
             aria-label="Goal objective"
             onChange={(event) => setObjective(event.target.value)}

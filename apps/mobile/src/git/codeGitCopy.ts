@@ -42,7 +42,7 @@ export const CODE_GIT_COPY = {
   commitTitle: t("Commit"),
   reading: t("Reading changes"),
   readAgain: t("Read again"),
-  nothingToCommit: t("Nothing to commit. The working folder matches the last commit."),
+  nothingToCommit: t("Nothing to commit"),
   messageLabel: t("Commit message"),
   messagePlaceholder: t("Describe the change"),
   suggest: t("Suggest"),

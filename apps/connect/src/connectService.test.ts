@@ -1480,7 +1480,7 @@ describe("a sign-in provider", () => {
     expect((await ask("POST", "/v1/account/browser", add, phone)).body.kind).toBe("not-allowed");
     const linking = (await ask("POST", "/v1/account/browser", add, key)).body;
     const back = await visit(linking.openUrl);
-    expect(back.text).toContain("<p>Go back to Octant to finish.</p>");
+    expect(back.text).toContain("Go back to Octant to finish</button>");
     const finish = carried(back) ?? { requestId: "", code: "" };
     expect((await complete(key, finish.requestId, finish.code)).body.kind).toBe("code-refused");
     const done = await ask("POST", "/v1/account/browser/complete", finish, key);

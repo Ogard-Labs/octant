@@ -108,8 +108,6 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       }
     : {
         title: "No Projects yet",
-        detail:
-          "A Project keeps a folder, its threads and what agents should remember about it together.",
         icon: <FolderPlus size={24} />,
         ...(props.onAddProject === undefined
           ? {}

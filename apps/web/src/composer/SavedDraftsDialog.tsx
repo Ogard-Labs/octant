@@ -137,9 +137,9 @@ export function SavedDraftsDialog(props: {
       )}
       {props.entries.length === 0 ? (
         <OctantEmpty
+          detail="Saved drafts stay on this computer until restored."
           layout="line"
           title="No saved drafts"
-          detail="Save draft keeps a message on this computer until you restore it."
         />
       ) : (
         <>

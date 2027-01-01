@@ -515,12 +515,7 @@ export function AgentAccessSettingsSection(props: {
         {/* The group's last row: a card of its own for one button read as a
             second section without a heading. */}
         {administration === undefined ? null : (
-          <SettingRow
-            description="Copy the setup for the app an agent runs in."
-            label="Connect an app"
-            scope="app"
-            settingId="agent-access-connect-an-app"
-          >
+          <SettingRow label="Connect an app" scope="app" settingId="agent-access-connect-an-app">
             <OctantButton
               onClick={() => setConnecting(true)}
               ref={connectOpener}
@@ -536,19 +531,13 @@ export function AgentAccessSettingsSection(props: {
       {administration === undefined ? null : (
         <OctantDialog
           className="settings-form-dialog"
-          describedBy={`${connectTitleId}-description`}
           label="Connect an app"
           labelledBy={connectTitleId}
           onClose={() => setConnecting(false)}
           open={connecting}
           restoreFocus={connectOpener}
         >
-          <OctantDialogHeader
-            description="Pick your app and copy its setup."
-            descriptionId={`${connectTitleId}-description`}
-            title="Connect an app"
-            titleId={connectTitleId}
-          />
+          <OctantDialogHeader title="Connect an app" titleId={connectTitleId} />
           <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
           <OctantDialogFooter>
             <OctantButton onClick={() => setConnecting(false)} type="button">

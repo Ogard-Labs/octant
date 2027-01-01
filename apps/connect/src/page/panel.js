@@ -384,7 +384,7 @@ function showNeeds(state) {
 function stat(name, value, more) {
   const [number, unit] = value.split(" ");
   const said = make("dd", number, ...(unit === undefined ? [] : [make("span", unit)]));
-  return make("div", make("dt", name), said, make("small", more));
+  return make("div", make("dt", name), said, ...(more === undefined ? [] : [make("small", more)]));
 }
 function meter(name, { total, used }, says, looks) {
   const level = boxed("track", make("i"));
@@ -400,7 +400,7 @@ function showNow(state) {
   const { disk, load, memory, processors, service } = server;
   at("now").replaceChildren(
     stat("People", people.toLocaleString(), `${signUp.today} signed up in the last day`),
-    stat("Computers on", use.computers.toLocaleString(), "Connected to the service now"),
+    stat("Computers on", use.computers.toLocaleString()),
     stat(
       "Open connections",
       use.connections.toLocaleString(),
@@ -722,14 +722,16 @@ const lastUsed = (time) => (time === undefined ? "Not used yet" : `Last used ${w
 function showKeys({ authenticator, passkeys }) {
   const held = passkeys.length + (authenticator === undefined ? 0 : 1);
   const asks = (name) => (held === 1 ? "last" : name);
-  at("opens").textContent =
+  const opens =
     held === 0
       ? "A code that is sent to you opens this panel, and nothing more is asked. Once you add a passkey or an authenticator app, a code alone does not open it any more."
       : authenticator === undefined
-        ? "One of your passkeys opens this panel."
+        ? ""
         : passkeys.length === 0
           ? "A code that is sent to you opens this panel, together with one from your authenticator app."
           : "One of your passkeys opens this panel, or a code that is sent to you together with one from your authenticator app.";
+  at("opens").textContent = opens;
+  at("opens").hidden = opens === "";
   at("keys").replaceChildren(
     ...passkeys.map(({ addedAt, current, lastUsedAt, name }) =>
       led(
@@ -784,13 +786,7 @@ function showState(state, isNews) {
   showPlans(state.plans, isNews);
   showTerms(state);
   setBy = state.terms;
-  const mayCome = {
-    closed: "Sign-up is closed, so only addresses you add may sign in.",
-    waiting: "New addresses wait here until you let them in.",
-    open: "Anyone with an email address may sign up.",
-  };
-  at("people-sum").textContent =
-    `${many(state.people, "address", "addresses")} may sign in. ${mayCome[state.signUp.mode]}`;
+  at("people-sum").textContent = `${many(state.people, "address", "addresses")} may sign in.`;
   at("waiting-many").textContent = String(state.waiting.length);
   at("waiting-many").hidden = state.waiting.length === 0;
   at("waits").hidden = state.waiting.length === 0;

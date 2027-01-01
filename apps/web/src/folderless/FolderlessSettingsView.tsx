@@ -258,7 +258,6 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       {/* The server already routes a turn to this model when the default
             provider cannot serve it, but nothing in Settings could set it. */}
       <SettingRow
-        description="Answers when the default provider cannot."
         label="Fallback model"
         scope="host"
         focused={props.focusedSetting === "text-fallback-model"}
@@ -324,7 +323,6 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
         />
       </SettingRow>
       <SettingRow
-        description="Where research looks things up."
         label="Search used for research"
         more="Provider-native uses the provider's own web search."
         scope="host"

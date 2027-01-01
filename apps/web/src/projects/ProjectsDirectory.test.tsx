@@ -84,11 +84,6 @@ describe("ProjectsDirectory", () => {
     render(<ProjectsDirectory onAddProject={vi.fn()} onOpenProject={vi.fn()} projects={[]} />);
 
     expect(screen.getByText("No Projects yet")).toBeVisible();
-    expect(
-      screen.getByText(
-        "A Project keeps a folder, its threads and what agents should remember about it together.",
-      ),
-    ).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Add Project" })).not.toHaveLength(0);
   });
 
