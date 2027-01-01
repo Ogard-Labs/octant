@@ -412,6 +412,7 @@ import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -1902,7 +1903,7 @@ export class FolderlessThreadService {
         ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
-    if (!instance.enabled) {
+    if (!accountRunsThreads(this.#persistence, instance)) {
       // A disabled instance is ineligible without constructing its driver or
       // invoking probe(), which could spawn a CLI, touch credentials, or make
       // network requests before the authority failure is recorded.
@@ -3033,6 +3034,11 @@ export class FolderlessThreadService {
     } catch {
       return { ...owed, cannotResume: "This thread's provider is unavailable." };
     }
+    const harnessOff = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(decodeProviderInstanceId(attempt.providerInstanceId)),
+    );
+    if (harnessOff !== undefined) return { ...owed, cannotResume: harnessOff };
     if (ownership !== "provider") return owed;
     if (attempt.resumeCursor === undefined)
       return {
@@ -3597,6 +3603,7 @@ export class FolderlessThreadService {
             message: "The fallback provider is unavailable.",
           });
         }
+        this.#refuseWhileHarnessOff(providerFallback.providerInstanceId);
         // Reuse a probe already taken for this instance (the default provider)
         // rather than constructing a second driver. Exists and enabled is the
         // required gate; model presence is only checked when those facts are
@@ -8062,10 +8069,25 @@ export class FolderlessThreadService {
     return projected.settings as ConfiguredFolderlessSettings;
   }
 
+  /**
+   * Refuses an account Octant Harness keeps back from threads, with the
+   * message that names its switch. Every send, retry, resume and model choice
+   * probes the account it is about to use, so the probe asks here first.
+   */
+  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId): void {
+    const refusal = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(providerInstanceId),
+    );
+    if (refusal !== undefined)
+      throw new FolderlessThreadServiceError({ category: "unavailable", message: refusal });
+  }
+
   async #probeProvider(
     driver: ProviderDriver,
     providerInstanceId: ProviderInstanceId,
   ): Promise<ProviderProbeResult> {
+    this.#refuseWhileHarnessOff(providerInstanceId);
     try {
       // Which models may take Octant's tools is the host's Verify tools
       // record, never the driver's probe: a driver that claimed a model
@@ -8132,6 +8154,7 @@ export class FolderlessThreadService {
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ): Promise<ProviderProbeResult> {
+    this.#refuseWhileHarnessOff(providerInstanceId);
     const driver = this.#driver(providerInstanceId);
     const first = await this.#probeProvider(driver, providerInstanceId).then(
       (probe) => ({ probe }),
@@ -10657,7 +10680,8 @@ export class FolderlessThreadService {
     this.#assertTextThreadsEnabled();
     const settings = this.#requireFolderlessSettings();
     const instance = this.#persistence.readProviderInstance(settings.defaultProviderInstanceId);
-    if (!instance?.enabled) throw this.#unavailable();
+    if (instance === undefined || !accountRunsThreads(this.#persistence, instance))
+      throw this.#unavailable();
     return {
       provider: settings.defaultProviderInstanceId,
       providerName: instance.displayName,

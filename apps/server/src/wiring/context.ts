@@ -79,6 +79,7 @@ import type { FolderThreadWiring } from "./folderThreads";
 import type { HarnessWiring } from "./harness";
 import type { HarnessStateWiring } from "./harnessState";
 import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 export type ContextDependencies = Pick<ServerStart, "persistence"> &
   Pick<
@@ -778,6 +779,7 @@ export function wireContext(deps: ContextDependencies) {
     });
   };
   const taskAccessFacts = createTaskAccessFacts({
+    refusal: (instance) => harnessOffRefusal(persistence, instance),
     browser: (subject, windowId) => readBrowserAvailability(windowId, String(subject.aggregateId)),
     subject: createTaskAccessSubjectReader({
       [THREAD_ROUTE.checkout]: (id) => persistence.readThreadWithCheckout(id),

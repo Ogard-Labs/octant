@@ -256,6 +256,7 @@ import {
   turnMaySetUpEventSource,
   type EventSourceTurn,
 } from "../automation/eventSourceTurn";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 export type AutomationDependencies = {
   readonly workflowEngine?: ScriptedWorkflowEngine | undefined;
@@ -1185,6 +1186,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     readServerProject: (projectId) => serverRoutineBinding(serverProjectStore, projectId),
     readProviderInstance: (providerInstanceId) =>
       persistence.readProviderInstance(providerInstanceId as never),
+    providerRefusal: (instance) => harnessOffRefusal(persistence, instance),
     providerSupportsModel: (providerInstanceId, modelId) => {
       const instance = persistence.readProviderInstance(providerInstanceId as never);
       if (instance === undefined || !instance.enabled) return false;

@@ -28,6 +28,8 @@ export type WorkerModelRef = Pick<NativeHarnessSlotCandidate, "providerInstanceI
 
 export interface CoordinatorWorkerFactSources {
   readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
+  /** Whether the account may run a worker's thread now; absent, its own switch decides. */
+  readonly runsThreads?: (instance: ProviderInstance) => boolean;
   readonly observedState: (id: ProviderInstanceId) => ProviderObservedState | undefined;
   /** The catalog's entry for the model, which carries its data tags and context override. */
   readonly catalogModel: (
@@ -79,7 +81,7 @@ export function coordinatorCandidateFacts(
   const contextTokens =
     catalog?.contextWindowOverride ?? reported?.contextLimit ?? catalog?.contextLimit;
   const notReady: WorkerCandidateFacts["notReady"] =
-    instance === undefined || !instance.enabled
+    instance === undefined || !(sources.runsThreads?.(instance) ?? instance.enabled)
       ? "provider-off"
       : observed === undefined || observed.readiness === "unauthenticated"
         ? "not-signed-in"

@@ -197,6 +197,7 @@ import { awsCliEnvironment } from "../secretStores/awsCliEnvironment";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly projectGithubAccounts: Pick<ProjectGithubAccounts, "launch">;
@@ -929,6 +930,8 @@ export function wireHarness(deps: HarnessDependencies) {
     return nativeHarnessRecoveryBlockers(
       {
         providerInstance: (id) => persistence.readProviderInstance(id),
+        providerRefusal: (id) =>
+          harnessOffRefusal(persistence, persistence.readProviderInstance(id)),
         codeCheckout: (id) => {
           try {
             const thread = persistence.readThreadWithCheckout(decodeThreadId(id));

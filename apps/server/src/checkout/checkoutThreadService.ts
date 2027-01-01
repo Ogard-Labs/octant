@@ -387,6 +387,7 @@ import type {
   PreparedTerminalSession,
   TerminalSessionImportPort,
 } from "../terminalSessions/terminalSessionImports";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 const THREAD_ID_IN_USE_MESSAGE = "That thread ID is already in use.";
 const GITLAB_UNLINK_REFUSAL = "Unlinking a GitLab merge request is not available in Octant yet.";
@@ -639,7 +640,7 @@ function profileContextSnapshot(profiled: ProfiledThreadAuthority): {
   return { profileContext: profiled.profileContext };
 }
 
-export interface CheckoutThreadPersistencePort {
+export interface CheckoutThreadPersistencePort extends OctantHarnessSwitchStore {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
     Partial<
       Pick<
@@ -4011,6 +4012,7 @@ export class CheckoutThreadService {
     ) {
       throw this.#failure("unavailable", "The Project is unavailable.");
     }
+    this.#refuseWhileHarnessOff(input.model.providerInstanceId);
     if (
       this.#isProviderModelAllowed?.({
         projectId: project.id,
@@ -4723,6 +4725,7 @@ export class CheckoutThreadService {
         String(handoff.nextProviderInstanceId) === String(current.providerInstanceId) &&
         String(handoff.nextModelId) === String(current.modelId);
       if (!returnsToPreviousModel) {
+        this.#refuseWhileHarnessOff(command.providerInstanceId);
         await this.#requireProviderModel(
           command.providerInstanceId,
           command.modelId,
@@ -5623,6 +5626,7 @@ export class CheckoutThreadService {
         "invalid",
         "The selected working folder is unavailable. Choose a current Project folder.",
       );
+    this.#refuseWhileHarnessOff(command.providerInstanceId);
     const inheritedMark =
       this.#requireForkOrigin(command.projectId, command.threadId, command.forkedFrom) ??
       executionContext?.inheritedMark;
@@ -6055,6 +6059,7 @@ export class CheckoutThreadService {
       );
     }
     this.#assertThreadIdFree(command.thread.id);
+    this.#refuseWhileHarnessOff(command.thread.providerInstanceId);
     const inheritedMark =
       this.#requireForkOrigin(
         command.thread.projectId,
@@ -9784,6 +9789,15 @@ export class CheckoutThreadService {
       );
     }
     return this.#failure("failed", "The thread service failed.");
+  }
+
+  /** Refuses a thread on an account Octant Harness keeps back, naming the harness's switch. */
+  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId): void {
+    const refusal = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance?.(providerInstanceId),
+    );
+    if (refusal !== undefined) throw this.#failure("unavailable", refusal);
   }
 
   async #requireProviderModel(

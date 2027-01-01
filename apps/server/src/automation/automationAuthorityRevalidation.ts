@@ -25,6 +25,8 @@ export interface AutomationAuthorityLiveFacts {
    */
   readonly serverProject?: AutomationServerProjectFacts;
   readonly providerInstance: ProviderInstance | undefined;
+  /** Why the account runs no threads now though it is on, in words for the person. */
+  readonly providerRefusal?: string;
   readonly providerSupportsModel: boolean;
   readonly executionProfileMatches: boolean;
   readonly authorityDigestMatches: boolean;
@@ -134,6 +136,9 @@ export function revalidateAutomationAuthority(input: {
       "execution-profile-mismatch",
       "Execution profile revision no longer matches the definition.",
     );
+  }
+  if (input.facts.providerRefusal !== undefined) {
+    return blocked("provider-capability-mismatch", input.facts.providerRefusal);
   }
   if (
     input.facts.providerInstance === undefined ||
@@ -263,6 +268,7 @@ export function buildAutomationAuthorityFactsFromHost(input: {
   readonly project: Project | undefined;
   readonly serverProject?: AutomationServerProjectFacts;
   readonly providerInstance: ProviderInstance | undefined;
+  readonly providerRefusal?: string;
   readonly providerSupportsModel: boolean;
   readonly executionProfileMatches: boolean;
   readonly authorityDigestMatches: boolean;
@@ -277,6 +283,7 @@ export function buildAutomationAuthorityFactsFromHost(input: {
     project: input.project,
     ...(input.serverProject === undefined ? {} : { serverProject: input.serverProject }),
     providerInstance: input.providerInstance,
+    ...(input.providerRefusal === undefined ? {} : { providerRefusal: input.providerRefusal }),
     providerSupportsModel: input.providerSupportsModel,
     executionProfileMatches: input.executionProfileMatches,
     authorityDigestMatches: input.authorityDigestMatches,

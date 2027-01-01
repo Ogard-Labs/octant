@@ -49,6 +49,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { _electron, type ElectronApplication, type Page } from "playwright-core";
+import { turnOnOctantHarness } from "./turn-on-octant-harness";
 
 const root = resolve(import.meta.dir, "..");
 const FIXTURE_MODEL_ID = "nightly-smoke-model";
@@ -539,6 +540,7 @@ async function createFixtureThread(
   page: Page,
   input: { readonly providerInstanceId: string; readonly baseUrl: string; readonly title: string },
 ): Promise<string> {
+  await turnOnOctantHarness(async (path, body) => (await hostRequest(page, path, body)).body);
   const provider = await hostRequest(page, "/api/providers/commands", {
     kind: "create-openai-compatible-provider",
     instanceId: input.providerInstanceId,

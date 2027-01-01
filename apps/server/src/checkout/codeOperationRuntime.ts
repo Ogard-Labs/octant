@@ -439,6 +439,7 @@ import {
   backgroundSummarySpend,
   type RecordBackgroundSummaryUsage,
 } from "../context/backgroundSummarySpend";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -467,7 +468,7 @@ const MAX_LISTED_NATIVE_SESSIONS = 50;
 const FIRST_RUN_SESSION_PAGES = 4;
 const FIRST_RUN_SESSIONS_PER_PROJECT = 200;
 
-interface RuntimePersistence extends ReviewFindingPersistencePort {
+interface RuntimePersistence extends ReviewFindingPersistencePort, OctantHarnessSwitchStore {
   readonly readCheckoutRuntimeWorkAggregateVersion: (id: CheckoutRuntimeWorkId) => number;
   /**
    * A thread's runtime work records, from which a lost push or pull request
@@ -3363,6 +3364,18 @@ export function createCodeOperationRuntime(
               category: "unauthorized",
               message: "This provider or model is not allowed by this Project's provider policy.",
             }),
+          );
+        }
+        const harnessOff =
+          thread === undefined
+            ? undefined
+            : harnessOffRefusal(
+                options.persistence,
+                options.readProviderInstance?.(thread.providerInstanceId),
+              );
+        if (harnessOff !== undefined) {
+          throw new CheckoutThreadServiceError(
+            decodeCheckoutThreadFailure({ category: "unavailable", message: harnessOff }),
           );
         }
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {

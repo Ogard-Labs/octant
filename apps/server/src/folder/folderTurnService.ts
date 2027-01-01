@@ -260,6 +260,7 @@ import {
   backgroundSummarySpendOption,
   type RecordBackgroundSummaryUsage,
 } from "../context/backgroundSummarySpend";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -522,7 +523,7 @@ export interface FolderTurnServiceDependencies {
   readonly pinnedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
   /** The plugins suppressed for a Project, omitted from inherited thread offers unless named with `@`. */
   readonly suppressedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
-  readonly persistence: {
+  readonly persistence: OctantHarnessSwitchStore & {
     readonly status: () => { readonly state: string; readonly integrity: string };
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     /** The Project's memory, whose active entries every turn in it carries. */
@@ -1747,6 +1748,11 @@ export class FolderTurnService {
     const driver = this.#resolveDriver(latest.authority.providerInstanceId);
     if (driver === undefined)
       return { ...owed, cannotResume: "This thread's provider is unavailable." };
+    const harnessOff = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(latest.authority.providerInstanceId),
+    );
+    if (harnessOff !== undefined) return { ...owed, cannotResume: harnessOff };
     if (driver.conversationOwnership === "provider" && latest.resumeCursor === undefined)
       return {
         ...owed,
@@ -2361,6 +2367,8 @@ export class FolderTurnService {
     if (provider === undefined || !provider.enabled) {
       throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
+    const harnessOff = harnessOffRefusal(this.#persistence, provider);
+    if (harnessOff !== undefined) throw this.#failure("unavailable", harnessOff);
     try {
       if (project !== undefined) {
         assertProviderAllowedByProjectPolicy(

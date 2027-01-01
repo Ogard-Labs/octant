@@ -309,6 +309,7 @@ import { folderTurnToolLevel } from "../folder/folderTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
@@ -1020,8 +1021,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       };
     /** Each provider instance and the models it lists now, which a launch pairs a model from. */
     const providerModelsNow = () =>
-      offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-        providerRuntimeRegistry.observedState(instanceId),
+      offeredProviderModels(
+        persistence.readProviderInstances(),
+        (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+        (instance) => harnessOffRefusal(persistence, instance),
       );
     /**
      * The folder thread actions for one turn: a folder turn's own, or a Code

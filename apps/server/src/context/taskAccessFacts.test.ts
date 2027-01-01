@@ -8,6 +8,7 @@ import {
   type ProviderInstance,
   type ProviderObservedState,
 } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { createTaskAccessFacts, type TaskAccessSubjectFacts } from "./taskAccessFacts";
 import { createHostShield } from "../shield/hostShield";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
@@ -40,6 +41,7 @@ function fixture() {
   let projectCodeTrusted = false;
   let chosen: { providerInstanceId: typeof account; modelId: typeof model } | undefined;
   let chosenUnavailable = false;
+  let accountRefusal: string | undefined;
   const connect = vi.fn(() => {
     throw new Error("No runtime call may start for facts");
   });
@@ -71,6 +73,7 @@ function fixture() {
   });
   const read = createTaskAccessFacts({
     subject: () => facts,
+    refusal: () => accountRefusal,
     instance: (id) =>
       ({
         id,
@@ -114,6 +117,9 @@ function fixture() {
     setEnabled: (value: boolean) => {
       enabled = value;
     },
+    setAccountRefusal: (value: string) => {
+      accountRefusal = value;
+    },
     setProjectCodeTrusted: (value: boolean) => {
       projectCodeTrusted = value;
     },
@@ -154,6 +160,19 @@ describe("host task access facts", () => {
     });
     expect(JSON.stringify(facts)).not.toMatch(/NEVER_EXPOSE|credential\/store|diagnostic|apiKey/);
     expect(f.connect).not.toHaveBeenCalled();
+  });
+  it("says why an account that is on runs no threads, and never beside the account's own off", () => {
+    const f = fixture();
+    f.setAccountRefusal(OCTANT_HARNESS_OFF_MESSAGE);
+    const disabled = () => f.read()?.limitations.filter((entry) => entry.kind === "disabled");
+
+    expect(disabled()).toEqual([
+      { kind: "disabled", message: OCTANT_HARNESS_OFF_MESSAGE, recovery: "provider-settings" },
+    ]);
+    f.setEnabled(false);
+    expect(disabled()).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("account is turned off") }),
+    ]);
   });
   it("names the provider's own reviewer rather than a guessed Shield model", () => {
     const f = fixture();

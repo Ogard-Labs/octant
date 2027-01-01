@@ -587,6 +587,7 @@ import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlows/reviewFlowsBlock";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
@@ -1804,8 +1805,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   .observedState(providerInstanceId)
                   ?.models.find((model) => String(model.id) === String(modelId))?.options,
               providerModels: () =>
-                offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-                  providerRuntimeRegistry.observedState(instanceId),
+                offeredProviderModels(
+                  persistence.readProviderInstances(),
+                  (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+                  (instance) => harnessOffRefusal(persistence, instance),
                 ),
               executeCheckoutThreadCommand: async (targetWindowId, command, _signal, context) =>
                 // The context holds host-only facts about an agent's settle
@@ -2458,6 +2461,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         runtimeScratch: deps.threadRuntimeScratch,
         persistence: {
           journal: persistence.journal,
+          readShellSettings: persistence.readShellSettings,
           readThreadWithCheckout: persistence.readThreadWithCheckout,
           readCodeCheckout: persistence.readCodeCheckout,
           readCheckoutRuntimeWorkAggregateVersion:
@@ -4406,8 +4410,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           .readProviderInstances()
           .some((instance) => String(instance.id) === providerInstanceId),
       providerModels: () =>
-        offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-          providerRuntimeRegistry.observedState(instanceId),
+        offeredProviderModels(
+          persistence.readProviderInstances(),
+          (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+          (instance) => harnessOffRefusal(persistence, instance),
         ),
       readModelOptions: (providerInstanceId, modelId) => {
         try {
@@ -4428,6 +4434,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         coordinatorCandidateFacts(
           {
             readProviderInstance: (id) => persistence.readProviderInstance(id),
+            runsThreads: (instance) => accountRunsThreads(persistence, instance),
             observedState: (id) => providerRuntimeRegistry.observedState(id),
             catalogModel: (providerInstanceId, modelId) =>
               persistence

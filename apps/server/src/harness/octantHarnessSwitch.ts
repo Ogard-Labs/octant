@@ -1,0 +1,81 @@
+import type { OctantHarnessSettings, ProviderInstance, ShellSettings } from "@octant/contracts";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  octantHarnessSettings,
+  octantHarnessWithholds,
+  providerRunsThreads,
+} from "@octant/domain/octant-harness-policy";
+import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import { Effect } from "effect";
+
+/** Where the host keeps Octant Harness's switch. A store without settings has no switch. */
+export interface OctantHarnessSwitchStore {
+  readonly readShellSettings?:
+    | (() => { readonly settings: Pick<ShellSettings, "octantHarness"> } | undefined)
+    | undefined;
+}
+
+/** Octant Harness as it is set at this moment: turning it on or off needs no restart. */
+export function readOctantHarness(store: OctantHarnessSwitchStore): OctantHarnessSettings {
+  return octantHarnessSettings(store.readShellSettings?.()?.settings);
+}
+
+/**
+ * Whether an account may run threads and agents on this host now. Every path
+ * that offers, starts or continues one asks this rather than the account's own
+ * switch. A feature that only borrows an endpoint (speech, pictures, a title,
+ * a summary) reads `enabled`, and keeps working while the harness is off.
+ */
+export function accountRunsThreads(
+  store: OctantHarnessSwitchStore,
+  instance: Pick<ProviderInstance, "driverKind" | "enabled">,
+): boolean {
+  return providerRunsThreads(instance, readOctantHarness(store));
+}
+
+/**
+ * Why an account that is set up runs no threads now, in words for the person:
+ * Octant Harness runs it, and the harness is off. Undefined for an account the
+ * harness does not keep back; whether that account is on is its own question.
+ */
+export function harnessOffRefusal(
+  store: OctantHarnessSwitchStore,
+  instance: Pick<ProviderInstance, "driverKind"> | undefined,
+): string | undefined {
+  return instance !== undefined && octantHarnessWithholds(instance, readOctantHarness(store))
+    ? OCTANT_HARNESS_OFF_MESSAGE
+    : undefined;
+}
+
+/**
+ * The harness's switch on the driver itself, so a path that forgot to ask
+ * still starts nothing: while it is off a session refuses to start or resume.
+ * A session the host opens for one request and never resumes borrows the
+ * endpoint without the harness's loop or tools, and is let through. A session
+ * already running when the switch turns off finishes its turn.
+ */
+export function withOctantHarnessSwitch(
+  driver: ProviderDriver,
+  refusal: () => string | undefined,
+): ProviderDriver {
+  const whileOn = Effect.suspend(() => {
+    const message = refusal();
+    return message === undefined
+      ? Effect.void
+      : Effect.fail({ category: "unavailable" as const, message });
+  });
+  return {
+    ...driver,
+    acquire: (input) =>
+      driver.acquire(input).pipe(
+        Effect.map((connection) => ({
+          ...connection,
+          start: (start) =>
+            start.singleUse === true
+              ? connection.start(start)
+              : Effect.flatMap(whileOn, () => connection.start(start)),
+          resume: (resume) => Effect.flatMap(whileOn, () => connection.resume(resume)),
+        })),
+      ),
+  };
+}

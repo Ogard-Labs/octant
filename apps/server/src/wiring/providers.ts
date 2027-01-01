@@ -387,6 +387,7 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import type { WorkspaceWiring } from "./workspace";
 import { protectedAtLevel, secretGuardEntries } from "../process/secretGuard";
 import type { OpenCodeProtectedPaths } from "../providers/openCodeDriver";
+import { harnessOffRefusal, withOctantHarnessSwitch } from "../harness/octantHarnessSwitch";
 
 export interface ConfiguredProviderDriverOptions {
   readonly octantVersion?: string;
@@ -422,6 +423,11 @@ export interface ConfiguredProviderDriverOptions {
   readonly blockedTools?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
   /** The provider's own MCP servers the person turned off for Octant, read at each launch. */
   readonly ownServersOff?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
+  /**
+   * Why Octant Harness runs no threads on this account now, in words for the
+   * person, asked at every start and resume; undefined while it may.
+   */
+  readonly harnessRefusal?: (instance: ProviderInstance) => string | undefined;
   /**
    * The person's provider telemetry and self-update switches, and the host
    * credentials they let through to a provider of this driver kind, read at
@@ -723,6 +729,10 @@ export function makeConfiguredProviderDriver(
       () => options.ownServersOff?.(blockable) ?? [],
     );
   }
+  const harnessRefusal = options.harnessRefusal;
+  if (harnessRefusal !== undefined && isNativeHarnessDriverKind(instance.driverKind)) {
+    driver = withOctantHarnessSwitch(driver, () => harnessRefusal(instance));
+  }
   // The person's telemetry and self-update switches, and the credentials
   // they let through to this provider, ride on every launch; each driver
   // applies them only outside Strict.
@@ -950,6 +960,8 @@ export function wireProviders(deps: ProvidersDependencies) {
       blockedToolsService.toolsFor(provider);
     const ownServersOff = (provider: BlockableToolProvider) =>
       blockedToolsService.serversOffFor(provider);
+    const harnessRefusal = (instance: Pick<ProviderInstance, "driverKind">) =>
+      harnessOffRefusal(persistence, instance);
     const providerOwnChannels = (driverKind: ProviderInstance["driverKind"]) =>
       providerOwnChannelsFromSettings(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -2839,6 +2851,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(stopAccountSignIns));
     const providerService = new ProviderService({
       acpHome,
+      harnessWithholds: (driverKind) => harnessRefusal({ driverKind }) !== undefined,
       ...(acpProcess.prepareAccountSignIn ? { acpSignInPlatform: process.platform } : {}),
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isPackageFetchAllowed }),
       cliInstaller,
@@ -2920,6 +2933,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             planMcpServers,
             blockedTools,
             ownServersOff,
+            harnessRefusal,
             providerOwnChannels,
             get claudeInstances() {
               return persistence.readProviderInstances();
@@ -3181,6 +3195,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       planMcpServers,
       blockedTools,
       ownServersOff,
+      harnessRefusal,
       providerOwnChannels,
       runtimeRegistry: providerRuntimeRegistry,
       permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,

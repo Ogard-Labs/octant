@@ -5,6 +5,10 @@ import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent
 import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
+import {
   decodeSideTaskReportOwed,
   decodeStartFolderThreadTurnCommand,
   decodeUtcTimestamp,
@@ -222,6 +226,28 @@ describe("FolderTurnService", () => {
       }
     },
   );
+
+  it("refuses a turn on an endpoint while Octant Harness is off, and takes it once it is on", async () => {
+    const octantHarness = { current: false };
+    const run = vi.fn<FolderTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Done",
+    });
+    const fixture = serviceFixture({ octantHarness, turnRuntime: { run } });
+
+    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    octantHarness.current = true;
+    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).resolves.toMatchObject(
+      { kind: "accepted" },
+    );
+    await fixture.waitForIdle();
+    expect(run).toHaveBeenCalledOnce();
+  });
 
   it("refuses a Windows turn on a Full access thread that keeps the sandbox, naming the kept sandbox", async () => {
     const fixture = serviceFixture({
@@ -8927,6 +8953,8 @@ async function attachmentStore(): Promise<FolderAttachmentStore> {
 function serviceFixture(
   options: {
     readonly project?: Project;
+    /** Whether Octant Harness is on; absent is a host older than its switch. */
+    readonly octantHarness?: { current: boolean };
     readonly workingDirectoriesCurrent?: NonNullable<
       FolderTurnServiceDependencies["workingDirectories"]["current"]
     >;
@@ -9057,6 +9085,12 @@ function serviceFixture(
   };
   const persistence = {
     status: () => ({ state: "current", integrity: "ok" }),
+    readShellSettings: () => ({
+      settings:
+        options.octantHarness === undefined
+          ? {}
+          : { octantHarness: defaultOctantHarnessSettings(options.octantHarness.current) },
+    }),
     readProject: vi.fn(() => options.project ?? workProject()),
     ...(options.readProjectMemory === undefined
       ? {}
@@ -10135,6 +10169,22 @@ describe("continuing a folder turn a restart cut off", () => {
 
     expect(recovery.held).toMatchObject([{ reason: "crash-loop" }]);
     expect(continuations(host)).toHaveLength(0);
+  });
+
+  it("holds a cut-off turn on an endpoint while Octant Harness is off, and says so", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const run = vi.fn<FolderTurnRuntimePort["run"]>();
+
+    const { host, recovery } = await hostStart([before], connection, {
+      fixture: { octantHarness: { current: false }, turnRuntime: { run } },
+    });
+
+    expect(recovery.held).toMatchObject([
+      { reason: "cannot-resume", detail: OCTANT_HARNESS_OFF_MESSAGE },
+    ]);
+    expect(continuations(host)).toHaveLength(0);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("holds a cut-off turn whose provider cannot resume the session it ran in", async () => {

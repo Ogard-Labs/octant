@@ -51,6 +51,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
 import { FolderlessThreadServiceError, prepareFolderlessContent } from "./folderlessThreadService";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const ACCOUNTING_FAILURE = decodeDiagnosticFailureCode("text-only-accounting-unavailable");
 
@@ -381,10 +382,13 @@ export class ToolsOffThreadService {
   #endpoint(selection: ThreadWithoutFolder | ReturnType<typeof decodeToolsOffThreadCreation>) {
     const { persistence, fetch, credentialResolver, admittedDriverKinds } = this.#options;
     const { providerInstanceId, modelId } = selection;
+    const instance = persistence.readProviderInstance(providerInstanceId);
+    const harnessOff = harnessOffRefusal(persistence, instance);
+    if (harnessOff !== undefined) return refuse("unavailable", harnessOff);
     const endpoint = toolsOffThreadEndpoint({
       providerInstanceId,
       modelId,
-      instance: persistence.readProviderInstance(providerInstanceId),
+      instance,
       catalog: persistence.readProviderCatalog?.(providerInstanceId),
       fetch,
       credentialResolver,

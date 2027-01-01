@@ -44,6 +44,8 @@ export interface ResolveAutomationAuthorityLiveFactsDeps {
    */
   readonly readServerProject?: (projectId: string) => AutomationServerProjectBinding | undefined;
   readonly readProviderInstance: (providerInstanceId: string) => ProviderInstance | undefined;
+  /** Why an account that is on runs no threads now, in words for the person; absent, none is kept back. */
+  readonly providerRefusal?: (instance: ProviderInstance) => string | undefined;
   readonly providerSupportsModel: (providerInstanceId: string, modelId: ProviderModelId) => boolean;
   readonly readExecutionProfileVersion: (
     profileId: string,
@@ -81,6 +83,8 @@ export function resolveAutomationAuthorityLiveFacts(
   const providerInstance = deps.readProviderInstance(
     String(snapshot.executionProfile.providerInstanceId),
   );
+  const providerRefusal =
+    providerInstance === undefined ? undefined : deps.providerRefusal?.(providerInstance);
   const liveProfile = deps.readExecutionProfileVersion(String(snapshot.executionProfile.profileId));
   const binding = snapshot.binding;
   const latestBindingRevisionId =
@@ -128,6 +132,7 @@ export function resolveAutomationAuthorityLiveFacts(
     hostId: deps.hostId,
     project,
     providerInstance,
+    ...(providerRefusal === undefined ? {} : { providerRefusal }),
     providerSupportsModel: deps.providerSupportsModel(
       String(snapshot.executionProfile.providerInstanceId),
       snapshot.executionProfile.modelId,

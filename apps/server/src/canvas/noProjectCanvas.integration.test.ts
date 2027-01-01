@@ -27,7 +27,11 @@ import {
 } from "@octant/contracts";
 import { decodeArtifactLibraryListing } from "@octant/contracts/artifact-library";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
-import { withLocalWindow, type LocalTestWindow } from "../localWindow.test-support";
+import {
+  turnOnOctantHarness,
+  withLocalWindow,
+  type LocalTestWindow,
+} from "../localWindow.test-support";
 import { expect, it, vi } from "vitest";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -128,6 +132,7 @@ async function startHolidayThread(
   // The Project policy requires a configured provider. Direct edits never start a turn.
   const providerInstanceId = randomUUID();
   const modelId = "local-fixture";
+  await turnOnOctantHarness(json);
   expect(
     await json("/api/providers/commands", "POST", {
       kind: "create-openai-compatible-provider",

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { decodeFolderlessThreadCommandResult, decodeFolderlessThreadView } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { withLocalWindow } from "../localWindow.test-support";
+import { turnOnOctantHarness, withLocalWindow } from "../localWindow.test-support";
 
 const baseUrl = "http://127.0.0.1:11434";
 const commands = "/api/chat/commands";
@@ -57,6 +57,7 @@ it.skipIf(process.env.OCTANT_OLLAMA_TOOLS_OFF_SMOKE !== "1")(
 
     const instanceId = randomUUID();
     const first = await withLocalWindow(directory, async ({ json }) => {
+      await turnOnOctantHarness(json);
       await json("/api/providers/commands", "POST", {
         kind: "create-ollama-provider",
         instanceId,

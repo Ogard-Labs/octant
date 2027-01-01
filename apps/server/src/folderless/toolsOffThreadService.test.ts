@@ -1,5 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { diagnosticBrief, diagnosticFacts } from "@octant/domain";
+import { defaultShellSettings, diagnosticBrief, diagnosticFacts } from "@octant/domain";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +40,7 @@ import { makePersistenceLive, Persistence } from "../persistence/persistenceServ
 import { rebuildProjection } from "../persistence/projection";
 import { readAllUsageRecords, UsageProjection } from "../persistence/usageProjection";
 import type { OllamaFetch } from "../providers/ollamaEndpoint";
+import { turnOnOctantHarness } from "../localWindow.test-support";
 import { startOctantServer } from "../server";
 import { SpendCeilingService } from "../spendCeilingService";
 import { WINDOW_AUTHORITY_TTL_MS, WindowAuthorityStore } from "../windowAuthorityStore";
@@ -698,6 +703,11 @@ describe("Tools off host commands", () => {
     async (account) => {
       const { persistence } = await fixture();
       const capability = "A".repeat(43);
+      const rendererIdentity = randomBytes(32).toString("base64url");
+      const windowHeaders = {
+        "x-octant-window-capability": capability,
+        "x-octant-renderer-identity": rendererIdentity,
+      };
       const direct = account === "direct";
       const brokerUrl = "http://127.0.0.1:41000/";
       const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
@@ -749,11 +759,15 @@ describe("Tools off host commands", () => {
               {
                 "x-octant-desktop-secret": "desktop-secret",
               },
-              { windowId: randomUUID(), capability },
+              { windowId: randomUUID(), capability, rendererIdentity },
             );
             expect(registered.status).toBe(204);
-            const command = (body: unknown) =>
-              post("/api/chat/commands", { "x-octant-window-capability": capability }, body);
+            yield* Effect.promise(() =>
+              turnOnOctantHarness(async (path, _method, body) =>
+                (await Effect.runPromise(post(path, windowHeaders, body))).json(),
+              ),
+            );
+            const command = (body: unknown) => post("/api/chat/commands", windowHeaders, body);
             // Account for the commands independently of broker checks during server startup.
             transport.mockClear();
             const selected = direct ? useApi(persistence) : creation;
@@ -1179,6 +1193,30 @@ describe("Tools off Chat", () => {
     });
     expect(second.forbidden).not.toHaveBeenCalled();
     expect(existsSync(join(first.dataDirectory, "scratch", thread.id))).toBe(false);
+  });
+
+  it("starts and sends nothing while Octant Harness is off, and keeps the conversation readable", async () => {
+    const { persistence, service, fetch, spendCeiling } = await fixture();
+    const readShellSettings = vi.spyOn(persistence, "readShellSettings");
+    const harness = (enabled: boolean) =>
+      readShellSettings.mockReturnValue({
+        settings: {
+          ...defaultShellSettings(),
+          octantHarness: defaultOctantHarnessSettings(enabled),
+        },
+        aggregateVersion: 1 as never,
+      });
+    harness(true);
+    const thread = service.create(creation);
+
+    harness(false);
+    expect(() => service.create(creation)).toThrow(OCTANT_HARNESS_OFF_MESSAGE);
+    await expect(service.send(message(thread), signal)).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(spendCeiling.admit).not.toHaveBeenCalled();
+    expect(persistence.readFolderlessThreadView(thread.id)?.thread.id).toBe(thread.id);
   });
 
   it("refuses incompatible accounts and unverified catalogues before context or spend", async () => {

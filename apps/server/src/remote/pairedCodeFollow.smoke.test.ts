@@ -19,6 +19,7 @@ import {
   startFixtureProvider,
 } from "../scriptedWorkflows/scriptedWorkflowRealHost.test-support";
 import { startPairedTestHost } from "./pairedTestHost.test-support";
+import { turnOnOctantHarness } from "../localWindow.test-support";
 
 /** A reply the test writes piece by piece. */
 function writtenReply() {
@@ -81,6 +82,7 @@ it(
               },
             };
             const providerInstanceId = randomUUID();
+            await turnOnOctantHarness(host.json);
             await host.json("/api/providers/commands", "POST", {
               kind: "create-ollama-provider",
               instanceId: providerInstanceId,

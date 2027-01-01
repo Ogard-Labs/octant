@@ -53,6 +53,7 @@ import {
   type ProviderModelOptionValues,
   type ProviderModel,
   type ProviderProbeResult,
+  type ShellSettings,
   type WorkStatusDatedItem,
   type FolderTurnState,
   type FolderTurnAccepted,
@@ -221,6 +222,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { nativeSessionHistoryAppend } from "../providers/nativeSessionHistory";
 import { FolderThreadProjection } from "./folderThreadProjection";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeProviderSessionId = Schema.decodeUnknownSync(ProviderSessionId);
@@ -244,7 +246,12 @@ export interface FolderThreadServiceDependencies {
       readonly integrity: string;
     };
     readonly readShellSettings: () =>
-      | { readonly settings: { readonly folderThreadsEnabled: boolean } }
+      | {
+          readonly settings: { readonly folderThreadsEnabled: boolean } & Pick<
+            ShellSettings,
+            "octantHarness"
+          >;
+        }
       | undefined;
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
@@ -3137,6 +3144,8 @@ export class FolderThreadService {
     if (provider === undefined || !provider.enabled) {
       throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
+    const harnessOff = harnessOffRefusal(this.#persistence, provider);
+    if (harnessOff !== undefined) throw this.#failure("unavailable", harnessOff);
     if (project !== undefined && project.type !== THREAD_ROUTE.folder) {
       throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
@@ -3223,7 +3232,7 @@ export class FolderThreadService {
     const refreshedProvider = this.#persistence.readProviderInstance(providerInstanceId);
     if (
       refreshedProvider === undefined ||
-      !refreshedProvider.enabled ||
+      !accountRunsThreads(this.#persistence, refreshedProvider) ||
       refreshedProvider.version !== provider.version ||
       refreshedProvider.driverKind !== provider.driverKind
     ) {

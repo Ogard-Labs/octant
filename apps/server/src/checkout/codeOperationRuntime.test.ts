@@ -227,6 +227,10 @@ import {
 } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { STOPPED_BY_ANOTHER, stoppedByPerson } from "@octant/domain/turn-outcome-words";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -18797,6 +18801,8 @@ function selectThreadConversation(
 }
 
 function runtimeFixture(options: {
+  /** Whether Octant Harness is on; absent is a host older than its switch. */
+  octantHarness?: { current: boolean };
   onProjectHookTurnSettled?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["onProjectHookTurnSettled"];
@@ -19319,6 +19325,14 @@ function runtimeFixture(options: {
     ...(options.activeTurns === undefined ? {} : { activeTurns: options.activeTurns }),
     persistence: {
       journal,
+      readShellSettings: () =>
+        options.octantHarness === undefined
+          ? undefined
+          : {
+              settings: {
+                octantHarness: defaultOctantHarnessSettings(options.octantHarness.current),
+              },
+            },
       readCheckoutRuntimeWorkAggregateVersion: (id) =>
         readCheckoutRuntimeWorkAggregateVersion(connection, id),
       readCheckoutRuntimeWorks: (id) => readCheckoutRuntimeWorks(connection, id),
@@ -28221,6 +28235,32 @@ describe("continuing a checkout turn a restart cut off", () => {
       expect(third.connection.send).not.toHaveBeenCalled();
     } finally {
       for (const host of hosts) host.close();
+    }
+  });
+
+  it("refuses a turn on an endpoint while Octant Harness is off, and takes it once it is on", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: false };
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(74))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.start).not.toHaveBeenCalled();
+
+      octantHarness.current = true;
+      await expect(host.runtime.execute(windowId, start(75))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+    } finally {
+      await host.runtime.close();
+      host.close();
     }
   });
 

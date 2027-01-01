@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import {
   automationPromptDigest,
+  isPermanentAutomationAuthorityFailure,
   revalidateAutomationAuthority,
   type AutomationAuthorityLiveFacts,
 } from "./automationAuthorityRevalidation";
@@ -52,6 +54,20 @@ describe("revalidateAutomationAuthority", () => {
     expect(revalidateAutomationAuthority({ definition, run, facts: facts() })).toEqual({
       kind: "ok",
     });
+  });
+
+  it("refuses the run in the account's own words while its harness is off, and leaves the automation on", () => {
+    const definition = automationDefinitionFixture();
+    const run = automationRunForDefinition(definition);
+    const held = facts({ providerRefusal: OCTANT_HARNESS_OFF_MESSAGE });
+    const result = revalidateAutomationAuthority({ definition, run, facts: held });
+
+    expect(result).toEqual({
+      kind: "blocked",
+      reason: "provider-capability-mismatch",
+      message: OCTANT_HARNESS_OFF_MESSAGE,
+    });
+    expect(isPermanentAutomationAuthorityFailure({ result, facts: held })).toBe(false);
   });
 
   it("fails closed on host, project, binding, profile, provider, and digest mismatches", () => {

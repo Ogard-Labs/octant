@@ -1,4 +1,5 @@
 import type { NativeHarnessSessionView, Project } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { describe, expect, it } from "vitest";
 import {
   nativeHarnessRecoveryBlockers,
@@ -55,6 +56,15 @@ describe("what stands between a restart's recovery and a resume", () => {
         work,
       ),
     ).toEqual(["The Project's folder is missing or has moved."]);
+  });
+
+  it("says that Octant Harness is off when that is what stands between", async () => {
+    expect(
+      await nativeHarnessRecoveryBlockers(
+        facts({ providerRefusal: () => OCTANT_HARNESS_OFF_MESSAGE }),
+        view("code"),
+      ),
+    ).toEqual([OCTANT_HARNESS_OFF_MESSAGE]);
   });
 
   it("names a model endpoint that was removed or turned off", async () => {

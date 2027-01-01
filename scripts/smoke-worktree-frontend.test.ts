@@ -184,6 +184,8 @@ it("seeds through ordinary provider, shell and thread APIs and retries only a st
   let writes = 0;
   const calls: unknown[] = [];
   const shell = {
+    settings: { textThreadsEnabled: true },
+    settingsVersion: 4,
     workspace: { windowId: turn.windowId, activePaneIds: { chat: turn.paneId } },
     workspaceVersion: 2,
   };
@@ -192,7 +194,13 @@ it("seeds through ordinary provider, shell and thread APIs and retries only a st
     if (path === "/api/shell/bootstrap") return Response.json(shell);
     if (path === "/api/providers/commands") return Response.json({ kind: "provider-created" });
     if (path === "/api/chat/bootstrap") return Response.json({ settings: { version: writes } });
-    if (path === "/api/shell/commands") return Response.json({ kind: "workspace-replaced" });
+    if (path === "/api/shell/commands")
+      return Response.json({
+        kind:
+          (body as { kind: string }).kind === "replace-settings"
+            ? "settings-replaced"
+            : "workspace-replaced",
+      });
     if (path === "/api/chat/threads/" + turn.threadId)
       return Response.json({ thread: { version: 1 } });
     const kind = (body as { kind: string }).kind;
@@ -208,6 +216,16 @@ it("seeds through ordinary provider, shell and thread APIs and retries only a st
     throw Error("Unexpected API request");
   });
   await seedTurn(send, "http://127.0.0.1:45261");
+  // A fresh host keeps Octant Harness off, and the turn runs on its endpoint.
+  expect(calls).toContainEqual({
+    kind: "replace-settings",
+    windowId: turn.windowId,
+    expectedVersion: 4,
+    settings: {
+      textThreadsEnabled: true,
+      octantHarness: expect.objectContaining({ enabled: true }),
+    },
+  });
   expect(calls).toContainEqual(
     expect.objectContaining({
       kind: "create-openai-compatible-provider",
