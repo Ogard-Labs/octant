@@ -70,6 +70,10 @@ const OMISSIONS: ReadonlyArray<HostExportOmission> = [
     reason: "Unsent composer drafts are not journaled and are not part of this export.",
   },
   {
+    subject: "personal-lists",
+    reason: "To-dos, notes, and prompts stay on the computer that keeps the list.",
+  },
+  {
     subject: "paired-device-keys",
     reason: "Paired-device keys and session proofs stay on the host.",
   },

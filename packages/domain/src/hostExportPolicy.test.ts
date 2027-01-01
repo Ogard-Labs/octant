@@ -130,6 +130,7 @@ describe("hostExportOmissions", () => {
       "attachment-bytes",
       "raw-provider-payloads",
       "composer-drafts",
+      "personal-lists",
       "paired-device-keys",
       "window-capabilities",
     ]);

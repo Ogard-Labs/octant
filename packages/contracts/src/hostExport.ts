@@ -116,6 +116,7 @@ export const HostExportOmissionSubject = Schema.Literals([
   "attachment-bytes",
   "raw-provider-payloads",
   "composer-drafts",
+  "personal-lists",
   "paired-device-keys",
   "window-capabilities",
   "unrepresentable-record",
