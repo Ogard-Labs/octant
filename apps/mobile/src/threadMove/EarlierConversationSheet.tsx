@@ -18,7 +18,7 @@ export function EarlierConversationSheet(props: {
   readonly history: NonNullable<MoveState["history"]>;
   readonly note?: string | undefined;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const entries = [
     ...(props.note === undefined ? [] : [{ title: MOVE_COPY.earlierNote, text: props.note }]),
     ...props.history.map((entry) => ({

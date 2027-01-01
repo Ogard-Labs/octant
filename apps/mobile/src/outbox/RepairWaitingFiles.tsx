@@ -6,7 +6,7 @@ import { MOBILE_COPY } from "../copy";
 import { defaultAttachmentName } from "../inbox/thread/imageBytes";
 import { t } from "../language/translate";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
-import { Icon } from "../ui/Icon";
+import { FileMark } from "../ui/FileMark";
 import { Text } from "../ui/Text";
 import { useWhileHere } from "../ui/useWhileHere";
 import type { WaitingFile, WaitingMessage } from "./outbox";
@@ -115,11 +115,7 @@ export function RepairWaitingFiles(props: {
                 alignItems: "center",
               }}
             >
-              <Icon
-                color={colors.textSecondary}
-                name={file.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
-                size={16}
-              />
+              <FileMark mediaType={file.mediaType} path={file.displayName} size={16} />
               <Text
                 numberOfLines={2}
                 style={{ ...typography.meta, color: colors.textSecondary, flexShrink: 1 }}

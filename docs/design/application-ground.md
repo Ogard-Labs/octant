@@ -6,6 +6,7 @@ The picture behind the window, and how what is read over it stays readable. It i
 
 The maintainer's wishes about how the grounds look.
 
+- The phone has the same large landscape, on the desktop's own tokens (maintainer request, 2027-01-01).
 - The picture lies behind the whole window from the start. It is sharp where nothing is written and soft behind what is read, like polished glass, with few borders (maintainer request, 2026-12-31).
 - Scenery is chosen from pictures of it, and has a strength (2026-12-30).
 - The photographs have a light print too, so a light window gets daylight (2026-12-28).
@@ -79,7 +80,7 @@ A picture or a photo is shown as it is, pixelated or dithered, at a chosen pixel
 
 One picture lies under the whole window, the sidebar and the tools too. A landscape is composed for the window: its land and its light take a little over half the height and the rest is sky.
 
-**The sheet.** What is read stands on a sheet: the page's colour, thin, over the same picture out of focus, its **frost** (`theme/frost.ts`, `styles/ground.css`). The frost holds the picture's colours and light and none of its shapes or dots, so words never stand on a pattern. The window places the frost and not the sheet, so two sheets that meet show no seam and need no line between them.
+**The sheet.** What is read stands on a sheet: the page's colour, thin, over the same picture out of focus, its **frost** (`packages/theme/src/frost.ts`, `styles/ground.css`). The frost holds the picture's colours and light and none of its shapes or dots, so words never stand on a pattern. The window places the frost and not the sheet, so two sheets that meet show no seam and need no line between them.
 
 In dark a sunset out of focus lay behind the words as a brown stain. So the frost spreads wider there, and warm light gives up most of its colour for the page's own. Cool light keeps its colour, and in light mode nothing is changed.
 
@@ -88,7 +89,7 @@ In dark a sunset out of focus lay behind the words as a brown stain. So the fros
 - **A start screen** is open to the picture. Only the question and the header stand on the sheet: the message box and what is joined to it have glass of their own.
 - **The sidebar and the tools** stand on a sheet of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel and Navigator's pane. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone. In a window so narrow that a tool or Environment takes the thread's whole width, it stands on the page's sheet: there it is the page.
 
-**How thick the sheet is.** As thin as the picture and the theme allow, from 68% to 95% of the page's colour (`readingVeil.ts`). The frost may move the page by 20 greys in dark and 13 in light where it is strongest, and never past where the quietest ink of the theme reads at 4.5:1. That holds for every preset over every landscape and any photo (`readingVeil.test.ts`), so no ink is changed over a ground. A ground drawn fainter gets a thicker sheet, since its frost is made of the whole picture. Until a picture is read the sheet is 82%.
+**How thick the sheet is.** As thin as the picture and the theme allow, from 68% to 95% of the page's colour (`packages/theme/src/readingVeil.ts`). The frost may move the page by 20 greys in dark and 13 in light where it is strongest, and never past where the quietest ink of the theme reads at 4.5:1. That holds for every preset over every landscape and any photo (`readingVeil.test.ts`), so no ink is changed over a ground. A ground drawn fainter gets a thicker sheet, since its frost is made of the whole picture. Until a picture is read the sheet is 82%.
 
 A ground in the theme's ink and Flowing have no frost, and one sheet for them all: 90% in dark and 80% in light, set by the brightest of them.
 
@@ -144,4 +145,16 @@ A Zen space has a ground of its own choosing, drawn whole from edge to edge, sin
 
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a two-tone photo is dropped (the ground then draws Drift), and a sidebar photo gives way to the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is.
 
-The phone shares the three Gradient pictures, Signal and the Pixelate and Dither effects, beside backgrounds and effects of its own, under Appearance › Background ([Mobile maturity](mobile-maturity.md)). It has square prints of Signal, light and dark: an upright phone shows only the middle of a picture, and the desktop's wide one left it a few dots of the wave.
+## On the phone
+
+The phone has the seven landscapes, their three sizes of dots and the same default, printed by the same code (`packages/theme/src/landscape.ts`). It is chosen under Appearance › Background ([Mobile maturity](mobile-maturity.md)). A phone has no room beside its words, so the sheet and the picture are told apart there:
+
+- **The page is the sheet.** From top to foot it has the tones the landscape gives the page's colour out of focus, as thin as the quietest ink allows (`landscapeSheet`, `apps/mobile/design-system/landscape.ts`). What lies on the page is a step past the tone nearest the ink, so a card or a button is never lighter than the page at one height and darker at the next.
+- **The picture stands where nothing is written** (`apps/mobile/src/navigation/pageScenery.tsx`): from the last line of a list to the foot of the screen, behind the tabs on a full page, and behind the message box in a thread, no higher than the box. Lines go out of sight before they reach it, and a note under the message box has glass of its own, so no text stands on its dots.
+- **A start screen** is open to it and quiet where the words are: New thread, the lock, and a stage with nothing open. On the first screen it stands over the words, and its dots thin out toward them.
+- **In a wide window** the picture of the stage goes on behind the controls beside it, and the sidebar is a sheet of the sidebar's tone. Threads side by side and a page beside a tools pane have a picture each.
+- **A sheet, the message box and a card that asks** stand on the theme's own colours, with no landscape in them.
+
+The picture stands still, and its light says nothing about what waits. It is printed while the phone has nothing else to do, once for a size and a look, and the last ten prints are kept. Increase Contrast turns it off. Reduce Transparency makes the page one tone and leaves the picture where nothing is read.
+
+The phone also has the three Gradient pictures, Signal and the Pixelate and Dither effects, beside backgrounds and effects of its own. It has square prints of Signal, light and dark: an upright phone shows only the middle of a picture, and the desktop's wide one left it a few dots of the wave.

@@ -25,6 +25,7 @@ import type { MoveProjectChoice, PersonalMoveResult } from "@octant/contracts/th
 import { radii, space, typography, useTheme } from "../../design-system";
 import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -560,7 +561,7 @@ function Review(
               onChangeText={setPrompt}
               placeholder={MOVE_COPY.message}
               placeholderTextColor={colors.textTertiary}
-              style={[styles.message, { color: colors.textPrimary, borderTopColor: colors.edge }]}
+              style={[styles.message, fieldPaint(colors), { color: colors.textPrimary }]}
               testID="mobile-move-message"
               value={prompt}
             />
@@ -768,8 +769,8 @@ const styles = StyleSheet.create({
     ...typography.body,
     minHeight: 96,
     maxHeight: 220,
-    padding: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: space.md,
+    padding: space.sm,
     textAlignVertical: "top",
   },
   waits: {

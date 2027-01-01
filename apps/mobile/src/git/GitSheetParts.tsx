@@ -37,10 +37,7 @@ export function GitNoticeCard(props: { readonly notice: GitNotice; readonly test
   return (
     <View
       accessibilityRole="alert"
-      style={[
-        styles.notice,
-        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.edge },
-      ]}
+      style={[styles.notice, { backgroundColor: colors.surfaceSolid, borderColor: colors.edge }]}
       testID={props.testID}
     >
       <Icon

@@ -1,5 +1,5 @@
+import { greyAcross } from "@octant/theme/reading-veil";
 import { frosted, type Frosted } from "./frost";
-import { greyAcross } from "./readingVeil";
 
 /**
  * A person's photo behind the welcome screen is either printed through an

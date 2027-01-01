@@ -11,6 +11,8 @@ vi.mock("react-native", () => ({
     return null;
   },
 }));
+// No landscape behind this page.
+vi.mock("../navigation/pageScenery", () => ({ useListScenery: () => undefined }));
 
 it("lets the keyboard leave a page at its top where it is, and holds a scrolled one to its end", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

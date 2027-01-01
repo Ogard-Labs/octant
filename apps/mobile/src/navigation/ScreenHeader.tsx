@@ -23,7 +23,7 @@ import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
 import { controlsColumn } from "./columns";
-import { useRunsUnderBar } from "./pageScroll";
+import { useFadesBehindBar } from "./pageScroll";
 import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
 import { t } from "../language/translate";
 
@@ -166,7 +166,7 @@ export function ScreenHeader(props: {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { colors } = useTheme();
   const { title, subtitle, actions, search, titleMenu } = props;
-  useRunsUnderBar(search !== undefined);
+  useFadesBehindBar(search !== undefined);
   const ios = Platform.OS === "ios";
   const leading = props.place === true && hasLiquidGlass();
   // Beside Back, where a long title keeps its room as actions join the bar. On

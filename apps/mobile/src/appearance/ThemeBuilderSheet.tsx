@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "re
 import {
   CUSTOM_ACCENT_OPTIONS,
   CUSTOM_SURFACE_TONES,
+  isGroundLandscape,
   radii,
   space,
   typography,
@@ -15,17 +16,19 @@ import { MOBILE_COPY } from "../copy";
 import { t } from "../language/translate";
 import { askFirst } from "../ui/askFirst";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { Text, TextInput } from "../ui/Text";
 import { BackgroundTiles } from "./BackgroundTiles";
 import {
-  customThemeColors,
+  customThemeGrounds,
   sameTheme,
   suggestedThemeName,
   surpriseTheme,
 } from "./customThemeDraft";
+import { DotControls } from "./DotControls";
 import { EffectControls } from "./EffectControls";
 import { SURFACE_OPTIONS } from "./lookOptions";
 import { ThemePreview } from "./ThemePreview";
@@ -66,7 +69,7 @@ const NAME_MAX = 32;
 
 /** Where a person makes a theme of their own, with the result in sight all the way. */
 export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
-  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
+  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme("sheet");
   const { height } = useWindowDimensions();
   const [start] = useState(props.start);
   const [draft, setDraft] = useState(props.draft ?? props.start);
@@ -76,10 +79,29 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
   useEffect(() => onChange?.(draft), [draft, onChange]);
   const change = (part: Partial<MobileCustomTheme>) =>
     setDraft((current) => ({ ...current, ...part }));
-  const preview = useMemo(
-    () => customThemeColors(draft, previewScheme, increasedContrast),
-    [draft, increasedContrast, previewScheme],
+  // All but its name, which is typed a letter at a time and colours nothing.
+  const { accent, effect, id, picture, surfaceStyle, surfaceTone, tintStrength } = draft;
+  const grounds = useMemo(
+    () =>
+      customThemeGrounds(
+        { accent, effect, id, name: "", picture, surfaceStyle, surfaceTone, tintStrength },
+        previewScheme,
+        { increasedContrast, reduceTransparency },
+      ),
+    [
+      accent,
+      effect,
+      id,
+      increasedContrast,
+      picture,
+      previewScheme,
+      reduceTransparency,
+      surfaceStyle,
+      surfaceTone,
+      tintStrength,
+    ],
   );
+  const preview = grounds.colors;
   const pinned = height >= PINNED_PREVIEW_MIN_HEIGHT;
   const name = draft.name.trim() || suggestedThemeName(draft);
 
@@ -119,8 +141,10 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
         scroll: { flex: 1 },
         content: { paddingTop: space.sm, paddingBottom: space.lg },
         name: {
-          minHeight: 48,
-          paddingHorizontal: space.md,
+          ...fieldPaint(colors),
+          minHeight: 44,
+          marginHorizontal: space.md,
+          paddingHorizontal: space.sm,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
@@ -207,8 +231,8 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
   const top = (
     <View style={styles.top}>
       <ThemePreview
-        colors={preview}
         effect={draft.effect}
+        grounds={grounds}
         picture={increasedContrast ? "plain" : draft.picture}
         reduceTransparency={reduceTransparency}
         scheme={previewScheme}
@@ -436,6 +460,7 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
             <View style={styles.inset}>
               <BackgroundTiles
                 colors={preview}
+                mono={draft.accent === "mono"}
                 onSelect={(picture) => {
                   if (picture !== "custom") change({ picture });
                 }}
@@ -447,7 +472,15 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
             </View>
           </ListSection>
 
-          {draft.picture !== "plain" ? (
+          {isGroundLandscape(draft.picture) ? (
+            <ListSection title={MOBILE_COPY.backgroundDotsTitle}>
+              <DotControls
+                effect={draft.effect}
+                onChange={(effect) => change({ effect })}
+                testIDPrefix="mobile-theme-builder"
+              />
+            </ListSection>
+          ) : draft.picture !== "plain" ? (
             <ListSection title={MOBILE_COPY.backgroundEffectTitle}>
               <EffectControls
                 effect={draft.effect}

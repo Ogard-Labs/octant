@@ -211,7 +211,7 @@ export function TodosScreen(props: TodosScreenProps) {
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
+          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceSolid,
         },
         add: {
           flex: 1,

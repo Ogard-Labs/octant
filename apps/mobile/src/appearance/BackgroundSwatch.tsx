@@ -1,7 +1,9 @@
-import { Image, StyleSheet, View } from "react-native";
+import { useMemo } from "react";
+import { Image, PixelRatio, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   isGroundPattern,
+  landscapeOf,
   pictureSource,
   radii,
   withAlpha,
@@ -10,6 +12,7 @@ import {
   type ThemeColors,
   type ThemeScheme,
 } from "../../design-system";
+import { landscapeSample, type LandscapeLook } from "../../design-system/landscape";
 import { Icon } from "../ui/Icon";
 
 /** A background as a small picture of itself, in a theme's colours. It fills its parent. */
@@ -17,19 +20,43 @@ export function BackgroundSwatch(props: {
   readonly picture: GroundPicture;
   readonly colors: ThemeColors;
   readonly scheme: ThemeScheme;
+  /** Whether a landscape is in greys. */
+  readonly mono?: boolean;
   readonly photoUri?: string | undefined;
 }) {
-  const { colors, picture, scheme } = props;
+  const { colors, mono = false, picture, scheme } = props;
+  const kind = landscapeOf(picture);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
       {picture === "custom" ? (
         <Photo colors={colors} uri={props.photoUri} />
+      ) : kind !== undefined ? (
+        <Landscape dark={scheme === "dark"} grey={mono} kind={kind} page={colors.canvas} />
       ) : isGroundPattern(picture) ? (
         <PatternGlyph colors={colors} pattern={picture} />
       ) : (
         <Picture picture={picture} scheme={scheme} />
       )}
     </View>
+  );
+}
+
+/** As wide as a tile gets, in the shape it has: a wider one shows its middle. */
+const SAMPLE = { width: 84, height: 48 } as const;
+
+function Landscape({ dark, grey, kind, page }: Omit<LandscapeLook, "cell">) {
+  const { uri } = useMemo(
+    () => landscapeSample({ dark, grey, kind, page }, SAMPLE, PixelRatio.get()),
+    [dark, grey, kind, page],
+  );
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      fadeDuration={0}
+      resizeMode="cover"
+      source={{ uri }}
+      style={styles.image}
+    />
   );
 }
 

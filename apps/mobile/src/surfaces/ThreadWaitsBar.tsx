@@ -14,6 +14,7 @@ import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
+import { FootCard } from "../ui/FootCard";
 import { Icon } from "../ui/Icon";
 import type { MobileIconName } from "../ui/symbols";
 import { Text } from "../ui/Text";
@@ -208,7 +209,6 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        // Opaque, since the transcript passes behind it while the keyboard is up.
         bar: {
           flexDirection: "row",
           alignItems: "center",
@@ -216,9 +216,6 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
           marginBottom: mobileSpacing.sm,
           paddingHorizontal: 12,
           borderRadius: radii.md,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.edge,
-          backgroundColor: colors.surfaceElevatedSolid,
         },
         line: {
           flex: 1,
@@ -303,7 +300,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
     <>
       {entries.length === 0 ? null : (
         <>
-          <View style={styles.bar} testID="mobile-thread-waits">
+          <FootCard style={styles.bar} testID="mobile-thread-waits">
             <Pressable
               accessibilityHint={MOBILE_COPY.waitsHint}
               accessibilityLabel={tShared(summary)}
@@ -321,7 +318,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
             {only === undefined || ends === undefined
               ? null
               : button(ends, only, "mobile-thread-waits-end")}
-          </View>
+          </FootCard>
           {open ? null : failure}
         </>
       )}

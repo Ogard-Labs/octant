@@ -22,8 +22,9 @@ export function ChipStrip(props: {
   readonly style?: StyleProp<ViewStyle>;
   readonly testID?: string;
 }) {
-  const { colors } = useTheme();
-  const page = props.embedded === true ? colors.sidebar : colors.canvas;
+  const { sheet, sidebarSheet } = useTheme();
+  // A strip stands at the top of its list.
+  const [page = "transparent"] = props.embedded === true ? sidebarSheet : sheet;
   const [width, setWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
   const [offset, setOffset] = useState(0);

@@ -50,6 +50,7 @@ import {
   typography,
   useTheme,
 } from "../../design-system";
+import { sheetGround } from "../../design-system/landscape";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { MOBILE_COPY } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
@@ -142,12 +143,15 @@ import { computersLinkOpening, deepLinkRefusal, threadRowForScreen } from "./dee
 import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
-import { FOOT_EDGES, pageEdges } from "./pageEdges";
+import { beginsBehindBar, FOOT_EDGES, pageEdges } from "./pageEdges";
+import { PageSceneryProvider } from "./pageScenery";
+import { ApartFromControls, StageSceneryProvider } from "./scene";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
 import {
   MOBILE_PLACES,
   placeFor,
+  screenHidesTabs,
   shippedMobilePlaces,
   type Destination,
   type MobilePlaceId,
@@ -376,7 +380,9 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
     // it keeps the main thread mounted with its scroll, view and draft.
     return (
       <SafeAreaView edges={[...FOOT_EDGES]} style={styles.besideRow}>
-        <View style={styles.fill}>{main}</View>
+        <View style={styles.fill}>
+          <ApartFromControls apart={stage.besideThread !== undefined}>{main}</ApartFromControls>
+        </View>
         {stage.besideThread === undefined ? null : (
           <>
             <View style={[styles.besideRule, { backgroundColor: colors.hairline }]} />
@@ -813,7 +819,7 @@ const PLACE_SIDES: ReadonlyArray<Edge> = ["left", "right"];
 
 function PlaceStack(props: { readonly place: Destination }) {
   const appearance = useAppearance();
-  const { colors, increasedContrast } = useTheme();
+  const { colors, increasedContrast, sheet, topTone } = useTheme();
   const stageBanner = useContext(StageBannerContext);
   const focused = useIsFocused();
   const hasPicture = hasActiveGroundPicture({
@@ -821,6 +827,7 @@ function PlaceStack(props: { readonly place: Destination }) {
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
+  const ground = hasPicture ? null : sheetGround(sheet);
   return (
     <ScreenCanvas
       customImageUri={appearance.preferences.customImageUri}
@@ -831,14 +838,19 @@ function PlaceStack(props: { readonly place: Destination }) {
       <View style={styles.fill}>
         <Stack.Navigator
           initialRouteName={`${props.place}Root`}
-          screenLayout={({ children, route }) => (
-            <SafeAreaView edges={pageEdges(route.name, PLACE_SIDES)} style={styles.fill}>
-              {children}
+          screenLayout={({ children, options, route }) => (
+            <SafeAreaView edges={pageEdges(route.name, PLACE_SIDES)} style={[styles.fill, ground]}>
+              <PageSceneryProvider
+                behindBar={beginsBehindBar(options)}
+                tabs={!screenHidesTabs(route.name)}
+              >
+                {children}
+              </PageSceneryProvider>
             </SafeAreaView>
           )}
           screenOptions={{
             headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
-            contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+            contentStyle: { backgroundColor: hasPicture ? "transparent" : topTone },
             // On Liquid Glass the bar has no fill: the system draws its items on glass
             // and fades what scrolls under them (the scroll edge effect), which the
             // page's colour hid. An unset colour is the theme's card, which the
@@ -847,7 +859,7 @@ function PlaceStack(props: { readonly place: Destination }) {
             // screen's `ScreenBody` keeps it. Older systems and Android keep the
             // page's colour behind the bar unless a background picture is active.
             headerStyle: {
-              backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
+              backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : topTone,
             },
             ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
             headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
@@ -1027,28 +1039,31 @@ const STAGE_SIDES: ReadonlyArray<Edge> = [];
 
 function PadStageStack() {
   const appearance = useAppearance();
-  const { colors, increasedContrast } = useTheme();
+  const { colors, increasedContrast, sheet, topTone } = useTheme();
   const hasPicture = hasActiveGroundPicture({
     picture: appearance.preferences.picture,
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
+  const ground = hasPicture ? null : sheetGround(sheet);
   return (
     <PadStage.Navigator
       initialRouteName="stageRoot"
-      screenLayout={({ children, route }) => (
-        <SafeAreaView edges={pageEdges(route.name, STAGE_SIDES)} style={styles.fill}>
-          {children}
+      screenLayout={({ children, options, route }) => (
+        <SafeAreaView edges={pageEdges(route.name, STAGE_SIDES)} style={[styles.fill, ground]}>
+          <PageSceneryProvider behindBar={beginsBehindBar(options)} tabs={false}>
+            {children}
+          </PageSceneryProvider>
         </SafeAreaView>
       )}
       screenOptions={{
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
-        contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+        contentStyle: { backgroundColor: hasPicture ? "transparent" : topTone },
         // PlaceSplitHost paints one unbroken stageVeil across the entire stage
         // column including behind the native navigation bar, so the header
         // stays clear when a picture is active with zero top-edge seam.
         headerStyle: {
-          backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
+          backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : topTone,
         },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
@@ -1364,6 +1379,7 @@ function PadShell(props: {
           }
           page={props.page}
           conversationOnly={conversationOnly}
+          controlsBeside={showInspector || conversationOnly ? 0 : controlsWidth}
           onConversationOnly={
             conversation === undefined ? undefined : () => setSoloThread(conversation)
           }
@@ -1401,6 +1417,8 @@ function PadShellInner(props: {
   readonly page: string | undefined;
   readonly conversationOnly: boolean;
   readonly onConversationOnly: (() => void) | undefined;
+  /** What the controls take right beside the stage. */
+  readonly controlsBeside: number;
   readonly sidebarOpen: boolean;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
@@ -1434,51 +1452,53 @@ function PadShellInner(props: {
       <OnWorkbenchStage.Provider value>
         <PadStageContext.Provider value={props.stageState}>
           <StageTopProvider>
-            <PadWorkbench
-              activePlace={props.activePlace}
-              arrangement={props.arrangement}
-              inspector={props.inspector}
-              role={props.role}
-              newDisabled={props.newDisabled}
-              onDismissSidebar={props.onDismissSidebar}
-              onNewThread={props.onNewThread}
-              onQuickOpen={props.onQuickOpen}
-              onOpenPullRequest={props.onOpenPullRequest}
-              onOpenSettings={props.onOpenSettings}
-              onOpenThread={props.onOpenThread}
-              onOpenTodos={props.onOpenTodos}
-              onOpenArtifacts={props.onOpenArtifacts}
-              onOpenAutomations={props.onOpenAutomations}
-              onOpenActivity={props.onOpenActivity}
-              onOpenArchived={props.onOpenArchived}
-              onSelectArrangement={props.onSelectArrangement}
-              onSelectRole={props.onSelectRole}
-              onSelectPlace={props.onSelectPlace}
-              pageActions={props.pageActions}
-              searchFocusNonce={props.searchFocusNonce}
-              selectedPullRequestKey={props.selectedPullRequestKey}
-              selectedThreadKey={props.selectedThreadKey}
-              page={props.page}
-              conversationOnly={props.conversationOnly}
-              onConversationOnly={props.onConversationOnly}
-              showInspector={props.showInspector}
-              sidebarOpen={props.sidebarOpen}
-              sidebar={props.sidebar}
-              stage={
-                <View style={styles.fill}>
-                  <StageTopTone />
-                  {props.stageBanner === undefined ? null : (
-                    // The label hangs into the room over the head line's buttons.
-                    <View style={{ height: props.topInset, zIndex: 1 }}>{props.stageBanner}</View>
-                  )}
+            <StageSceneryProvider beside={props.controlsBeside}>
+              <PadWorkbench
+                activePlace={props.activePlace}
+                arrangement={props.arrangement}
+                inspector={props.inspector}
+                role={props.role}
+                newDisabled={props.newDisabled}
+                onDismissSidebar={props.onDismissSidebar}
+                onNewThread={props.onNewThread}
+                onQuickOpen={props.onQuickOpen}
+                onOpenPullRequest={props.onOpenPullRequest}
+                onOpenSettings={props.onOpenSettings}
+                onOpenThread={props.onOpenThread}
+                onOpenTodos={props.onOpenTodos}
+                onOpenArtifacts={props.onOpenArtifacts}
+                onOpenAutomations={props.onOpenAutomations}
+                onOpenActivity={props.onOpenActivity}
+                onOpenArchived={props.onOpenArchived}
+                onSelectArrangement={props.onSelectArrangement}
+                onSelectRole={props.onSelectRole}
+                onSelectPlace={props.onSelectPlace}
+                pageActions={props.pageActions}
+                searchFocusNonce={props.searchFocusNonce}
+                selectedPullRequestKey={props.selectedPullRequestKey}
+                selectedThreadKey={props.selectedThreadKey}
+                page={props.page}
+                conversationOnly={props.conversationOnly}
+                onConversationOnly={props.onConversationOnly}
+                showInspector={props.showInspector}
+                sidebarOpen={props.sidebarOpen}
+                sidebar={props.sidebar}
+                stage={
                   <View style={styles.fill}>
-                    <PadStageStack />
+                    <StageTopTone />
+                    {props.stageBanner === undefined ? null : (
+                      // The label hangs into the room over the head line's buttons.
+                      <View style={{ height: props.topInset, zIndex: 1 }}>{props.stageBanner}</View>
+                    )}
+                    <View style={styles.fill}>
+                      <PadStageStack />
+                    </View>
                   </View>
-                </View>
-              }
-              topInset={props.topInset}
-              width={props.width}
-            />
+                }
+                topInset={props.topInset}
+                width={props.width}
+              />
+            </StageSceneryProvider>
           </StageTopProvider>
         </PadStageContext.Provider>
       </OnWorkbenchStage.Provider>
@@ -1646,7 +1666,7 @@ function MobileNavigator(
   },
 ) {
   const openProjects = useOpenGoTo("projects");
-  const { backgroundActive, colors, scheme } = useTheme();
+  const { backgroundActive, colors, scheme, topTone } = useTheme();
   const { width } = useWindowDimensions();
   const wide = showsColumns(width);
   const [navigation] = useState(() => createNavigationContainerRef<ParamListBase>());
@@ -2223,13 +2243,13 @@ function MobileNavigator(
       colors: {
         ...base.colors,
         primary: colors.accent,
-        background: transparentGround ? "transparent" : colors.canvas,
+        background: transparentGround ? "transparent" : topTone,
         // The bar is the page's own colour, so nothing shows through a title.
-        card: transparentGround ? "transparent" : colors.canvas,
+        card: transparentGround ? "transparent" : topTone,
         text: colors.textPrimary,
       },
     };
-  }, [backgroundActive, colors, scheme]);
+  }, [backgroundActive, colors, scheme, topTone]);
 
   return (
     <View style={styles.fill} testID="octant-mobile-shell">

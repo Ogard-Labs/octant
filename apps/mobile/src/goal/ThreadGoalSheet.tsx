@@ -41,7 +41,7 @@ export function ThreadGoalSheet(props: ThreadGoalSheetProps) {
   const { state, canChange } = props;
   const { goal } = state;
   const styles = useGoalStyles();
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   return (
     <BottomSheet
       onClose={props.onClose}
@@ -488,7 +488,7 @@ function useGoalStyles() {
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.edge,
-          backgroundColor: colors.instrumentWell,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },

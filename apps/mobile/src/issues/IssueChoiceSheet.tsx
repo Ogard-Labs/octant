@@ -38,7 +38,7 @@ export function IssueChoiceSheet(props: {
   readonly testID: string;
 }) {
   const { visible, chosen } = props;
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [query, setQuery] = useState("");
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set(chosen));
   // The sheet opens on what the issue has; a read landing while it is open

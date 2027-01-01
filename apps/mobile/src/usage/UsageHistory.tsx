@@ -231,7 +231,7 @@ function Overview(props: {
         mono: accentStyle === "mono",
         ink: colors.textStrong,
         quiet: colors.textTertiary,
-        surface: colors.surfaceElevatedSolid,
+        surface: colors.surfaceSolid,
       }),
     [accentStyle, colors, order, scheme],
   );
