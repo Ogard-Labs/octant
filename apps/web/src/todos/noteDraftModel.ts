@@ -95,6 +95,11 @@ export function together(one: NoteDraft["steps"], other: NoteDraft["steps"]): No
   return steps;
 }
 
+/** Both on the same words of the host's. A tag set there since counts its version up, yet refuses no try. */
+function onSameWords({ base: one }: NoteDraft, { base: other }: NoteDraft): boolean {
+  return one === undefined || other === undefined ? one === other : sameWords(one, other);
+}
+
 /** The same words in two windows, with what either knows of the host: the later of it, and every try. */
 export function knowingBoth(one: NoteDraft, other: NoteDraft): NoteDraft {
   const later = (one.base?.version ?? 0) < (other.base?.version ?? 0) ? other : one;
@@ -102,7 +107,7 @@ export function knowingBoth(one: NoteDraft, other: NoteDraft): NoteDraft {
   const { placed, ...known } = later;
   // Where one of them has told the host where it belongs, it no longer waits in the other.
   const both = placed === undefined || earlier.placed === undefined ? known : later;
-  if (earlier.base?.version !== later.base?.version) return both;
+  if (!onSameWords(earlier, later)) return both;
   const more = earlier.sent.filter((words) => !later.sent.some((each) => sameWords(each, words)));
   return { ...both, sent: remembered([...later.sent, ...more]) };
 }

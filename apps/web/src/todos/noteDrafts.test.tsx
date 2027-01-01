@@ -1416,6 +1416,25 @@ describe("two windows on this device", () => {
     expect(reopened(device).size).toBe(0);
   });
 
+  it("know what one of them sent, though the other heard first that a tag was set", async () => {
+    const { one, other, device, host } = two();
+    one.type("mine");
+    device.tell();
+    host.apply({ kind: "set-saved-note-tags", noteId: noteId(1), tags: ["trip"] });
+    other.read();
+    one.loseAnswer();
+    await one.drafts.save(noteId(1));
+    device.tell();
+    one.type("mine, and more");
+    device.tell();
+    for (const window of [one, other]) {
+      window.read();
+      expect(window.elsewhere()).toBeUndefined();
+    }
+    await one.drafts.save(noteId(1));
+    expect(host.view().notes).toMatchObject([{ text: "mine, and more", tags: ["trip"] }]);
+  });
+
   it("send nothing the other is in the middle of", async () => {
     const { one, other, device, host } = two();
     one.type("one");
