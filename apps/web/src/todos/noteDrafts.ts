@@ -167,13 +167,14 @@ export class NoteDrafts {
 
   /**
    * The Projects and tags of a new one go with its first save, and after it where the host
-   * may have it already. False for any other, which has none of them waiting here.
+   * may have it already. False for one the host is known to have, unless some wait here.
    */
   place(id: string, places: Partial<NotePlaces>): boolean {
     const held = this.#held.get(id);
     if (held === undefined) return false;
     const { draft } = held;
-    if (draft.base !== undefined && draft.placed === undefined) return false;
+    const known = draft.base !== undefined || this.#seen.has(id);
+    if (known && draft.placed === undefined) return false;
     const placed = mayBeOnHost(draft) ? { placed: { ...draft.placed, ...places } } : {};
     this.#put({ ...held, draft: this.#changed(draft, { ...places, ...placed }), written: true });
     return true;
@@ -262,7 +263,8 @@ export class NoteDrafts {
   /** The person takes the other text. Where they put it holds for that one too. */
   takeTheirs(id: string): void {
     const draft = this.#held.get(id)?.draft;
-    if (draft !== undefined && this.#seen.has(id)) this.#placeThere(draft);
+    const note = this.#seen.get(id);
+    if (draft !== undefined && note !== undefined) this.#placeThere(draft, note);
     this.drop(id);
   }
 
@@ -421,7 +423,7 @@ export class NoteDrafts {
 
   /** The draft on the note the host now holds. */
   #onto(draft: NoteDraft, note: HostNote): NoteDraft {
-    this.#placeThere(draft);
+    this.#placeThere(draft, note);
     return onto(draft, note);
   }
 
@@ -429,9 +431,14 @@ export class NoteDrafts {
    * Puts the host's where this one was put while its first save was out, or its answer
    * lost. In turn with what the person chooses after it.
    */
-  #placeThere({ id, placed }: NoteDraft): void {
-    if (placed !== undefined)
-      this.placing.place(id, placed, async (places) => this.#placeOnHost?.(id, places));
+  #placeThere({ id, placed: { projects, tags } = {} }: NoteDraft, note: HostNote): void {
+    const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+    const places = {
+      ...(projects === undefined || same(projects, note.projects) ? {} : { projects }),
+      ...(tags === undefined || same(tags, note.tags) ? {} : { tags }),
+    };
+    if (Object.keys(places).length > 0)
+      this.placing.place(id, places, async (now) => this.#placeOnHost?.(id, now));
   }
 
   /** What this window now has of it, in storage too. */

@@ -606,22 +606,41 @@ describe("where a new one belongs", () => {
     drafts.place(id, { tags: ["trip"] });
     await saved();
     expect(drafts.placing.asked().get(id)).toEqual({ tags: ["trip"] });
+    // The answer says that the host has it, before any list does.
+    expect(drafts.place(id, { tags: ["home"] })).toBe(false);
     await placed();
     expect(drafts.placing.asked().size).toBe(0);
     expect(host.view().notes).toMatchObject([{ text: "First", tags: ["trip"] }]);
   });
 
+  it("is not asked for once more where the save that came through took it along", async () => {
+    const { drafts, change, type, note, host } = over(fakeNoteHost());
+    const id = drafts.begin("note");
+    type("First", id);
+    change.mockResolvedValueOnce({ status: "failed", message: "Gone." });
+    await drafts.save(id);
+    const web = [{ hostId: NOTE_HOST, projectId: noteId(9), name: "Storefront" }];
+    const [{ projects } = note()] = fakeNoteHost([fixtureNote(1, { projects: web })]).view().notes;
+    const places = { projects, tags: ["trip"] };
+    drafts.place(id, places);
+    await drafts.save(id);
+    await settled();
+    expect(host.view().notes).toMatchObject([{ text: "First", ...places }]);
+    expect(change).toHaveBeenCalledTimes(2);
+  });
+
   describe("put there after the answer to its first save was lost, with other words there since", () => {
-    async function asked() {
+    async function asked(told: "by its list" | "by a refusal" = "by its list") {
       const window = over(fakeNoteHost());
       const { drafts, type, loseAnswer, rewrite, read, elsewhere, host } = window;
       const id = drafts.begin("note");
       type("First", id);
       loseAnswer();
       await drafts.save(id);
-      drafts.place(id, { tags: ["trip"] });
+      if (told === "by its list") drafts.place(id, { tags: ["trip"] });
       rewrite("From the phone", id);
-      read();
+      if (told === "by its list") read();
+      else await drafts.save(id);
       expect(elsewhere(id)).toBe("changed");
       const there = () => host.view().notes.map(({ text, tags }) => [text, ...tags]);
       return { ...window, id, there };
@@ -633,6 +652,11 @@ describe("where a new one belongs", () => {
       drafts.keepMine(id);
       await settled();
       expect(there()).toEqual([["First", "home"]]);
+      expect(drafts.place(id, { tags: ["trip"] })).toBe(false);
+    });
+
+    it("is for the page to put there at once, when none of it waits here", async () => {
+      const { drafts, id } = await asked("by a refusal");
       expect(drafts.place(id, { tags: ["trip"] })).toBe(false);
     });
 
