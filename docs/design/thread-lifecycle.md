@@ -802,7 +802,10 @@ defines when a thread returns. There is no separate Done action.
 Clients can still reopen old manual marks. Old commands keep their person-only
 authority checks and journal format, including any recorded evidence.
 A coordinator or workflow waiting for settlement reads the recorded time
-or a legacy mark. Require an explicit pull request condition for a merge.
+or a legacy mark. A coordinator's
+[done-when condition](coordinator-threads.md#host-checked-done-when-condition)
+is to leave out a settle an agent asked for; that is not built. Require an
+explicit pull request condition for a merge.
 
 A checkout stores the branch, remote and base repository for Git operations.
 The host never interprets a prompt as permission to merge. It never treats a

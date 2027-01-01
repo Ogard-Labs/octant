@@ -133,7 +133,7 @@ the confinement the host has now.
 - Plan refuses computer-use control. Application content is untrusted, results
   taint the thread (`apps/server/src/providers/appManagedToolTaint.ts`), and a
   tainted thread gets no standing approvals.
-- Octant operates no cloud. A cloud resource runs only on the person's own
+- Octant operates no hosted machines of its own. A cloud resource runs only on the person's own
   account, with their key held in the host credential store, as for replica
   stores and image providers.
 - Octant detects binaries and readiness but never installs them.

@@ -899,8 +899,8 @@ prompt is therefore built to be appended, never rewritten:
   bring no prompt of their own, adds one fixed About Octant block to its
   standing instructions, between its core rules and the mode line
   (`apps/server/src/harness/nativeHarnessInstructions.ts`): what Octant is, what
-  Chat, Work, and Code may touch, Projects and the board, the Done rule (an
-  agent never marks a thread Done), access levels and read-only Plan access,
+  Chat, Work, and Code may touch, Projects and the board, that a completed
+  turn is not proof of delivery, access levels and read-only Plan access,
   Project memory, skills, Canvas, and helper agents. It is the same text in
   every mode and names a tool only as "when offered", so it holds whether or
   not a memory, skill, Canvas, or helper-agent tool is in the session and never

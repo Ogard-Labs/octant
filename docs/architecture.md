@@ -92,11 +92,12 @@ stands.
 
 **Hard lines.** No setting, guardrail level, or reviewer turns these off:
 
-- No telemetry, no usage data, no Octant cloud; nothing leaves unless the
-  person sent it or chose where it goes.
-- Octant stores no forge token, never journals a secret value, and redacts
-  secrets from logs, the journal, and exports. Credentials reach a provider
-  only through the credential broker; Octant never injects ambient keys.
+- No telemetry, no usage data, and no cloud account that Octant needs; nothing
+  leaves unless the person sent it or chose where it goes.
+- Octant stores no forge token for Git or pull request work, never journals a
+  secret value, and redacts secrets from logs, the journal, and exports.
+  Credentials reach a provider only through the credential broker; Octant never
+  injects ambient keys.
 - Updates are signed and verified; anything unverifiable is refused.
 - Authority is checked on the host before any side effect; a phone or web
   client never exceeds what the person allowed on the host.
@@ -105,8 +106,8 @@ stands.
   force-push, with who allowed it.
 - An agent never force-pushes on its own initiative: only when the person asked
   for it, or under a standing setting the person turned on.
-- An agent never marks a thread Done, and a spend ceiling the person set holds
-  at every level.
+- An agent settles a thread only under the checks a person's own Settle passes,
+  and a spend ceiling the person set holds at every level.
 - Plan access is read-only. That is the definition of Plan, not a guardrail: in
   Plan an agent may look and propose, and changes nothing in the workspace (the
   Code checkout or the Work folder), on the host, or in the outside world.
@@ -122,7 +123,14 @@ stands.
   `create` and `revise`), because a Canvas changes only the thread's own
   document, never the checkout, the host, or the outside world; publishing,
   sharing, the artifact mirror, and replica sync of a Plan thread's Canvas stay
-  refused ([Canvas](design/canvas.md)).
+  refused ([Canvas](design/canvas.md)). The person may save a copy of it to a
+  folder of their own; the agent may not. The host does not allow that copy yet.
+
+The lines on the cloud, forge tokens and settling, and the person's own copy of
+a Plan thread's Canvas, have had these words since 2027-01-01 (maintainer
+decision). _Rationale:_ the public Octant Connect, connectors that keep their own
+GitHub sign-in, and agents that settle threads were decided after the earlier
+words, which no longer said what Octant does.
 
 Every other product rule that limits what a person or an agent may do is a
 default: on out of the box, lowerable by the person, and journaled when
@@ -815,8 +823,8 @@ ceiling, and the credential broker handles secrets. A server's self-reported
 marks (maintainer decision, 2026-12-11). A [connector
 app](design/connectors.md#connector-apps) is the one exception: a tool it calls
 that declares itself read-only runs without a prompt, and any other asks the
-person. In Plan the exception does not hold, but the host does not stop such a
-call there yet.
+person. In Plan the exception does not hold: an app's call is judged as the agent's
+own is.
 
 **Linked machines and paired devices for one person (maintainer decision,
 2026-12-11).** Octant commits to a simpler one-person model across any number

@@ -573,10 +573,13 @@ device and an agent get 403.
 
 - **Presets.** Octant looks for `pyright-langserver` (Python, `static`),
   `rust-analyzer`, `gopls`, and `sourcekit-lsp` (each `repo-tooling`) on the
-  host's `PATH`, with fixed arguments of its own. Finding one grants it nothing:
-  [D2](#maintainer-decisions) (2026-10-26) keeps it off until the person turns it
-  on. The host does not follow that yet: today one that is found is on until the
-  person switches it off.
+  host's `PATH`, with fixed arguments of its own. On macOS and Linux one that is
+  found is on until the person switches it off: a `static` one only reads the
+  checkout and has no network, and a `repo-tooling` one waits for approval below
+  Full access. On Windows one that is found stays off until the person turns it
+  on, because with Strict off nothing holds it in (maintainer decision,
+  2027-01-01, in place of [D2](#maintainer-decisions) for presets). Not built for
+  Windows: there, too, one that is found is on until it is switched off.
 - **Added entries.** At most 32, each with a name, the binary's absolute path
   (no `..`), up to 32 arguments, 1 to 32 languages, a class, and a switch. The
   class is the person's choice and decides the confinement.
@@ -1084,7 +1087,8 @@ alternatives considered and the reason for the choice follow it.
    as Monaco does, and as a `static` server it grants nothing beyond what the
    thread can already read. User-added servers always follow the full ladder.
    Presets and entries set in Settings have since replaced packages, so
-   [User-added servers](#user-added-servers) now states their rules.
+   [User-added servers](#user-added-servers) now states their rules, a preset
+   that Octant finds on the computer included (maintainer decision, 2027-01-01).
    Rejected: off until the person turns it on.
 
 3. **D3. Plan threads.** Plan threads are served by `static` servers, and

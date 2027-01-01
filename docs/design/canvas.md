@@ -248,10 +248,15 @@ and a Canvas changes none of those: it is the thread's own document, holding
 no file, shell, Git, or network authority, and the plan a Plan turn writes is
 exactly the kind of document the delivery rule below asks for. What would
 carry a Plan thread's Canvas beyond the thread stays refused: the tool offers
-no publish, share, or export (a person's share, link, and export are their
-own routes), the artifact mirror writes no file for a version a Plan thread
-authored, and replica sync makes no store call for it
-([Artifact replica sync](artifact-replica-sync.md)).
+no publish, share, or export, the artifact mirror writes no file for a version a
+Plan thread authored, and replica sync makes no store call for it
+([Artifact replica sync](artifact-replica-sync.md)). The person may save a copy
+to a folder of their own, because that is their own act and gives the agent no
+way out of the thread; a link, a gist and every other place to publish stay
+refused for the person too (maintainer decision, 2027-01-01). Not built for
+**Save a copy**: today the host refuses it for a Plan thread's Canvas, as it
+refuses every destination under **Export…**. The downloads in the Canvas menu,
+such as **Save as HTML file**, already work there.
 `codeOperationRuntime.test.ts` shows a Plan turn creating and revising its
 Canvas and the tool refusing a publish or a share.
 

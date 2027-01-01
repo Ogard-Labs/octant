@@ -167,10 +167,13 @@ mechanisms are:
     ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
     1. Every hard line: no telemetry, secrets never journaled, signed
        updates, authority checked on the host, the journal, Plan read-only,
-       spend ceilings, and an agent never marking a thread Done.
-    2. Plain force-push and push to the default branch through Octant's own
+       spend ceilings, and an agent settling a thread only under the checks a
+       person's own Settle passes.
+    2. A force-push and a push to the default branch through Octant's own
        pull-request tool or Octant Harness, and a merge there while the
-       Project's "Agents may merge" switch is off. The switch is on by default,
+       Project's "Agents may merge" switch is off. An agent that replaces its
+       own branch after a rebase force-pushes, also with a lease (maintainer
+       decision, 2027-01-01). The switch is on by default,
        and with it on an agent merges with no card (maintainer decision,
        2026-12-07). A GitHub or GitLab connector merge follows that switch
        too. Octant's own tool transport refuses the call when the switch
@@ -218,6 +221,28 @@ mechanisms are:
         ([Routines](routines.md#routines-and-the-automation-center)):
         something outside Octant starts these runs, so only the person sets
         up what may.
+    13. A Codex connector's own question about access to an app
+        ([Codex](runtime-codex.md)): the answer can outlast the call, so Full
+        access never gives it. This item and the three after it are a maintainer
+        decision of 2027-01-01.
+    14. A connector whose [Agent access](connectors.md#connectors-and-user-added-mcp-servers) the
+        person set to **Ask**, and one set to **Allow** when a routine, or
+        another turn the host runs as itself, uses it: the first ask is the
+        person's own choice, and their Allow covers only the tasks they take
+        part in.
+    15. An agent's wait that would start a routine in another Project, or one
+        that runs above the turn's own level (at Full access, only one whose
+        level the host cannot read, which counts as above)
+        ([Routines](routines.md#routines-and-the-automation-center)): the wait
+        would reach further than the turn that sets it up.
+    16. An ask the person turned on themselves, such as **Ask again** for
+        pictures and clips, **Ask before using** on a model role, or **Confirm
+        automations an agent repeats in its own thread**.
+
+    The code still asks in three cases that are not on the list: a connector set
+    to **Allow** in a turn a paired device sent; a wait an agent sets up in a turn
+    that a paired device sent, answered or steered; and a picture or clip whose
+    kept model can no longer run.
 
     Who is asking is not on the list. A device the host's own person paired
     sets a thread, a Project, or the default to Full access and starts a
@@ -225,8 +250,9 @@ mechanisms are:
     extra unlock, and an agent grant runs at Full access
     when the person chose that level for the grant (maintainer decision,
     2026-11-12). An agent creating,
-    confirming, resuming, editing, deleting, or running any other routine now
-    is not on the list either: at this level, outside Strict, a new routine is
+    confirming, resuming, editing or deleting a routine, or running one now, is
+    not on the list either, apart from what items 12, 15 and 16 name: at this
+    level, outside Strict, a new routine is
     created, active unless the person's Settings keep it paused, and shown in
     the thread, and the other changes run without a card, which is behavior,
     not an ask. Built: the server takes the thread, Project, and default
@@ -613,9 +639,9 @@ mechanisms are:
     change, the secret guard's refusal of provider sign-ins in Octant's own
     file tools and its redaction in tool
     output, transcripts, logs, the journal, and exports, spend
-    ceilings, remote clients never exceeding the host, an agent never
-    marking a thread Done, credentials reaching providers only through the
-    credential broker, Plan read-only, and an agent never force-pushing on its
+    ceilings, remote clients never exceeding the host, an agent settling a
+    thread only under the checks a person's own Settle passes, credentials
+    reaching providers only through the credential broker, Plan read-only, and an agent never force-pushing on its
     own initiative. A level changes who answers and
     what Octant confines, never those.
   - **First run asks.** The first run asks once which access new threads start
@@ -1780,8 +1806,9 @@ is granted in place of what was taken away.
   still holds at Full access is privacy and the record, not prompts: no
   telemetry and the provider telemetry guards, the journal of every tool
   call and level change, secret redaction in logs, journal and exports,
-  spend ceilings, remote clients never exceeding the host, no agent marking
-  a thread Done, and credentials only through the broker.
+  spend ceilings, remote clients never exceeding the host, an agent settling
+  a thread only under the checks a person's own Settle passes, and credentials
+  only through the broker.
 
   The default access for new threads is first run's question (Auto
   pre-selected and marked Recommended where the chosen provider has a

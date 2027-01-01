@@ -1190,7 +1190,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   a connection made before `write` was asked for stays read-only and its
   writes fail closed with a reconnect message until the person reconnects.
   GitHub issue writes use the host's `gh` login only; Octant stores no forge
-  token ([Reading GitHub](pull-requests.md#git-and-pull-requests)).
+  token for them ([Reading GitHub](pull-requests.md#git-and-pull-requests)).
 
 ## Provider sign-in and account usage
 
