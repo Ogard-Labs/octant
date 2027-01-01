@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -575,6 +576,194 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
         expect(isPidAlive(Number(pidText))).toBe(false);
       }
       removeStore.close();
+
+      // 5. Reads and listItems started in the mid-save window (between update() change and atomic rename)
+      // with a slow tokenStore.resolve must never spawn a warm helper after remove() or configure() replace.
+      for (const scenario of ["remove", "replace"] as const) {
+        const raceDir = mkdtempSync(join(tmpdir(), `octant-managed-midsave-${scenario}-`));
+        const raceSpawnLog = join(raceDir, "spawns.log");
+        const raceScript = join(raceDir, "fake-helper-midsave.mjs");
+        writeFileSync(
+          raceScript,
+          [
+            'import { appendFileSync } from "node:fs";',
+            'import { createInterface } from "node:readline";',
+            `appendFileSync(${JSON.stringify(raceSpawnLog)}, String(process.pid) + "\\n");`,
+            "const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });",
+            'rl.on("line", (line) => {',
+            "  const req = JSON.parse(line);",
+            '  if (req.op === "init") {',
+            '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "init" }) + "\\n");',
+            "    return;",
+            "  }",
+            '  if (req.op === "inspect-vaults") {',
+            `    const v = ${JSON.stringify(vaultId)};`,
+            `    const ro = ${JSON.stringify(ONEPASSWORD_PERMISSION.READ_ITEMS | ONEPASSWORD_PERMISSION.REVEAL_ITEM_PASSWORD)};`,
+            '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "inspect-vaults", inspection: { vaults: [{ id: v, title: "Octant", vaultType: "userCreated", activeItemCount: 1 }], detail: { id: v, title: "Octant", vaultType: "userCreated", activeItemCount: 1, access: [{ accessorType: "user", permissions: ro }] } } }) + "\\n");',
+            "    return;",
+            "  }",
+            '  if (req.op === "list-items") {',
+            `    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "list-items", items: [{ id: ${JSON.stringify(itemId)}, title: "Secret Item" }], truncated: false }) + "\\n");`,
+            "    return;",
+            "  }",
+            '  if (req.op === "read-field") {',
+            '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "read-field", value: "stale-secret" }) + "\\n");',
+            "  }",
+            "});",
+          ].join("\n"),
+          "utf8",
+        );
+
+        const raceTokens = new Map<string, string>();
+        let holdResolve = false;
+        const resolveGates: Array<() => void> = [];
+        const slowTokenStore: CredentialStore = {
+          set: async (id, value) => {
+            raceTokens.set(id, value);
+          },
+          has: async (id) => raceTokens.has(id),
+          resolve: async (id) => {
+            const value = raceTokens.get(id);
+            if (holdResolve) {
+              await new Promise<void>((resolve) => resolveGates.push(resolve));
+            }
+            if (value === undefined) throw new CredentialStoreFailure("missing");
+            return value;
+          },
+          delete: async (id) => {
+            raceTokens.delete(id);
+          },
+        };
+
+        let triggerInSave = false;
+        let midRead: Promise<unknown> | undefined;
+        let midList: Promise<unknown> | undefined;
+        let bindingIdForRace = "";
+        let bindingRevForRace = "";
+        const raceBackend = createWarmOnePasswordHelperBackend({
+          entryPoint: raceScript,
+          runtimeExecutable: process.execPath,
+          runtimeArgs: [raceScript],
+          requestTimeoutMs: 10_000,
+          idleTimeoutMs: 60_000,
+        });
+        const raceStore = makeManagedOnePasswordStore({
+          statePath: managedOnePasswordStatePath(raceDir),
+          tokenStore: slowTokenStore,
+          backend: raceBackend,
+          uuid: () => {
+            if (triggerInSave) {
+              triggerInSave = false;
+              // Fired right inside update() when naming the staging file, after
+              // change() ran and before atomic rename replaces statePath on disk.
+              midRead = raceStore.readForOperation({
+                bindingId: bindingIdForRace,
+                bindingRevision: bindingRevForRace,
+                operationId: "linear-account-check",
+              });
+              midList = raceStore.listItems();
+            }
+            return randomUUID();
+          },
+        });
+        try {
+          expect(
+            (
+              await raceStore.configure({
+                displayName: "First",
+                token: saToken,
+                ownerConfirmedReadOnlyScope: true,
+              })
+            ).status,
+          ).toBe("configured");
+          const savedRace = await raceStore.saveBinding({
+            displayName: "Linear",
+            itemId,
+            fieldId: "credential",
+            allowedOperationIds: ["linear-account-check"],
+          });
+          if (savedRace.status !== "saved") throw new Error("expected saved binding");
+          bindingIdForRace = savedRace.binding.bindingId;
+          bindingRevForRace = savedRace.binding.revision;
+          raceBackend.dispose();
+
+          const spawnsBeforeRace = readFileSync(raceSpawnLog, "utf8").trim().split("\n").length;
+          holdResolve = true;
+          let extraStoreToClose: ReturnType<typeof makeManagedOnePasswordStore> | undefined;
+          try {
+            if (scenario === "remove") {
+              triggerInSave = true;
+              expect((await raceStore.remove()).status).toBe("removed");
+            } else {
+              const origInspect = raceBackend.inspectVaults;
+              let triggered = false;
+              let triggerCount = 0;
+              const raceStoreReplace = makeManagedOnePasswordStore({
+                statePath: managedOnePasswordStatePath(raceDir),
+                tokenStore: slowTokenStore,
+                backend: {
+                  ...raceBackend,
+                  inspectVaults: async (s, sig) => {
+                    const res = await origInspect(s, sig);
+                    triggered = true;
+                    return res;
+                  },
+                },
+                uuid: () => {
+                  const generated = randomUUID();
+                  if (triggered) {
+                    // Wait for accountId + revision (2 calls), then fire on staging file (3rd call).
+                    triggerCount += 1;
+                    if (triggerCount === 3) {
+                      triggered = false;
+                      midRead = raceStoreReplace.readForOperation({
+                        bindingId: bindingIdForRace,
+                        bindingRevision: bindingRevForRace,
+                        operationId: "linear-account-check",
+                      });
+                      midList = raceStoreReplace.listItems();
+                    }
+                  }
+                  return generated;
+                },
+              });
+              extraStoreToClose = raceStoreReplace;
+              expect(
+                (
+                  await raceStoreReplace.configure({
+                    displayName: "Second",
+                    token: saToken,
+                    ownerConfirmedReadOnlyScope: true,
+                  })
+                ).status,
+              ).toBe("configured");
+            }
+
+            // Release slow tokenStore.resolve calls after remove()/configure() finished
+            // (and BEFORE close(), so the test exercises post-rename generation invalidation).
+            while (resolveGates.length > 0) {
+              resolveGates.shift()?.();
+            }
+            expect(midRead).toBeDefined();
+            expect(midList).toBeDefined();
+            expect(await midRead).toEqual({ status: "changed" });
+            expect(await midList).toEqual({ status: "changed" });
+
+            const allPidsAfterRace = readFileSync(raceSpawnLog, "utf8").trim().split("\n");
+            // For remove: 0 new spawns; for replace: only the 1 probe helper (which is now dead).
+            const expectedMaxSpawns =
+              scenario === "remove" ? spawnsBeforeRace : spawnsBeforeRace + 1;
+            expect(allPidsAfterRace.length).toBeLessThanOrEqual(expectedMaxSpawns);
+            for (const pidText of allPidsAfterRace) {
+              await vi.waitFor(() => expect(isPidAlive(Number(pidText))).toBe(false));
+            }
+          } finally {
+            extraStoreToClose?.close();
+          }
+        } finally {
+          raceStore.close();
+        }
+      }
     } finally {
       await broker.close();
     }

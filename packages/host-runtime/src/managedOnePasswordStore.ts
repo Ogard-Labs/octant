@@ -274,11 +274,19 @@ export function makeManagedOnePasswordStore(
 
   let writes: Promise<unknown> = Promise.resolve();
   const update = <T>(
-    change: (
-      state: PersistedManagedState,
-    ) =>
-      | Promise<{ state: PersistedManagedState; value: T }>
-      | { state: PersistedManagedState; value: T },
+    change: (state: PersistedManagedState) =>
+      | Promise<{
+          state: PersistedManagedState;
+          value: T;
+          bumpGeneration?: boolean;
+          disposeAfterWrite?: boolean;
+        }>
+      | {
+          state: PersistedManagedState;
+          value: T;
+          bumpGeneration?: boolean;
+          disposeAfterWrite?: boolean;
+        },
   ): Promise<T> => {
     const run = writes.then(async () => {
       const current = await load();
@@ -287,6 +295,15 @@ export function makeManagedOnePasswordStore(
       const staging = `${options.statePath}.${process.pid}.${uuid()}.tmp`;
       await writeFile(staging, `${JSON.stringify(next.state)}\n`, { mode: 0o600 });
       await rename(staging, options.statePath);
+      // Bump generation and dispose synchronously right after the atomic rename
+      // so no concurrent read that saw the pre-rename state file can proceed to
+      // spawn a warm helper with the removed or replaced token.
+      if (next.bumpGeneration === true) {
+        generation += 1;
+      }
+      if (next.disposeAfterWrite === true) {
+        backend.dispose();
+      }
       return next.value;
     });
     writes = run.catch(() => undefined);
@@ -437,6 +454,8 @@ export function makeManagedOnePasswordStore(
               ...(pending.length === 0 ? {} : { pendingDeleteAccountIds: pending }),
             },
             value: pending,
+            bumpGeneration: true,
+            disposeAfterWrite: true,
           };
         });
       } catch {
@@ -445,7 +464,9 @@ export function makeManagedOnePasswordStore(
         return { status: "unavailable" };
       }
 
-      // Immediately kill the probe helper so warm reuse keys cleanly to the persisted account.
+      // Immediately kill the probe helper and advance generation again after
+      // rename so warm reuse keys cleanly to the persisted account.
+      generation += 1;
       backend.dispose();
       if (idsToDelete.length > 0) {
         const drained = await drainPendingDeletes(idsToDelete);
@@ -471,10 +492,13 @@ export function makeManagedOnePasswordStore(
             ...(pending.length === 0 ? {} : { pendingDeleteAccountIds: pending }),
           },
           value: { removedAccountId, pending },
+          bumpGeneration: true,
+          disposeAfterWrite: true,
         };
       });
-      // Dispose again after state persistence so any read that was in-flight
-      // before state updated cannot leave a warm helper behind.
+      // Advance generation and dispose again after state persistence so any
+      // read that started before the atomic rename cannot spawn a warm helper.
+      generation += 1;
       backend.dispose();
       if (recorded.pending.length === 0) {
         return {
@@ -523,6 +547,14 @@ export function makeManagedOnePasswordStore(
         signal,
       );
       if (isClosed() || generation !== startGeneration) return { status: "changed" };
+      const after = await load();
+      if (
+        after.account === undefined ||
+        after.account.accountId !== account.accountId ||
+        after.account.revision !== account.revision
+      ) {
+        return { status: "changed" };
+      }
       if (listed.status !== "ok") return { status: listed.status };
       return { status: "listed", items: listed.items, truncated: listed.truncated };
     },
@@ -609,6 +641,7 @@ export function makeManagedOnePasswordStore(
         return {
           state: { ...current, bindings: nextBindings },
           value: { kind: "saved", replaced },
+          bumpGeneration: true,
         };
       });
       if (outcome.kind === "changed") return { status: "changed" };
@@ -633,6 +666,7 @@ export function makeManagedOnePasswordStore(
         return {
           state: { ...current, bindings: nextBindings },
           value: { status: "removed" },
+          bumpGeneration: true,
         };
       });
     },
