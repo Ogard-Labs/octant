@@ -267,7 +267,7 @@ async function readBoundedDirectory(
 }
 
 function parseFrontmatter(content: string): ParsedSkillFrontmatter {
-  const normalized = content.replace(/\r\n/g, "\n");
+  const normalized = content.replace(/^\uFEFF/u, "").replace(/\r\n/g, "\n");
   const openMatch = /^---[ \t]*\n/.exec(normalized);
   if (openMatch === null) return {};
   const rest = normalized.slice(openMatch[0].length);
@@ -320,7 +320,7 @@ function parseFrontmatterLines(block: string): ParsedSkillFrontmatter {
   let name: string | undefined;
   let description: string | undefined;
   for (const line of block.split("\n")) {
-    const match = /^([A-Za-z0-9_-]+)[ \t]*:[ \t]*(.*)$/.exec(line);
+    const match = /^["']?([A-Za-z0-9_-]+)["']?[ \t]*:[ \t]*(.*)$/.exec(line);
     if (match === null) continue;
     const key = (match[1] ?? "").toLowerCase();
     const rawValue = match[2] ?? "";

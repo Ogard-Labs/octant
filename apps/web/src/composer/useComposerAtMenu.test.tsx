@@ -1602,4 +1602,35 @@ describe("@model in the composer", () => {
     const rows = screen.getAllByRole("option").map((option) => option.textContent);
     expect(rows[0]).toContain("@reviewCodex's own plugin · Exact review plugin");
   });
+
+  it("promotes an exact connector match even when more than sixty prefix matches precede it", async () => {
+    const user = userEvent.setup();
+    const partialConnectors = Array.from({ length: 65 }, (_, index) => ({
+      id: `connector:docs-${String(index).padStart(2, "0")}`,
+      title: `docs-${String(index).padStart(2, "0")}`,
+      group: "Connectors" as const,
+      detail: "Connector",
+      action: {
+        kind: "address" as const,
+        reference: `@connector:docs-${String(index).padStart(2, "0")}`,
+      },
+    }));
+    const exactConnector = {
+      id: "connector:docs",
+      title: "docs",
+      group: "Connectors" as const,
+      detail: "Exact docs connector",
+      action: { kind: "address" as const, reference: "@connector:docs" },
+    };
+
+    render(
+      <OctantCommandProvider commands={[...partialConnectors, exactConnector]}>
+        <Harness resolve={vi.fn(async () => true)} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@docs");
+    const rows = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rows[0]).toContain("docsExact docs connector");
+  });
 });

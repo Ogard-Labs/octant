@@ -193,6 +193,16 @@ describe("discoverClaudeNativeSkills", () => {
       join(configDir, "skills", "hidden-non-strict-yaml", "SKILL.md"),
       "---\nargument-hint: [pr-number] [priority]\nuser-invocable: false # internal\n---\n",
     );
+    await mkdir(join(configDir, "skills", "hidden-bom"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "hidden-bom", "SKILL.md"),
+      "\uFEFF---\nuser-invocable: false\ndescription: BOM hidden\n---\n",
+    );
+    await mkdir(join(configDir, "skills", "hidden-quoted-key"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "hidden-quoted-key", "SKILL.md"),
+      '---\nargument-hint: [pr-number] [priority]\n"user-invocable": false\n---\n',
+    );
     await mkdir(join(configDir, "skills", "visible-skill"), { recursive: true });
     await writeFile(
       join(configDir, "skills", "visible-skill", "SKILL.md"),

@@ -209,12 +209,27 @@ export async function readThreadProviderMentions(
   const scopedCommands = (
     targetInstanceId: ProviderInstanceId,
     root?: string,
+    allowClaudeSkills?: boolean,
   ): { readonly commands?: ReadonlyArray<ProviderSlashCommand> } => {
     if (request.modelsFor !== undefined) return {};
     const projectCommands =
       root === undefined ? undefined : sources.observedProjectCommands?.(targetInstanceId, root);
     const commands = projectCommands ?? sources.observedCommands?.(targetInstanceId);
-    return commands === undefined ? {} : { commands };
+    if (commands === undefined) return {};
+    const target = sources.readProviderInstance(targetInstanceId);
+    const claudeAllowed =
+      allowClaudeSkills ??
+      (target !== undefined && "nativeSetup" in target ? accountRunsAsItself(target) : true);
+    if (target?.driverKind !== "claude" || claudeAllowed) return { commands };
+    const disabledSkillNames = new Set(
+      (sources.observedMentions(targetInstanceId) ?? [])
+        .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+        .map((mention) => mention.name.toLowerCase()),
+    );
+    if (disabledSkillNames.size === 0) return { commands };
+    return {
+      commands: commands.filter((command) => !disabledSkillNames.has(command.name.toLowerCase())),
+    };
   };
   const isDirectory = sources.isDirectory ?? isRealDirectory;
   const resolveWorkingDirectory =
@@ -429,7 +444,7 @@ export async function readThreadProviderMentions(
     return {
       status: "ok",
       mentions: accountOnly(instanceId, allowClaudeSkills),
-      ...scopedCommands(instanceId, commandsScopeRoot),
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
     };
   }
   const driver = sources.resolveDriver(instanceId);
@@ -438,19 +453,23 @@ export async function readThreadProviderMentions(
     return {
       status: "ok",
       mentions: accountOnly(instanceId, allowClaudeSkills),
-      ...scopedCommands(instanceId, commandsScopeRoot),
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
     };
   }
   try {
     const mentions = await Effect.runPromise(
       listMentions({ instanceId, projectRoot, nativeSetup }),
     );
-    return { status: "ok", mentions, ...scopedCommands(instanceId, commandsScopeRoot) };
+    return {
+      status: "ok",
+      mentions,
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
+    };
   } catch {
     return {
       status: "ok",
       mentions: accountOnly(instanceId, allowClaudeSkills),
-      ...scopedCommands(instanceId, commandsScopeRoot),
+      ...scopedCommands(instanceId, commandsScopeRoot, allowClaudeSkills),
     };
   }
 }

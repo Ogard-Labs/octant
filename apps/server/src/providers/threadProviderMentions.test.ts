@@ -619,14 +619,22 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
     );
     expect(plan).toMatchObject({ status: "ok", commands: accountCommands });
 
-    // Thread native setup turned off: hides BOTH Project commands AND Claude's account skills.
+    // Thread native setup turned off: hides BOTH Project commands AND Claude's account skills,
+    // including any duplicate slash command entry advertised for that disabled skill.
+    const setupOffSources = makeClaudeSources({
+      projectType: "code",
+      strict: false,
+      threadChoice: "off",
+      nativeProviders: ["claude"],
+    });
     const setupOff = await readThreadProviderMentions(
-      makeClaudeSources({
-        projectType: "code",
-        strict: false,
-        threadChoice: "off",
-        nativeProviders: ["claude"],
-      }),
+      {
+        ...setupOffSources,
+        observedCommands: () => [
+          ...accountCommands,
+          { name: "account-skill", description: "Account skill" },
+        ],
+      },
       windowId,
       { kind: "mentions", mode: "code", threadId: String(checkoutThreadId) },
     );

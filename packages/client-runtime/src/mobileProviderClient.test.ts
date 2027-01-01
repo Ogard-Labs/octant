@@ -239,6 +239,10 @@ describe("mobile provider catalog", () => {
           processState: "running",
           models: [model("claude-sonnet", "Sonnet")],
           capabilities,
+          commands: [
+            { name: "compact", description: "Compact conversation" },
+            { name: "review", description: "Review PR" },
+          ],
           mentions: [
             { kind: "skill", name: "review", invocation: "/", description: "Review PR" },
             { kind: "plugin", name: "docs", description: "Docs plugin" },
@@ -251,6 +255,10 @@ describe("mobile provider catalog", () => {
           processState: "running",
           models: [model("claude-sonnet", "Sonnet")],
           capabilities,
+          commands: [
+            { name: "compact", description: "Compact conversation" },
+            { name: "review", description: "Review PR" },
+          ],
           mentions: [{ kind: "skill", name: "review", invocation: "/", description: "Review PR" }],
           observedAt: now,
         },
@@ -263,8 +271,14 @@ describe("mobile provider catalog", () => {
     expect(offOption?.mentions).toEqual([
       { kind: "plugin", name: "docs", description: "Docs plugin" },
     ]);
+    // Disabled Claude skills are also excluded from commands while built-ins stay.
+    expect(offOption?.commands).toEqual([{ name: "compact", description: "Compact conversation" }]);
     expect(onOption?.mentions).toEqual([
       { kind: "skill", name: "review", invocation: "/", description: "Review PR" },
+    ]);
+    expect(onOption?.commands).toEqual([
+      { name: "compact", description: "Compact conversation" },
+      { name: "review", description: "Review PR" },
     ]);
 
     // When a disabled Claude account has only skills, `mentions` is omitted completely.

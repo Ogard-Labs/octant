@@ -372,15 +372,23 @@ export function useComposerSlashCommands(input: {
     return input.provider;
   }, [input.provider, input.providerMentions?.label, loadedScoped, providerScopeKey]);
 
-  const providerSkillSlashNames = useMemo(
-    () =>
-      new Set(
-        effectiveProviderMentions
-          .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
-          .map((mention) => mention.name.toLowerCase()),
-      ),
-    [effectiveProviderMentions],
-  );
+  const hasScopedCommands =
+    providerScopeKey !== undefined &&
+    loadedScoped?.scopeKey === providerScopeKey &&
+    loadedScoped.commands !== undefined;
+  const providerSkillSlashNames = useMemo(() => {
+    const names = new Set(
+      effectiveProviderMentions
+        .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+        .map((mention) => mention.name.toLowerCase()),
+    );
+    if (!hasScopedCommands && input.providerMentions?.excludedCommandNames !== undefined) {
+      for (const name of input.providerMentions.excludedCommandNames) {
+        names.add(name);
+      }
+    }
+    return names;
+  }, [effectiveProviderMentions, hasScopedCommands, input.providerMentions?.excludedCommandNames]);
 
   const skillEntries = useMemo(
     () =>

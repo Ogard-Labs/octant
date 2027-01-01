@@ -1185,13 +1185,19 @@ describe("FolderlessComposer slash commands", () => {
         {
           driverLabel: "Claude Code",
           instance: { id: CHAT_PROVIDER, displayName: "Claude", driverKind: "claude", nativeSetup },
+          providerCommands: [
+            { name: "compact", description: "Compact conversation" },
+            { name: "ship", description: "Ship release" },
+          ],
           providerMentions: [
             { kind: "skill", name: "ship", invocation: "/", description: "Ship release" },
           ],
         },
       ] as never;
 
-    // 1. Account enabled, thread explicitly set to `off`: Claude skill is hidden.
+    // 1. Account enabled, thread explicitly set to `off`: Claude skill is hidden
+    //    from both `$` and `/` (never reappearing under Provider commands),
+    //    while built-in `/compact` stays.
     const offServices = {
       instances: [{ id: CHAT_PROVIDER, driverKind: "claude" as const, displayName: "Claude" }],
       read: vi.fn(async () => "off" as const),
@@ -1206,6 +1212,10 @@ describe("FolderlessComposer slash commands", () => {
     await waitFor(() => expect(offServices.read).toHaveBeenCalledWith(threadId));
     const draft = screen.getByLabelText("Message");
     await user.type(draft, "$sh");
+    expect(screen.queryByRole("option", { name: /\/ship/ })).not.toBeInTheDocument();
+    await user.clear(draft);
+    await user.type(draft, "/");
+    expect(screen.getByRole("option", { name: /\/compact/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /\/ship/ })).not.toBeInTheDocument();
     rendered.unmount();
 

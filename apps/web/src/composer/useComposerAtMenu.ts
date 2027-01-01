@@ -76,6 +76,12 @@ export interface ComposerProviderMentions {
   /** Account-level slash commands from the picker group, before any Project-scoped refresh. */
   readonly commands?: ReadonlyArray<ProviderSlashCommand> | undefined;
   /**
+   * Lowercase slash-command names belonging to provider skills hidden by the
+   * current native-setup choice, kept so they do not reappear under Provider
+   * commands while skills are disabled.
+   */
+  readonly excludedCommandNames?: ReadonlySet<string>;
+  /**
    * Identifies the thread/Project/setup scope of `load`. Changing it drops
    * earlier folder-scoped mentions and commands immediately so stale Project
    * entries never appear after switching threads or turning Project skills off.
@@ -93,14 +99,28 @@ export interface ComposerProviderMentions {
 function filterInitialProviderMentions(
   group: PickerGroup,
   threadChoice?: ThreadNativeSetupChoice,
-): ReadonlyArray<ProviderMention> {
+): {
+  readonly mentions: ReadonlyArray<ProviderMention>;
+  readonly excludedCommandNames: ReadonlySet<string>;
+} {
   const mentions = group.providerMentions ?? [];
-  if (group.instance.driverKind !== "claude") return mentions;
+  if (group.instance.driverKind !== "claude") {
+    return { mentions, excludedCommandNames: new Set() };
+  }
   const accountNativeSetup =
     "nativeSetup" in group.instance ? group.instance.nativeSetup : undefined;
   const allowsSkills =
     threadChoice === "off" ? false : threadChoice === "on" ? true : accountNativeSetup !== false;
-  return allowsSkills ? mentions : mentions.filter((mention) => mention.kind !== "skill");
+  if (allowsSkills) return { mentions, excludedCommandNames: new Set() };
+  const excludedCommandNames = new Set(
+    mentions
+      .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+      .map((mention) => mention.name.toLowerCase()),
+  );
+  return {
+    mentions: mentions.filter((mention) => mention.kind !== "skill"),
+    excludedCommandNames,
+  };
 }
 
 function takeWithExactMatchFirst<T>(
@@ -128,11 +148,12 @@ export function composerProviderMentions(
   if (instanceId === undefined) return undefined;
   const group = groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
   if (group === undefined) return undefined;
-  const mentions = filterInitialProviderMentions(group, threadChoice);
-  if (mentions.length === 0) return undefined;
+  const { mentions, excludedCommandNames } = filterInitialProviderMentions(group, threadChoice);
+  if (mentions.length === 0 && excludedCommandNames.size === 0) return undefined;
   return {
     label: group.driverLabel,
     mentions,
+    ...(excludedCommandNames.size === 0 ? {} : { excludedCommandNames }),
     ...(group.providerCommands === undefined ? {} : { commands: group.providerCommands }),
   };
 }
@@ -278,7 +299,7 @@ export function useThreadProviderMentions(
         ].join(":");
   return useMemo<ComposerProviderMentions | undefined>(() => {
     if (group === undefined) return undefined;
-    const mentions = filterInitialProviderMentions(group);
+    const { mentions, excludedCommandNames } = filterInitialProviderMentions(group);
     const commands = group.providerCommands;
     const loadScoped =
       request === undefined
@@ -289,17 +310,21 @@ export function useThreadProviderMentions(
             ? () => readMentions(request).then((loaded) => ({ mentions: loaded }))
             : undefined;
     if (loadScoped === undefined || scopeKey === undefined) {
-      return mentions.length === 0 && (commands === undefined || commands.length === 0)
+      return mentions.length === 0 &&
+        excludedCommandNames.size === 0 &&
+        (commands === undefined || commands.length === 0)
         ? undefined
         : {
             label: group.driverLabel,
             mentions,
+            ...(excludedCommandNames.size === 0 ? {} : { excludedCommandNames }),
             ...(commands === undefined ? {} : { commands }),
           };
     }
     return {
       label: group.driverLabel,
       mentions,
+      ...(excludedCommandNames.size === 0 ? {} : { excludedCommandNames }),
       ...(commands === undefined ? {} : { commands }),
       scopeKey,
       load: () => loadScoped().then((result) => result.mentions),
@@ -470,11 +495,24 @@ export function useComposerAtMenu(input: {
       const addressable = commands.filter(
         (command) => command.action.kind === "address" && command.group !== "Skills",
       );
-      for (const command of takeWithExactMatchFirst(
-        filterOctantCommands(addressable, token.query),
+      // Scan the full list for exact title matches before `filterOctantCommands`
+      // applies its 60-result cap so an exact connector or server is never cut.
+      const exactAddressable =
+        query.length > 0
+          ? addressable.filter(
+              (candidate) => candidate.title.toLowerCase().replace(/^[@$]/, "") === query,
+            )
+          : [];
+      const exactIds = new Set(exactAddressable.map((candidate) => candidate.id));
+      const rankedAddressable = filterOctantCommands(
+        exactIds.size === 0
+          ? addressable
+          : addressable.filter((candidate) => !exactIds.has(candidate.id)),
+        token.query,
+      );
+      for (const command of [...exactAddressable, ...rankedAddressable].slice(
+        0,
         MAX_EXTENSION_ROWS,
-        (candidate) =>
-          query.length > 0 && candidate.title.toLowerCase().replace(/^[@$]/, "") === query,
       )) {
         if (command.action.kind !== "address") continue;
         const reference = command.action.reference;

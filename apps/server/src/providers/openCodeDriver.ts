@@ -2642,6 +2642,17 @@ function makeConnection(
     let explicitlyStopped = false;
     let client: OpenCodeClientPort | undefined;
     const rememberedSessionCommands = new Map<string, ProviderSlashCommand>();
+    const rememberSessionCommands = (commands: ReadonlyArray<ProviderSlashCommand>) => {
+      for (const command of commands) {
+        const key = command.name.toLowerCase();
+        rememberedSessionCommands.delete(key);
+        rememberedSessionCommands.set(key, command);
+        if (rememberedSessionCommands.size > 512) {
+          const oldest = rememberedSessionCommands.keys().next();
+          if (!oldest.done) rememberedSessionCommands.delete(oldest.value);
+        }
+      }
+    };
     /**
      * A Work or Code session opens at its Project root, so when it loaded
      * Project config its list is kept scoped to that Project root rather than
@@ -2653,21 +2664,15 @@ function makeConnection(
       return Effect.promise(() =>
         list().then(
           (commands) => {
-            for (const command of commands) {
-              const key = command.name.toLowerCase();
-              rememberedSessionCommands.delete(key);
-              rememberedSessionCommands.set(key, command);
-              if (rememberedSessionCommands.size > 512) {
-                const oldest = rememberedSessionCommands.keys().next();
-                if (!oldest.done) rememberedSessionCommands.delete(oldest.value);
-              }
-            }
+            rememberSessionCommands(commands);
             if (runtimeProjectConfig) {
               options.runtimeRegistry.setObservedProjectCommands(
                 options.instanceId,
                 projectRoot,
                 commands,
               );
+            } else {
+              options.runtimeRegistry.rememberObservedCommands(options.instanceId, commands);
             }
           },
           () => undefined,
@@ -4301,6 +4306,10 @@ function makeConnection(
                 });
             return commandsHere.pipe(
               Effect.flatMap((listed) => {
+                if (listed.length > 0) {
+                  rememberSessionCommands(listed);
+                  options.runtimeRegistry.rememberObservedCommands(options.instanceId, listed);
+                }
                 const command =
                   runCommand === undefined ? undefined : providerCommandOf(input.prompt, listed);
                 // A command another Project lists, or one OpenCode no longer

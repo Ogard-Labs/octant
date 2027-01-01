@@ -101,9 +101,22 @@ export function normalizeMobileModelOptions(
       instance.driverKind === "claude" &&
       "nativeSetup" in instance &&
       instance.nativeSetup === false;
+    const disabledClaudeSkillNames = accountDisablesClaudeSkills
+      ? new Set(
+          (observation.mentions ?? [])
+            .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+            .map((mention) => mention.name.toLowerCase()),
+        )
+      : undefined;
     const mentions = accountDisablesClaudeSkills
       ? observation.mentions?.filter((mention) => mention.kind !== "skill")
       : observation.mentions;
+    const commands =
+      disabledClaudeSkillNames !== undefined && disabledClaudeSkillNames.size > 0
+        ? observation.commands?.filter(
+            (command) => !disabledClaudeSkillNames.has(command.name.toLowerCase()),
+          )
+        : observation.commands;
     for (const model of observation.models) {
       options.push({
         id: encodeMobileModelOptionId(String(instance.id), String(model.id)),
@@ -115,9 +128,7 @@ export function normalizeMobileModelOptions(
         attachmentModalities:
           observation.capabilities.nativeAttachments === "supported" ? model.inputModalities : [],
         ...(model.options.length === 0 ? {} : { settings: model.options }),
-        ...(observation.commands === undefined || observation.commands.length === 0
-          ? {}
-          : { commands: observation.commands }),
+        ...(commands === undefined || commands.length === 0 ? {} : { commands }),
         ...(mentions === undefined || mentions.length === 0 ? {} : { mentions }),
       });
     }

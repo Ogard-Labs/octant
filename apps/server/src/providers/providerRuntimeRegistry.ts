@@ -292,6 +292,18 @@ export class ProviderRuntimeRegistry {
     this.#rememberKnownCommands(instanceId, commands);
   }
 
+  /**
+   * Records slash commands seen during a live turn-time command lookup into
+   * the instance's bounded refusal history without overwriting the active
+   * account or Project listings.
+   */
+  rememberObservedCommands(
+    instanceId: ProviderInstanceId,
+    commands: ReadonlyArray<ProviderSlashCommand>,
+  ): void {
+    this.#rememberKnownCommands(instanceId, commands);
+  }
+
   observedProjectCommands(
     instanceId: ProviderInstanceId,
     projectRoot: string,

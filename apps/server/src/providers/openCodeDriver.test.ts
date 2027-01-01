@@ -3288,6 +3288,65 @@ describe("OpenCode driver", () => {
     expect(fixture.calls).not.toContain("session.promptAsync");
   });
 
+  it("refuses a command first discovered during a turn once it is later removed", async () => {
+    let liveCommands: ReadonlyArray<{ readonly name: string; readonly description?: string }> = [];
+    const fixture = launchDriver({
+      commands: (root) => (root === "/tmp/project" ? liveCommands : []),
+    });
+    const probe = await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
+    fixture.registry.setObservedState(probe);
+
+    const outcomes = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  // Command added only after startup.
+                  liveCommands = [{ name: "late-ship", description: "Added mid-session" }];
+                }),
+              ),
+              Effect.flatMap(() =>
+                Effect.exit(
+                  connection.send({
+                    sessionId,
+                    prompt: "/late-ship first",
+                    attachments: [],
+                    tools: [],
+                  }),
+                ),
+              ),
+              Effect.flatMap((firstTurn) =>
+                Effect.sync(() => {
+                  // Command removed before the next turn.
+                  liveCommands = [];
+                }).pipe(
+                  Effect.flatMap(() =>
+                    Effect.exit(
+                      connection.send({
+                        sessionId,
+                        prompt: "/late-ship second",
+                        attachments: [],
+                        tools: [],
+                      }),
+                    ),
+                  ),
+                  Effect.map((secondTurn) => ({ firstTurn, secondTurn })),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(Exit.isSuccess(outcomes.firstTurn)).toBe(true);
+    expect(fixture.calls).toContain("session.command:late-ship:first:");
+    expect(String(outcomes.secondTurn)).toContain("not one of OpenCode's commands in this Project");
+    expect(fixture.calls).not.toContain("session.command:late-ship:second:");
+    expect(fixture.calls).not.toContain("session.promptAsync");
+  });
+
   it("never resumes a session holding a turn's context that its failed command left queued", async () => {
     const fixture = launchDriver({
       commands: [{ name: "review" }],
