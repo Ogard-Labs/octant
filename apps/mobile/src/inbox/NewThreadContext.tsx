@@ -39,6 +39,7 @@ import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import {
   MAX_CODE_OPERATION_TEXT_BYTES,
   type NewThreadWorkspace,
+  type ProviderMention,
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
   type TerminalSessionImportRequest,
@@ -230,6 +231,8 @@ export interface NewThreadPage {
   readonly modelDriverKind: string | undefined;
   /** The chosen model's provider commands, offered while the message begins with `/`. */
   readonly slashCommands: ReadonlyArray<ProviderSlashCommand> | undefined;
+  /** The chosen model's provider skills and plugins, offered in `/` and `$`. */
+  readonly slashMentions: ReadonlyArray<ProviderMention> | undefined;
   readonly slashProviderLabel: string | undefined;
   readonly placementLabel: string | undefined;
   readonly projectLabel: string | undefined;
@@ -1774,6 +1777,7 @@ export function NewThreadProvider(props: {
         : effectiveModelLabel,
     modelDriverKind: effectiveSelectedModel?.driverKind,
     slashCommands: effectiveSelectedModel?.commands,
+    slashMentions: effectiveSelectedModel?.mentions,
     slashProviderLabel: effectiveSelectedModel?.detail,
     placementLabel,
     placementDisabledReason: waits

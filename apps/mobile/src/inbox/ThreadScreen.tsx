@@ -3676,6 +3676,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }
       sending={turnControl.pending}
       slashCommands={attachmentModel?.commands}
+      slashMentions={attachmentModel?.mentions}
       slashProviderLabel={attachmentModel?.detail}
       testID="mobile-thread-composer"
       typedScope={typedScope}

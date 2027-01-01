@@ -1814,10 +1814,16 @@ function makeConnection(
         state.runtime.onCommands();
         state.runtime.commands.clear();
         for (const command of commands) state.runtime.commands.add(command);
-        options.runtimeRegistry.setObservedCommands(
-          options.instanceId,
-          advertisedCommandsOf(notification) ?? [],
-        );
+        const advertised = advertisedCommandsOf(notification) ?? [];
+        if (mode === THREAD_ROUTE.text) {
+          options.runtimeRegistry.setObservedCommands(options.instanceId, advertised);
+        } else {
+          options.runtimeRegistry.setObservedProjectCommands(
+            options.instanceId,
+            projectRoot,
+            advertised,
+          );
+        }
         return;
       }
       if (
@@ -2461,10 +2467,16 @@ function makeConnection(
               if (commandSessionId !== notification.params.sessionId) commandsMismatch = true;
               startupCommands = commands;
               onCommands();
-              options.runtimeRegistry.setObservedCommands(
-                options.instanceId,
-                advertisedCommandsOf(notification) ?? [],
-              );
+              const advertised = advertisedCommandsOf(notification) ?? [];
+              if (mode === THREAD_ROUTE.text) {
+                options.runtimeRegistry.setObservedCommands(options.instanceId, advertised);
+              } else {
+                options.runtimeRegistry.setObservedProjectCommands(
+                  options.instanceId,
+                  projectRoot,
+                  advertised,
+                );
+              }
             });
             const appManagedTools = negotiatedAppManagedTools(
               connection.initialized,
