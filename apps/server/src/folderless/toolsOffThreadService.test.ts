@@ -890,6 +890,23 @@ describe("Tools off host commands", () => {
     ).toMatchObject({ threadRemaining: { committedTokens: 6, reservedTokens: 0, usedTurns: 1 } });
   });
 
+  it("counts a send at the price the person gave the model", async () => {
+    const { thread, send, persistence } = await hostFixture();
+    persistence.readProviderCatalog.mockReturnValue(
+      decodeProviderCatalogSnapshot({
+        ...catalog,
+        models: [{ ...model, priceOverride: { input: 500, output: 1_000 } }],
+      }),
+    );
+
+    expect((await send(message(thread)))?.status).toBe(200);
+
+    // 4 tokens in at $500 a million and 2 out at $1,000.
+    expect(readAllUsageRecords(persistence.connection)).toMatchObject([
+      { inputTokens: 4, outputTokens: 2, cost: { kind: "api-estimate", usdMicros: 4_000 } },
+    ]);
+  });
+
   it("refuses browser, connector and attachment transfer access after restart", async () => {
     const first = await hostFixture();
     const { id } = first.thread;

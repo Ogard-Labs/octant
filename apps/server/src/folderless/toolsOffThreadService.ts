@@ -32,6 +32,7 @@ import {
   defaultShellSettings,
   transitionFolderlessAttempt,
 } from "@octant/domain";
+import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
 import { makeUnobservedProviderCapacityFacts } from "../context/contextRuntime";
 import type { ProviderCapacityScheduler } from "../context/providerCapacityScheduler";
 import type { HostDrain } from "../hostDrain";
@@ -270,7 +271,7 @@ export class ToolsOffThreadService {
             outcome = "interrupted";
             onDispatched?.();
           });
-          usage = response.usage;
+          usage = this.#atPersonsPrice(thread, response.usage);
           if (!signal.aborted && response.text !== undefined) {
             text = response.text;
             outcome = "completed";
@@ -402,6 +403,23 @@ export class ToolsOffThreadService {
       );
     }
     return endpoint;
+  }
+
+  /**
+   * What the request used, with its estimate where the person gave the model a
+   * price, as for a turn Octant Harness runs. Otherwise the ledger takes the
+   * price from Octant's own list.
+   */
+  #atPersonsPrice(
+    thread: ThreadWithoutFolder,
+    usage: TurnUsage | undefined,
+  ): TurnUsage | undefined {
+    const price = this.#options.persistence
+      .readProviderCatalog?.(thread.providerInstanceId)
+      ?.models.find((model) => model.id === thread.modelId)?.priceOverride;
+    if (usage === undefined || price === undefined) return usage;
+    const estimatedCostUsd = estimateTurnCostUsd(String(thread.modelId), usage, price);
+    return estimatedCostUsd === undefined ? usage : { ...usage, estimatedCostUsd };
   }
 
   #reserve(thread: ThreadWithoutFolder, estimatedTokens: number) {
