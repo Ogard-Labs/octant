@@ -159,7 +159,7 @@ export function CodeProjectCoordinatorStarting(props: {
 function ProjectChoiceSection<Value extends string>(props: {
   readonly disabled: boolean;
   readonly headingLevel: 4 | undefined;
-  readonly help?: string;
+  readonly help: string;
   readonly label: string;
   /** What the choice waits on, beside its select. */
   readonly beside?: ReactNode;
@@ -188,7 +188,7 @@ function ProjectChoiceSection<Value extends string>(props: {
         </div>
       </header>
       {props.refused ? <OctantFieldError>This choice could not be saved.</OctantFieldError> : null}
-      {props.help === undefined || props.refused ? null : (
+      {props.refused ? null : (
         <p className="oct-row-detail code-project-planner__help">{props.help}</p>
       )}
       <div className="code-project-planner__controls">

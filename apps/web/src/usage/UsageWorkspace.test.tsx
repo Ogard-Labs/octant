@@ -536,6 +536,7 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("region", { name: "No usage" })).toBeInTheDocument(),
     );
     expect(screen.getByText("No usage in this range")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Summary" })).not.toBeInTheDocument();
   });
 
   it("surfaces an unauthorized host without rendering stale numbers", async () => {

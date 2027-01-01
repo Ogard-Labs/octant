@@ -272,6 +272,10 @@
   align-items: center;
 }
 
+.project-overview[data-project-type] .code-project-planner .setrow-head > :is(h2, h4) {
+  display: inline;
+}
+
 .project-overview[data-project-type]
   :is(.code-project-planner__help, .code-project-planner .oct-row-detail) {
   margin: 0;

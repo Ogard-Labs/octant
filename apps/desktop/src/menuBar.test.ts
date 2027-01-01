@@ -204,9 +204,11 @@ describe("macOS menu-bar host controls", () => {
     ]);
     expect(items.find((item) => item.label.startsWith("Fix startup"))).toMatchObject({
       thread: { mode: "code", threadId: "a", state: "done", activitySource: "journal" },
-      toolTip: "Fix startup",
+      toolTip: "Finished since you last opened it · read from the journal",
     });
-    expect(items.find((item) => item.label.startsWith("Review plan"))?.toolTip).toBe("Review plan");
+    expect(items.find((item) => item.label.startsWith("Review plan"))?.toolTip).toBe(
+      "Waiting on you · read from the live session",
+    );
     expect(
       buildMenuBarItems({ ...snapshot, state: "stopped" }, fleet.threads()).some(
         (item) => item.thread !== undefined,

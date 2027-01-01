@@ -16,6 +16,7 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGr
 import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
 export const CANVAS_IMAGE_PICKER_TITLE_ID = "canvas-image-picker-title";
+export const CANVAS_IMAGE_PICKER_DESCRIPTION_ID = "canvas-image-picker-description";
 
 /** The words a picture is read as: what a reader who cannot see it is told. */
 const MAX_ALT_LENGTH = 300;
@@ -94,7 +95,12 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
         props.onClose();
       }}
     >
-      <OctantDialogHeader title="Insert a picture" titleId={CANVAS_IMAGE_PICKER_TITLE_ID} />
+      <OctantDialogHeader
+        description="Pictures from this thread are inserted as a separate block after the text."
+        descriptionId={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
+        title="Insert a picture"
+        titleId={CANVAS_IMAGE_PICKER_TITLE_ID}
+      />
       {listing.kind === "loading" ? (
         <OctantEmpty state="loading" title="Loading pictures" />
       ) : listing.kind === "failed" ? (

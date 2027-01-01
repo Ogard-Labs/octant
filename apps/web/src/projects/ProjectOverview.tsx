@@ -1317,7 +1317,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-pr-reviewer`}
                     label="Pull request reviewer"
-                    summary="Reviews each push with a second model"
+                    summary="Optional second-model review of each push"
                   >
                     <ProjectPullRequestReviewerSection
                       client={props.pullRequestReviewClient}

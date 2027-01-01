@@ -156,7 +156,7 @@ export function RemoteComputerProviderScope(
   if (slot.state.kind === "incompatible") {
     return (
       <OctantEmpty
-        message={`Update Octant on ${slot.displayName} to manage its settings from here.`}
+        message="Its settings can't be managed from here until then."
         role="status"
         state="warning"
         title={`Update Octant on ${slot.displayName}`}

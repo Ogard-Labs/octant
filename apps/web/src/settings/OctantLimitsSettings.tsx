@@ -186,8 +186,6 @@ const SECTIONS: ReadonlyArray<{
         key: "messageWakesPerHour",
         id: "message-wakes-per-hour",
         label: "Times messages may start a thread in an hour",
-        description:
-          "How many turns messages from other threads may start in one thread in an hour.",
         more: "A coordinator may set its own number for its threads, which applies instead.",
         defaultValue: DEFAULT_COORDINATOR_WAKES_PER_HOUR,
         max: MAX_COORDINATOR_WAKES_PER_HOUR,
@@ -392,7 +390,7 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "childRunWaitLimitSeconds",
     id: "child-run-wait-limit",
     label: "Longest wait for an agent",
-    more: "It is then told that the agent is still working.",
+    more: "After this, the thread goes on and is told that the agent is still working.",
     suffix: "s",
     unit: "seconds",
     defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,

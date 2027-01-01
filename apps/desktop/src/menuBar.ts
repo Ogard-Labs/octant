@@ -188,10 +188,14 @@ function threadLabel(thread: MenuBarRow, now: number): string {
 }
 
 function threadToolTip(thread: MenuBarRow): string {
-  if (thread.state !== "recent" && thread.activitySource === "screen") {
+  if (thread.state === "recent") return thread.title;
+  if (thread.activitySource === "screen") {
     return "Looks busy in a terminal pane · Octant does not notify for it";
   }
-  return thread.title;
+  const source = thread.activitySource === "session" ? "the live session" : "the journal";
+  if (thread.state === "needs-you") return `Waiting on you · read from ${source}`;
+  if (thread.state === "working") return `Working · read from ${source}`;
+  return `Finished since you last opened it · read from ${source}`;
 }
 
 /** The mark belongs to the most urgent state. Hover still describes the other groups. */
