@@ -62,6 +62,7 @@ import {
   type EnvironmentSectionId,
   type EnvironmentTabPresentation,
   type FirstRunOnboardingStatus,
+  type HomeSections,
   type HostId,
   type LayoutNodeId,
   type PaneId,
@@ -795,6 +796,25 @@ function resolveRememberedBrowserOrigins(
   return replacement;
 }
 
+/**
+ * Home's sections after a replacement. One without them keeps the stored ones,
+ * and a main placement that says no width keeps the one stored for the same
+ * section: a client built before widths writes the order without them. Side
+ * placements have no width to keep.
+ */
+function replacedHomeSections(
+  stored: HomeSections | null,
+  written: HomeSections | null | undefined,
+): HomeSections | null {
+  if (written === undefined) return stored;
+  if (written === null || stored === null) return written;
+  const widths = new Map(stored.map(({ id, width }) => [id, width]));
+  return written.map((section) => {
+    const width = section.width ?? widths.get(section.id);
+    return section.column === "side" || width === undefined ? section : { ...section, width };
+  });
+}
+
 export function replaceShellSettings(
   current: ShellSettings,
   replacement: ShellSettings,
@@ -847,9 +867,14 @@ export function replaceShellSettings(
       ...(replacement.homeCards.board !== undefined || current.homeCards.board === undefined
         ? {}
         : { board: current.homeCards.board }),
-      ...(replacement.homeCards.sections !== undefined || current.homeCards.sections === undefined
+      ...(current.homeCards.sections === undefined
         ? {}
-        : { sections: current.homeCards.sections }),
+        : {
+            sections: replacedHomeSections(
+              current.homeCards.sections,
+              replacement.homeCards.sections,
+            ),
+          }),
       ...(replacement.homeCards.customWidgets !== undefined ||
       current.homeCards.customWidgets === undefined
         ? {}

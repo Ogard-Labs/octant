@@ -381,17 +381,18 @@ describe("arranging Home", () => {
     const { onCustomizationChange, user } = renderArranging();
     await customize(user);
 
-    await moveSection(user, "New issues", "Move up");
+    await moveSection(user, "New issues", "Move earlier");
     expect(sectionOrder()).toEqual(["new-issues", "recent-work", "activity"]);
+    // A full line is written too: absent would keep a width stored before.
     expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "new-issues", column: "main" },
-      { id: "recent-work", column: "main" },
+      { id: "new-issues", column: "main", width: "full" },
+      { id: "recent-work", column: "main", width: "full" },
       { id: "activity", column: "side" },
     ]);
 
     await moveSection(user, "New issues", "Move to the side column");
     expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "recent-work", column: "main" },
+      { id: "recent-work", column: "main", width: "full" },
       { id: "activity", column: "side" },
       { id: "new-issues", column: "side" },
     ]);
@@ -402,8 +403,9 @@ describe("arranging Home", () => {
 
     await user.click(screen.getByRole("button", { name: "Hide Recent work" }));
     expect(sectionOrder()).toEqual(["new-issues", "activity"]);
+    // Back from the side column it is about the size it had there.
     expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "new-issues", column: "main" },
+      { id: "new-issues", column: "main", width: "quarter" },
       { id: "activity", column: "side" },
     ]);
     expect(screen.getByRole("button", { name: "Arrange New issues" })).toHaveFocus();
@@ -415,11 +417,11 @@ describe("arranging Home", () => {
     const { user } = renderArranging();
     await customize(user);
     await user.click(screen.getByRole("button", { name: "Arrange Recent work" }));
-    expect(await screen.findByRole("menuitem", { name: "Move up" })).toHaveAttribute(
+    expect(await screen.findByRole("menuitem", { name: "Move earlier" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("menuitem", { name: "Move down" })).not.toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "Move later" })).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -437,18 +439,142 @@ describe("arranging Home", () => {
 
     drag("activity", sectionOf("recent-work"));
     expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "activity", column: "main" },
-      { id: "recent-work", column: "main" },
-      { id: "new-issues", column: "main" },
+      { id: "activity", column: "main", width: "quarter" },
+      { id: "recent-work", column: "main", width: "full" },
+      { id: "new-issues", column: "main", width: "full" },
     ]);
 
     const emptySide = screen.getByText("The side column is empty. Move a section here.");
     drag("recent-work", emptySide);
     expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "activity", column: "main" },
-      { id: "new-issues", column: "main" },
+      { id: "activity", column: "main", width: "quarter" },
+      { id: "new-issues", column: "main", width: "full" },
       { id: "recent-work", column: "side" },
     ]);
+  });
+
+  /** Gives every part of the page a box: the sections 1000px wide, the lines 100px high. */
+  function layOut() {
+    const box = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    box.mockImplementation(function (this: Element) {
+      const parts = [...document.querySelectorAll(".home-columns__main > *")];
+      const line = parts.findIndex((part) => part === this || part.contains(this));
+      const width = this.matches(".home-columns__main") ? 2000 : 1000;
+      return DOMRect.fromRect({ x: 0, y: line * 100, width, height: 100 });
+    });
+    return box;
+  }
+
+  /** Drags a section by its grip, at the page's left edge, to a place across the page. */
+  function dragTo(from: string, onto: HTMLElement, clientX: number, clientY = 0) {
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const event = (type: string, x: number) => {
+      const made = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY });
+      return Object.assign(made, { dataTransfer });
+    };
+    fireEvent(sectionOf(from), event("dragstart", 0));
+    fireEvent(onto, event("dragover", clientX));
+    const marked = document.querySelector<HTMLElement>("[data-drop-target]");
+    const mark = `${marked?.dataset.widget ?? "nothing"} ${marked?.dataset.dropTarget ?? ""}`;
+    fireEvent(onto, event("drop", clientX));
+    return mark;
+  }
+
+  const widths = (onCustomizationChange: ReturnType<typeof vi.fn>) =>
+    storedSections(onCustomizationChange)
+      ?.map(({ id, width }) => `${id}:${width ?? "side"}`)
+      .join(" ");
+
+  it("stands a section beside the one it is held over the side of, and marks that side", async () => {
+    const { onCustomizationChange, user } = renderArranging();
+    await customize(user);
+    const box = layOut();
+
+    expect(dragTo("activity", sectionOf("recent-work"), 950)).toBe("recent-work after");
+    expect(widths(onCustomizationChange)).toBe("recent-work:half activity:half new-issues:full");
+    expect(document.querySelector("[data-drop-target]")).toBeNull();
+    expect(dragTo("new-issues", sectionOf("recent-work"), 50)).toBe("recent-work before");
+    expect(widths(onCustomizationChange)).toBe(
+      "new-issues:quarter recent-work:quarter activity:half",
+    );
+    // The middle is that section's place, at the width the moved one has.
+    expect(dragTo("activity", sectionOf("new-issues"), 500)).toBe("new-issues place");
+    expect(widths(onCustomizationChange)).toBe(
+      "activity:half new-issues:quarter recent-work:quarter",
+    );
+    box.mockRestore();
+  });
+
+  it("only changes the order for a drag straight down by the grip, which stands at the left edge", async () => {
+    const { onCustomizationChange, user } = renderArranging();
+    await customize(user);
+    const box = layOut();
+    expect(dragTo("recent-work", sectionOf("new-issues"), 10)).toBe("new-issues place");
+    expect(widths(onCustomizationChange)).toBe("new-issues:full recent-work:full activity:side");
+    box.mockRestore();
+  });
+
+  it("takes a section into the room a line leaves at its end", async () => {
+    const { onCustomizationChange, user } = renderArranging({
+      customization: {
+        ...UNARRANGED,
+        sections: [
+          { id: "recent-work", column: "main", width: "half" },
+          { id: "new-issues", column: "main", width: "full" },
+        ],
+      },
+    });
+    await customize(user);
+    const box = layOut();
+    const main = document.querySelector<HTMLElement>(".home-columns__main") as HTMLElement;
+    expect(dragTo("new-issues", main, 1500, 50)).toBe("recent-work after");
+    expect(widths(onCustomizationChange)).toBe("recent-work:half new-issues:half");
+    box.mockRestore();
+  });
+
+  it("chooses a section's width on its bar, by keyboard, and keeps the focus there", async () => {
+    const { onCustomizationChange, user } = renderArranging();
+    await customize(user);
+    // The side column has one width, so its sections have none to choose.
+    expect(screen.queryByRole("button", { name: /^Width of Today/ })).toBeNull();
+
+    screen.getByRole("button", { name: "Width of New issues: Full line" }).focus();
+    await user.keyboard("{Enter}");
+    const menu = await screen.findByRole("menu", { name: "Width of New issues" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((item) => item.textContent),
+    ).toEqual(["Full line", "Half", "Quarter"]);
+    expect(within(menu).getByRole("menuitemradio", { name: "Full line" })).toBeChecked();
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(storedSections(onCustomizationChange)).toEqual([
+      { id: "recent-work", column: "main", width: "full" },
+      { id: "new-issues", column: "main", width: "half" },
+      { id: "activity", column: "side" },
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Width of New issues: Half" })).toHaveFocus(),
+    );
+  });
+
+  it("offers Reset and Undo after only a width changed", async () => {
+    const { onCustomizationChange, user } = renderArranging({ customization: UNARRANGED });
+    await customize(user);
+    await user.click(screen.getByRole("button", { name: "Width of Needs you: Full line" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Quarter" }));
+
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(storedSections(onCustomizationChange)).toBeNull();
+    expect(screen.getByRole("button", { name: "Width of Needs you: Full line" })).toBeVisible();
+    act(() => threadRestUndoStore.current()?.undo());
+    expect(storedSections(onCustomizationChange)?.[0]).toEqual({
+      id: "needs-you",
+      column: "main",
+      width: "quarter",
+    });
+    expect(screen.getByRole("button", { name: "Width of Needs you: Quarter" })).toBeVisible();
   });
 
   it("brings back Octant's own order with Reset, which stores no order of the person's", async () => {
@@ -467,7 +593,10 @@ describe("arranging Home", () => {
     const undo = threadRestUndoStore.current();
     expect(undo?.title).toBe("Home reset");
     act(() => undo?.undo());
-    expect(onCustomizationChange).toHaveBeenLastCalledWith(ARRANGED);
+    expect(onCustomizationChange).toHaveBeenLastCalledWith({
+      ...ARRANGED,
+      sections: homeSectionsOf(ARRANGED),
+    });
     expect(sectionOrder()).toEqual(ARRANGED.sections?.map(({ id }) => id));
   });
 
@@ -479,7 +608,7 @@ describe("arranging Home", () => {
     await user.pointer({ keys: "[MouseLeft>]", target: grip });
     expect(screen.queryByRole("menu")).toBeNull();
     await user.pointer({ keys: "[/MouseLeft]", target: grip });
-    expect(await screen.findByRole("menuitem", { name: "Move down" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Move later" })).toBeVisible();
   });
 
   it("offers no Reset on Octant's own order", async () => {
@@ -552,7 +681,7 @@ describe("arranging Home", () => {
 
     await user.click(within(gone).getByRole("button", { name: "Remove this widget" }));
     expect(storedSections(onCustomizationChange)).toEqual([
-      { id: "retired-widget", column: "main" },
+      { id: "retired-widget", column: "main", width: "full" },
     ]);
   });
 
@@ -583,7 +712,7 @@ describe("arranging Home", () => {
     });
     // Only the activity counts have a source to choose.
     await user.click(screen.getByRole("button", { name: "Arrange Recent work" }));
-    expect(await screen.findByRole("menuitem", { name: "Move down" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Move later" })).toBeVisible();
     expect(screen.queryByRole("menuitemradio")).toBeNull();
   });
 });
@@ -615,6 +744,7 @@ describe("Home's widget gallery", () => {
     expect(storedSections(onCustomizationChange)?.at(2)).toEqual({
       id: "running-services",
       column: "main",
+      width: "full",
     });
     const servers = within(octant).getByText("Local servers").closest("li");
     expect(within(servers as HTMLElement).getByText("On Home")).toBeVisible();
@@ -704,7 +834,7 @@ describe("Home's widget gallery", () => {
       read: "working-threads",
     });
     expect(created?.id).toMatch(/^custom:/);
-    expect(saved.sections?.at(2)).toEqual({ id: created?.id, column: "main" });
+    expect(saved.sections?.at(2)).toEqual({ id: created?.id, column: "main", width: "full" });
     expect(within(sectionOf(created?.id ?? "")).getByText("Active work view")).toBeVisible();
 
     // Deleting removes it from both Yours and Home.
@@ -713,7 +843,7 @@ describe("Home's widget gallery", () => {
     expect(sectionOrder()).not.toContain(created?.id);
     const afterDelete = onCustomizationChange.mock.lastCall?.[0] as HomeCardCustomization;
     expect(afterDelete.customWidgets).toEqual([]);
-    expect(afterDelete.sections).toEqual(ARRANGED.sections);
+    expect(afterDelete.sections).toEqual(homeSectionsOf(ARRANGED));
   });
 
   it("saves a made widget to Yours and leaves a full Home as it is", async () => {

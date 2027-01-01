@@ -342,9 +342,12 @@ describe("Home's sections", () => {
     expect(notes()).toEqual(["GitHub is not connected."]);
     // It is no news, so it stands under what is, and never alone in a column.
     const line = screen.getByText("GitHub is not connected.").closest("p");
-    expect(line?.parentElement).toHaveClass("home-columns__main");
-    expect(line?.parentElement?.lastElementChild).toBe(line);
-    expect(line?.previousElementSibling).toHaveAttribute("data-widget", "working-now");
+    const main = document.querySelector(".home-columns__main");
+    expect(main?.lastElementChild).toBe(line?.parentElement);
+    expect(main?.firstElementChild?.firstElementChild).toHaveAttribute(
+      "data-widget",
+      "working-now",
+    );
     await user.click(screen.getByRole("button", { name: "Connect" }));
     expect(connect).toHaveBeenCalledOnce();
 
@@ -1412,6 +1415,14 @@ describe("Home's stylesheet", () => {
     expect(wide).toMatch(
       /\.home-columns\[data-columns="both"\] \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(280px, 32%, 420px\)/,
     );
+  });
+
+  it("lets a line hold one, two or four sections by the main column's own width", () => {
+    expect(rule(".home-columns__main")).toMatch(/container:\s*home-main \/ inline-size/);
+    const holds = [...surface.matchAll(/--oct-home-line:\s*(\d)/g)].map(([, count]) => count);
+    expect(holds).toEqual(["1", "2", "4"]);
+    const limits = [...surface.matchAll(/@container home-main \(width >= max\((\d+)px/g)];
+    expect(limits.map(([, limit]) => Number(limit))).toEqual([680, 1320]);
   });
 
   it("draws a section as one slim heading bar over plain rows, never as a card", () => {

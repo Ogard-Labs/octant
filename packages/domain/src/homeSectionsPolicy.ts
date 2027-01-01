@@ -18,7 +18,7 @@ import {
  * finished, then the recent work that stands in for them, with the plan's
  * limits, the person's pull requests and the week's numbers beside it.
  */
-const DEFAULT_SECTIONS: HomeSections = [
+const DEFAULT_SECTIONS: HomeSections = columnsInOrder([
   { id: "needs-you", column: "main" },
   { id: "working-now", column: "main" },
   { id: "finished", column: "main" },
@@ -26,7 +26,7 @@ const DEFAULT_SECTIONS: HomeSections = [
   { id: "usage", column: "side" },
   { id: "pull-requests", column: "side" },
   { id: "activity", column: "side" },
-];
+]);
 
 /** The reads that answer with numbers or a pull request's few words; they stand beside the work. */
 const SIDE_READS: ReadonlySet<HomeWidgetRead> = new Set([
@@ -90,11 +90,17 @@ function sectionsOfBoard(
   return columnsInOrder(sections);
 }
 
-/** The main column's sections, then the side column's, each in its own order. */
+/**
+ * The main column's sections, then the side column's, each in its own order.
+ * Every main one says its width, so what is written from here always does; the
+ * side column has one width, so none is kept there.
+ */
 export function columnsInOrder(sections: HomeSections): HomeSections {
   return [
-    ...sections.filter((section) => section.column === "main"),
-    ...sections.filter((section) => section.column === "side"),
+    ...sections.flatMap(({ id, column, width = "full" }) =>
+      column === "main" ? [{ id, column, width }] : [],
+    ),
+    ...sections.flatMap(({ id, column }) => (column === "side" ? [{ id, column }] : [])),
   ];
 }
 
@@ -123,7 +129,8 @@ export type HomeSectionAddition =
   | { readonly status: "refused"; readonly reason: "already-placed" | "full" };
 
 /**
- * Show a section at the end of the column it belongs in. Home holds each
+ * Show a section at the end of the column it belongs in, a full line in the
+ * main one. Home holds each
  * widget once and at most {@link MAX_HOME_CARDS} sections, as the settings
  * contract does.
  */

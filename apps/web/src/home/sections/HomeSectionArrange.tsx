@@ -1,9 +1,12 @@
 import type { ActivityCardSource } from "@octant/contracts/code-home-activity";
-import type { HomeSectionColumn } from "@octant/contracts/shell";
-import { useRef, useState, type DragEvent } from "react";
+import type { HomeSectionColumn, HomeSectionWidth } from "@octant/contracts/shell";
+import type { HomeSectionDrop } from "@octant/domain";
+import { useRef, useState, type ComponentProps, type DragEvent } from "react";
 import { IconButton } from "../../shell/IconButton";
 import { OctantButton } from "../../ui/base/OctantButton";
 import {
+  OctantMenuChoiceItem,
+  OctantMenuChoiceList,
   OctantMenuGroup,
   OctantMenuGroupLabel,
   OctantMenuItem,
@@ -22,10 +25,12 @@ import "./home-arrange.css";
 /** What a section offers while the person arranges Home. */
 export interface HomeSectionArrange {
   readonly column: HomeSectionColumn;
+  /** Absent in the side column, which has one width. */
+  readonly width?: HomeSectionWidthChoice | undefined;
   /** Absent for the first section of its column. */
-  readonly onMoveUp?: (() => void) | undefined;
+  readonly onMoveEarlier?: (() => void) | undefined;
   /** Absent for the last section of its column. */
-  readonly onMoveDown?: (() => void) | undefined;
+  readonly onMoveLater?: (() => void) | undefined;
   /** To the end of the other column. */
   readonly onMoveAcross: () => void;
   readonly onHide: () => void;
@@ -39,11 +44,16 @@ export interface HomeActivitySourceChoice {
   readonly onChange: (next: ActivityCardSource) => void;
 }
 
-/** A section is picked up whole and dropped on the one whose place it takes, in either column. */
+export interface HomeSectionWidthChoice {
+  readonly value: HomeSectionWidth;
+  readonly onChange: (next: HomeSectionWidth) => void;
+}
+
+/** A section is picked up whole and dropped on the place of another, in either column, or beside it. */
 export interface HomeSectionDrag {
   readonly dragging: boolean;
-  /** The section the one picked up would take the place of. */
-  readonly target: boolean;
+  /** Where the one picked up would land by this one: on a side of it, or in its place. */
+  readonly target: HomeSectionDrop["lands"] | undefined;
   readonly onDragStart: (event: DragEvent<HTMLElement>) => void;
   readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
   readonly onDrop: (event: DragEvent<HTMLElement>) => void;
@@ -55,12 +65,62 @@ const SOURCES: ReadonlyArray<{ readonly id: ActivityCardSource; readonly label: 
   { id: "octant", label: "Recorded by Octant" },
 ];
 
+const WIDTHS: ReadonlyArray<{ readonly id: HomeSectionWidth; readonly label: string }> = [
+  { id: "full", label: "Full line" },
+  { id: "half", label: "Half" },
+  { id: "quarter", label: "Quarter" },
+];
+
+/**
+ * How many sections a line holds where this one stands: four, two where the
+ * page is too narrow for quarters, or one. The stylesheet decides it by the
+ * column's own width and says it in one property, so the limits are kept once.
+ */
+export function homeLineHolds(within: Element): number {
+  return Number(getComputedStyle(within).getPropertyValue("--oct-home-line")) || 4;
+}
+
+/** What a width is drawn as where the page is too narrow for it. */
+function drawnAs(width: HomeSectionWidth, holds: number): string | undefined {
+  if (width === "full" || holds >= 4 || (holds === 2 && width === "half")) return undefined;
+  return holds === 2 ? "A half until the page is wider" : "A full line until the page is wider";
+}
+
+/**
+ * Opens a menu as the mouse is let go rather than as it is pressed. A press in
+ * a section's bar may be the start of a drag, and a menu opened on the press
+ * held the pointer, so the drag moved nothing.
+ */
+function useMenuOnRelease(): {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly trigger: Pick<ComponentProps<typeof OctantMenuTrigger>, "onClick" | "onMouseDown">;
+} {
+  const [open, setOpen] = useState(false);
+  /** What letting go of the mouse does to the menu, decided as it is pressed. */
+  const release = useRef<"open" | "close" | undefined>(undefined);
+  return {
+    open,
+    onOpenChange: setOpen,
+    trigger: {
+      onClick: () => {
+        if (release.current !== undefined) setOpen(release.current === "open");
+        release.current = undefined;
+      },
+      onMouseDown: (event) => {
+        event.preventBaseUIHandler();
+        release.current = open ? "close" : "open";
+      },
+    },
+  };
+}
+
 /**
  * The section's grip: the same moves a drag makes, for a keyboard or a person
  * who would rather not drag, as a pane's bar offers its moves in a menu. Where
  * the activity counts come from lives here too, since it is a choice about the
- * section. A press may be the start of a drag, so the menu waits for the
- * release; opened on the press, it held the pointer and the drag moved nothing.
+ * section. The moves say earlier and later, since the same order stands side by
+ * side on a wide page and in one column on a narrow one.
  */
 export function HomeSectionGrip(props: {
   readonly name: string | undefined;
@@ -68,20 +128,11 @@ export function HomeSectionGrip(props: {
 }) {
   const { arrange } = props;
   const label = `Arrange ${props.name ?? "this widget"}`;
-  const [open, setOpen] = useState(false);
-  /** What letting go of the mouse does to the menu, decided as it is pressed. */
-  const release = useRef<"open" | "close" | undefined>(undefined);
+  const { trigger, ...menu } = useMenuOnRelease();
   return (
-    <OctantMenuRoot onOpenChange={setOpen} open={open}>
+    <OctantMenuRoot {...menu}>
       <OctantMenuTrigger
-        onClick={() => {
-          if (release.current !== undefined) setOpen(release.current === "open");
-          release.current = undefined;
-        }}
-        onMouseDown={(event) => {
-          event.preventBaseUIHandler();
-          release.current = open ? "close" : "open";
-        }}
+        {...trigger}
         render={
           <IconButton
             className="home-section__grip"
@@ -96,16 +147,16 @@ export function HomeSectionGrip(props: {
         <OctantMenuPositioner align="start">
           <OctantMenuPopup aria-label={label}>
             <OctantMenuItem
-              disabled={arrange.onMoveUp === undefined}
-              onClick={() => arrange.onMoveUp?.()}
+              disabled={arrange.onMoveEarlier === undefined}
+              onClick={() => arrange.onMoveEarlier?.()}
             >
-              Move up
+              Move earlier
             </OctantMenuItem>
             <OctantMenuItem
-              disabled={arrange.onMoveDown === undefined}
-              onClick={() => arrange.onMoveDown?.()}
+              disabled={arrange.onMoveLater === undefined}
+              onClick={() => arrange.onMoveLater?.()}
             >
-              Move down
+              Move later
             </OctantMenuItem>
             <OctantMenuItem onClick={arrange.onMoveAcross}>
               {arrange.column === "main" ? "Move to the side column" : "Move to the main column"}
@@ -138,9 +189,62 @@ export function HomeSectionGrip(props: {
   );
 }
 
+/** How wide the section is, in a word that opens the three choices. */
+function HomeSectionWidthMenu(props: {
+  readonly name: string | undefined;
+  readonly width: HomeSectionWidthChoice;
+}) {
+  const { trigger, ...menu } = useMenuOnRelease();
+  const button = useRef<HTMLButtonElement>(null);
+  const label = `Width of ${props.name ?? "this widget"}`;
+  const chosen = WIDTHS.find(({ id }) => id === props.width.value)?.label;
+  const holds = menu.open && button.current !== null ? homeLineHolds(button.current) : 4;
+  return (
+    <OctantMenuRoot {...menu}>
+      <OctantMenuTrigger
+        {...trigger}
+        ref={button}
+        render={
+          <OctantButton
+            aria-label={`${label}: ${chosen ?? ""}`}
+            className="home-section__width"
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {chosen}
+          </OctantButton>
+        }
+      />
+      <OctantMenuPortal>
+        <OctantMenuPositioner align="end">
+          <OctantMenuPopup aria-label={label}>
+            <OctantMenuChoiceList
+              onValueChange={(value) => {
+                const next = WIDTHS.find(({ id }) => id === value);
+                if (next !== undefined) props.width.onChange(next.id);
+              }}
+              value={props.width.value}
+            >
+              {WIDTHS.map(({ id, label: words }) => (
+                <OctantMenuChoiceItem
+                  description={drawnAs(id, holds)}
+                  key={id}
+                  label={words}
+                  value={id}
+                />
+              ))}
+            </OctantMenuChoiceList>
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
+  );
+}
+
 /**
  * The heading's end while arranging, in the room a section's own control has:
- * Hide, or Remove in a word where the gallery has nothing to bring back. Hide
+ * the section's width, then Hide, or Remove in a word where the gallery has nothing to bring back. Hide
  * is drawn as an open eye, the section's own state: a crossed-out one on every
  * section read as a page with everything hidden already.
  */
@@ -149,27 +253,30 @@ export function HomeSectionEnd(props: {
   readonly gone: boolean;
   readonly arrange: HomeSectionArrange;
 }) {
-  if (props.gone) {
-    return (
-      <OctantButton
-        aria-label="Remove this widget"
-        className="home-section__hide"
-        onClick={props.arrange.onHide}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        Remove
-      </OctantButton>
-    );
-  }
+  const { arrange, name } = props;
   return (
-    <IconButton
-      className="home-section__hide"
-      icon={Eye}
-      label={`Hide ${props.name ?? "this widget"}`}
-      onClick={props.arrange.onHide}
-      type="button"
-    />
+    <div className="home-section__controls">
+      {arrange.width === undefined ? null : (
+        <HomeSectionWidthMenu name={name} width={arrange.width} />
+      )}
+      {props.gone ? (
+        <OctantButton
+          aria-label="Remove this widget"
+          onClick={arrange.onHide}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Remove
+        </OctantButton>
+      ) : (
+        <IconButton
+          icon={Eye}
+          label={`Hide ${name ?? "this widget"}`}
+          onClick={arrange.onHide}
+          type="button"
+        />
+      )}
+    </div>
   );
 }

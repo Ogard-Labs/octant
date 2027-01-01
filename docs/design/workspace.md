@@ -3177,7 +3177,7 @@ specifies each widget's rows and reads.
   action. A row that starts work opens New thread on this computer and never
   sends.
 - **Customize Home** arranges the page in place: a section can be dragged or
-  moved from its menu, and hidden, and Add a widget opens the widget gallery.
+  moved from its menu, given a width, and hidden, and Add a widget opens the widget gallery.
   Each change is stored at once in the `homeCards` shell setting's `sections`;
   Reset brings back Octant's order. A board saved in the older tile shape is
   read as an order of sections that keeps every widget it held.

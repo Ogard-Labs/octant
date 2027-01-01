@@ -328,7 +328,7 @@ export function turnsReport(
 
 /** What arranging Home does with its sections, for a test that only looks at them. */
 export function arranging(overrides: Partial<HomeArranging> = {}): HomeArranging {
-  return { onMove: vi.fn(), onHide: vi.fn(), addRef: { current: null }, ...overrides };
+  return { onArrange: vi.fn(), addRef: { current: null }, ...overrides };
 }
 
 /**

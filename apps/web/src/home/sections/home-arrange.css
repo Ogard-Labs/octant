@@ -3,8 +3,7 @@
    the page: the grip hangs in the margin before its heading and Hide takes
    the heading's end. */
 
-.home-section__grip,
-.home-section__hide {
+.home-section__grip {
   flex: none;
 }
 
@@ -16,21 +15,60 @@
     calc(var(--oct-surface-gutter) - var(--oct-rail-button-h) - var(--oct-space-2));
 }
 
-.home-section__hide {
+.home-section__controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
   margin-inline-start: auto;
+}
+
+/* Every bar says its width, so it is said in the count's quiet ink. */
+.home-section__width:not(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--oct-meta);
 }
 
 .home-section[draggable="true"] {
   cursor: grab;
 }
 
-/* The section picked up stays in its place, quietly, until it is dropped; the
-   section it would take the place of carries the accent edge. */
+/* A short section on a tall line takes a drop anywhere under it. */
+.home-section[draggable="true"] {
+  flex: 1;
+}
+
+/* The section picked up stays in its place, quietly, until it is dropped. Where
+   it would land carries the accent: the whole of the section whose place it
+   takes, or the edge of the one it would stand beside. */
 .home-section[data-dragging="true"] {
   opacity: 0.5;
 }
 
-.home-section[data-drop-target="true"],
+.home-section[data-drop-target] {
+  position: relative;
+}
+
+.home-section[data-drop-target]::after {
+  position: absolute;
+  inset: calc(var(--oct-space-1) * -1) calc((var(--oct-surface-row-out) + var(--oct-space-1)) * -1);
+  border: 0 solid var(--oct-accent);
+  content: "";
+  pointer-events: none;
+}
+
+.home-section[data-drop-target="place"]::after {
+  border-width: 2px;
+  border-radius: var(--oct-radius-sm);
+}
+
+.home-section[data-drop-target="before"]::after {
+  border-inline-start-width: 2px;
+}
+
+.home-section[data-drop-target="after"]::after {
+  border-inline-end-width: 2px;
+}
+
 .home-columns__end[data-drop-target="true"] {
   border-radius: var(--oct-radius-sm);
   outline: 2px solid var(--oct-accent);
@@ -53,6 +91,22 @@
   border: 1px dashed var(--oct-hairline-strong);
   border-radius: var(--oct-radius-sm);
   text-align: center;
+}
+
+/* An empty side column stands under the main one. Beside it, it took a third of
+   the page Home gives the main column, and the lines arranged here were not the
+   lines Home draws. */
+.home-columns:has(> .home-columns__side > .home-columns__end[data-empty]) {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+
+  > .home-columns__main {
+    padding-inline-end: 0;
+  }
+
+  > .home-columns__side {
+    padding-inline-start: 0;
+  }
 }
 
 /* ── The widget sheet ──────────────────────────────────────────────── */

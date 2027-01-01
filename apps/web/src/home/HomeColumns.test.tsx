@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { BehindSettings } from "../shell/SettingsStage";
 import { HomeColumns } from "./HomeColumns";
 import { watchHomeGround } from "./homeGround";
@@ -30,5 +31,40 @@ describe("HomeColumns", () => {
 
     rerender(page(false));
     expect(quiet()).toBe(true);
+  });
+
+  it("draws the outline's sections at the widths the page gives them, in the same order", () => {
+    const sections = [
+      { id: "needs-you", rows: 1, width: "half" },
+      { id: "finished", rows: 1, width: "quarter" },
+    ] as const;
+    const parts = (drawn: HTMLElement) =>
+      [...drawn.querySelectorAll<HTMLElement>(".home-columns__main > *")].map((part) => [
+        part.querySelector<HTMLElement>("[data-widget]")?.dataset.widget,
+        part.dataset.width,
+      ]);
+    const outline = render(
+      <SurfaceLoading
+        counts={{ needYou: 1, working: 0, finished: 1 }}
+        requests={1}
+        sections={sections}
+        variant="home"
+      />,
+    );
+    const page = render(
+      <HomeColumns
+        main={sections.map(({ id, width }) => ({
+          id,
+          width,
+          node: <section data-widget={id} />,
+        }))}
+        side={[]}
+      />,
+    );
+    expect(parts(outline.container)).toEqual([
+      ["needs-you", "half"],
+      ["finished", "quarter"],
+    ]);
+    expect(parts(page.container)).toEqual(parts(outline.container));
   });
 });

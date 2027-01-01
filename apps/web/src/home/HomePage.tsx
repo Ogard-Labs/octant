@@ -1,12 +1,7 @@
 import type { HomeCustomReadWidget } from "@octant/contracts/home-widgets";
 import type { HomeCardCustomization, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
-import {
-  deleteCustomHomeWidget,
-  hideHomeSection,
-  moveHomeSection,
-  resetHomeSections,
-} from "@octant/domain";
+import { deleteCustomHomeWidget, hideHomeSection, resetHomeSections } from "@octant/domain";
 import { addHomeSection, homeSectionsOf, saveCustomHomeWidget } from "@octant/domain/home-sections";
 import { useEffect, useRef, useState } from "react";
 import { offerUndo } from "../app/threadRestUndoStore";
@@ -41,7 +36,9 @@ function sameSections(left: HomeSections, right: HomeSections): boolean {
     left.length === right.length &&
     left.every(
       (section, index) =>
-        section.id === right[index]?.id && section.column === right[index]?.column,
+        section.id === right[index]?.id &&
+        section.column === right[index]?.column &&
+        section.width === right[index]?.width,
     )
   );
 }
@@ -138,8 +135,7 @@ export function HomePage(props: HomePageProps) {
   const { needsYou } = props.sources;
   const requests = waitingRequestCount(needsYou?.shared, needsYou);
   const arrangingSections: HomeArranging = {
-    onMove: (id, to) => arrange(moveHomeSection(sections, id, to)),
-    onHide: (id) => arrange(hideHomeSection(sections, id)),
+    onArrange: arrange,
     addRef,
     activitySource:
       props.sources.activity === undefined

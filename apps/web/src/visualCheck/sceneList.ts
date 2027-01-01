@@ -667,6 +667,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home while the person arranges it: the same page, with a grip and Hide on
   // each section and the empty ones saying what they would hold.
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
+  // Home with sections beside each other: halves and quarters on a wide page.
+  { id: "home-widths", full: true },
+  // The same Home while it is arranged, each section's width on its bar, where
+  // the page draws quarters as halves.
+  {
+    id: "home-widths-customize",
+    narrow: true,
+    open: "button[aria-label='Customize Home']",
+  },
   // The widget gallery: what Home does not show first, a line for each, search.
   { id: "home-widget-gallery" },
   // The Inbox when a paired computer's requests cannot be read: the computer

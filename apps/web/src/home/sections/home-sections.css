@@ -654,6 +654,7 @@
   overflow: auto;
   max-height: 320px;
   min-width: 0;
+  margin-block-start: var(--oct-space-3);
 }
 
 /* The strip's heading runs on into its period: "Today and", then the control

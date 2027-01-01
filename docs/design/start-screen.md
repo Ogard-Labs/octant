@@ -537,6 +537,22 @@ put over it. A list that cannot be read counts as holding none.
 has room, and under them where it has not. Reading and keyboard order is the
 main column, then the side one, at every width.
 
+**Widths** (maintainer request, 2027-01-01). A section in the main column takes
+a full line, half of one or a quarter, and starts as a full line. The column is
+one set of four tracks: sections fill a line in their order, and the first that
+does not fit starts the next one. One with nothing to show is not drawn, and
+those after it close up. The side column has one width. Where nothing stands in
+it the main column has the whole page, so four quarters fill its line.
+
+A line follows the main column's own width, never the window's. Under 1,320px a
+quarter would be narrower than 300px, where the longest heading no longer fits
+beside its controls, and is drawn as a half. Under 680px a half would be
+narrower than 320px, where a row with a button has little room for its title,
+and every section takes a full line. The order, for reading and for the
+keyboard, is the same at every width, and the width the person chose is kept. A
+line that says a section could not be read stands in that section's place, at
+its width.
+
 **The sentence** says what the window counts ("Two threads need you, one is
 working and three finished since you looked."), under a greeting with the first
 word of the name in the person's profile, or the greeting alone. What waits is
@@ -597,7 +613,7 @@ a source up are left out of a quiet Home; a read that failed is still said.
 
 **Loading.** The opening outline shows only what the window already knows is
 coming: Needs you, Working and Finished since you looked, at as many rows as
-there are, to three. What waits comes from the window's list of requests once
+there are, to three, each at its width. What waits comes from the window's list of requests once
 that has answered, since the count of threads can say nobody needs an answer
 while a decision waits. No other section is promised, so none is drawn and taken
 away. While a read is made again its last answer stays.
@@ -1167,39 +1183,77 @@ when it has something in it.
 
 Every section stands in its column while the page is arranged; one with nothing
 in it says why in its one empty sentence. What a section holds stays in view but
-out of reach, so a drag or a press never opens a row. Each section has two
+out of reach, so a drag or a press never opens a row. Each section has these
 controls:
 
 - **Arrange** ("Arrange {name}"). A section is dragged onto the place of
-  another, in either column, or to a column's end, and the place it would take
-  is marked. A press let go without moving opens a menu that makes the same
-  moves from the keyboard: **Move up**, **Move down**, and **Move to the side
-  column** or **Move to the main column**. The activity strip's menu also holds
-  where its counts come from (**History from**: Your GitHub account or Recorded
-  by Octant). After a move, focus stays with the section.
+  another, in either column, beside one in the main column, or to a column's
+  end, and where it would land is marked. A press let go without moving opens a
+  menu with the moves for the keyboard: **Move earlier**, **Move later**, and
+  **Move to the side column** or **Move to the main column**. Earlier and later
+  are true at every width, where up and down are wrong for two on one line. The
+  activity strip's menu also holds where its counts come from (**History from**:
+  Your GitHub account or Recorded by Octant). After a move, focus stays with the
+  section.
+- **Width** ("Width of {name}: Half"), in the main column only. The bar says it
+  in a quiet word, which opens **Full line**, **Half** and **Quarter**. Where the
+  page is too narrow for one of them, the menu says what it is drawn as until the
+  page is wider. Focus stays on the control.
 - **Hide** ("Hide {name}"). Focus then goes to the next section's Arrange
   control, else the previous one's, else Add a widget. A hidden section reads
   nothing and is offered again in the gallery.
 
-A column with nothing in it says so and takes a section dropped on it. Every
+**Beside another.** Held over the left or right third of a section in the main
+column, a section lands beside it on the same line, and the accent marks that
+edge. Over the middle it takes its place, at its own width, and the accent goes
+round it. The room a line leaves at its end counts as the right side of the last
+section on it. Who gets which width:
+
+- Two that share a line already only change places.
+- Where the line has room, the one dropped takes it, no wider than it was unless
+  it was a full line.
+- Where it has none, the two share the room of the one dropped on: a full line
+  becomes two halves, and a half two quarters. If the line above has room that
+  would take the first of them, they are made narrower until both fit there.
+- A section that cannot be shared gives up its place, at its own width, and what
+  follows moves on.
+
+The lines are shared as the page draws them, so what is marked is what happens.
+A page that draws one section to a line offers no sides, and a drag straight up
+or down only changes the order, since the grip stands at a section's left edge.
+
+**From one column to the other.** A section from the side column is a quarter in
+the main one, about the size it had, whether by the menu or by a drop on a
+section's middle or the column's end. Beside another it is shared as above. In
+the side column a width means nothing, and none is kept.
+
+A column with nothing in it says so and takes a section dropped on it. An empty
+side column stands under the main one, so the lines arranged are the lines Home
+draws. Every
 change is stored as it happens, starting from the person's last change rather
 than from settings that have not come back yet. **Reset** brings back Octant's
-own order and keeps the timeframe and source, which are not the order's. It then
+own order and widths, is offered after a changed width too, and keeps the
+timeframe and source, which are not the order's. It then
 leaves the header, focus goes to Done, and **Undo** is offered for five seconds.
 
 **Storage.** The order is the `sections` field of the `homeCards` shell setting,
 so the host's windows and paired browsers share it: a list of placements, each a
-widget id and its column (`main` or `side`), at most 32. Absent means the person
+widget id, its column (`main` or `side`) and, in the main one, its `width`
+(`full`, `half` or `quarter`), at most 32. Absent means the person
 has arranged nothing since Home had sections; `null` is Octant's own order
 written on purpose, which is what Reset writes; `[]` is every section hidden. A
 replacement without the field keeps the stored sections, so a client built before
-them keeps them when it saves. A section whose widget is no longer
+them keeps them when it saves. A placement without a width reads as a full line,
+so a Home stored before widths looks as it did. In a replacement it keeps the
+width stored for the same section, since a client built before widths writes the
+order without them. A client that knows widths therefore always writes one in the
+main column, the full line too. A section whose widget is no longer
 available cannot grant a new read. It stays out of the live page.
 
 **Boards from before.** A board of tiles becomes sections the first time it is
 read, and is rewritten only when the person next changes it. Every widget on it
 is kept, in its order: numbers go to the side column and everything else to the
-main one, the sizes are dropped, **Today** and **This week** become the one strip
+main one as full lines, the sizes are dropped, **Today** and **This week** become the one strip
 where the first of them stood, and **Finished since you looked**, which no board could hold, is
 put straight after what waits or works where either was shown. A default widget
 switched off before boards existed stays hidden until Reset. The stored board is
@@ -1221,7 +1275,8 @@ and **Add**, or that it is on Home. The picture is drawn from
 words Octant ships and never from the person's own data. **Delete** in Yours
 removes a personal widget from both Yours and Home. Search matches a widget's
 name, read label or source. **Clear search** empties the field and keeps focus
-in it. **Add** places the widget at the end of the column it belongs in. Home
+in it. **Add** places the widget at the end of the column it belongs in, a full
+line in the main one. Home
 holds each widget once and at most 32; when full, the gallery says "Home holds
 32 widgets. Hide one to add another." and Add is off.
 
@@ -1638,9 +1693,12 @@ Models.
   `apps/web/src/home/sections/reads/`; local unpushed-branch observation and
   routes: `apps/server/src/checkout/codeBranchesToPushService.test.ts` and
   `apps/server/src/checkoutThreadRoutes.test.ts`.
-- The sections' order, columns and what a board from before becomes:
-  `packages/domain/src/homeSectionsPolicy.test.ts`.
+- The sections' order, columns, widths and lines, where a dropped one lands, and
+  what a board from before becomes:
+  `packages/domain/src/homeSectionsPolicy.test.ts`; what a replacement from an
+  older client keeps: `packages/domain/src/shellPolicy.test.ts`.
 - Visual scenes of the real components: `new-thread`, `new-thread-no-project`, `home-page`,
   `home-board-outline`, `home-empty`, `home-customize`, `home-widget-gallery`,
-  `home-cards`, `home-more-widgets` and `ground-pixels-quiet-home`, in light
-  and dark at 1280px and, where narrow, 760px.
+  `home-cards`, `home-more-widgets`, `home-widths`, `home-widths-customize` and
+  `ground-pixels-quiet-home`, in light and dark at 1280px (`home-widths` at
+  1600px) and, where narrow, 760px.

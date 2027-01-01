@@ -8,6 +8,14 @@ import {
 } from "@octant/contracts/home-widgets";
 import type { HomeSectionColumn, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
+import {
+  dropHomeSection,
+  hideHomeSection,
+  moveHomeSection,
+  setHomeSectionWidth,
+  type HomeDropPart,
+  type HomeSectionDrop,
+} from "@octant/domain";
 import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
 import {
   Fragment,
@@ -24,7 +32,7 @@ import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
-import { HomeColumns } from "../HomeColumns";
+import { HomeColumns, type HomeMainPart } from "../HomeColumns";
 import { watchHomeGround } from "../homeGround";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
@@ -35,7 +43,11 @@ import {
   HomeWholeList,
   type HomeToday,
 } from "./HomeSection";
-import type { HomeActivitySourceChoice, HomeSectionArrange } from "./HomeSectionArrange";
+import {
+  homeLineHolds,
+  type HomeActivitySourceChoice,
+  type HomeSectionArrange,
+} from "./HomeSectionArrange";
 import {
   HOME_READ_EMPTY_SENTENCES,
   LOADING,
@@ -72,12 +84,8 @@ export interface HomeSectionsProps {
 
 /** What arranging Home changes; the page keeps the sections and stores them. */
 export interface HomeArranging {
-  /** Put a section at a place in a column, counted after it leaves its own. */
-  readonly onMove: (
-    id: string,
-    to: { readonly column: HomeSectionColumn; readonly index: number },
-  ) => void;
-  readonly onHide: (id: string) => void;
+  /** The sections after a move, another width or a Hide; the same ones when nothing changed. */
+  readonly onArrange: (next: HomeSections) => void;
   /** Focus returns to the page's header after the last section leaves. */
   readonly addRef: RefObject<HTMLButtonElement | null>;
   /** Where the activity counts come from, offered in their section's menu where the host reads them. */
@@ -305,7 +313,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         // One reason stands once however many sections it leaves empty.
         const said = new Set<string>();
         // A source to connect is no news, so it stands under all there is to read.
-        const toConnect: Array<ReactNode> = [];
+        const toConnect: Array<HomeMainPart> = [];
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
           const partial = reading.status === "ready" ? reading.partial : undefined;
           const action = partial?.action ?? noteAction(reading);
@@ -364,7 +372,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               if (!chosenPeriod) {
                 const line = note(id, told);
                 if (line === null || told.status === "failed") return line;
-                toConnect.push(line);
+                toConnect.push({ id, node: line });
                 return null;
               }
             }
@@ -459,22 +467,28 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             }
           }
         };
-        const columnOf = (column: HomeSectionColumn): ReadonlyArray<ReactNode> => {
-          const drawn = props.sections.flatMap((section, index) => {
+        const columnOf = (column: HomeSectionColumn): ReadonlyArray<HomeMainPart> => {
+          const drawn = props.sections.flatMap((section, index): ReadonlyArray<HomeMainPart> => {
             if (section.column !== column) return [];
             const node = draw(index);
-            return node === null ? [] : [node];
+            return node === null ? [] : [{ id: section.id, width: section.width, node }];
           });
+          const id = `end-${column}`;
           return props.arranging === undefined
             ? drawn
             : [
                 ...drawn,
-                <HomeColumnEnd
-                  column={column}
-                  empty={drawn.length === 0}
-                  key={`end-${column}`}
-                  {...arrangeOf.columnEnd(column)}
-                />,
+                {
+                  id,
+                  node: (
+                    <HomeColumnEnd
+                      column={column}
+                      empty={drawn.length === 0}
+                      key={id}
+                      {...arrangeOf.columnEnd(column)}
+                    />
+                  ),
+                },
               ];
         };
         const main = columnOf("main");
@@ -496,7 +510,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             <HomeColumns
               empty={answered ? <HomeNothing /> : undefined}
               main={last === main ? [...main, ...toConnect] : main}
-              side={last === side ? [...side, ...toConnect] : side}
+              side={(last === side ? [...side, ...toConnect] : side).map(({ node }) => node)}
+              {...arrangeOf.room}
               watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>
@@ -546,24 +561,61 @@ function HomeColumnEnd(
 interface SectionArranger {
   (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined;
   readonly columnEnd: (column: HomeSectionColumn) => ColumnEndDrop;
+  /** The room a line of the main column leaves at its end, which takes one beside the last on it. */
+  readonly room?: Omit<ColumnEndDrop, "target">;
 }
 
 const NOT_ARRANGING: SectionArranger = Object.assign(() => undefined, {
   columnEnd: () => ({ target: false, onDragOver: () => undefined, onDrop: () => undefined }),
 });
 
+/** What is being dragged, and where across the page it was picked up. */
+interface SectionInHand {
+  readonly id: string;
+  readonly from: number;
+}
+
 /**
- * Each section's arrange controls: moves by the grip's menu or a drag onto
- * another section's place, in either column, and Hide. After a Hide, focus
- * goes to the section that took its place (or the one before it, or Add), and
- * after a move to the other column it stays with the section that moved.
+ * How far to the side a drag goes before a section's left or right part means
+ * beside it. The grip stands at a section's left edge, so a drag straight down
+ * by it, which only changes the order, would stand every section beside another.
+ */
+const STRAIGHT = 24;
+
+/** The part of a section the pointer is over: its two outer thirds are its sides. */
+function partUnder(event: DragEvent<HTMLElement>, hand: SectionInHand): HomeDropPart {
+  // A page that draws one section to a line has nowhere to stand beside.
+  if (homeLineHolds(event.currentTarget) === 1) return "middle";
+  if (Math.abs(event.clientX - hand.from) < STRAIGHT) return "middle";
+  const { left, width } = event.currentTarget.getBoundingClientRect();
+  const along = (event.clientX - left) / width;
+  return along < 1 / 3 ? "start" : along > 2 / 3 ? "end" : "middle";
+}
+
+/** The section whose line has the room the pointer is over, to the right of it. */
+function besideRoom(event: DragEvent<HTMLElement>): HTMLElement | undefined {
+  if (event.target !== event.currentTarget) return undefined;
+  const left = [...event.currentTarget.children].filter((part) => {
+    const box = part.getBoundingClientRect();
+    return box.top <= event.clientY && box.bottom >= event.clientY && box.right <= event.clientX;
+  });
+  return left.at(-1)?.querySelector<HTMLElement>(".home-section[data-widget]") ?? undefined;
+}
+
+/**
+ * Each section's arrange controls: its width, its moves by the grip's menu or
+ * a drag onto another section or beside it, and Hide. After a Hide, focus goes
+ * to the section that took its place (or the one before it, or Add), and after
+ * a move it stays with the section that moved.
  */
 function useSectionArrange(
   sections: HomeSections,
   arranging: HomeArranging | undefined,
 ): SectionArranger {
-  const [dragging, setDragging] = useState<string | undefined>(undefined);
-  const [target, setTarget] = useState<string | undefined>(undefined);
+  const [dragging, setDragging] = useState<SectionInHand | undefined>(undefined);
+  const [target, setTarget] = useState<
+    { readonly place: string; readonly lands: HomeSectionDrop["lands"] } | undefined
+  >(undefined);
   const focusNext = useRef<string | null | undefined>(undefined);
   useLayoutEffect(() => {
     const next = focusNext.current;
@@ -582,24 +634,42 @@ function useSectionArrange(
     setDragging(undefined);
     setTarget(undefined);
   };
-  const over = (place: string) => (event: DragEvent<HTMLElement>) => {
+  /** Marks where the section in hand would land, or drops it there. */
+  const held = (
+    event: DragEvent<HTMLElement>,
+    place: string,
+    find: (hand: SectionInHand) => HomeSectionDrop | undefined,
+  ) => {
     // Only a section of this page is taken here; text or a file dragged over
     // Home is not a move.
     if (dragging === undefined) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    if (target !== place) setTarget(place);
-  };
-  const dropAt =
-    (column: HomeSectionColumn, index: number, onto?: string) =>
-    (event: DragEvent<HTMLElement>) => {
-      if (dragging === undefined) return;
-      event.preventDefault();
+    const found = find(dragging);
+    if (event.type === "drop") {
       settle();
-      if (dragging !== onto) arranging.onMove(dragging, { column, index });
-    };
+      if (found !== undefined) arranging.onArrange(found.sections);
+      return;
+    }
+    event.dataTransfer.dropEffect = "move";
+    if (target?.place !== place || target.lands !== found?.lands) {
+      setTarget(found === undefined ? undefined : { place, lands: found.lands });
+    }
+  };
+  const heldOn = (event: DragEvent<HTMLElement>, id: string, part: HomeDropPart | undefined) =>
+    held(event, id, (hand) =>
+      dropHomeSection(
+        sections,
+        hand.id,
+        { id, part: part ?? partUnder(event, hand) },
+        homeLineHolds(event.currentTarget) === 2 ? "half" : "quarter",
+      ),
+    );
   const inColumn = (column: HomeSectionColumn) =>
     sections.filter((section) => section.column === column);
+  const inRoom = (event: DragEvent<HTMLElement>) => {
+    const id = besideRoom(event)?.dataset.widget;
+    if (id !== undefined) heldOn(event, id, "end");
+  };
   return Object.assign(
     (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined => {
       const section = sections[index];
@@ -609,16 +679,24 @@ function useSectionArrange(
       const place = siblings.findIndex((sibling) => sibling.id === id);
       const move = (to: { readonly column: HomeSectionColumn; readonly index: number }) => {
         focusNext.current = id;
-        arranging.onMove(id, to);
+        arranging.onArrange(moveHomeSection(sections, id, to));
       };
+      const onThis = (event: DragEvent<HTMLElement>) => heldOn(event, id, undefined);
       return {
         column,
+        width:
+          column === "side"
+            ? undefined
+            : {
+                value: section.width ?? "full",
+                onChange: (width) => arranging.onArrange(setHomeSectionWidth(sections, id, width)),
+              },
         onHide: () => {
           focusNext.current = siblings[place + 1]?.id ?? siblings[place - 1]?.id ?? null;
-          arranging.onHide(id);
+          arranging.onArrange(hideHomeSection(sections, id));
         },
-        onMoveUp: place === 0 ? undefined : () => move({ column, index: place - 1 }),
-        onMoveDown:
+        onMoveEarlier: place === 0 ? undefined : () => move({ column, index: place - 1 }),
+        onMoveLater:
           place === siblings.length - 1 ? undefined : () => move({ column, index: place + 1 }),
         onMoveAcross: () => {
           const other = column === "main" ? "side" : "main";
@@ -626,25 +704,30 @@ function useSectionArrange(
         },
         source,
         drag: {
-          dragging: dragging === id,
-          target: target === id && dragging !== id,
+          dragging: dragging?.id === id,
+          target: target?.place === id ? target.lands : undefined,
           onDragStart: (event: DragEvent<HTMLElement>) => {
-            setDragging(id);
+            setDragging({ id, from: event.clientX });
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("text/plain", id);
           },
-          onDragOver: over(id),
-          onDrop: dropAt(column, place, id),
+          onDragOver: onThis,
+          onDrop: onThis,
           onDragEnd: settle,
         },
       };
     },
     {
-      columnEnd: (column: HomeSectionColumn): ColumnEndDrop => ({
-        target: target === `end:${column}`,
-        onDragOver: over(`end:${column}`),
-        onDrop: dropAt(column, inColumn(column).length),
-      }),
+      columnEnd: (column: HomeSectionColumn): ColumnEndDrop => {
+        const place = `end:${column}`;
+        const onEnd = (event: DragEvent<HTMLElement>) =>
+          held(event, place, ({ id }) => ({
+            sections: moveHomeSection(sections, id, { column, index: inColumn(column).length }),
+            lands: "place",
+          }));
+        return { target: target?.place === place, onDragOver: onEnd, onDrop: onEnd };
+      },
+      room: { onDragOver: inRoom, onDrop: inRoom },
     },
   );
 }

@@ -1561,8 +1561,52 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: var(--oct-space-4) calc(var(--oct-surface-row-out) * 2 + var(--oct-space-2));
+  gap: var(--oct-space-4) calc(var(--oct-surface-gutter) * 2);
   padding-block: var(--oct-space-3) var(--oct-space-6);
+}
+
+/* Four tracks to a line. A section takes all of them, half or one, in its
+   order, and the first that does not fit starts the next line. What a line
+   holds follows this column's own width: nothing stands beside another while a
+   half would be under 320px, and a quarter is drawn as a half while it would be
+   under 300px. --oct-home-line says it to the page's own drag and menus. */
+.home-columns__main {
+  container: home-main / inline-size;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.home-columns__part {
+  --oct-home-line: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  gap: var(--oct-space-4);
+}
+
+/* A section that turned out to have nothing in it leaves no place. */
+.home-columns__part:empty {
+  display: none;
+}
+
+@container home-main (width >= max(680px, 42.5rem)) {
+  .home-columns__part {
+    --oct-home-line: 2;
+  }
+
+  .home-columns__part:is([data-width="half"], [data-width="quarter"]) {
+    grid-column: span 2;
+  }
+}
+
+@container home-main (width >= max(1320px, 82.5rem)) {
+  .home-columns__part {
+    --oct-home-line: 4;
+  }
+
+  .home-columns__part[data-width="quarter"] {
+    grid-column: span 1;
+  }
 }
 
 .home-columns__side {

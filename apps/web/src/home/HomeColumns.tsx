@@ -1,5 +1,14 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { HomeSectionWidth } from "@octant/contracts/shell";
+import { useLayoutEffect, useRef, type DragEventHandler, type ReactNode } from "react";
 import { useBehindSettings } from "../shell/SettingsStage";
+
+/** What stands at one place in the main column: a section, and a line that says what it lacks. */
+export interface HomeMainPart {
+  readonly id: string;
+  /** Absent is a full line. */
+  readonly width?: HomeSectionWidth | undefined;
+  readonly node: ReactNode;
+}
 
 /**
  * Home's sections in their two columns, the side one under the main one where
@@ -7,7 +16,7 @@ import { useBehindSettings } from "../shell/SettingsStage";
  * and the page draw this one shape.
  */
 export function HomeColumns(props: {
-  readonly main: ReadonlyArray<ReactNode>;
+  readonly main: ReadonlyArray<HomeMainPart>;
   readonly side: ReadonlyArray<ReactNode>;
   /**
    * Nothing waits, works or has finished: the drawn ground stands behind the
@@ -16,6 +25,9 @@ export function HomeColumns(props: {
    * stylesheet have nothing to do.
    */
   readonly watchGround?: ((columns: HTMLElement) => () => void) | undefined;
+  /** While Home is arranged, a drag over the main column, in the room its lines leave too. */
+  readonly onDragOver?: DragEventHandler<HTMLElement> | undefined;
+  readonly onDrop?: DragEventHandler<HTMLElement> | undefined;
   /** What a quiet page with nothing in either column says instead. */
   readonly empty?: ReactNode;
 }) {
@@ -46,7 +58,15 @@ export function HomeColumns(props: {
       data-quiet={quiet}
       ref={columns}
     >
-      {main.length === 0 ? null : <div className="home-columns__main">{main}</div>}
+      {main.length === 0 ? null : (
+        <div className="home-columns__main" onDragOver={props.onDragOver} onDrop={props.onDrop}>
+          {main.map(({ id, width, node }) => (
+            <div className="home-columns__part" data-width={width} key={id}>
+              {node}
+            </div>
+          ))}
+        </div>
+      )}
       {side.length === 0 ? null : <div className="home-columns__side">{side}</div>}
     </div>
   );
