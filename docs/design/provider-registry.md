@@ -873,16 +873,39 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   speaks besides OpenAI's: on `api.mistral.ai` the voice goes as `voice_id`
   and the reply is JSON with base64 `audio_data`, as Mistral's OpenAPI
   description lays out; transcription there is OpenAI-shaped except for Voice
-  settings' dictionary, which an OpenAI-shaped route reads as one `prompt` of
-  at most about 800 characters and Mistral as one `context_bias` field per
-  term. Every transcription the host makes (dictation, a paired phone's clips,
-  the agent's tool) carries the dictionary, and Voice settings' language when
-  the request names none. Voice settings choose transcription from one menu: Off, then each
-  enabled OpenAI-compatible endpoint with the transcription model it lists or
-  its preset knows, saved on choice, with Other model… for a typed id; a
-  Test microphone row plays a ten-second clip back in the window and sends it
-  to the transcription route only on request. An endpoint page, and Add
-  endpoint's last step, offer the endpoint's voice models to Voice settings
+  settings' dictionary, which an OpenAI-compatible legacy route reads as one
+  `prompt` of at most about 800 characters, Mistral as one `context_bias` field
+  per term, and OpenAI's `gpt-transcribe` as repeated `keywords[]` entries
+  (scoping OpenAI's `<`, `>`, and line-break rejection/skipping specifically to
+  the OpenAI `gpt-transcribe` destination so Apple Speech, Mistral, and private
+  endpoints keep accepting those terms, while surfacing any skipped or
+  prompt-truncated terms in Settings).
+  Every transcription the host makes (dictation, a paired phone's clips, the
+  agent's tool) carries the dictionary and Voice settings' language preference
+  when the request names none. On OpenAI's API hosts, `gpt-transcribe` sends
+  normalized ISO language hints as repeated `languages[]` (omitted when
+  Automatic; converting BCP-47 tags such as `nb-NO` to `no`, and never mixing
+  `languages[]` with legacy `language`). Voice settings keep the primary
+  language in `language` (so single-language engines such as Apple Speech keep
+  working) and store `languages` only when two or more languages are chosen;
+  advancing the SQLite store version for `voice.languages` means a data
+  directory opened by this build cannot be downgraded to an older Octant build
+  (an older build refuses the store as too new rather than failing to decode
+  saved settings, while newer windows talking to an older host strip
+  `voice.languages` on save fallback). `octant_transcribe` includes effective
+  normalized languages and effective keywords/prompt/context bias in its cache
+  key. Voice settings choose
+  transcription from one menu: Off, then each enabled OpenAI-compatible endpoint
+  with the transcription model it lists or its preset knows (restricting OpenAI
+  API suggestions to the `gpt-transcribe` recorded-clip family, excluding both
+  retiring legacy models and live-only realtime models), saved on choice
+  (confirming selected account, effective model, and pricing consequence before
+  switching to OpenAI `gpt-transcribe` at `$0.0045/min`, showing OpenAI pricing
+  only on OpenAI API endpoints and comparing against the prior OpenAI model rate
+  only when the prior endpoint was also on OpenAI's API), with Other model… for
+  a typed id; a Test microphone row plays a ten-second clip back in the window
+  and sends it to the transcription route only on request. An endpoint page, and
+  Add endpoint's last step, offer the endpoint's voice models to Voice settings
   when it lists any (a preset's known models, or ids that read as
   transcription or speech models): one click makes a transcription model the
   one Voice uses, and speech is named
@@ -899,14 +922,22 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   endpoint and Voice suggestions; saved
   settings targeting them remain inspectable, warn before 6 January 2027 UTC,
   and fail closed locally from that cutoff onward with zero outbound calls to
-  OpenAI and a **Change voice** repair path. ChatGPT plan sign-in on OpenAI's
-  API hosts is refused for speech independently of the date, while private
-  OpenAI-compatible hosts reusing those model IDs and working third-party voices
-  keep working unchanged. Read-aloud distinguishes a saved provider voice that
-  cannot play from no provider voice selected, never silently switching to
-  system voices, another account, or another billing route, while keeping paired
-  read-aloud and file narration unavailable until the person chooses a working
-  route or explicitly switches back to this computer's voices.
+  OpenAI and a **Change voice** repair path. Likewise, OpenAI's retiring legacy
+  `/audio/transcriptions` models (`gpt-4o-mini-transcribe-2025-03-20` on
+  20 January 2027 UTC, and `whisper-1`, `gpt-4o-transcribe`,
+  `gpt-4o-mini-transcribe`, `gpt-4o-transcribe-diarize`, and remaining
+  snapshots on 26 February 2027 UTC) are omitted from OpenAI API suggestions in
+  favor of `gpt-transcribe`, while saved settings stay inspectable, warn before
+  each cutoff, and fail closed locally at and after the cutoff with **Change
+  dictation model** and zero outbound requests. ChatGPT plan sign-in on
+  OpenAI's API hosts is refused for speech independently of the date, while
+  private OpenAI-compatible hosts reusing those model IDs and working
+  third-party voices keep working unchanged. Read-aloud distinguishes a saved
+  provider voice that cannot play from no provider voice selected, never
+  silently switching to system voices, another account, or another billing
+  route, while keeping paired read-aloud and file narration unavailable until
+  the person chooses a working route or explicitly switches back to this
+  computer's voices.
   **Apple Speech on this Mac** is a Transcribe with choice (Voice settings'
   `transcriptionEngine`; absent keeps the endpoint, so nothing changes for
   anyone who does not pick it). It runs on the host, not in the window: the

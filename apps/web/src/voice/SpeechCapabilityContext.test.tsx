@@ -259,4 +259,61 @@ describe("speech capability", () => {
       vi.useRealTimers();
     }
   });
+
+  it("flips a retiring OpenAI transcription model to unavailable across a 56-day open window", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+      const fake = fakeSpeechClient();
+      const baseInstance = speechTestInstances()[0];
+      if (baseInstance === undefined || baseInstance.driverKind !== "openai-compatible") {
+        throw new Error("expected an openai-compatible test instance");
+      }
+      const openAiId = "00000000-0000-4000-8000-00000000c098" as ProviderInstanceId;
+      const instances: ReadonlyArray<ProviderInstance> = [
+        {
+          ...baseInstance,
+          id: openAiId,
+          displayName: "OpenAI",
+          configuration: {
+            ...baseInstance.configuration,
+            baseUrl: "https://api.openai.com/v1",
+          },
+        },
+      ];
+      const settings = {
+        transcription: {
+          providerInstanceId: openAiId,
+          modelId: "whisper-1" as ProviderModelId,
+        },
+      };
+
+      function TranscriptionProbe() {
+        const speech = useSpeechCapability();
+        return <output>{speech.status.transcription.status}</output>;
+      }
+
+      render(
+        <SpeechCapabilityProvider client={fake.client} instances={instances} settings={settings}>
+          <TranscriptionProbe />
+        </SpeechCapabilityProvider>,
+      );
+
+      expect(screen.getByRole("status")).toHaveTextContent("ready");
+
+      // Advance 55 days (multiple 24.85-day timer hops, still before Feb 26, 2027).
+      act(() => {
+        vi.advanceTimersByTime(55 * 24 * 60 * 60 * 1_000);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("ready");
+
+      // Cross 2027-02-26T00:00:00.000Z.
+      act(() => {
+        vi.advanceTimersByTime(24 * 60 * 60 * 1_000 + 10);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("unavailable");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

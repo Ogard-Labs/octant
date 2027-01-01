@@ -45,6 +45,23 @@ describe("reapplyChange", () => {
     ).toEqual({ voice: { transcription: endpoint("two"), language: "nb" } });
   });
 
+  it("keeps primary dictation language and additional languages together across concurrent saves", () => {
+    expect(
+      reapplyChange<{ voice: object }>(
+        { voice: { language: "no" } },
+        { voice: {} },
+        { voice: { language: "no", languages: ["no", "en"], dictionary: ["Octant"] } },
+      ),
+    ).toEqual({ voice: { dictionary: ["Octant"] } });
+    expect(
+      reapplyChange<{ voice: object }>(
+        { voice: { language: "no" } },
+        { voice: { language: "no", languages: ["no", "en"] } },
+        { voice: { dictionary: ["Octant"] } },
+      ),
+    ).toEqual({ voice: { language: "no", languages: ["no", "en"], dictionary: ["Octant"] } });
+  });
+
   it("merges a list by the id of its entries, and brings back none another window removed", () => {
     const list = (...cards: ReadonlyArray<readonly [string, boolean]>) => ({
       cards: cards.map(([id, visible]) => ({ id, visible })),
