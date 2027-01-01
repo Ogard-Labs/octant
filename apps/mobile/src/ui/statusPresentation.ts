@@ -21,8 +21,7 @@ import type { DrawnIconName, MobileIconName } from "./symbols";
 /** Each theme role the table names, as the phone's colour for that state. */
 const ROLE_COLOR: Readonly<Record<StatusToneRole, keyof ThemeColors>> = {
   "warning-text": "warning",
-  // The phone has no colour of its own for work under way: ink.
-  "progress-text": "textSecondary",
+  "progress-text": "progress",
   "success-text": "success",
   "danger-text": "danger",
   // The meta ink, which the phone holds at 4.5:1 on its own cards.

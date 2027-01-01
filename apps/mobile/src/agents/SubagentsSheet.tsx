@@ -46,7 +46,7 @@ function useToneColour(): (tone: SubagentTone) => string {
   const { colors } = useTheme();
   return (tone) =>
     tone === "working"
-      ? colors.textSecondary
+      ? colors.progress
       : tone === "done"
         ? colors.success
         : tone === "failed"
@@ -142,7 +142,7 @@ export function SubagentsSheet(props: {
     | ((subagent: MobileSubagent, message: string) => Promise<string | undefined>)
     | undefined;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const toneColour = useToneColour();
   const [openId, setOpenId] = useState<string>();
   const [showFinished, setShowFinished] = useState(false);
@@ -342,7 +342,7 @@ export function SubagentsSheet(props: {
                 styles.noteField,
                 typography.body,
                 {
-                  backgroundColor: colors.instrumentWell,
+                  backgroundColor: colors.field,
                   borderColor: colors.edge,
                   color: colors.textPrimary,
                 },
@@ -513,7 +513,7 @@ export function SubagentsSheet(props: {
                 </Text>
                 {props.liveTasks.map((task) => (
                   <View key={task.taskId} style={[styles.row, { borderBottomColor: colors.edge }]}>
-                    <TaskMark color={colors.textSecondary} tone="working" />
+                    <TaskMark color={colors.progress} tone="working" />
                     <Text
                       numberOfLines={2}
                       style={[styles.rowTitle, { color: colors.textPrimary }]}

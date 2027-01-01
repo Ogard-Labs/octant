@@ -99,7 +99,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
             style={[
               styles.column,
               {
-                backgroundColor: colors.surfaceElevatedSolid,
+                backgroundColor: colors.surfaceSolid,
                 borderColor: colors.edge,
               },
             ]}
@@ -116,7 +116,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                       styles.input,
                       {
                         color: colors.textPrimary,
-                        backgroundColor: colors.instrumentWell,
+                        backgroundColor: colors.field,
                         borderColor: colors.edge,
                       },
                     ]}
@@ -230,7 +230,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                             styles.input,
                             {
                               color: colors.textPrimary,
-                              backgroundColor: colors.instrumentWell,
+                              backgroundColor: colors.field,
                               borderColor: colors.edge,
                             },
                           ]}
@@ -245,7 +245,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                             styles.input,
                             {
                               color: colors.textPrimary,
-                              backgroundColor: colors.instrumentWell,
+                              backgroundColor: colors.field,
                               borderColor: colors.edge,
                             },
                           ]}
@@ -457,7 +457,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                     styles.input,
                     {
                       color: colors.textPrimary,
-                      backgroundColor: colors.instrumentWell,
+                      backgroundColor: colors.field,
                       borderColor: colors.edge,
                     },
                   ]}
@@ -474,7 +474,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                     styles.input,
                     {
                       color: colors.textPrimary,
-                      backgroundColor: colors.instrumentWell,
+                      backgroundColor: colors.field,
                       borderColor: colors.edge,
                     },
                   ]}
@@ -516,7 +516,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
               styles.flexInput,
               {
                 color: colors.textPrimary,
-                backgroundColor: colors.instrumentWell,
+                backgroundColor: colors.field,
                 borderColor: colors.edge,
               },
             ]}

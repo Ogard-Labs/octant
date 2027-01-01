@@ -121,7 +121,7 @@ function PlaybookQuestionBody(props: {
                 {
                   color: colors.textPrimary,
                   borderColor: colors.edge,
-                  backgroundColor: colors.instrumentWell,
+                  backgroundColor: colors.field,
                 },
               ]}
               testID="mobile-playbook-answer-reason"
@@ -226,7 +226,7 @@ export function CoordinatorPlaybooksSheet(props: {
   readonly watchingOnly: boolean;
   readonly allowMutations?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { scope, playbooks } = props;
   const disconnected = props.allowMutations === false || scope?.connected === false;
   const problem =

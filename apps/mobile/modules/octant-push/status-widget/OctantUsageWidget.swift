@@ -226,7 +226,7 @@ private struct UsageWidgetView: View {
         ZStack(alignment: .leading) {
           Capsule().fill(Color.secondary.opacity(0.25))
           Capsule()
-            .fill(reached ? Color.orange : Color.primary.opacity(0.7))
+            .fill(reached ? StateInk.waiting : Color.primary.opacity(0.7))
             .frame(width: proxy.size.width * min(1, max(0, line.window.fraction)))
         }
       }

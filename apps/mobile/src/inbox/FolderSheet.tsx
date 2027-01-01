@@ -10,6 +10,7 @@ import { t } from "../language/translate";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { askFirst } from "../ui/askFirst";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
@@ -30,7 +31,7 @@ export function FolderSheet(props: {
   readonly folder: JoinedThreadFolder;
   readonly onClose: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { change, current } = useThreadFolders();
   const { folder } = props;
   const [visible, setVisible] = useState(true);
@@ -97,7 +98,7 @@ export function FolderSheet(props: {
               placeholder={t("Name")}
               placeholderTextColor={colors.textTertiary}
               returnKeyType="done"
-              style={[styles.input, { color: colors.textPrimary }]}
+              style={[styles.input, fieldPaint(colors), { color: colors.textPrimary }]}
               testID="mobile-folder-name"
               value={name}
             />
@@ -225,7 +226,12 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: space.md,
   },
-  input: { flex: 1, minHeight: 52, fontSize: typography.rowLabel.fontSize },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: space.sm,
+    fontSize: typography.rowLabel.fontSize,
+  },
   failure: {
     fontSize: typography.detail.fontSize,
     paddingHorizontal: space.md,

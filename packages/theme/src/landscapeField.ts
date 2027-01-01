@@ -1,8 +1,8 @@
-import { hashUnit, noise1 } from "./appBackdropScenes";
+import { hashUnit, noise1 } from "./noise";
 
 /**
  * What every landscape is drawn on and with: a grid of cells that hold light,
- * and the small things that move over it (theme/landscape.ts prints it).
+ * and the small things that move over it (`landscape.ts` prints it).
  */
 export interface Grid {
   readonly columns: number;

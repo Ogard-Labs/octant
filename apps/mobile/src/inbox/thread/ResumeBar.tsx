@@ -1,4 +1,5 @@
 import { StyleSheet, View } from "react-native";
+import { FootCard } from "../../ui/FootCard";
 import { Text } from "../../ui/Text";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
@@ -50,9 +51,6 @@ export function ResumeBar(
       paddingLeft: 12,
       paddingRight: space.sm,
       borderRadius: radii.md,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.edge,
-      backgroundColor: colors.surfaceElevatedSolid,
     },
     text: { flex: 1, minWidth: 140, gap: 1, paddingVertical: 10 },
     label: { ...typography.detail, color: colors.textPrimary, fontWeight: "500" },
@@ -62,7 +60,7 @@ export function ResumeBar(
   const testID = props.testID ?? "mobile-thread-resume";
   const busy = props.busy === true;
   return (
-    <View
+    <FootCard
       accessibilityRole={props.tone === "danger" ? "alert" : undefined}
       style={styles.bar}
       testID={props.testID ?? "mobile-thread-resume-bar"}
@@ -111,6 +109,6 @@ export function ResumeBar(
           variant="ghost"
         />
       )}
-    </View>
+    </FootCard>
   );
 }

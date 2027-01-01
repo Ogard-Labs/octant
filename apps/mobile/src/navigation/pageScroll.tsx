@@ -1,9 +1,11 @@
 import { createContext, use, useCallback, useEffect, useRef, type ComponentProps } from "react";
 import { ScrollView, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { PageFootContext } from "./pageFoot";
+import { useListScenery } from "./pageScenery";
 
 /** What the bar and the list on a page tell the page they are on. */
 export interface Page {
-  readonly runsUnderBar: (runs: boolean) => void;
+  readonly fadesBehindBar: (fades: boolean) => void;
   /** How far the list has scrolled; undefined once it is gone. */
   readonly scrolled: (offset: number | undefined) => void;
 }
@@ -11,14 +13,14 @@ export interface Page {
 export const PageContext = createContext<Page | undefined>(undefined);
 
 /**
- * For the screen's bar: whether the page runs under it. The system lays a page
- * out below a clear bar, except one whose bar holds a search field.
+ * For the screen's bar: whether the page fades its rows out behind it. Behind
+ * a large title the system does that, since the title goes up with the rows.
  */
-export function useRunsUnderBar(runs: boolean): void {
+export function useFadesBehindBar(fades: boolean): void {
   const page = use(PageContext);
   useEffect(() => {
-    page?.runsUnderBar(runs);
-  }, [page, runs]);
+    page?.fadesBehindBar(fades);
+  }, [fades, page]);
 }
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
@@ -76,14 +78,22 @@ export function usePageScroll(onScroll?: (event: ScrollEvent) => void) {
 }
 
 /** A page that scrolls under the screen's bar, and to the bottom of the screen. */
-export function PageScroll({ onScroll, ...props }: ComponentProps<typeof ScrollView>) {
+export function PageScroll({ children, onScroll, ...props }: ComponentProps<typeof ScrollView>) {
   const notePage = usePageScroll(onScroll ?? undefined);
+  const landscape = useListScenery(props);
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      scrollEventThrottle={32}
-      {...props}
-      onScroll={notePage}
-    />
+    <>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        scrollEventThrottle={32}
+        {...props}
+        {...landscape?.list}
+        onScroll={notePage}
+      >
+        <PageFootContext value={landscape?.foot}>{children}</PageFootContext>
+        {landscape?.mark}
+      </ScrollView>
+      {landscape?.scenery}
+    </>
   );
 }

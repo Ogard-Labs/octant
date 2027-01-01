@@ -16,6 +16,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
 import { WorkRequestCards } from "../surfaces/WorkRequestCards";
+import { FootCard } from "../ui/FootCard";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
 import { t, tShared } from "../language/translate";
@@ -452,13 +453,7 @@ export function CoordinatorWorkerAsksBar(props: {
   };
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.edge },
-      ]}
-      testID="mobile-coordinator-workers-bar"
-    >
+    <FootCard style={styles.card} testID="mobile-coordinator-workers-bar">
       <View style={styles.header}>
         <View style={styles.stripLead}>
           <Icon color={colors.textSecondary} name="people-outline" size={14} />
@@ -530,7 +525,7 @@ export function CoordinatorWorkerAsksBar(props: {
         : activeRequest === undefined
           ? null
           : renderWorkerRow(activeRequest.worker, activeRequest)}
-    </View>
+    </FootCard>
   );
 }
 
@@ -557,7 +552,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   card: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,

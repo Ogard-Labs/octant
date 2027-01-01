@@ -1,6 +1,15 @@
-import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
+import {
+  use,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject,
+} from "react";
 import { StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { LegendList } from "@legendapp/list/react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useIsFocused } from "@react-navigation/native";
 import type { MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -17,6 +26,9 @@ import type { ThreadSelection } from "./useThreadSelection";
 import { useSettleAll, useSettleableRows } from "./useSettleAll";
 import { THREAD_SHELVES, type ThreadListItem } from "./threadArrangement";
 import { WORKBENCH_FULL_HEIGHT } from "../navigation/columns";
+import { footRoom, PageEdgeContext, PageFootContext } from "../navigation/pageFoot";
+import { PageScenery } from "../navigation/pageScenery";
+import { CLEARS, SHORE } from "../navigation/sceneryPlan";
 import { usePageScroll } from "../navigation/pageScroll";
 import {
   useKeptListScroll,
@@ -27,6 +39,28 @@ import { t } from "../language/translate";
 
 /** Stretch the search action across the footer on web, as a native view does. */
 const footerColumn: ViewStyle = { display: "flex", flexDirection: "column" };
+
+/** How tall a virtualized list's contents are. It places its rows itself, so only it can say. */
+function useContentHeight(
+  list: RefObject<LegendListRef | null>,
+  wanted: boolean,
+): number | undefined {
+  const [height, setHeight] = useState<number>();
+  // Before the first picture, so the groups under the list do not jump to it.
+  useLayoutEffect(() => {
+    const state = wanted ? list.current?.getState() : undefined;
+    if (state === undefined) return;
+    const read = () => setHeight(list.current?.getState().contentLength);
+    read();
+    const stops = (["headerSize", "footerSize", "totalSize"] as const).map((part) =>
+      state.listen(part, read),
+    );
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [list, wanted]);
+  return height;
+}
 
 /**
  * Threads, grouped or not, drawn by the virtualized list: with thousands of
@@ -85,6 +119,12 @@ export function ThreadList(props: {
   const scroll = useKeptListScroll(props.kept, () => above.map((item) => item.key));
   const shelfScroll = useKeptListScroll(props.shelves, () => foot.map((item) => item.key));
   const onScroll = usePageScroll(scroll.onScroll);
+  const page = use(PageFootContext);
+  const edge = use(PageEdgeContext).covered;
+  const inList = useMemo(() => page && ({ ...page, list: true } as const), [page]);
+  const content = useContentHeight(scroll.ref, page !== undefined);
+  const [top, setTop] = useState(0);
+  const [shelves, setShelves] = useState<number>();
   const settleAll = useSettleAll();
   const { colors } = useTheme();
   const [openFolder, setOpenFolder] = useState<JoinedThreadFolder>();
@@ -114,7 +154,7 @@ export function ThreadList(props: {
               needsYou && item.folded
                 ? { text: t("Needs you"), tone: colors.warning }
                 : working
-                  ? { text: t("Working"), tone: colors.textSecondary }
+                  ? { text: t("Working"), tone: colors.progress }
                   : undefined
             }
             onToggle={onToggleGroup === undefined ? undefined : () => onToggleGroup(item.groupId)}
@@ -203,18 +243,42 @@ export function ThreadList(props: {
     keyExtractor: (item: ThreadListItem) => item.key,
     renderItem,
   } as const;
+  const shelved = foot.length > 0;
+  const leaves = StyleSheet.flatten(props.contentContainerStyle)?.paddingBottom;
+  const own = typeof leaves === "number" ? leaves : 0;
+  const under = shelved ? 0 : Math.max(own, footRoom(page));
+  // Held to no height, a list would never place its rows, so it is held once it has.
+  const placed = content !== undefined && (content > 0 || above.length === 0);
+  const tall = placed ? edge + content - under : undefined;
+  // Over the low picture the last group's rows go out of sight as a whole page's do.
+  const fades = page?.tabs === true ? CLEARS : 0;
+  const last = shelved ? shelves && shelves - fades : 0;
+  const end = tall === undefined || last === undefined ? undefined : top + tall + last;
   const list = (
     <LegendList
       {...common}
       {...scroll}
       onScroll={onScroll}
-      contentContainerStyle={foot.length > 0 ? { flexGrow: 1 } : props.contentContainerStyle}
+      // Over the last groups its rows are all it holds. Stretched to the list's
+      // own height, with what the bar covers on top, they scrolled with nowhere to go.
+      contentContainerStyle={
+        shelved ? undefined : [props.contentContainerStyle, { paddingBottom: under }]
+      }
       contentInsetAdjustmentBehavior="automatic"
       data={above}
-      style={foot.length > 0 ? { flex: 1 } : undefined}
+      onLayout={(event) => setTop(event.nativeEvent.layout.y)}
+      // Over a landscape the last groups follow the rest, and the picture has
+      // what is left of the page. Without one they stand at its foot. Its
+      // height is a limit and not a `flexBasis`, since a phone lays a view out
+      // from the first one it had: the list began at none, and never came up.
+      style={shelved ? { flex: 1, maxHeight: page && tall } : undefined}
       ListFooterComponent={keys === undefined ? props.footer : undefined}
       ListFooterComponentStyle={footerColumn}
-      ListHeaderComponent={keys === undefined ? props.header : undefined}
+      ListHeaderComponent={
+        keys === undefined && props.header !== undefined ? (
+          <PageFootContext value={inList}>{props.header}</PageFootContext>
+        ) : undefined
+      }
       ListHeaderComponentStyle={footerColumn}
       testID={props.testID}
     />
@@ -225,24 +289,27 @@ export function ThreadList(props: {
         <ThreadSelectionHeader inset={inset === true} selection={selection} />
       ) : null}
       {list}
-      {foot.length > 0 ? (
+      {shelved ? (
         <LegendList
           {...common}
           {...shelfScroll}
+          contentContainerStyle={{ paddingBottom: fades }}
           contentInsetAdjustmentBehavior="never"
           data={foot}
+          onLayout={(event) => setShelves(event.nativeEvent.layout.height)}
           scrollsToTop={false}
           style={{
             borderTopColor: colors.hairline,
             borderTopWidth: StyleSheet.hairlineWidth,
             flexGrow: 0,
             flexShrink: 1,
-            marginBottom: StyleSheet.flatten(props.contentContainerStyle)?.paddingBottom,
+            marginBottom: page?.tabs ? Math.max(own, page.covered + SHORE + CLEARS) - fades : own,
             maxHeight: above.length === 0 ? "70%" : "40%",
           }}
           testID="mobile-threads-shelves"
         />
       ) : null}
+      {page === undefined ? null : <PageScenery end={end} foot={page} />}
       {selection.active ? (
         <ThreadSelectionFooter inset={inset === true} selection={selection} />
       ) : null}

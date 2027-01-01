@@ -1,6 +1,7 @@
+import { dotOf } from "@octant/theme/landscape-frame";
 import { useLayoutEffect, useRef } from "react";
 import { displayPixelRatio, watchDisplayPixelRatio } from "../theme/appBackdropPhoto";
-import { dotOf, sizeDots } from "../theme/landscapePrint";
+import { sizeDots } from "../theme/landscapePrint";
 import { useReadingPage } from "../theme/ThemeSettingsProvider";
 import { useLightScheme } from "../theme/useLightScheme";
 import { FIRST_RUN_SCENERY, printFirstRunPicture, type FirstRunScenery } from "./firstRunScenery";
@@ -26,7 +27,7 @@ export function FirstRunPicture(props: { readonly scenery: FirstRunScenery | und
       const context = target.getContext("2d");
       if (!context) return;
       shown = size;
-      const dot = dotOf(scenery.effect.cell);
+      const dot = dotOf(scenery.effect.cell, displayPixelRatio());
       const width = Math.ceil(clientWidth / dot.size) * dot.size;
       const height = Math.ceil(clientHeight / dot.size) * dot.size;
       const { columns, rgba, rows } = printFirstRunPicture({

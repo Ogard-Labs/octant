@@ -14,6 +14,7 @@
 import AppIntents
 import Foundation
 import SwiftUI
+import UIKit
 import WidgetKit
 
 #if canImport(ActivityKit)
@@ -187,6 +188,29 @@ private func statusSymbol(for status: String, outOfDate: Bool) -> String {
   }
 }
 
+/// A state's ink as the app draws it: the default theme's, in light and in
+/// dark. Everything else in a widget keeps the system's own inks.
+enum StateInk {
+  static let waiting = ink(light: 0xA34A18, dark: 0xF6B58A)
+  static let failed = ink(light: 0xB5372F, dark: 0xF08C84)
+  static let working = ink(light: 0x1F5BA6, dark: 0x62A0E8)
+  static let done = ink(light: 0x277247, dark: 0x8AD3A4)
+
+  private static func ink(light: Int, dark: Int) -> Color {
+    Color(
+      uiColor: UIColor { traits in
+        let hex = traits.userInterfaceStyle == .dark ? dark : light
+        return UIColor(
+          red: CGFloat((hex >> 16) & 0xFF) / 255,
+          green: CGFloat((hex >> 8) & 0xFF) / 255,
+          blue: CGFloat(hex & 0xFF) / 255,
+          alpha: 1
+        )
+      }
+    )
+  }
+}
+
 private struct StatusGlyph: View {
   let status: String
   let stale: Bool
@@ -195,10 +219,10 @@ private struct StatusGlyph: View {
   private var tint: Color {
     if stale { return .secondary }
     switch status {
-    case "approval-needed", "needs-input": return .orange
-    case "failed": return .red
-    case "working": return .blue
-    case "done": return .green
+    case "approval-needed", "needs-input": return StateInk.waiting
+    case "failed": return StateInk.failed
+    case "working": return StateInk.working
+    case "done": return StateInk.done
     default: return .secondary
     }
   }
@@ -369,7 +393,7 @@ private struct AgentActivityWidgetView: View {
         if savedTitle == nil && counts.needsYou > 0 {
           Text(OutsideWords.text("{0} waiting", counts.needsYou))
             .font(.caption2.weight(.medium))
-            .foregroundStyle(.orange)
+            .foregroundStyle(StateInk.waiting)
         } else if savedTitle == nil && counts.working > 0 {
           Text(OutsideWords.text("{0} working", counts.working))
             .font(.caption2)
