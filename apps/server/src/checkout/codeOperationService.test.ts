@@ -4374,9 +4374,18 @@ describe("CodeOperationService", () => {
         readonly strict?: boolean;
         readonly executionPolicy?: "full-access" | "approval-gated" | "plan";
         readonly forgeDefault?: string | undefined;
+        readonly initiator?: "user";
+        readonly remoteBranch?: string;
+        readonly whileQueued?: () => void;
       } = {},
     ) => {
-      const push = vi.fn(async (_input: unknown) => ({ status: "applied" as const }));
+      // Git asks once more when the push leaves the checkout's queue.
+      const push = vi.fn(async (input: { readonly current?: () => boolean }) => {
+        options.whileQueued?.();
+        return input.current?.() === false
+          ? { status: "rejected" as const, reason: "stale-state" as const }
+          : { status: "applied" as const };
+      });
       const fixture = providerTurnFixture({
         git: {
           branchWorktree: async () => ({
@@ -4408,21 +4417,27 @@ describe("CodeOperationService", () => {
         }),
       });
       const ref = `refs/heads/${thread().deliveryTarget.branchIntent}`;
-      const result = await fixture.service.execute(ids.window, {
-        kind: "push-git",
-        operationId: decodeCodeOperationId("66666666-6464-4646-8646-646464646464"),
-        threadId: ids.thread,
-        checkoutId: ids.checkout,
-        gitOperationId: "67676767-6565-4656-8656-656565656565" as never,
-        remote: "origin",
-        localRef: ref as never,
-        remoteRef: ref as never,
-        expectedHeadOid: "c".repeat(40),
-        expectedStateToken: "b".repeat(64),
-        confirmation: { remote: "origin", refspec: `${ref}:${ref}` as never },
-        force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
-        authorization: { kind: "standing", allowedBy: "project" },
-      });
+      const remoteRef =
+        options.remoteBranch === undefined ? ref : `refs/heads/${options.remoteBranch}`;
+      const result = await fixture.service.execute(
+        ids.window,
+        {
+          kind: "push-git",
+          operationId: decodeCodeOperationId("66666666-6464-4646-8646-646464646464"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          gitOperationId: "67676767-6565-4656-8656-656565656565" as never,
+          remote: "origin",
+          localRef: ref as never,
+          remoteRef: remoteRef as never,
+          expectedHeadOid: "c".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: `${ref}:${remoteRef}` as never },
+          force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
+          authorization: { kind: "standing", allowedBy: "project" },
+        },
+        options.initiator === undefined ? {} : { initiator: options.initiator },
+      );
       if (push.mock.calls.length === 0) {
         expect(result).toMatchObject({ kind: "operation-failed" });
         return "refused";
@@ -4431,7 +4446,10 @@ describe("CodeOperationService", () => {
         authority: "approved",
         force: { mode: "with-lease", expectedRemoteOid: "e".repeat(40) },
       });
-      return "pushed";
+      expect(result).toMatchObject({ kind: "git-mutation-state" });
+      return result.kind === "git-mutation-state" && result.state === "completed"
+        ? "pushed"
+        : "stopped in the queue";
     };
     expect(await run()).toBe("pushed");
     expect(await run({ executionPolicy: "full-access", strict: true })).toBe("pushed");
@@ -4442,6 +4460,15 @@ describe("CodeOperationService", () => {
     let reads = 0;
     expect(await run({ choice: () => (reads += 1) === 1 })).toBe("refused");
     expect(reads).toBe(2);
+    // And once more when the push leaves the checkout's queue.
+    let allowed = true;
+    expect(await run({ choice: () => allowed, whileQueued: () => (allowed = false) })).toBe(
+      "stopped in the queue",
+    );
+    // A window that names the choice is held to it too: never the base branch.
+    expect(await run({ initiator: "user" })).toBe("pushed");
+    const baseBranch = thread().deliveryTarget.proposedBaseBranch;
+    expect(await run({ initiator: "user", remoteBranch: baseBranch })).toBe("refused");
     // The branch is the default one, or nobody can tell.
     expect(await run({ forgeDefault: thread().deliveryTarget.branchIntent })).toBe("refused");
     expect(await run({ forgeDefault: undefined })).toBe("refused");

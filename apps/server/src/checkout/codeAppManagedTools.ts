@@ -1933,7 +1933,7 @@ async function pullRequestForcePushTool(
   if (result.kind === "git-mutation-state" && result.reason === "stale-state") {
     return failure(
       "push-failed",
-      "This checkout's branch moved while the person decided, so nothing was pushed. Look at the branch, then ask again with force-push.",
+      "This checkout's branch moved before the push, so nothing was pushed. Look at the branch, then use force-push again.",
     );
   }
   if (result.kind !== "git-mutation-state" || result.state !== "completed") {

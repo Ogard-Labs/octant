@@ -148,10 +148,12 @@ hold for every action in it:
   default on GitLab. With it on, the push shows no card where an ordinary push
   shows none: at Full access, and below it outside Strict. The host reads the
   setting again at the push. It covers Octant's own tool, with a lease, and
-  nothing else. It never covers another branch, the repository's default branch
-  or one the host cannot tell from it, a branch that is the thread's base too,
-  a branch another active thread of the Project works on, or Plan; what it does
-  not cover asks as before. A force-push from a shell Octant reads first, and a
+  nothing else. It covers only a thread in a worktree Octant made for it: a
+  branch the Project's own checkout stands on was there before the thread, and an
+  agent can start one there. It never covers another branch, the repository's
+  default branch or one the host cannot tell from it, a branch that is the
+  thread's base too, a branch another active thread of the Project works on, or
+  Plan; what it does not cover asks as before. A force-push from a shell Octant reads first, and a
   rebase the forge makes, stay refused and point to the tool, because such a
   command does not prove which branch it replaces. The record of the thread's
   push keeps the commit it set out to replace and that the Project allowed it.
@@ -1152,7 +1154,8 @@ Which path reaches the forge depends on the thread's
   the Project's Agents may merge switch is off or cannot be read, is refused as
   `forge-<line>` with a message that names the merge tool or
   `octant_pull_request` `force-push`, which ask the person for that act (a merge
-  while Agents may merge is off, a force-push at every level), and journaled
+  while Agents may merge is off, a force-push at every level unless the Project
+  lets agents replace their own branch), and journaled
   `refused`. A Work thread, a child run, a workflow command step and Windows
   under Strict have no such tool, so there the push is left to the person, as is
   a branch that is not the thread's own. A rebase the forge makes reads as a
@@ -1160,7 +1163,8 @@ Which path reaches the forge depends on the thread's
   GraphQL `updatePullRequestBranch` whose method is `REBASE`, and the GitLab
   forms below. A branch the command names is held to the rules above. A number
   or an address shows no branch, so the record says `unreadable`, and the
-  command is refused all the same, since every force-push needs the person.
+  command is refused all the same, since no setting covers a force-push from a
+  shell.
   `gh pr update-branch` without `--rebase` and GitHub's REST `update-branch`
   merge the base in and stay pull-request writes. `gh pr merge --rebase`,
   `glab mr merge --rebase` and a merge train stay merges. Not read as a
@@ -1168,7 +1172,9 @@ Which path reaches the forge depends on the thread's
   typed in `octant_terminal` or in the terminal Octant runs for an ACP agent, a
   command on a server Project, a branch moved through `gh api`, deleting the
   branch and pushing it again, and a forge rebase asked for in text Octant
-  cannot read (a `gh api graphql` body from a file, a note a connector posts).
+  cannot read (a `gh api graphql` body from a file, a note a connector posts, a
+  GitLab note to a merge request the command does not spell out, which counts as
+  an unreadable merge).
   Every other Full access command runs and is journaled `ran` with its exit code,
   and a record that cannot be kept withholds its output. A Full access push
   is also refused when the branches other threads own cannot be read;
@@ -1197,8 +1203,7 @@ Which path reaches the forge depends on the thread's
   outside a `gh` command is not read here. An alias under another of gh's
   command groups (`gh repo m`) is not yet read. _Rationale:_ a
   refusal is not a prompt, so Full access still asks nothing; the agent is
-  sent to the tool whose approval the rules above already require at every
-  level. A push to the default branch through the shell is recorded, not
+  sent to the tool, and the rules above decide whether that asks. A push to the default branch through the shell is recorded, not
   refused, because only the sentence above names the acts Octant stops
   there.
 
@@ -1226,10 +1231,12 @@ Which path reaches the forge depends on the thread's
     or when it supplies fields, a form or an input with no explicit method.
     On a write the reader fills `--placeholder` values
     and decodes the endpoint. An unreadable endpoint or unresolved custom
-    placeholder counts as an unreadable merge. Writes under `merge_requests`
+    placeholder counts as an unreadable merge, unless the endpoint as written
+    is a merge request's rebase. Writes under `merge_requests`
     and `merge_trains` count as merge-request writes. Both
     `merge_requests/N/merge` and `merge_trains/merge_requests/N` count as
-    merges, and `merge_requests/N/rebase` as a plain force-push too. In GraphQL, `mergeRequestAccept` merges, other merge-request
+    merges, and `merge_requests/N/rebase` as a plain force-push too. In
+    GraphQL, `mergeRequestAccept` merges, other merge-request
     mutations and note creations or updates write, and an unreadable body
     counts as an unreadable merge. Other readable mutations are outside
     this merge-request policy.

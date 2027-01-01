@@ -5768,7 +5768,7 @@ describe("the pull request as an agent tool", () => {
   it("force-push says what to do when the branch moved while the person decided", async () => {
     const { result } = await forcePush({ git: { push: "rejected", pushReason: "stale-state" } });
     expect(result).toMatchObject({
-      result: { error: "push-failed", message: expect.stringContaining("ask again") },
+      result: { error: "push-failed", message: expect.stringContaining("force-push again") },
       isError: true,
     });
   });

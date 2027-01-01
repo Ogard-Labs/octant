@@ -122,8 +122,11 @@ describe("the Project's choices for comments and default-branch pushes", () => {
     };
     const beside = { ...own, id: "44444444-4444-4444-8444-444444444444" };
     const shared = (...others: ReadonlyArray<object>) =>
-      ownBranchIsShared(own as never, [own, ...others] as never);
+      ownBranchIsShared(own as never, "managed-worktree", [own, ...others] as never);
     expect(shared()).toBe(false);
+    // The branch of a folder Octant made for no thread was there before this one.
+    for (const kind of ["existing-worktree", "plain-folder", undefined] as const)
+      expect(ownBranchIsShared(own as never, kind, [own] as never)).toBe(true);
     expect(shared(beside)).toBe(true);
     expect(shared({ ...beside, lifecycle: "archived" })).toBe(false);
     expect(shared({ ...beside, projectId: otherProjectId })).toBe(false);

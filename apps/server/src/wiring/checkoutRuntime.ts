@@ -3639,7 +3639,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         standingMergeAllowance,
         projectForgeChoices: (thread) =>
           projectForgeChoicesFor(persistence.readProject(thread.projectId), () =>
-            ownBranchIsShared(thread, persistence.readThreadsWithCheckout()),
+            ownBranchIsShared(
+              thread,
+              persistence.readCodeCheckout(thread.checkoutId)?.kind,
+              persistence.readThreadsWithCheckout(),
+            ),
           ),
         // The switch service wakes threads through this runtime, so it is
         // built after it; a watch asked for before then is unavailable.

@@ -84,10 +84,16 @@ describe("forge changes a shell command makes", () => {
     ]) {
       expect(forgeShellChanges(command), command).toEqual(rebase({ unreadable: true }));
     }
+    // A redirection is no branch.
+    for (const redirected of ["2>&1", ">/dev/null", "> /tmp/log"])
+      expect(forgeShellChanges(`gh pr update-branch --rebase ${redirected}`), redirected).toEqual(
+        rebase({}),
+      );
     for (const command of [
       "gh pr update-branch --rebase",
       "gh pr update-branch feature/mine --rebase",
       "gh pr update-branch 12 --rebase",
+      "gh pr update-branch 12 \\\n  --rebase",
       `gh api graphql -f query='mutation { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: REBASE}) { clientMutationId } }'`,
       `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m=REBASE`,
       `gh api graphql -f query='mutation($m: PullRequestBranchUpdateMethod) { updatePullRequestBranch(input: {pullRequestId: "x", updateMethod: $m}) { clientMutationId } }' -f m="$METHOD"`,
@@ -100,6 +106,18 @@ describe("forge changes a shell command makes", () => {
       }
     }
     expect(lineOf("gh pr update-branch feature/theirs --rebase")).toBe("other-thread-branch");
+  });
+
+  it("a command carried over a line break is read whole, and an escaped backslash carries nothing", () => {
+    expect(forgeShellChanges("git push origin feature/mine \\\n  --force")).toMatchObject([
+      { kind: "push", branches: ["feature/mine"], force: "plain" },
+    ]);
+    expect(forgeShellChanges("git push --force \\\n  origin feature/mine")).toMatchObject([
+      { kind: "push", branches: ["feature/mine"], force: "plain" },
+    ]);
+    expect(forgeShellChanges("echo done \\\\\ngit push --force origin feature/mine")).toMatchObject(
+      [{ kind: "push", branches: ["feature/mine"], force: "plain" }],
+    );
   });
 
   it("a rebase that is part of a merge follows the merge's rule", () => {
@@ -568,6 +586,10 @@ describe("an agent's own glab commands", () => {
       "glab -R group/app mr rebase 12",
       "glab api -X PUT projects/:id/merge_requests/12/rebase",
       "glab api -X PUT projects/:id/merge_requests/12/:act --placeholder act=rebase",
+      'glab api --method PUT "projects/$PROJECT/merge_requests/$MR/rebase"',
+      "glab api -X PUT projects/:id/merge_requests/$MR/rebase",
+      "glab api -X PUT projects/:id/merge_requests/12/rebase?skip_ci=true",
+      "glab api \\\n  --method PUT \\\n  projects/1/merge_requests/12/rebase",
       "glab mr note 12 -m /rebase",
       "glab mr update 12 -d /Rebase",
       "glab api projects/:id/merge_requests/12/notes -f body=/rebase",

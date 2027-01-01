@@ -6327,8 +6327,11 @@ export class CodeOperationService {
               : {}),
           ...(command.force === undefined ? {} : { force: command.force }),
           // The person's own click is their request; an agent's push needs an
-          // approval for this act, which a standing Full access grant is not.
-          approvedForThisAct: command.authorization.kind === "approved" || initiator === "user",
+          // approval for this act, which a standing Full access grant is not. A
+          // push that names the Project's choice is held to it, whoever sent it.
+          approvedForThisAct:
+            command.authorization.kind === "approved" ||
+            (initiator === "user" && command.authorization.kind !== "standing"),
           defaultBranchAllowedByProject: choices?.defaultBranchPush === true,
           ...(ownHead === undefined
             ? {}
@@ -6346,6 +6349,14 @@ export class CodeOperationService {
             pushRefusalText(decision.reason),
           );
         }
+        // Git asks again once the push leaves the checkout's queue, where it may
+        // wait behind a slow hook: a switch turned off by then stops it too.
+        const pushCurrent =
+          command.authorization.kind === "standing"
+            ? () =>
+                admissionCurrent?.() !== false &&
+                this.#options.projectForgeChoices?.(thread).ownBranchReplace === true
+            : admissionCurrent;
         return this.#gitMutation(
           command.operationId,
           command.gitOperationId,
@@ -6362,7 +6373,7 @@ export class CodeOperationService {
             ...(command.force === undefined ? {} : { force: command.force }),
             authority: command.authorization.kind === "full-access" ? "full-access" : "approved",
             executionPolicy: thread.executionPolicy,
-            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
+            ...(pushCurrent === undefined ? {} : { current: pushCurrent }),
             ...(namedHead === undefined
               ? {}
               : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),

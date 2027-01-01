@@ -494,8 +494,7 @@ export type CodeProjectAgentPullRequestComments = typeof CodeProjectAgentPullReq
 /**
  * Whether a push to the default branch goes ahead on the thread's ordinary
  * push authority. Absent means disabled: such a push needs the person's
- * approval for that one act, as every force-push does. Only a window
- * on the host sets it.
+ * approval for that one act. Only a window on the host sets it.
  */
 export const CodeProjectAgentDefaultBranchPush = Schema.Literals(["enabled", "disabled"]);
 export type CodeProjectAgentDefaultBranchPush = typeof CodeProjectAgentDefaultBranchPush.Type;

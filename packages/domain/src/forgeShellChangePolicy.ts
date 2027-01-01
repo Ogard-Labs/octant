@@ -301,6 +301,20 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
   const heredocs: Array<{ readonly delimiter: string; readonly tabs: boolean }> = [];
   for (let index = 0; index < text.length; index += 1) {
     const char = text.charAt(index);
+    // A backslash before a line break carries the command on to the next line.
+    if (char === "\\" && text.charAt(index + 1) === "\n") {
+      index += 1;
+      continue;
+    }
+    // An escaped backslash is a word's own, so a line break after it ends the command.
+    if (char === "\\" && text.charAt(index + 1) === "\\") {
+      expands = true;
+      currentExpands = true;
+      current += "\\\\";
+      inWord = true;
+      index += 1;
+      continue;
+    }
     if (char === "<" && text.charAt(index + 1) === "<" && text.charAt(index + 2) !== "<") {
       const opened = /^<<(-?)\s*(['"]?)([A-Za-z0-9_.-]+)\2/.exec(text.slice(index));
       if (opened !== null) {
@@ -584,7 +598,7 @@ function afterGhOptions(words: ReadonlyArray<string>, start: number): number {
 /**
  * A rebase the forge makes at the command's request. It rewrites the pull
  * request's branch on the remote, so it reads as a plain force-push beside the
- * write (maintainer decision, 2027-01-01). `target` is what the command names: a
+ * write (maintainer decision, 2027-01-01). `word` is what the command names: a
  * branch, or a number or an address that does not say whose branch it is; left
  * out, the current branch's. A rebase inside a merge (`gh pr merge --rebase`,
  * `glab mr merge --rebase`, a merge train) is part of that merge and follows its
@@ -592,9 +606,11 @@ function afterGhOptions(words: ReadonlyArray<string>, start: number): number {
  */
 function forgeRebase(
   forge: ForgeShellForge,
-  target: string | undefined,
+  word: string | undefined,
   unreadable: boolean,
 ): ForgeShellChange {
+  // `2>&1` or `>/dev/null` after the options is a redirection, not a target.
+  const target = word !== undefined && /^\d*[<>]/.test(word) ? undefined : word;
   // Git allows no colon in a branch name; an address and a fork's `owner:branch` have one.
   const hidden = target !== undefined && /^[#!]?\d+$|:/.test(target);
   return {
@@ -1206,13 +1222,16 @@ function readGlabMrNote(words: ReadonlyArray<Word>, expands: boolean): ForgeShel
   }
 }
 
+const GITLAB_REBASE_ENDPOINT = /\/merge_requests\/[^/?#]+\/rebase(?:[/?#]|$)/;
+
 /**
  * `glab api`: a write under `/merge_requests` or `/merge_trains` changes a
  * merge request, its merge endpoints merge, and its rebase endpoint rewrites
  * the branch. glab fills `:name`
  * placeholders before it sends the call, so they are filled here first. A
  * write whose endpoint Octant cannot read, or a GraphQL body it cannot read,
- * may be a merge, so it counts as one Octant cannot read.
+ * may be a merge, so it counts as one Octant cannot read, unless the endpoint
+ * as written is a merge request's rebase.
  */
 function readGlabApi(words: ReadonlyArray<Word>): ForgeShellChange[] {
   const { flags, positionals } = readGlabFlags(words, GLAB_API_FLAGS);
@@ -1238,7 +1257,12 @@ function readGlabApi(words: ReadonlyArray<Word>): ForgeShellChange[] {
       : method.expands || /^(?:POST|PUT|PATCH|DELETE)$/i.test(method.text);
   if (!writes) return [];
   const path = readableGlabPath(endpoint, placeholdersReadable, fill);
-  if (path === undefined) return [UNREADABLE_GITLAB_MERGE];
+  if (path === undefined) {
+    // `projects/$ID/merge_requests/$MR/rebase` still says what it asks for.
+    return GITLAB_REBASE_ENDPOINT.test(endpoint.text)
+      ? [forgeRebase("gitlab", undefined, true), gitlabWrite(true)]
+      : [UNREADABLE_GITLAB_MERGE];
+  }
   // A body field: `name=value`, where `-F` and `--form` read a value that
   // starts with `@` from a file or stdin, and `--input` sends a whole file.
   const fields: Array<{ readonly name: string; readonly value: string } | "unreadable"> =
@@ -1260,7 +1284,7 @@ function readGlabApi(words: ReadonlyArray<Word>): ForgeShellChange[] {
   if (/\/merge_trains\/merge_requests\/[^/?#]+/.test(path)) {
     return [{ kind: "merge", unreadable: false, forge: "gitlab", auto: "maybe" }];
   }
-  if (/\/merge_requests\/[^/?#]+\/rebase(?:[/?#]|$)/.test(path)) {
+  if (GITLAB_REBASE_ENDPOINT.test(path)) {
     return [forgeRebase("gitlab", undefined, true), gitlabWrite(false)];
   }
   if (!/\/merge_(?:requests|trains)(?:[/?#]|$)/.test(path)) return [];

@@ -2,6 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationDefinition,
   AutomationRun,
+  CodeCheckoutIdentity,
   CodeMergeStandingSource,
   ThreadWithCheckout,
   Project,
@@ -79,15 +80,19 @@ export function projectForgeChoicesFor(
 }
 
 /**
- * Whether another active thread of the same Project works on this thread's
- * branch. Replacing it would then replace that thread's work too.
+ * Whether the thread's branch is not its alone: it works in a folder that is
+ * not a worktree Octant made for a thread, such as the Project's own checkout,
+ * whose branch was there before it, or another active thread of the same
+ * Project works on the branch. Replacing it would then replace other work too.
  */
 export function ownBranchIsShared(
   thread: Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget">,
+  checkoutKind: CodeCheckoutIdentity["kind"] | undefined,
   threads: ReadonlyArray<
     Pick<ThreadWithCheckout, "id" | "projectId" | "deliveryTarget" | "lifecycle">
   >,
 ): boolean {
+  if (checkoutKind !== "managed-worktree") return true;
   return threads.some(
     (other) =>
       String(other.projectId) === String(thread.projectId) &&
