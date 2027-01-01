@@ -1123,7 +1123,7 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
 
     await user.click(screen.getByRole("button", { name: "Start call" }));
     await waitFor(() => expect(startLiveVoiceSession).toHaveBeenCalledTimes(1));
-    expect(screen.getByText(/press and hold to speak/i)).toBeVisible();
+    expect(screen.getByText("Hold to talk enabled — press and hold to speak.")).toBeVisible();
     expect(startLiveVoiceSession).toHaveBeenCalledWith(
       expect.objectContaining({
         request: expect.objectContaining({
