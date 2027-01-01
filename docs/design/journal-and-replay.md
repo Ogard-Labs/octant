@@ -1169,8 +1169,9 @@ flowchart LR
   the text), and how many of the person's comments there already carried it;
   only a higher count now shows the post landed, so an older identical comment
   ("Fixed.") never stands in for it. A comment record without that pull request
-  or count, or one whose branch now carries a different pull request, is never
-  judged against another pull request: it stays unconfirmed. An unconfirmed
+  or count can never be settled, so it ends `interrupted` and does not hold the
+  thread. One whose branch now carries a different pull request is never
+  judged against it, and stays unconfirmed. An unconfirmed
   update or merge cannot be told from an earlier one on GitHub, so the host
   never settles it; the thread's board card offers Mark resolved instead. The
   person checks GitHub and says it went through (`completed`), it did not

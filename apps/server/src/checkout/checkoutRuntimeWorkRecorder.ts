@@ -17,6 +17,7 @@ import {
   type ThreadId,
   type EventActor,
 } from "@octant/contracts";
+import { lostStepCannotBeSettled } from "@octant/domain/checkout-thread-policy";
 import type { Journal } from "../persistence/journal";
 
 export const CHECKOUT_RUNTIME_WORK_UPDATED = "thread.checkout.runtime-work-updated@1";
@@ -124,10 +125,8 @@ export class CheckoutRuntimeWorkRecorder {
    * either belongs to a different host process or was never observed starting,
    * and inventing an opening event for it would report work that did not run.
    *
-   * A comment whose answer was lost is looked for by its pull request and the
-   * count taken before it was sent. Without both, no look and no person can
-   * ever settle it, so it ends `interrupted` and does not hold the thread; the
-   * answer to whoever sent it already said how it ended.
+   * A step whose answer was lost, and that nothing could settle later, ends
+   * `interrupted` and does not hold the thread, as after a restart.
    */
   settle(input: {
     readonly id: CheckoutRuntimeWorkUnitId;
@@ -137,13 +136,8 @@ export class CheckoutRuntimeWorkRecorder {
   }): CheckoutRuntimeWorkRecordOutcome {
     const open = this.#open.get(input.id);
     if (open === undefined) return { status: "not-owned" };
-    const step = open.remoteStep;
-    const nobodyCanTell =
-      input.state === "ambiguous" &&
-      step?.kind === "pull-request" &&
-      step.action === "comment" &&
-      (step.pullRequest === undefined || step.priorMatches === undefined);
-    return this.#settle(nobodyCanTell ? { ...input, state: "interrupted" } : input);
+    const unsettled = input.state === "ambiguous" && lostStepCannotBeSettled(open.remoteStep);
+    return this.#settle(unsettled ? { ...input, state: "interrupted" } : input);
   }
 
   /**
@@ -467,7 +461,8 @@ export function checkoutRuntimeWorkStateFrom(
       switch (result.state) {
         case "unavailable":
           // A code names why Octant or the forge refused, so nothing is left
-          // open. Without one the answer was lost and the change may be there.
+          // open. Without one a lost answer cannot be told from a refusal
+          // Octant does not recognise, so the change may be there.
           return result.failureCode === undefined ? "ambiguous" : "failed";
         case "failed":
           return "failed";

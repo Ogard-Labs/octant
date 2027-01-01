@@ -8466,8 +8466,12 @@ export class CodeOperationService {
         },
         new AbortController().signal,
       );
+      if (result.status === "none") return unavailable("not-found");
       if (result.status !== "updated")
-        return unavailable(result.status === "none" ? "not-found" : undefined);
+        // Any other code is from before the first edit was sent.
+        return result.code === undefined || result.code === "pr-update-unavailable"
+          ? unavailable()
+          : this.#failed(command.operationId, "failed", PULL_REQUEST_UNREAD);
       draft = result.draft;
       identity = result.pullRequest;
       if (linkedCheckoutId === undefined) {
@@ -8475,8 +8479,15 @@ export class CodeOperationService {
       }
     }
     if (changesLabels) {
+      // The text is on GitHub by now, so a label step that stops says so.
+      const afterText = (result: CodeOperationResult): CodeOperationResult => {
+        if (identity === undefined) return result;
+        if (result.kind === "pull-request-state" && result.state !== "unavailable") return result;
+        const lost = result.kind === "pull-request-state" && result.failureCode === undefined;
+        return this.#failed(command.operationId, lost ? "unavailable" : "failed", LABELS_NOT_SEEN);
+      };
       const located = await this.#locatePullRequest(command.threadId, "open", linkedCheckoutId);
-      if (located.status !== "found") return located.result(command.operationId);
+      if (located.status !== "found") return afterText(located.result(command.operationId));
       if (linkedCheckoutId === undefined) {
         await this.#recordPullRequestLink(thread, located.pullRequest);
       }
@@ -8488,8 +8499,10 @@ export class CodeOperationService {
         },
         new AbortController().signal,
       );
-      if (done === undefined) return unavailable();
-      return this.#actionResult(command.operationId, done, identity ?? located.pullRequest, draft);
+      if (done === undefined) return afterText(unavailable());
+      return afterText(
+        this.#actionResult(command.operationId, done, identity ?? located.pullRequest, draft),
+      );
     }
     // An edited pull request is still the existing one; the journaled state
     // says what GitHub holds, not which change made it so.
@@ -8576,7 +8589,19 @@ export class CodeOperationService {
             signal,
           );
     if (done === undefined) return this.#pullRequestUnavailable(command.operationId);
-    return this.#actionResult(command.operationId, done, located.pullRequest, undefined);
+    return this.#commentResult(
+      this.#actionResult(command.operationId, done, located.pullRequest, undefined),
+      COMMENT_NOT_CONFIRMED_ON_GITHUB,
+    );
+  }
+
+  /** A comment the forge never confirmed may be there, and whoever sent it is told so. */
+  #commentResult(result: CodeOperationResult, notConfirmed: string): CodeOperationResult {
+    return result.kind === "pull-request-state" &&
+      result.state === "unavailable" &&
+      result.failureCode === undefined
+      ? this.#failed(result.operationId, "unavailable", notConfirmed)
+      : result;
   }
 
   /**
@@ -8588,7 +8613,7 @@ export class CodeOperationService {
    * count for this attempt, taken now, before it posts.
    *
    * An earlier attempt recorded without its pull request or its prior count
-   * cannot be judged and stays unconfirmed; it does not hold this one back.
+   * cannot be judged; it does not hold this one back.
    */
   async #settleEarlierComment(
     command: Extract<CodeOperationCommand, { readonly kind: "comment-pull-request" }>,
@@ -8807,7 +8832,7 @@ export class CodeOperationService {
     }
     return {
       status: "missing",
-      // Nothing was sent, so the step failed; it is not one whose answer was lost.
+      // Looking for it sends nothing, so this is a failure and not a lost answer.
       result: (operationId) =>
         located?.status === "none"
           ? this.#pullRequestUnavailable(operationId, "not-found")
@@ -9120,7 +9145,11 @@ export class CodeOperationService {
       const refused = gitlabRefusalOf(
         await gitlab.agentWrite(caller.windowId, thread.id, write, signal),
       );
-      if (refused !== undefined) return this.#gitlabRefusal(operationId, refused);
+      if (refused === undefined) continue;
+      const result = this.#gitlabRefusal(operationId, refused);
+      return command.kind === "comment-pull-request"
+        ? this.#commentResult(result, COMMENT_NOT_CONFIRMED_ON_GITLAB)
+        : result;
     }
     return gitlabPullRequestState(operationId, "existing", {
       number,
@@ -11006,9 +11035,15 @@ const UNOBSERVED = { status: "unobserved" } as const;
 const GITLAB_LABELS =
   "Labels on GitLab merge requests are not available in Octant yet. Nothing reached GitLab.";
 const PULL_REQUEST_UNREAD =
-  "Octant could not read the pull request on GitHub, so it stopped there. Try again when GitHub can be reached.";
+  "Octant could not read the pull request on GitHub, so it stopped there. Check that GitHub can be reached and that its access is signed in, then try again.";
 const MERGE_REQUEST_UNREAD =
-  "Octant could not read the merge request on GitLab, so it stopped there. Try again when GitLab can be reached.";
+  "Octant could not read the merge request on GitLab, so it stopped there. Check that GitLab can be reached and that its access is signed in, then try again.";
+const COMMENT_NOT_CONFIRMED_ON_GITHUB =
+  "GitHub did not confirm the comment, so it may already be posted. Look at the pull request before sending it again.";
+const COMMENT_NOT_CONFIRMED_ON_GITLAB =
+  "GitLab did not confirm the comment, so it may already be posted. Look at the merge request before sending it again.";
+const LABELS_NOT_SEEN =
+  "The change to the title, description or draft state is on GitHub, but Octant could not confirm the labels. Check that the repository has them and that GitHub can be reached, then change only the labels.";
 const GITLAB_CREATE_UNOBSERVED =
   "GitLab took the merge request, but Octant could not find it again. Look for it on GitLab before opening another.";
 

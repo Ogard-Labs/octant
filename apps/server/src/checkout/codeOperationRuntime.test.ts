@@ -13600,13 +13600,13 @@ describe("CodeOperationRuntime", () => {
   it("leaves a pull request GitHub never confirmed waiting rather than ready", async () => {
     const fixture = runtimeFixture({
       pullRequestTarget: true,
-      gitObservation: readyGitObservation([
+      gitRemotes: [
         {
           name: "origin",
           fetchUrl: "https://github.com/octant/octant.git",
           pushUrl: "https://github.com/octant/octant.git",
         },
-      ]),
+      ],
       pullRequestPort: {
         ensure: async () => ({ status: "unavailable" }),
         observeReview: async () => ({ status: "unavailable" }),
@@ -13625,7 +13625,11 @@ describe("CodeOperationRuntime", () => {
       authorization: { kind: "approved", approvalId: operationId(101) },
     });
 
-    expect(created).toMatchObject({ kind: "pull-request-state", state: "unavailable" });
+    expect(created).toEqual({
+      kind: "pull-request-state",
+      operationId: delivery,
+      state: "unavailable",
+    });
     expect(fixture.runtimeWorks()).toEqual([
       { id: String(delivery), kind: "delivery", state: "running" },
       { id: String(delivery), kind: "delivery", state: "ambiguous" },
@@ -13985,6 +13989,8 @@ describe("CodeOperationRuntime", () => {
         readonly resolvePullRequestTarget?: Parameters<
           typeof createCodeOperationRuntime
         >[0]["resolvePullRequestTarget"];
+        /** What the port answers a change to the title, body or draft state. */
+        readonly textUpdate?: "updated" | "pr-observation-unavailable" | "pr-update-unavailable";
       },
     ) {
       const done = { status: "done" as const };
@@ -14039,7 +14045,12 @@ describe("CodeOperationRuntime", () => {
             }),
         pullRequestPort: {
           ensure: async () => ({ status: "unavailable" }),
-          update: async () => ({ status: "none" }),
+          update: async () =>
+            overrides.textUpdate === undefined
+              ? { status: "none" }
+              : overrides.textUpdate === "updated"
+                ? { status: "updated", pullRequest: identity }
+                : { status: "unavailable", code: overrides.textUpdate },
           observeReview: async () => ({ status: "unavailable" }),
           locate,
           actions,
@@ -14451,6 +14462,18 @@ describe("CodeOperationRuntime", () => {
         "failed",
       ],
       ["a comment whose answer was lost", "comment", { comment: lost }, "ambiguous"],
+      [
+        "a new title never sent, since the pull request could not be read",
+        "title",
+        { textUpdate: "pr-observation-unavailable" },
+        "failed",
+      ],
+      [
+        "a new title whose answer was lost",
+        "title",
+        { textUpdate: "pr-update-unavailable" },
+        "ambiguous",
+      ],
       // Nothing says later whether it landed, so it must not hold the thread for good.
       [
         "a lost comment nothing can settle",
@@ -14479,7 +14502,9 @@ describe("CodeOperationRuntime", () => {
           await fixture.runtime.execute(windowId, {
             ...(kind === "merge"
               ? { kind: "merge-pull-request" as const, method: "squash" as const, headSha: head }
-              : { kind: "comment-pull-request" as const, body: "Looks right." }),
+              : kind === "title"
+                ? { kind: "update-pull-request" as const, title: "New title" }
+                : { kind: "comment-pull-request" as const, body: "Looks right." }),
             ...scope(170),
             authorization: approved(171),
           });
@@ -14488,6 +14513,52 @@ describe("CodeOperationRuntime", () => {
         } finally {
           fixture.close();
         }
+      },
+    );
+
+    it("says a comment GitHub never confirmed may be there, so it is not sent twice", async () => {
+      for (const given of [{}, { ownComments: unread }]) {
+        const { fixture } = actionFixture({ comment: lost, ...given });
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "comment-pull-request",
+            ...scope(172),
+            body: "Looks right.",
+            authorization: approved(173),
+          }),
+        ).toMatchObject({
+          kind: "operation-failed",
+          failure: { message: expect.stringContaining("may already be posted") },
+        });
+        fixture.close();
+      }
+    });
+
+    it.each([
+      [
+        "a label the repository lacks",
+        { editLabels: async () => ({ status: "refused", reason: "label-not-found" }) },
+        "failed",
+      ],
+      ["a lost answer about the labels", { editLabels: lost }, "ambiguous"],
+    ] as const)(
+      "says the new title is on GitHub when only the labels stop: %s",
+      async (_case, given, ends) => {
+        const { fixture } = actionFixture({ textUpdate: "updated", ...(given as object) });
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "update-pull-request",
+            ...scope(174),
+            title: "New title",
+            addLabels: ["bug"],
+            authorization: approved(175),
+          }),
+        ).toMatchObject({
+          kind: "operation-failed",
+          failure: { message: expect.stringContaining("is on GitHub") },
+        });
+        expect(latestState(fixture, 174)).toBe(ends);
+        fixture.close();
       },
     );
 

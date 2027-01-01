@@ -166,12 +166,13 @@ hold for every action in it:
   command does not prove which branch it replaces. The record of the thread's
   push keeps the commit it set out to replace and that the Project allowed it.
   A push or pull-request step that an agent's tool sends ends on the thread's
-  record with the answer the tool got, as the person's own does. One Octant or
-  the forge refused, or that stopped before anything was sent, has failed. Only
-  one whose answer was lost after it was sent is held for a look at the remote,
-  or for the person's word. A comment that neither could ever settle, because
-  its record does not say where it was posted or what stood there before, ends
-  without holding the thread.
+  record with the answer the tool got, as the person's own does. One refused for
+  a reason Octant can name, or stopped because the pull request could not be
+  read first, has failed. One that ended without a reason Octant can name may
+  have landed, and is held for a look at the remote, or for the person's word. A
+  comment that neither could ever settle, because its record does not say where
+  it was posted or what stood there before, ends without holding the thread, and
+  whoever sent it is told it may be there.
   A push to the default branch follows a
   Project setting (maintainer request, 2026-11-12). Built: the Code Project
   setting **Agents may push to the default branch** (`agentDefaultBranchPush`

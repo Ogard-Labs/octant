@@ -4153,6 +4153,26 @@ describe("CodeOperationService", () => {
       expect(fixture.ensure).not.toHaveBeenCalled();
     });
 
+    it("says a comment GitLab never confirmed may be there, so it is not sent twice", async () => {
+      const lost = gitlabFixture({ write: { status: "unavailable", reason: "unavailable" } });
+      expect(await lost.service.execute(ids.window, comment)).toMatchObject({
+        kind: "operation-failed",
+        failure: {
+          category: "unavailable",
+          message: expect.stringContaining("may already be posted"),
+        },
+      });
+      // A signed-out account is refused before anything is posted.
+      const signedOut = gitlabFixture({
+        write: { status: "unavailable", reason: "unauthenticated" },
+      });
+      expect(await signedOut.service.execute(ids.window, comment)).toMatchObject({
+        kind: "pull-request-state",
+        state: "unavailable",
+        failureCode: "auth",
+      });
+    });
+
     it("a paired device cannot create a GitLab merge request through a thread operation", async () => {
       const fixture = gitlabFixture();
       expect(
