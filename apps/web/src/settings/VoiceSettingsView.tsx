@@ -652,7 +652,7 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
       : openAiTranscriptionPricingDisclosure({
           accountName: pendingOpenAiChoice.instanceName,
           targetModelId: String(pendingOpenAiChoice.modelId),
-          ...(current !== undefined && currentIsOpenAi
+          ...(!props.localChosen && current !== undefined && currentIsOpenAi
             ? { previousModelId: String(current.modelId) }
             : {}),
         });
@@ -678,7 +678,22 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
             return;
           }
           if (value === SAVED) {
-            if (current !== undefined) props.onSave(current);
+            if (current !== undefined) {
+              if (
+                props.localChosen &&
+                currentInstance !== undefined &&
+                currentIsOpenAi &&
+                isOpenAiGptTranscribeModelId(String(current.modelId))
+              ) {
+                setPendingOpenAiChoice({
+                  instanceId: current.providerInstanceId,
+                  instanceName: currentInstance.displayName,
+                  modelId: current.modelId,
+                });
+                return;
+              }
+              props.onSave(current);
+            }
             return;
           }
           const choice = props.choices[Number(value.replace("choice-", ""))];
@@ -742,6 +757,7 @@ function TranscriptionMenu(props: TranscriptionMenuProps) {
         direction="transcription"
         eligible={props.eligible}
         instances={props.instances}
+        localChosen={props.localChosen}
         now={props.now}
         observedStates={props.observedStates}
         onClose={() => setOtherOpen(false)}
@@ -980,6 +996,7 @@ type SpeechEndpointFormProps = {
   | {
       readonly direction: "transcription";
       readonly current: SpeechEndpointRef | undefined;
+      readonly localChosen?: boolean;
       readonly onSave: (ref: SpeechEndpointRef) => void;
       readonly eligible: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
       readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
@@ -1062,7 +1079,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
       ? openAiTranscriptionPricingDisclosure({
           accountName: selectedInstance.displayName,
           targetModelId: effectiveOpenAiTranscriptionModel,
-          ...(props.current !== undefined && currentIsOpenAi
+          ...(props.localChosen !== true && props.current !== undefined && currentIsOpenAi
             ? { previousModelId: String(props.current.modelId) }
             : {}),
         })

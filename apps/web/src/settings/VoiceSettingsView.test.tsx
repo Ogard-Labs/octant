@@ -749,6 +749,62 @@ describe("VoiceSettingsView", () => {
     dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
     expect(dialog.textContent).toContain("25% less than whisper-1 at $0.006/min");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    // When Apple Speech is currently active, do not compare OpenAI pricing against an inactive saved OpenAI whisper-1.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "whisper-1" as never,
+          },
+          transcriptionEngine: "apple-speech",
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain(
+      "Dictation will bill OpenAI using gpt-transcribe at $0.0045/min.",
+    );
+    expect(dialog.textContent).not.toContain("25% less");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    // Returning from Apple Speech to a saved dated gpt-transcribe snapshot also confirms first.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "gpt-transcribe-2026-10-01" as never,
+          },
+          transcriptionEngine: "apple-speech",
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(
+      await screen.findByRole("option", { name: "gpt-transcribe-2026-10-01 on OpenAI" }),
+    );
+    dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain(
+      "Dictation will bill OpenAI using gpt-transcribe-2026-10-01 at $0.0045/min.",
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Use gpt-transcribe-2026-10-01" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: {
+          providerInstanceId: compatibleId,
+          modelId: "gpt-transcribe-2026-10-01",
+        },
+      },
+    });
   });
 
   it("saves the dictation language, and Automatic removes it", async () => {

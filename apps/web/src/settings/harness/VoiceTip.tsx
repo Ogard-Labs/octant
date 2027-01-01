@@ -54,7 +54,9 @@ export function VoiceTip(props: VoiceTipProps) {
     transcription !== undefined &&
     isOpenAiGptTranscribeModelId(transcription);
   const previousIsOpenAiApi = (() => {
-    if (current === undefined) return false;
+    if (current === undefined || props.links.settings?.transcriptionEngine !== undefined) {
+      return false;
+    }
     if (String(current.providerInstanceId) === String(props.instanceId)) {
       return props.isOpenAiApi === true;
     }
