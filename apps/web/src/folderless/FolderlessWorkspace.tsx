@@ -184,6 +184,10 @@ import {
   standingAttemptOutcome,
 } from "@octant/domain/folderless-thread-policy";
 import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  reportedProviderRunsThreads,
+} from "@octant/domain/octant-harness-policy";
+import {
   decideHarnessProviderSearch,
   providerOwnSearchOrigin,
 } from "@octant/domain/provider-web-search-policy";
@@ -1837,7 +1841,11 @@ function OrdinaryFolderlessWorkspace(
           provider:
             props.providerGroups === undefined
               ? "The provider"
-              : providerInstanceLabel(props.providerGroups, stoppedAttempt.providerInstanceId),
+              : providerInstanceLabel(
+                  props.providerGroups,
+                  hostAccounts,
+                  stoppedAttempt.providerInstanceId,
+                ),
           usageResume: currentStop.resume,
           ...(readOnly
             ? {}
@@ -3124,9 +3132,11 @@ function OrdinaryFolderlessWorkspace(
               : {
                   providerDisabledReason: providerBeingChecked
                     ? "Checking the selected provider…"
-                    : providerState.available.length === 0
-                      ? "Set up a provider before sending."
-                      : "Choose an available provider and model before sending.",
+                    : providerState.harnessOff
+                      ? OCTANT_HARNESS_OFF_MESSAGE
+                      : providerState.available.length === 0
+                        ? "Set up a provider before sending."
+                        : "Choose an available provider and model before sending.",
                   // A check settles by itself, and the pill would come and go as
                   // a thread opens.
                   sendDisabledStands: !providerBeingChecked,
@@ -3226,7 +3236,9 @@ function providerPresentation(
           candidate.instanceId === instance.id &&
           (candidate.readiness === "ready" || candidate.readiness === "degraded"),
       );
-      if (observation !== undefined) available.push({ instance, observation });
+      if (observation !== undefined && reportedProviderRunsThreads(instance, observation)) {
+        available.push({ instance, observation });
+      }
     }
   }
   const selected = available.find(
@@ -3295,6 +3307,12 @@ function providerPresentation(
           ]
         : modelOptions,
     selectionReady: selected !== undefined && selectedModel !== undefined,
+    // The thread's own account is set up and waits only for Octant Harness.
+    harnessOff:
+      snapshot?.observedStates.some(
+        (state) =>
+          state.instanceId === view.thread.providerInstanceId && state.threadsOff !== undefined,
+      ) === true,
   };
 }
 
@@ -3304,7 +3322,7 @@ const NO_SEARCH_WITH_MODEL = "Web search is not available with this provider and
 
 /**
  * The search the thread's next query goes to, by the host's own rules: the
- * route the thread chose, then the rule for a search that Octant's agent offers
+ * route the thread chose, then the rule for a search that Octant Harness offers
  * on Anthropic's and OpenAI's own APIs. The second needs the thread's mark and
  * Strict. Where the window does not hold both (a paired browser, a Zen card and
  * Navigator's panel) the line names the provider's search although Strict may
@@ -3349,7 +3367,7 @@ function researchBackend(
     decision.backend === "provider-native" &&
     origin !== undefined
   ) {
-    // Octant's agent offers this search among its tools, so a model that takes
+    // Octant Harness offers this search among its tools, so a model that takes
     // none of them has no search at all.
     if (!effectiveAppManagedTools) return { kind: "unavailable", reason: NO_SEARCH_WITH_MODEL };
     const offered =

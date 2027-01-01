@@ -45,6 +45,7 @@ import {
 } from "../context/composerContextMeterScope";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { HostProviderAccountsContext } from "./hostProviderAccounts";
 import { ModelToolVerificationContext } from "./ModelToolVerificationContext";
 
 const providerA = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000a1");
@@ -2238,7 +2239,7 @@ function routerGroups() {
   });
 }
 
-describe("ComposerModelPicker with the native harness", () => {
+describe("ComposerModelPicker with Octant Harness", () => {
   it("makes room for the endpoints' note and names beside their models", async () => {
     const user = userEvent.setup();
     const endpoint = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b3");
@@ -2266,7 +2267,7 @@ describe("ComposerModelPicker with the native harness", () => {
     expect(menu.style.getPropertyValue("--picker-rows")).toBe("7");
   });
 
-  it("shows every harness endpoint under one Octant entry and still selects the real endpoint", async () => {
+  it("shows every harness endpoint under one entry and still selects the real endpoint", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const endpointA = decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b1");
@@ -2294,8 +2295,8 @@ describe("ComposerModelPicker with the native harness", () => {
       within(rail)
         .getAllByRole("option")
         .map((item) => item.getAttribute("aria-label")),
-    ).toEqual(["Favorites", "Recent", "Local OpenCode", "Octant"]);
-    await user.click(within(rail).getByRole("option", { name: "Octant" }));
+    ).toEqual(["Favorites", "Recent", "Local OpenCode", "Octant Harness"]);
+    await user.click(within(rail).getByRole("option", { name: "Octant Harness" }));
     const menu = screen.getByRole("dialog", { name: "Choose provider and model" });
     expect(within(menu).getByRole("option", { name: "GPT X" })).toBeVisible();
     expect(within(menu).getByRole("group", { name: "My OpenAI key" })).toBeVisible();
@@ -2305,6 +2306,34 @@ describe("ComposerModelPicker with the native harness", () => {
       providerInstanceId: endpointB,
       modelId: decodeProviderModelId("claude-y"),
     });
+  });
+
+  it("never marks a thread's model with another provider while its endpoint is kept back", () => {
+    const endpoint = endpointInstance(
+      "openai-compatible",
+      decodeProviderInstanceId("80000000-0000-4000-8000-0000000000b4"),
+      "My OpenAI key",
+    );
+    const button = () => screen.getByRole("button", { name: "Provider and model" });
+    const picker = (
+      <ComposerModelPicker
+        groups={groups()}
+        onSelect={vi.fn()}
+        selectedModelId={decodeProviderModelId("acme/kimi-k2")}
+        selectedProviderInstanceId={endpoint.id}
+      />
+    );
+    const { unmount } = render(
+      <HostProviderAccountsContext value={[endpoint]}>{picker}</HostProviderAccountsContext>,
+    );
+    expect(button()).toHaveTextContent("Kimi K2");
+    expect(button()).toHaveAccessibleDescription("My OpenAI key, Kimi K2");
+    unmount();
+
+    // An account this computer no longer has is a model's name and nothing more.
+    render(picker);
+    expect(button()).toHaveAccessibleDescription("Kimi K2");
+    expect(button().querySelector(".composer-model-picker__trigger-glyph")).toBeNull();
   });
 });
 

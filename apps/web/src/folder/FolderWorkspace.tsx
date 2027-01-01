@@ -380,7 +380,6 @@ import {
   threadHandoffDisclosure,
   undeliveredHandoff,
 } from "../providers/conversationHandoff";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import { useWorkflowTurnOwner } from "../automation/workflows/useWorkflowTurnOwner";
@@ -745,6 +744,7 @@ function FolderTurnHeader(props: {
   /** A card above the composer says so already. */
   readonly askedByCard: boolean;
 }) {
+  const hostAccounts = useHostProviderAccounts();
   const outcome = turnHeaderOutcome(props.turn);
   const usageLimit = props.turn.failure?.usageLimit;
   const activity = toolStepsActivity(
@@ -792,7 +792,7 @@ function FolderTurnHeader(props: {
       {usageLimit === undefined ? null : (
         <UsageLimitNotice
           limit={usageLimit}
-          provider={providerModelLabel(props.providerGroups, props.turn.authority)}
+          provider={handoffEndpointLabel(props.providerGroups, hostAccounts, props.turn.authority)}
           {...(props.usageResume === undefined ? {} : { usageResume: props.usageResume })}
           {...(props.onRestorePrompt === undefined
             ? {}
@@ -3929,6 +3929,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           limit: currentStop.limit,
           provider: providerInstanceLabel(
             props.providerGroups ?? [],
+            hostAccounts,
             stoppedTurn.authority.providerInstanceId,
           ),
           usageResume: currentStop.resume,

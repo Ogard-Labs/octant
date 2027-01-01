@@ -1,6 +1,7 @@
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowRouteQuestion } from "@octant/contracts/scripted-workflow-routes";
 import { formatAutomationInstant } from "@octant/domain/automation-center-model";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { NEEDS_YOU_PRESENTATION } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -143,6 +144,19 @@ describe("the workflow run detail", () => {
       run: { ...paused.run, pause: { ...pause, message: "The tests exited with code 2." } },
     });
     expect(screen.getByText("The tests exited with code 2.")).toBeInTheDocument();
+  });
+
+  it("says that Octant Harness is off, and where to turn it on, when that held a step", () => {
+    const paused = workflowPausedRunFixture("turn-refused");
+    const pause = paused.run.pause;
+    if (pause === undefined) throw new Error("Expected a paused run");
+    renderDetail({
+      ...paused,
+      run: { ...paused.run, pause: { ...pause, message: OCTANT_HARNESS_OFF_MESSAGE } },
+    });
+    expect(screen.getByRole("region", { name: "A step failed" })).toHaveTextContent(
+      OCTANT_HARNESS_OFF_MESSAGE,
+    );
   });
 
   it("keeps an empty console and the run's ids under Details, and shows lines it printed", () => {

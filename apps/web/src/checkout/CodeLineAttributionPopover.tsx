@@ -9,7 +9,8 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { History } from "../ui/icons";
-import { providerModelLabel } from "../providers/providerModelLabel";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { handoffEndpointLabel } from "../transcript/TranscriptHandoff";
 import { CheckoutTurnAttributionRevealContext } from "./checkoutTurnAttributionReveal";
 
 import type { MonacoHoveredLine } from "./MonacoEditorAdapter";
@@ -29,6 +30,7 @@ export function CodeLineAttributionPopover(props: {
   readonly onClose: () => void;
 }) {
   const presentation = useContext(CheckoutTurnAttributionRevealContext);
+  const accounts = useHostProviderAccounts();
   const [answer, setAnswer] = useState<{
     readonly request: EditorLineAttributionRequest;
     readonly result: CodeLineAttributionResult;
@@ -110,7 +112,7 @@ export function CodeLineAttributionPopover(props: {
                         <>
                           <p>
                             {attributionTime(turn.at)} ·{" "}
-                            {providerModelLabel(presentation?.providers ?? [], turn)}
+                            {handoffEndpointLabel(presentation?.providers ?? [], accounts, turn)}
                           </p>
                           {turn.promptExcerpt === "" ? null : <p>{turn.promptExcerpt}</p>}
                           {presentation === undefined ? null : (

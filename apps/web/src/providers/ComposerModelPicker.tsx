@@ -53,6 +53,7 @@ import { useProviderRooms } from "../usage/useProviderRooms";
 import { accountUsageLines, usageWindowLines, type AccountUsageLine } from "../usage/accountUsage";
 import { usePlanUsageReading } from "../usage/PlanUsageContext";
 import { ProviderGlyph } from "./ProviderGlyph";
+import { useHostProviderAccounts } from "./hostProviderAccounts";
 import { useModelToolVerifier } from "./ModelToolVerificationContext";
 import { findSupportedReasoningOption, isComposerReasoningOption } from "./composerReasoningOption";
 import { pickerHasReadyInstance } from "./pickerReadiness";
@@ -194,7 +195,7 @@ export interface ComposerAgentsChoice {
 
 const FAVORITES_RAIL_ID = "favorites";
 const RECENT_RAIL_ID = "recent";
-/** One rail entry for every endpoint the native harness drives. */
+/** One rail entry for every endpoint Octant Harness drives. */
 const OCTANT_RAIL_ID = "octant-harness";
 type RailId =
   | ProviderInstanceId
@@ -329,6 +330,16 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       props.groups[0],
     [props.groups, props.selectedProviderInstanceId],
   );
+  // The account the button is marked with. One the list leaves out (signed out,
+  // turned off, or an endpoint while Octant Harness is off) is read from the
+  // computer's own list: the first listed account's mark named the wrong provider.
+  const accounts = useHostProviderAccounts();
+  const chosenAccount =
+    selectedGroup !== undefined &&
+    (props.selectedProviderInstanceId === undefined ||
+      selectedGroup.instance.id === props.selectedProviderInstanceId)
+      ? selectedGroup.instance
+      : accounts.find((account) => account.id === props.selectedProviderInstanceId);
   const [activeRailId, setActiveRailId] = useState<RailId | undefined>(railIdFor(selectedGroup));
   // The effort chord opens the menu with the keyboard on the chosen level.
   const [focusReasoning, setFocusReasoning] = useState(false);
@@ -1187,17 +1198,17 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     const usable = states.some((state) => state === undefined || state.usable);
     const name =
       faulty === undefined || worst === undefined
-        ? "Octant"
-        : `Octant: ${faulty.instance.displayName}, ${worst.words.charAt(0).toLowerCase()}${worst.words.slice(1)}`;
+        ? "Octant Harness"
+        : `Octant Harness: ${faulty.instance.displayName}, ${worst.words.charAt(0).toLowerCase()}${worst.words.slice(1)}`;
     return (
       <RailRow
         active={octantActive}
         key={OCTANT_RAIL_ID}
         label={name}
-        mark={<ProviderGlyph displayName="Octant" driverKind="octant-harness" size={16} />}
+        mark={<ProviderGlyph displayName="Octant Harness" driverKind="octant-harness" size={16} />}
         menu={menuElement}
-        more={["Native harness"]}
-        name="Octant"
+        more={["Experimental"]}
+        name="Octant Harness"
         onChoose={() => showRail(OCTANT_RAIL_ID)}
         unavailable={!usable}
       />
@@ -1501,11 +1512,11 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         title={agentsList ? AGENTS_LIST_TITLE : "Choose provider and model"}
         trigger={
           <>
-            {selectedGroup === undefined ? null : (
+            {chosenAccount === undefined ? null : (
               <ProviderGlyph
                 className="composer-model-picker__trigger-glyph"
-                displayName={selectedGroup.instance.displayName}
-                driverKind={selectedGroup.instance.driverKind}
+                displayName={chosenAccount.displayName}
+                driverKind={chosenAccount.driverKind}
                 size={14}
               />
             )}
@@ -1640,7 +1651,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             </label>
             {octantActive ? (
               <p className="composer-model-picker__note">
-                Octant runs these endpoint models with its own tools, routing, and advisor.{" "}
+                Octant Harness runs these models with its own tools, routing, and advisor.{" "}
                 {props.onOpenHarnessSettings === undefined ? null : (
                   <OctantButton
                     className="composer-model-picker__note-link"
@@ -1798,7 +1809,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       </OctantPopover>
       <span className="sr-only" id={triggerWordsId}>
         {[
-          selectedGroup?.instance.displayName,
+          chosenAccount?.displayName,
           triggerName,
           triggerLevel === undefined
             ? undefined

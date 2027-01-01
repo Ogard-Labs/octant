@@ -284,7 +284,6 @@ import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ThreadFoot } from "../transcript/ThreadFoot";
 import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
 import {
@@ -1690,7 +1689,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? undefined
       : usageLimitStripNotice({
           limit: currentStop.limit,
-          provider: providerInstanceLabel(props.providerGroups ?? [], thread.providerInstanceId),
+          provider: providerInstanceLabel(
+            props.providerGroups ?? [],
+            hostAccounts,
+            thread.providerInstanceId,
+          ),
           usageResume: currentStop.resume,
           ...(turnOwner.status === "loading" ? { ownerPending: true } : {}),
           ...(openOwnedRun !== undefined
@@ -2423,7 +2426,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (others.length < files.length) {
       attachments.refuse(
         seesImages.refusal ??
-          `${providerModelLabel(providerGroups, thread)} does not support images. Choose a vision model to attach one.`,
+          `${handoffEndpointLabel(providerGroups, hostAccounts, thread)} does not support images. Choose a vision model to attach one.`,
       );
     }
     return others.length === 0 ? Promise.resolve(undefined) : attachments.attach(others);
@@ -3034,7 +3037,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             <div className="thread-column">
               <UsageLimitNotice
                 limit={props.controller.turnUsageLimit}
-                provider={providerModelLabel(providerGroups, thread)}
+                provider={handoffEndpointLabel(providerGroups, hostAccounts, thread)}
                 {...(thread.usageResume === undefined ||
                 String(thread.usageResume.record.turnId) !== String(providerTurnOperationId)
                   ? {}

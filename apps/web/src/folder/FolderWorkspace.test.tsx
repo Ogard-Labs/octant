@@ -5175,7 +5175,7 @@ describe("FolderWorkspace", () => {
       expect(runs.openRun).toHaveBeenCalledOnce();
     });
 
-    it("a cut-off workflow turn of Octant's own agent offers open run and no Resume", async () => {
+    it("a cut-off workflow turn of Octant Harness offers open run and no Resume", async () => {
       const client = {
         session: vi.fn(async () => ({
           session: {

@@ -38,7 +38,6 @@ import {
 import { attemptReplyText, resolvedContent } from "./folderlessReply";
 import type { PickerGroup } from "@octant/domain";
 import { threadHandoffDisclosure } from "../providers/conversationHandoff";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnHeader, TurnLiveLine, turnOutcomeWord, TurnTime } from "../transcript/TurnHeader";
 import {
@@ -1549,7 +1548,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
             provider={
               props.providerGroups === undefined
                 ? "The provider"
-                : providerModelLabel(props.providerGroups, props.attempt)
+                : handoffEndpointLabel(props.providerGroups, hostAccounts, props.attempt)
             }
             // The record belongs to exactly this stop: the resume names turn
             // and attempt, so an older attempt's line never borrows a newer one.

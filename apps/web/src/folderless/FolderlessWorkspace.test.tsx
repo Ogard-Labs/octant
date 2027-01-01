@@ -3671,6 +3671,24 @@ describe("FolderlessWorkspace", () => {
     );
   });
 
+  it("says Octant Harness is off on a thread whose endpoint waits for it, before anything is sent", () => {
+    const snapshot = providerSnapshot();
+    render(
+      <FolderlessWorkspace
+        controller={controllerFixture()}
+        providerSnapshot={{
+          ...snapshot,
+          observedStates: [{ ...snapshot.observedStates[0]!, threadsOff: "octant-harness-off" }],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(noticePill()).toHaveTextContent(
+      "Octant Harness is off. Turn it on in Settings › General › Experimental, or choose another model.",
+    );
+  });
+
   it("says a provider must be set up when none is ready, but not while one is checked", () => {
     const snapshot = providerSnapshot();
     const observed = (readiness: "unavailable" | "checking") => ({

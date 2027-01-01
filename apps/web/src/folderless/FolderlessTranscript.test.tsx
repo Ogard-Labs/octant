@@ -1198,6 +1198,40 @@ describe("FolderlessTranscript", () => {
     expect(screen.queryByRole("button", { name: "Retry limited response" })).toBeNull();
   });
 
+  it("names the account a limit stopped after the picker no longer lists it", () => {
+    const view = viewFixture();
+    const stopped = view.turns[0]!.attempts[0]!;
+    render(
+      <HostProviderAccountsContext
+        value={[
+          {
+            id: stopped.providerInstanceId,
+            driverKind: "openai-compatible",
+            displayName: "OpenRouter",
+          } as never,
+        ]}
+      >
+        <FolderlessTranscript
+          providerGroups={[providerGroup("10000000-0000-4000-8000-000000000002", "native")]}
+          view={viewFixture({
+            turns: [
+              {
+                ...view.turns[0]!,
+                attempts: [
+                  { ...stopped, outcome: "waiting", usageLimit: { kind: "temporary" } } as never,
+                ],
+              },
+            ],
+          })}
+        />
+      </HostProviderAccountsContext>,
+    );
+
+    const record = screen.getByTestId("usage-limit-record");
+    expect(record).toHaveTextContent(/^OpenRouter — .+ reached a temporary rate limit\./);
+    expect(record).not.toHaveTextContent(String(stopped.providerInstanceId));
+  });
+
   it("shows an endpoint retry only while the attempt is still running", () => {
     const attempt = viewFixture().turns[0]!.attempts[0]!;
     const withRetry = (outcome: "streaming" | "failed") =>
