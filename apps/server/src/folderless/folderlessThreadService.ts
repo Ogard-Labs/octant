@@ -3528,10 +3528,24 @@ export class FolderlessThreadService {
           throw error;
         }
       }
+      const stored = this.#persistence.readFolderlessSettings()?.settings;
       const selectedProviderInstanceId = command.defaultProviderInstanceId;
       const selectedModelId = command.defaultModelId;
+      // Chat's settings are saved together, so a default or a fallback the
+      // person is not choosing now comes along. One Octant Harness keeps back
+      // stays as it is, and holds none of the others up.
+      const keptDefaultRefusal =
+        selectedProviderInstanceId !== undefined &&
+        selectedProviderInstanceId === stored?.defaultProviderInstanceId &&
+        selectedModelId === stored.defaultModelId
+          ? this.#harnessOffRefusal(selectedProviderInstanceId)
+          : undefined;
       let selectedProbe: ProviderProbeResult | undefined;
-      if (selectedProviderInstanceId !== undefined && selectedModelId !== undefined) {
+      if (
+        keptDefaultRefusal === undefined &&
+        selectedProviderInstanceId !== undefined &&
+        selectedModelId !== undefined
+      ) {
         const instance = this.#persistence.readProviderInstance(selectedProviderInstanceId);
         if (instance === undefined || !instance.enabled) {
           throw new FolderlessThreadServiceError({
@@ -3564,10 +3578,20 @@ export class FolderlessThreadService {
         }
         selectedProbe = probe;
       }
-      if (command.defaultResearchEnabled && selectedProbe === undefined) {
+      // Only the model can say whether it can research, so what is already on
+      // stays on, and nothing is turned on for a model that cannot be asked.
+      const researchUnchanged =
+        stored?.defaultResearchEnabled === true &&
+        stored.defaultResearchRouting === command.defaultResearchRouting;
+      if (
+        command.defaultResearchEnabled &&
+        selectedProbe === undefined &&
+        !(keptDefaultRefusal !== undefined && researchUnchanged)
+      ) {
         throw new FolderlessThreadServiceError({
           category: "unavailable",
           message:
+            keptDefaultRefusal ??
             "Choose a default provider and model for text conversations before enabling research.",
         });
       }
@@ -3607,7 +3631,12 @@ export class FolderlessThreadService {
             message: "The fallback provider is unavailable.",
           });
         }
-        this.#refuseWhileHarnessOff(providerFallback.providerInstanceId);
+        if (
+          providerFallback.providerInstanceId !== stored?.providerFallback?.providerInstanceId ||
+          providerFallback.modelId !== stored.providerFallback.modelId
+        ) {
+          this.#refuseWhileHarnessOff(providerFallback.providerInstanceId);
+        }
         // Reuse a probe already taken for this instance (the default provider)
         // rather than constructing a second driver. Exists and enabled is the
         // required gate; model presence is only checked when those facts are
@@ -3638,8 +3667,7 @@ export class FolderlessThreadService {
         ...(providerFallback === undefined ? {} : { providerFallback }),
         // Absent keeps the stored choice, and absent reads as on, so only a
         // stored off needs a value.
-        ...((command.restartContinuation ??
-          this.#persistence.readFolderlessSettings()?.settings.restartContinuation) === false
+        ...((command.restartContinuation ?? stored?.restartContinuation) === false
           ? { restartContinuation: false }
           : {}),
         version: (command.expectedVersion + 1) as AggregateVersion,
@@ -8079,12 +8107,16 @@ export class FolderlessThreadService {
    * probes the account it is about to use, so the probe asks here first.
    */
   #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId): void {
-    const refusal = harnessOffRefusal(
+    const refusal = this.#harnessOffRefusal(providerInstanceId);
+    if (refusal !== undefined)
+      throw new FolderlessThreadServiceError({ category: "unavailable", message: refusal });
+  }
+
+  #harnessOffRefusal(providerInstanceId: ProviderInstanceId): string | undefined {
+    return harnessOffRefusal(
       this.#persistence,
       this.#persistence.readProviderInstance(providerInstanceId),
     );
-    if (refusal !== undefined)
-      throw new FolderlessThreadServiceError({ category: "unavailable", message: refusal });
   }
 
   async #probeProvider(

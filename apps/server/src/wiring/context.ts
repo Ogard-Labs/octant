@@ -602,6 +602,9 @@ export function wireContext(deps: ContextDependencies) {
       if (answer !== undefined) return answer;
       return runtimeAnsweredCapabilities(observed.readiness) ? "unsupported" : undefined;
     },
+    sessionsWithheld: (providerInstanceId) =>
+      harnessOffRefusal(persistence, persistence.readProviderInstance(providerInstanceId)) !==
+      undefined,
     providerFacts: (providerInstanceId, modelId) => {
       const provider = persistence.readProviderInstance(providerInstanceId);
       if (provider === undefined) return undefined;

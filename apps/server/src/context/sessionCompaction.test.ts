@@ -2048,6 +2048,28 @@ describe("compacting a session a runtime keeps", () => {
       world.close();
     });
 
+    it("compacts no session that may not be opened now, and says so before anything is journaled", () => {
+      const world = createRuntimeWorld(
+        { answer: { kind: "compacted" } },
+        "thread.checkout",
+        undefined,
+        { sessionsWithheld: () => true },
+      );
+      world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
+      const head = world.fixture.journal.headSequence();
+
+      expect(world.service.state(codeSubject, "local-window").compaction).toEqual({
+        status: "refused",
+        reason: "provider-unavailable",
+      });
+      expect(
+        refusalOf(() => world.service.start(command(codeSubject), "local-window", windowId)),
+      ).toBe("provider-unavailable");
+      expect(world.opened).toEqual([]);
+      expect(world.fixture.journal.headSequence()).toBe(head);
+      world.close();
+    });
+
     it("reads a checkout thread's window from its model when no report names one", () => {
       const world = createRuntimeWorld({ answer: { kind: "compacted" } }, "thread.checkout");
       world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };

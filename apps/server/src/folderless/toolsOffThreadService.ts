@@ -19,6 +19,7 @@ import {
   decodeToolsOffThreadCreation,
   decodeToolsOffMessage,
   decodeUtcTimestamp,
+  type ProviderInstanceId,
   type TurnUsage,
   type FolderlessContentReference,
   type FolderlessThreadFailure,
@@ -52,7 +53,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
 import { FolderlessThreadServiceError, prepareFolderlessContent } from "./folderlessThreadService";
-import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
+import { harnessOffRefusal, readOctantHarness } from "../harness/octantHarnessSwitch";
 
 const ACCOUNTING_FAILURE = decodeDiagnosticFailureCode("text-only-accounting-unavailable");
 
@@ -124,6 +125,7 @@ export class ToolsOffThreadService {
       input,
     );
     this.#authorize(undefined);
+    this.#refuseWhileHarnessOff(creation.providerInstanceId);
     const endpoint = this.#endpoint(creation);
     if (
       reviewedEndpointDigest !== undefined &&
@@ -188,6 +190,9 @@ export class ToolsOffThreadService {
       }
       return existing;
     }
+    // Asked for a new message only, and once. An answer that is on its way when
+    // the harness is turned off is finished and kept, as any running turn is.
+    this.#refuseWhileHarnessOff(thread.providerInstanceId);
     if (expectedVersion !== version) return refuse("stale", "Reload this conversation.");
     if (signal.aborted) return refuse("interrupted", "The message was cancelled.");
     const request = endpoint.prepare([...history(view), { role: "user", text: prompt }]);
@@ -380,12 +385,19 @@ export class ToolsOffThreadService {
     }
   }
 
+  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId): void {
+    const { persistence } = this.#options;
+    const refusal = harnessOffRefusal(
+      persistence,
+      persistence.readProviderInstance(providerInstanceId),
+    );
+    if (refusal !== undefined) refuse("unavailable", refusal);
+  }
+
   #endpoint(selection: ThreadWithoutFolder | ReturnType<typeof decodeToolsOffThreadCreation>) {
     const { persistence, fetch, credentialResolver, admittedDriverKinds } = this.#options;
     const { providerInstanceId, modelId } = selection;
     const instance = persistence.readProviderInstance(providerInstanceId);
-    const harnessOff = harnessOffRefusal(persistence, instance);
-    if (harnessOff !== undefined) return refuse("unavailable", harnessOff);
     const endpoint = toolsOffThreadEndpoint({
       providerInstanceId,
       modelId,
@@ -394,6 +406,7 @@ export class ToolsOffThreadService {
       fetch,
       credentialResolver,
       admittedDriverKinds,
+      modelSilenceMs: () => readOctantHarness(persistence).modelSilenceSeconds * 1_000,
     });
     if (endpoint.status === "unsupported") return refuse("unsupported", endpoint.message);
     if ("id" in selection && selection.toolsOffEndpointDigest !== endpoint.digest) {

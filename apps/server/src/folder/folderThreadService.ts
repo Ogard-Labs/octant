@@ -3711,6 +3711,12 @@ export class FolderThreadService {
     if (this.#projection.read(command.threadId) !== undefined) {
       throw this.#failure("invalid", "Thread already exists.");
     }
+    // A fork is a new thread on the source's account, so it is refused where a new one is.
+    const harnessOff = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(source.providerInstanceId),
+    );
+    if (harnessOff !== undefined) throw this.#failure("unavailable", harnessOff);
     const turns = this.#turnProjection.listForThread(source.id);
     const through = turns.findIndex(
       (turn) => String(turn.requestId) === String(command.throughRequestId),

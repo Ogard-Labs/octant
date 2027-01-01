@@ -260,6 +260,12 @@ export interface SessionCompactionOptions {
     mode: ThreadRoute,
   ) => RuntimeCompactionSupport | undefined;
   /**
+   * Whether the instance's sessions may not be opened now, as Octant Harness's
+   * may not while it is off. A runtime opens the session it compacts, so it is
+   * unavailable then. A summary the host writes opens none and is not held up.
+   */
+  readonly sessionsWithheld?: (providerInstanceId: ProviderInstanceId) => boolean;
+  /**
    * The instance and model facts the Project's provider policy is judged on
    * (their EU and zero-retention tags); undefined for an instance that no
    * longer exists.
@@ -1460,7 +1466,8 @@ export class SessionCompactionService {
   }
 
   #runtimeSupport(thread: SessionCompactionThread): RuntimeCompactionSupport | undefined {
-    const { runtimeCompaction } = this.#options;
+    const { runtimeCompaction, sessionsWithheld } = this.#options;
+    if (sessionsWithheld?.(thread.providerInstanceId) === true) return undefined;
     return runtimeCompaction === undefined
       ? "unsupported"
       : runtimeCompaction(thread.providerInstanceId, thread.mode);

@@ -6897,6 +6897,63 @@ describe("FolderlessThreadService", () => {
     ).rejects.toMatchObject(refused);
   });
 
+  it("saves Chat's other settings around a default and a fallback that Octant Harness keeps back", async () => {
+    const endpoint = "84000000-0000-4000-8000-0000000000f1";
+    const otherEndpoint = "84000000-0000-4000-8000-0000000000f2";
+    const probe = vi.fn(() => Effect.succeed(probeFixture()));
+    const stored = {
+      defaultProviderInstanceId: endpoint,
+      defaultModelId: "model-a",
+      providerFallback: { providerInstanceId: otherEndpoint, modelId: "model-a" },
+      defaultResearchEnabled: true,
+      defaultResearchRouting: "automatic",
+    } as const;
+    const { service, persistence } = openFixture({
+      octantHarness: { current: false },
+      driver: { probe } as unknown as ProviderDriver,
+      settings: { ...settings(), ...stored } as unknown as FolderlessSettings,
+    });
+    const save = (expectedVersion: number, change: object) =>
+      service.execute({
+        kind: THREAD_COMMAND.text.updateSettings,
+        expectedVersion,
+        defaultPersonalityInstructions: "Be brief.",
+        ...stored,
+        ...change,
+      });
+    const refused = {
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    };
+
+    // The same default, fallback and research come along with a new text.
+    await expect(save(1, {})).resolves.toMatchObject({
+      settings: { ...stored, defaultPersonalityInstructions: "Be brief." },
+    });
+    await expect(save(2, { defaultResearchEnabled: false })).resolves.toMatchObject({
+      settings: { defaultResearchEnabled: false },
+    });
+    expect(probe).not.toHaveBeenCalled();
+
+    // Anything newly put on an endpoint still waits for the switch.
+    await expect(save(3, {})).rejects.toMatchObject(refused);
+    const rest = { defaultResearchEnabled: false };
+    await expect(save(3, { ...rest, defaultModelId: "model-b" })).rejects.toMatchObject(refused);
+    await expect(
+      save(3, { ...rest, defaultProviderInstanceId: otherEndpoint }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      save(3, {
+        ...rest,
+        providerFallback: { providerInstanceId: otherEndpoint, modelId: "model-b" },
+      }),
+    ).rejects.toMatchObject(refused);
+    expect(persistence.readFolderlessSettings()?.settings).toMatchObject({
+      defaultModelId: "model-a",
+      providerFallback: stored.providerFallback,
+      version: 3,
+    });
+  });
+
   it("accepts a provider change whose degraded probe already lists the selected model, without re-probing", async () => {
     let probeCalls = 0;
     const driver = {

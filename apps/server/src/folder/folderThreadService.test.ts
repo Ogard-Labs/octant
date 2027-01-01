@@ -5421,6 +5421,22 @@ describe("forking a folder thread from one of its turns", () => {
     expect(fixture.projection.read(forkId)).toBeUndefined();
   });
 
+  it("refuses a fork on an endpoint while Octant Harness is off, creating nothing", async () => {
+    const fixture = forkFixture();
+    fixture.persistence.readShellSettings.mockReturnValue({
+      settings: {
+        folderThreadsEnabled: true,
+        octantHarness: defaultOctantHarnessSettings(false),
+      },
+    });
+
+    await expect(fixture.service.execute(ids.window, forkThrough(first))).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    expect(fixture.projection.read(forkId)).toBeUndefined();
+  });
+
   it("refuses a fork through a turn that is no longer in the thread, creating nothing", async () => {
     const fixture = forkFixture();
 

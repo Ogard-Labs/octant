@@ -28,6 +28,7 @@ import {
   ServerBrowserAuthorityResolver,
   deriveToolHostId,
 } from "../browser/browserAuthorityResolver";
+import type { OctantHarnessSettings } from "@octant/contracts";
 import { connectorAppCallThread } from "../extensions/connectorAppToolCalls";
 import { conversationInputSource } from "../wiring/conversationInputs";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
@@ -215,6 +216,21 @@ async function fixture(directory?: string) {
     dataDirectory,
     close,
   };
+}
+
+/** Sets Octant Harness as Settings would, on a store this fixture made. */
+function setHarness(
+  persistence: Awaited<ReturnType<typeof fixture>>["persistence"],
+  enabled: boolean,
+  limits: Partial<OctantHarnessSettings> = {},
+) {
+  vi.spyOn(persistence, "readShellSettings").mockReturnValue({
+    settings: {
+      ...defaultShellSettings(),
+      octantHarness: { ...defaultOctantHarnessSettings(enabled), ...limits },
+    },
+    aggregateVersion: decodeAggregateVersion(1),
+  });
 }
 
 async function hostFixture(worktreePreviewEnabled = false) {
@@ -1214,19 +1230,10 @@ describe("Tools off Chat", () => {
 
   it("starts and sends nothing while Octant Harness is off, and keeps the conversation readable", async () => {
     const { persistence, service, fetch, spendCeiling } = await fixture();
-    const readShellSettings = vi.spyOn(persistence, "readShellSettings");
-    const harness = (enabled: boolean) =>
-      readShellSettings.mockReturnValue({
-        settings: {
-          ...defaultShellSettings(),
-          octantHarness: defaultOctantHarnessSettings(enabled),
-        },
-        aggregateVersion: 1 as never,
-      });
-    harness(true);
+    setHarness(persistence, true);
     const thread = service.create(creation);
 
-    harness(false);
+    setHarness(persistence, false);
     expect(() => service.create(creation)).toThrow(OCTANT_HARNESS_OFF_MESSAGE);
     await expect(service.send(message(thread), signal)).rejects.toMatchObject({
       failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
@@ -1234,6 +1241,47 @@ describe("Tools off Chat", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
     expect(persistence.readFolderlessThreadView(thread.id)?.thread.id).toBe(thread.id);
+  });
+
+  it("keeps an answer that was on its way when Octant Harness is turned off, and sends nothing new", async () => {
+    const { persistence, service, ordinary, fetch } = await fixture();
+    setHarness(persistence, true);
+    const thread = service.create(creation);
+    const input = message(thread);
+    const pending = Promise.withResolvers<Response>();
+    fetch.mockReturnValueOnce(pending.promise);
+    const sending = service.send(input, signal);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+
+    setHarness(persistence, false);
+    pending.resolve(reply());
+    const turn = await sending;
+    expect(turn.attempts[0]?.outcome).toBe("completed");
+    const view = ordinary.read(thread.id);
+    expect(view.contents.map((item) => item.body).toSorted()).toEqual(["Hello", "Text reply"]);
+
+    // The same message sent again finds its answer; a new one waits for the switch.
+    expect(await service.send(input, signal)).toEqual(turn);
+    await expect(service.send(message(view.thread, "Next"), signal)).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("gives up a silent model after the time the person set for Octant Harness", async () => {
+    const { persistence, service, fetch } = await fixture();
+    setHarness(persistence, true, { modelSilenceSeconds: 300 });
+    const thread = service.create(creation);
+    fetch.mockReturnValueOnce(new Promise<Response>(() => undefined));
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    let settled = false;
+    const sending = service.send(message(thread), signal).finally(() => (settled = true));
+
+    await vi.advanceTimersByTimeAsync(299_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await sending).attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [] });
   });
 
   it("refuses incompatible accounts and unverified catalogues before context or spend", async () => {
