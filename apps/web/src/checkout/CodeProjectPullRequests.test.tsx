@@ -1966,7 +1966,10 @@ describe("CodeProjectPullRequests", () => {
         expect(screen.queryByText("List active pull requests")).toBeNull();
       });
 
-      it("says only that it ended, and counts it no more", async () => {
+      it.each([
+        ["merged", "Merged"],
+        ["closed", "Closed"],
+      ] as const)("says only that it was %s, and counts it no more", async (state, said) => {
         const user = userEvent.setup();
         const waiting = {
           ...view().rows[0],
@@ -1992,9 +1995,9 @@ describe("CodeProjectPullRequests", () => {
         expect(described()).toContain("Waiting for checks");
 
         listed = view({ ...aMomentAgo(), rows: [mine] });
-        act(() => read(ownReading("merged")));
-        expect(await screen.findByText("Reading #12, merged")).toBeVisible();
-        expect(described()).toContain("Merged. feature/manual-refresh → development.");
+        act(() => read(ownReading(state)));
+        expect(await screen.findByText(`Reading #12, ${state}`)).toBeVisible();
+        expect(described()).toContain(`${said}. feature/manual-refresh → development.`);
         expect(described()).not.toMatch(/Checks|Review|Conflicts|Waiting/);
         expect(screen.getByText("1 pull request")).toBeVisible();
         // It stays where it was, so nothing moves under the person reading it.

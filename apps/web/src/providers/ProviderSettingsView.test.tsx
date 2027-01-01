@@ -4213,6 +4213,7 @@ describe("ProviderSettingsView", () => {
           providerOrder: [other.id, id],
           agentEligibleModels: [
             { providerInstanceId: id, modelId: "gone" as never },
+            { providerInstanceId: id, modelId: "anthropic/gone" as never },
             removed("98", "lost"),
             removed("99", "older"),
             removed("99", "lost"),
@@ -4258,9 +4259,20 @@ describe("ProviderSettingsView", () => {
     await user.click(
       screen.getByRole("switch", { name: "Lost from a removed provider, no longer offered" }),
     );
-    expect(props.onAgentEligibleModelsChange).toHaveBeenCalledWith([
+    expect(props.onAgentEligibleModelsChange).toHaveBeenLastCalledWith([
       { providerInstanceId: id, modelId: "gone" },
+      { providerInstanceId: id, modelId: "anthropic/gone" },
       removed("99", "older"),
+    ]);
+    // So has one that a provider still here lists no more, under either of its ids.
+    await user.click(
+      screen.getByRole("switch", { name: "Gone from Existing CLI, no longer offered" }),
+    );
+    expect(props.onAgentEligibleModelsChange).toHaveBeenLastCalledWith([
+      removed("98", "lost"),
+      removed("99", "older"),
+      removed("99", "lost"),
+      removed("97", "anthropic/lost"),
     ]);
   });
 

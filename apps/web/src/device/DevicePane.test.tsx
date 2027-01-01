@@ -350,7 +350,10 @@ describe("DevicePane", () => {
       ["Open flat", 180],
     ] as const) {
       await user.click(screen.getByRole("button", { name: "More" }));
-      await user.click(await screen.findByRole("menuitem", { name }));
+      const way = await screen.findByRole("menuitem", { name });
+      // Half open has a glyph of its own, since the split means a pane beside another.
+      expect(way.querySelector(".octant-icon-fold-half") !== null).toBe(degrees === 130);
+      await user.click(way);
       expect(onAction).toHaveBeenLastCalledWith({ kind: "fold", degrees });
     }
     unmount();
