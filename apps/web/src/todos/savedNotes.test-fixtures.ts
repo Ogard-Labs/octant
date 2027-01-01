@@ -88,8 +88,9 @@ export function fakeNoteHost(first: ReadonlyArray<FixtureNote> = []) {
     }
     return view();
   };
-  const change = vi.fn(async (command: SavedNoteCommand) => apply(command));
-  const client: SavedNoteClient = { read: vi.fn(async () => view()), change };
+  // Nothing that comes from a host is the same object twice.
+  const change = vi.fn(async (command: SavedNoteCommand) => structuredClone(apply(command)));
+  const client: SavedNoteClient = { read: vi.fn(async () => structuredClone(view())), change };
   return { client, change, apply, view };
 }
 

@@ -94,6 +94,61 @@ describe("a list on another computer", () => {
     unmount();
   });
 
+  it("shows a to-do ticked off once that is answered, though a list without it came first", async () => {
+    const todoId = "00000000-0000-4000-8000-000000000401";
+    const at = (version: number, state: "open" | "done") =>
+      decodeTodoListView({
+        ...view,
+        todos: [
+          {
+            id: todoId,
+            title: "Call",
+            notes: "",
+            projects: [],
+            tags: [],
+            state,
+            threads: [],
+            rank: 1,
+            version,
+            createdAt: "2026-11-14T10:00:00.000Z",
+            updatedAt: "2026-11-14T10:00:00.000Z",
+          },
+        ],
+      });
+    const answer = Promise.withResolvers<ReturnType<typeof at>>();
+    const client = { read: vi.fn(async () => at(1, "open")), change: vi.fn(() => answer.promise) };
+    const { result, rerender } = renderHook((revision: number) => useTodoList(client, revision), {
+      initialProps: 0,
+    });
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    const sent = result.current.change(
+      decodeTodoCommand({ kind: "set-todo-state", todoId, state: "done" }),
+    );
+    rerender(1);
+    await act(async () => undefined);
+    client.read.mockImplementation(() => new Promise(() => undefined));
+    await act(async () => {
+      answer.resolve(at(2, "done"));
+      await sent;
+    });
+    expect(result.current.read).toEqual({ status: "ready", view: at(2, "done") });
+  });
+
+  it("is in order again once a change is answered, though that brings nothing new", async () => {
+    const client = { read: vi.fn(async () => view), change: vi.fn(async () => view) };
+    const { result, rerender } = renderHook((revision: number) => useTodoList(client, revision), {
+      initialProps: 0,
+    });
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    client.read.mockRejectedValue(new Error("offline"));
+    rerender(1);
+    await waitFor(() => expect(result.current.read.status).toBe("failed"));
+    const todoId = "11111111-1111-4111-8111-111111111111";
+    const gone = decodeTodoCommand({ kind: "delete-todo", todoId });
+    await act(async () => void (await result.current.change(gone)));
+    expect(result.current.read).toEqual({ status: "ready", view });
+  });
+
   it("stays as it is when the list that is read says the same", async () => {
     const read = vi.fn(async () => structuredClone(view));
     const client = { read, change: vi.fn(async () => view) };

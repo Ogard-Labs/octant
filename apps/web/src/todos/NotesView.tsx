@@ -245,13 +245,16 @@ export function NotesView(
   /** The last thing focused in the list or the open one. */
   const focused = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
+    if (focused.current?.isConnected !== false) return;
+    // It is looked for once: whoever has gone on since is not called back.
+    focused.current = null;
+    if (document.activeElement !== document.body) return;
     // Deleted elsewhere, and the focus went with it. The page that takes its
     // place has it as a whole: a key meant for the lost one writes in no other.
     if (openId !== undefined) setFocus({ on: "page", id: openId });
     else if (recent !== undefined) setFocus({ on: "row", id: recent.id });
     else setFocus({ on: "make", id: "" });
-  }, [openId, recent, rows]);
+  }, [openId, recent, shown]);
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
 

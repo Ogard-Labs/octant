@@ -549,6 +549,19 @@ describe("writing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "New note" })).toHaveFocus());
   });
 
+  it("goes on to the page when the row with the focus no longer matches the search", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1, { tags: ["trip"] })]);
+    const page = render(<Page host={host} />);
+    await row(/^Note 1/);
+    await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "trip");
+    act(() => rows()[0]?.focus());
+    host.apply({ kind: "set-saved-note-tags", noteId: noteId(1), tags: [] });
+    page.rerender(<Page host={host} revision={1} />);
+    expect(await screen.findByText("No note matches.")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("article", { name: "Note 1" })).toHaveFocus());
+  });
+
   it("leaves the focus alone when it is somewhere else", async () => {
     const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
     const page = render(<Page host={host} />);
@@ -561,6 +574,30 @@ describe("writing", () => {
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(search).toHaveFocus();
   });
+
+  it.each(["the last one was deleted", "the search hid the row it was on"])(
+    "leaves the focus where the person took it after %s, each time the list is read",
+    async (what) => {
+      const user = userEvent.setup();
+      const host = fakeNoteHost([fixtureNote(1)]);
+      const page = render(<Page host={host} />);
+      const only = await row(/^Note 1/);
+      act(() => only.focus());
+      if (what === "the last one was deleted") {
+        await user.keyboard("{Delete}");
+        await user.click(await screen.findByRole("button", { name: "Delete note" }));
+        expect(await screen.findByText("No notes yet")).toBeVisible();
+      } else {
+        await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "none");
+        expect(screen.getByText("No note matches.")).toBeVisible();
+      }
+      // A click beside everything.
+      await user.click(document.body);
+      page.rerender(<Page host={host} revision={1} />);
+      await act(async () => undefined);
+      expect(document.body).toHaveFocus();
+    },
+  );
 
   it("asks a prompt for its text", async () => {
     const user = userEvent.setup();
@@ -727,6 +764,28 @@ it.each(["at once", "with another note opened in between"])(
     );
   },
 );
+
+it("keeps the first of two tags when a list without it came before its answer", async () => {
+  const user = userEvent.setup();
+  const host = fakeNoteHost([fixtureNote(1), fixtureNote(2, { tags: ["alpha", "beta"] })]);
+  const page = render(<Page host={host} />);
+  await row(/^Note 1/);
+  const answer = slow(host);
+  await user.click(screen.getByRole("button", { name: "Add tag" }));
+  await user.click(await screen.findByRole("option", { name: "alpha" }));
+  page.rerender(<Page host={host} revision={1} />);
+  await act(async () => undefined);
+  // What is read after it takes its time.
+  vi.mocked(host.client.read).mockImplementation(() => new Promise(() => undefined));
+  await answer();
+  await user.click(await screen.findByRole("option", { name: "beta" }));
+  await waitFor(() =>
+    expect(host.view().notes.find((note) => String(note.id) === noteId(1))?.tags).toEqual([
+      "alpha",
+      "beta",
+    ]),
+  );
+});
 
 describe("using one", () => {
   it("puts a prompt's text in a new thread, in its one Project", async () => {

@@ -1,6 +1,7 @@
 import { samePollingData } from "../polling/samePollingData";
 import { TodoClientFailure, type TodoChangeCursor } from "@octant/client-runtime/todo-client";
-import type { TodoRefused } from "@octant/contracts/todos";
+import type { SavedNoteListView } from "@octant/contracts/saved-notes";
+import type { TodoListView, TodoRefused } from "@octant/contracts/todos";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { waitForReconnect } from "../lib/waitForReconnect";
@@ -80,12 +81,39 @@ function isRefusal(result: { readonly kind: string }): result is TodoRefused {
   return result.kind === "todo-refused";
 }
 
+type HostList = TodoListView | SavedNoteListView;
+
+/** The version of each one in the list. Every change to one counts it up. */
+function versionsIn(list: HostList | undefined): ReadonlyMap<string, number> {
+  if (list === undefined) return new Map();
+  const rows = list.kind === "todo-list" ? list.todos : list.notes;
+  return new Map(rows.map((row): [string, number] => [row.id, row.version]));
+}
+
+/**
+ * Whether the host made `list` before its `answer` to a change. It makes one list after the
+ * other, so anything in the answer that the list has not heard of tells. What was known
+ * `before` the change tells one that is new from one that is deleted.
+ */
+function isOlder(
+  list: HostList | undefined,
+  answer: HostList,
+  before: HostList | undefined,
+): boolean {
+  const [there, then, known] = [versionsIn(list), versionsIn(answer), versionsIn(before)];
+  for (const [id, version] of then) {
+    const heard = there.get(id);
+    if (heard === undefined ? !known.has(id) : heard < version) return true;
+  }
+  return [...known.keys()].some((id) => there.has(id) && !then.has(id));
+}
+
 /**
  * One of the person's own lists on the host that keeps them: read while it is
  * in use, followed through that host's changes, and changed only there. The
  * to-dos and the notes are two of these on one host.
  */
-export function useHostList<View extends { readonly kind: string }, Command>(
+export function useHostList<View extends HostList, Command>(
   client: HostListClient<View, Command> | undefined,
   words: HostListWords,
   /** The host's change count; a new value reads the list again. */
@@ -125,12 +153,11 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   // A read that started before a change answered must not put the older list
   // back: each change's answer is the list as the host left it.
   const changes = useRef(0);
-  // Answers may come in another order than they were asked for, and no list says how new it
-  // is. So one asked for earlier never takes the place of one asked for later.
-  const asked = useRef(0);
+  // Two reads may be answered in another order than they were asked for. Each has a turn, and
+  // the earlier never takes the place of the later. An answer that is shown takes the next.
+  const turns = useRef(0);
   const shown = useRef<{ readonly turn: number; readonly view?: View }>({ turn: 0 });
   const [remoteRevision, setRemoteRevision] = useState(0);
-  /** Where two were under way at once, either may lack what the other has. */
   const readAgain = useCallback(() => setRemoteRevision((current) => current + 1), []);
 
   const forgetList = useCallback((message: string) => {
@@ -155,7 +182,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
       if (client === undefined || unreachable !== undefined) return undefined;
       const before = changes.current;
       const readFrom = generation.current;
-      const turn = (asked.current += 1);
+      const turn = (turns.current += 1);
       try {
         const view = await client.read(signal);
         if (signal.aborted || generation.current !== readFrom) return undefined;
@@ -176,6 +203,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
         if (signal.aborted || generation.current !== readFrom) return undefined;
         const message = messageOf(error, words.unread);
         if (forgetIfLost(error, message)) return undefined;
+        if (shown.current.turn > turn) return shown.current.view;
         setRead((current) =>
           current.status === "loading"
             ? { status: "failed", message }
@@ -228,7 +256,6 @@ export function useHostList<View extends { readonly kind: string }, Command>(
       if (generation.current !== sentTo) {
         return { status: "failed", message: "The list or its pairing changed. Try again." };
       }
-      const turn = (asked.current += 1);
       const before = shown.current;
       try {
         const result = await client.change(command);
@@ -246,9 +273,12 @@ export function useHostList<View extends { readonly kind: string }, Command>(
           return { status: "refused", refusal: result };
         }
         changes.current += 1;
-        if (shown.current !== before) readAgain();
-        if (shown.current.turn < turn) {
-          shown.current = { turn, view: result };
+        const now = shown.current;
+        // A list that came meanwhile may be from before the change, or know more than its answer.
+        if (now === before || isOlder(now.view, result, before.view)) {
+          // One that is new in the answer may be deleted since.
+          if (now !== before) readAgain();
+          shown.current = { turn: (turns.current += 1), view: result };
           setRead({ status: "ready", view: result });
         }
         return { status: "saved", view: result };

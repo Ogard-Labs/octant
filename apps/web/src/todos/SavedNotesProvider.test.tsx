@@ -1,9 +1,9 @@
 import { TodoClientFailure } from "@octant/client-runtime/todo-client";
-import { decodeSavedNoteCommand } from "@octant/contracts/saved-notes";
+import { decodeSavedNoteCommand, type SavedNoteCommand } from "@octant/contracts/saved-notes";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useSavedNotes, type SavedNotes } from "./savedNotes";
-import { fakeNoteHost, fixtureNote, noteId } from "./savedNotes.test-fixtures";
+import { fakeNoteHost, fixtureNote, noteId, type FixtureNote } from "./savedNotes.test-fixtures";
 import { notesNeedNewerHost, SavedNotesProvider } from "./SavedNotesProvider";
 
 let notes: SavedNotes | undefined;
@@ -105,27 +105,28 @@ describe("the window's one reader of notes and prompts", () => {
   });
 
   describe("with more than one request under way", () => {
-    async function open(active = true) {
-      const host = fakeNoteHost();
+    async function open(active = true, saved = [] as ReadonlyArray<FixtureNote>) {
+      const host = fakeNoteHost(saved);
       const window = render(<Window active={active} host={host} />);
       await act(async () => undefined);
       vi.mocked(host.client.read).mockClear();
-      /** The host takes a new one at once, or late, and answers when the returned is called. */
-      const add = (n: number, late = false) => {
+      /** The host takes a change at once, or late, and answers when the returned is called. */
+      const send = (command: SavedNoteCommand, late = false) => {
         const answer = Promise.withResolvers<void>();
         host.change.mockImplementationOnce(async (command) => {
           const list = late ? undefined : host.apply(command);
           await answer.promise;
           return list ?? host.apply(command);
         });
-        const sent = notes?.change(adding(n));
+        const sent = notes?.change(command);
         return () =>
           act(async () => {
             answer.resolve();
             await sent;
           });
       };
-      /** The next list that is read comes, as it was then, when the returned is called. */
+      const add = (n: number, late = false) => send(adding(n), late);
+      /** The next list that is read comes, as it was then, or fails, when the returned is called. */
       const slowRead = () => {
         const read = Promise.withResolvers<void>();
         vi.mocked(host.client.read).mockImplementationOnce(async () => {
@@ -133,20 +134,28 @@ describe("the window's one reader of notes and prompts", () => {
           await read.promise;
           return list;
         });
-        return () => act(async () => read.resolve());
+        return (failed?: Error) =>
+          act(async () => (failed === undefined ? read.resolve() : read.reject(failed)));
       };
-      return { host, window, add, slowRead };
+      return { host, window, send, add, slowRead };
     }
+    /** To one that is gone: the host refuses it, and the list is read at once. */
+    const late = decodeSavedNoteCommand({
+      kind: "edit-saved-note",
+      noteId: noteId(9),
+      expectedVersion: 1,
+      title: "Gone",
+      text: "mine",
+    });
 
-    it("keeps the later list when the earlier answer comes last, and reads again", async () => {
-      const { host, add, slowRead } = await open();
+    it("keeps the later list when the earlier answer comes last", async () => {
+      const { host, add } = await open();
       const [first, second] = [add(1), add(2)];
-      slowRead();
       await second();
-      expect(host.client.read).not.toHaveBeenCalled();
       await first();
       expect(screen.getByText("2 read")).toBeVisible();
-      expect(host.client.read).toHaveBeenCalledTimes(1);
+      // It has all there is, so it is not read once more.
+      expect(host.client.read).not.toHaveBeenCalled();
     });
 
     it("shows each answer as it comes in turn, before it has read again", async () => {
@@ -164,26 +173,38 @@ describe("the window's one reader of notes and prompts", () => {
       async (meanwhile) => {
         const opened = meanwhile === "opened";
         const { host, window, add } = await open(!opened);
-        const [first, second] = [add(1), add(2)];
+        const [first, second] = [add(1, true), add(2, true)];
         window.rerender(<Window active={opened} host={host} />);
-        await second();
-        vi.mocked(host.client.read).mockClear();
         await first();
+        vi.mocked(host.client.read).mockClear();
+        await second();
         expect(screen.getByText("2 read")).toBeVisible();
         expect(host.client.read).toHaveBeenCalledTimes(opened ? 1 : 0);
       },
     );
 
-    it("keeps what was read since a change was sent when its answer comes", async () => {
-      const { host, window, add, slowRead } = await open();
-      const answer = add(1);
-      // Another device adds one after that, and the list is read for it.
-      host.apply(adding(2));
-      window.rerender(<Window active host={host} revision={1} />);
-      expect(await screen.findByText("2 read")).toBeVisible();
-      slowRead();
-      await answer();
-      expect(screen.getByText("2 read")).toBeVisible();
+    describe.each([
+      ["one added", { ...adding(3) }],
+      ["a tag", { kind: "set-saved-note-tags", noteId: noteId(1), tags: ["trip"] }],
+      ["one deleted", { kind: "delete-saved-note", noteId: noteId(1) }],
+    ])("the answer to %s", (_, change) => {
+      // Another device adds, changes and deletes one meanwhile, and the list is read for it.
+      it.each(["after", "before"])(
+        "leaves the page with the later list, when the one that was read is from %s it",
+        async (read) => {
+          const saved = [fixtureNote(1), fixtureNote(4), fixtureNote(5)];
+          const { host, window, send, slowRead } = await open(true, saved);
+          const answer = send(decodeSavedNoteCommand(change), read === "before");
+          host.apply(adding(2));
+          host.apply({ kind: "set-saved-note-tags", noteId: noteId(4), tags: ["home"] });
+          host.apply({ kind: "delete-saved-note", noteId: noteId(5) });
+          window.rerender(<Window active host={host} revision={1} />);
+          await waitFor(() => expect(notes?.read).toMatchObject({ view: host.view() }));
+          slowRead();
+          await answer();
+          expect(notes?.read).toEqual({ status: "ready", view: host.view() });
+        },
+      );
     });
 
     it("reads again when a change is answered while the list is being read", async () => {
@@ -198,20 +219,29 @@ describe("the window's one reader of notes and prompts", () => {
       expect(screen.getByText("2 read")).toBeVisible();
     });
 
-    it("keeps the later list when the one a refusal asked for comes last", async () => {
-      const { host, window, slowRead } = await open();
+    it.each([{ how: "comes" }, { how: "fails", failed: new Error("Timed out.") }])(
+      "keeps the later list when the one a refusal asked for $how last",
+      async ({ failed }) => {
+        const { host, window, slowRead } = await open();
+        const read = slowRead();
+        const outcome = await act(async () => notes?.change(late));
+        host.apply(adding(1));
+        window.rerender(<Window active host={host} revision={1} />);
+        expect(await screen.findByText("1 read")).toBeVisible();
+        await read(failed);
+        expect(screen.getByText("1 read")).toBeVisible();
+        const now = outcome?.status === "refused" ? await outcome.now : undefined;
+        expect(now?.notes).toHaveLength(1);
+      },
+    );
+
+    it("keeps the answer to a change when a read from before it fails last", async () => {
+      const { host, window, add, slowRead } = await open();
       const read = slowRead();
-      const gone = { kind: "edit-saved-note", noteId: noteId(9), expectedVersion: 1 };
-      const outcome = await act(async () =>
-        notes?.change(decodeSavedNoteCommand({ ...gone, title: "Gone", text: "mine" })),
-      );
-      host.apply(adding(1));
       window.rerender(<Window active host={host} revision={1} />);
-      expect(await screen.findByText("1 read")).toBeVisible();
-      await read();
+      await add(1)();
+      await read(new Error("Timed out."));
       expect(screen.getByText("1 read")).toBeVisible();
-      const now = outcome?.status === "refused" ? await outcome.now : undefined;
-      expect(now?.notes).toHaveLength(1);
     });
 
     it.each(["before", "after"])(
