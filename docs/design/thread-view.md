@@ -365,6 +365,32 @@ formats a concise spoken update directly from the existing reply—skipping code
 blocks, diffs, raw links, tool noise, and secrets—without invoking a model or
 storing synthetic text, and keeps Read full reply one click away.
 
+Live streaming dictation upgrades composer recording when the active route
+supports streaming (`Apple Speech` helper protocol v2 `transcribe-stream` on
+macOS 26+ or an authorized cloud live transcription model such as
+`voxtral-mini-transcribe-realtime-3-0`, `gpt-live-transcribe`, `scribe_v3_live`,
+or `gemini-transcribe-live-1`). Provisional hypotheses render separately from the
+editable draft, finalized spans merge once by monotonic revision into the
+matching draft scope without duplicating words or touching other drafts, and
+interruptions offer explicit recovery of already-confirmed text without sending.
+Ordinary Send remains disabled until dictation stops.
+
+Hands-free agent calls start only on an explicit **Call agent…** action from a
+supported thread header (never enabling an idle microphone) and disclose audio
+destination, transcript recipient, agent identity, submission behavior, and any
+billing before first use. A collapsible foreground call panel in `.toast-stack`
+keeps Mute and End reachable when collapsed, never covers decision cards above
+the composer, leaves unsent composer drafts untouched, and stays pinned to its
+original thread and agent when navigating away (with a Return action). One
+foreground call owner silences read-aloud immediately on start or barge-in
+without cancelling background agent work, submits each accepted final utterance
+once through the thread's normal send/queue path, forces review if a live voice
+model reformulates instructions or changes scope, pauses capture on pending
+approvals/questions/sensitive entry/Done, ignores spoken approval phrases for
+pending cards, and closes microphone tracks, playback, and optional host-brokered
+live sessions (`POST /api/speech/live-sessions` for GPT-Live or Gemini Live) on
+End, Escape, sleep, or access loss.
+
 ## Transcript
 
 Threads with a folder or checkout show Project hook results near the end of

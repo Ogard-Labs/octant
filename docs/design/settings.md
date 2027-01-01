@@ -767,7 +767,11 @@ computer's or an endpoint's, or this computer's while that endpoint cannot be
 used, with **Choose a voice…** or **Change…**; plus **This computer's voice**
 when system speech is active, distinguishing verified on-device voices from
 system network voices with a manual **Sample** button, **Reading speed** from
-0.75× to 2×, and **Read aloud style** for Full reply or Short version), the Microphone dictation records
+0.75× to 2×, **Read aloud style** for Full reply or Short version, and a
+three-path **Guided setup** panel ordering local on-device speech, verified
+connected accounts, and provider setup with explicit destination/billing
+disclosure and consent before activating metered routes, while keeping the
+active coding agent unchanged), the Microphone dictation records
 from on this computer, a Test microphone row that plays a short clip back on
 this computer, the image providers, custom image sources (each says what it
 runs), with **Add image source**, **Add image provider** and **Add video

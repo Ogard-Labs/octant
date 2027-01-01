@@ -2249,6 +2249,29 @@ added.
   service, which the store answers name. The microphone never uses either: it
   records in the foreground only (P8).
 
+#### Foreground voice calls on paired phones and tablets
+
+- Paired phones and tablets offer bounded turn-by-turn voice calls
+  (`apps/mobile/src/voice/mobileVoiceCall.ts`, `useMobileVoiceCall.ts`,
+  `MobileVoiceCallBar.tsx`) only on active permitted threads when the device is
+  paired by the host's person at Full access and the host reports both paired
+  transcription and paired synthesis `ready` (excluding Mac-local STT, limited
+  devices, and unverified ElevenLabs paired routes). Ordinary editable dictation
+  and independent background read-aloud continue unaffected when calls are
+  unavailable.
+- Calls reuse the host's existing paired transcription and synthesis routes and
+  rolling budgets (at most 30 clips/hour, 60 seconds and 1 MB per clip, one at
+  a time; 120,000 characters/hour under Strict in 4,096-character pieces), warn
+  before exhaustion, never disguise streaming as many clips, submit each
+  accepted turn once via the paired message queue (`typedByPerson: false`)
+  without touching the keyboard draft, and block spoken approval phrases while
+  decision cards wait.
+- Leaving the thread, backgrounding, locking, phone calls, audio/Bluetooth
+  route changes, host changes, expired proofs, or revoked access end capture
+  immediately, discard temporary audio, and require a fresh explicit user action
+  to start again while leaving independent read-aloud lock-screen controls
+  undisturbed when no call is active.
+
 #### How the phone records
 
 - The microphone is drawn only while the host answers `ready`, the composer
