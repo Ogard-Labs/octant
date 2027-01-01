@@ -703,6 +703,8 @@ the Work navigation read uses only active Work Project and thread projections pl
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
 recover them, and so does the phone's thread list. Reading one thread does not. A window's bootstrap can be older
 than its access to the Project, so the window asks for one more when a thread opens on a checkout that still waits.
+A thread opened right after a start asks for its files, their changes and its history before that answer, so the
+host looks at the checkout then, once for all of them, rather than refuse the first read.
 Between two reads of one checkout the window keeps the later observation. Available and unavailable checkouts are
 not re-probed, and the sidebar timer never walks the checkout tree.
 Hidden windows pause refreshes so background ticks do not contend with the next interaction.

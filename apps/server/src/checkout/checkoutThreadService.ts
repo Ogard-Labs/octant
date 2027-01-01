@@ -2393,6 +2393,27 @@ export class CheckoutThreadService {
     await this.#observeOwnCheckout(scopeId, bound);
   }
 
+  readonly #firstLooks = new Map<string, Promise<CodeCheckoutIdentity | undefined>>();
+
+  /**
+   * Looks at a checkout nothing has looked at since a restart. A thread opened
+   * before the window's own first read has come round asks for its files, their
+   * changes and its history at once, so those share one look.
+   */
+  #firstLook(
+    scopeId: WindowId,
+    thread: ThreadWithCheckout,
+  ): Promise<CodeCheckoutIdentity | undefined> {
+    const key = String(thread.checkoutId);
+    const underWay = this.#firstLooks.get(key);
+    if (underWay !== undefined) return underWay;
+    const look = this.checkoutsForListedThreads(scopeId, [thread])
+      .then((checkouts) => checkouts.find(({ id }) => String(id) === key))
+      .finally(() => this.#firstLooks.delete(key));
+    this.#firstLooks.set(key, look);
+    return look;
+  }
+
   /** Code settings alone, for a reader that needs no thread list. */
   settings(): CheckoutSettings {
     return answeredSettings(
@@ -8183,7 +8204,11 @@ export class CheckoutThreadService {
     if (effectiveThread.checkoutId !== checkoutId) {
       throw this.#failure("invalid", "File checkout is invalid.");
     }
-    const checkout = this.#persistence.readCodeCheckout(checkoutId);
+    const recorded = this.#persistence.readCodeCheckout(checkoutId);
+    const checkout =
+      recorded?.availability === "waiting"
+        ? await this.#firstLook(authenticatedWindowId, effectiveThread)
+        : recorded;
     if (
       checkout === undefined ||
       checkout.repositoryId !== thread.repositoryId ||

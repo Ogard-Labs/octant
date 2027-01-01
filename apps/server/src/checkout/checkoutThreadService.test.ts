@@ -10227,6 +10227,26 @@ describe("CheckoutThreadService.listFiles", () => {
     });
   });
 
+  it("looks at a checkout nothing has looked at since a restart, once for reads that come together", async () => {
+    const fixture = serviceFixture({
+      checkout: decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" }),
+    });
+    (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+    const read = () =>
+      fixture.service.listFiles(ids.window, { threadId: ids.thread, checkoutId: checkout.id });
+
+    expect(await Promise.all([read(), read()])).toMatchObject([
+      { status: "listed" },
+      { status: "listed" },
+    ]);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+
+    // A folder that cannot be looked at is refused, and looked at again next time.
+    fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
+    await expect(read()).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(await read()).toMatchObject({ status: "listed" });
+  });
+
   it("lists an extra folder from its own root when the authority places the request there", async () => {
     const fixture = serviceFixture();
     const list = vi.fn(async (_request: unknown) => ({
