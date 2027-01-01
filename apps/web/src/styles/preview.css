@@ -388,15 +388,33 @@
 /* Cells read in the interface face with tabular figures, as a spreadsheet's
    do; the mono face made every column wider than what it holds. */
 .preview-workbook .preview-table {
-  /* What hides the cells that scroll under one that stays. Its tint lies on it. */
+  /* What hides the cells that scroll under one that stays. */
   --grid-base: var(--octant-pane-cover, var(--octant-workspace-base, var(--oct-bg)));
   font-family: inherit;
   font-size: var(--oct-text-detail);
 }
 
 .preview-workbook .preview-table td {
+  --grid-tint: transparent;
   min-width: 8ch;
   border-right: 1px solid var(--oct-border-soft);
+}
+
+/* A cell is a tint on the sheet, and one that stays has the sheet under it too. */
+.preview-workbook .preview-table.datatable tbody tr td {
+  background: var(--grid-tint);
+}
+
+.preview-workbook .preview-table tbody tr:nth-child(even) td {
+  --grid-tint: color-mix(in oklab, var(--oct-fg) 3%, transparent);
+}
+
+.preview-workbook .preview-table tbody tr:hover td {
+  --grid-tint: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+}
+
+.preview-workbook .preview-table tbody tr td[aria-selected="true"] {
+  --grid-tint: color-mix(in oklab, var(--oct-accent) 12%, transparent);
 }
 
 /* Keep the value visible at the leading edge of an oversized merge. */
@@ -423,17 +441,8 @@
   z-index: 2;
 }
 
-.preview-workbook .preview-table tbody td:is([data-frozen-row], [data-frozen-column]) {
-  background: var(--grid-base);
-}
-
-.preview-workbook
-  .preview-table
-  tbody
-  tr:nth-child(even)
-  td:where([data-frozen-row], [data-frozen-column]) {
-  background:
-    linear-gradient(color-mix(in oklab, var(--oct-fg) 3%, transparent) 0 0), var(--grid-base);
+.preview-workbook .preview-table.datatable tbody td:is([data-frozen-row], [data-frozen-column]) {
+  background: linear-gradient(var(--grid-tint) 0 0), var(--grid-base);
 }
 
 .preview-workbook .preview-table th:is(.rownum, [scope="col"]) {
@@ -456,16 +465,6 @@
 
 .preview-workbook .preview-table [data-frozen-column="edge"] {
   border-right: 1px solid var(--oct-border);
-}
-
-.preview-workbook .preview-table tbody tr:hover td {
-  background:
-    linear-gradient(color-mix(in oklab, var(--oct-fg) 6%, transparent) 0 0), var(--grid-base);
-}
-
-.preview-workbook .preview-table tbody tr td[aria-selected="true"] {
-  background:
-    linear-gradient(color-mix(in oklab, var(--oct-accent) 12%, transparent) 0 0), var(--grid-base);
 }
 
 .preview-workbook .preview-table tbody tr td[aria-selected="true"][tabindex="0"] {
