@@ -209,7 +209,7 @@ export function SystemVoiceSettings(props: SystemVoiceSettingsProps) {
       </SettingRow>
 
       <SettingRow
-        description="Choose full text or a short spoken update that skips code, diffs, raw links and secrets without another agent turn."
+        description="Read replies in full, or hear a short spoken update without code or links."
         label="Read aloud style"
         scope="app"
         settingId="read-aloud-style"

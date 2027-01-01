@@ -10,6 +10,10 @@ import {
   type SavedSystemVoice,
 } from "@octant/domain";
 import {
+  broadcastReadAloudForegroundClaim,
+  createReadAloudWindowId,
+  READ_ALOUD_BROADCAST_CHANNEL,
+  READ_ALOUD_CLAIM_STORAGE_KEY,
   readReadAloudPreferences,
   subscribeReadAloudPreferences,
   writeReadAloudPreferences,
@@ -94,9 +98,6 @@ interface SystemSession {
 
 type ActiveSession = ProviderSession | SystemSession;
 
-const BROADCAST_CHANNEL = "octant-read-aloud";
-const CLAIM_STORAGE_KEY = "octant.voice-read-aloud-claim.v1";
-
 /**
  * Single foreground playback owner for one Octant window, coordinated across
  * windows so two speakers never talk over each other.
@@ -112,7 +113,7 @@ const CLAIM_STORAGE_KEY = "octant.voice-read-aloud-claim.v1";
  *   silences active playback.
  */
 export class ReadAloudController {
-  readonly #windowId = makeWindowId();
+  readonly #windowId: string;
   readonly #listeners = new Set<() => void>();
   readonly #objectUrls = new Set<string>();
   #channel: BroadcastChannel | undefined;
@@ -122,7 +123,8 @@ export class ReadAloudController {
   #session: ActiveSession | undefined;
   #snapshot: ReadAloudSnapshot;
 
-  constructor() {
+  constructor(windowId: string = createReadAloudWindowId()) {
+    this.#windowId = windowId;
     const prefs = readReadAloudPreferences();
     this.#snapshot = {
       phase: "idle",
@@ -153,7 +155,7 @@ export class ReadAloudController {
 
       if (typeof BroadcastChannel === "function") {
         try {
-          const channel = new BroadcastChannel(BROADCAST_CHANNEL);
+          const channel = new BroadcastChannel(READ_ALOUD_BROADCAST_CHANNEL);
           channel.onmessage = (event: MessageEvent<unknown>) => {
             const data = event.data as {
               readonly type?: string;
@@ -170,7 +172,7 @@ export class ReadAloudController {
       }
 
       this.#onStorageClaim = (event: StorageEvent) => {
-        if (event.key !== CLAIM_STORAGE_KEY || event.newValue === null) return;
+        if (event.key !== READ_ALOUD_CLAIM_STORAGE_KEY || event.newValue === null) return;
         const owner = event.newValue.split(":")[0];
         if (owner !== undefined && owner.length > 0 && owner !== this.#windowId) {
           this.stop();
@@ -210,6 +212,7 @@ export class ReadAloudController {
   /** Silences active playback when dictation, a call, or another foreground source takes over. */
   silenceForTakeover(): void {
     this.stop();
+    this.#claimForegroundAcrossWindows();
   }
 
   /** Returns to the thread or panel that started the active playback, when provided. */
@@ -793,20 +796,7 @@ export class ReadAloudController {
   }
 
   #claimForegroundAcrossWindows(): void {
-    if (this.#channel !== undefined) {
-      try {
-        this.#channel.postMessage({ type: "claim", windowId: this.#windowId });
-      } catch {
-        // Ignore broadcast failures if the channel is closing.
-      }
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(CLAIM_STORAGE_KEY, `${this.#windowId}:${String(Date.now())}`);
-      } catch {
-        // Ignore restricted storage.
-      }
-    }
+    broadcastReadAloudForegroundClaim(this.#windowId, this.#channel);
   }
 
   #setSnapshot(next: ReadAloudSnapshot): void {
@@ -823,11 +813,4 @@ function cancelSystemSpeech(): void {
       // Ignore cancel errors if speech synthesis is unavailable.
     }
   }
-}
-
-function makeWindowId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `win-${String(Date.now())}-${String(Math.random()).slice(2)}`;
 }

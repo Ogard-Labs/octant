@@ -117,7 +117,11 @@ export function readAloudSentences(
 }
 
 function splitParagraphSentences(paragraph: string): ReadonlyArray<string> {
-  const collapsed = paragraph.replace(/\s*\n\s*/g, " ").trim();
+  const collapsed = paragraph
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join(" ");
   if (collapsed.length === 0) return [];
   const result: Array<string> = [];
   let start = 0;

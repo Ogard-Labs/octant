@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
@@ -505,9 +506,83 @@ describe("reading a reply aloud on the computer", () => {
       await user.click(screen.getByText("read"));
       expect(fake.synthesize).not.toHaveBeenCalled();
       expect(systemSpeak).not.toHaveBeenCalled();
-      expect(screen.getByTestId("error").textContent).toMatch(/January 6, 2027/);
+      await waitFor(() =>
+        expect(screen.getByTestId("error").textContent).toMatch(/January 6, 2027/),
+      );
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("stays usable after React StrictMode effect replay and broadcasts dictation takeover across idle windows", async () => {
+    const systemSpeak = vi.fn();
+    const systemCancel = vi.fn();
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    vi.stubGlobal("speechSynthesis", {
+      getVoices: () => [
+        {
+          voiceURI: "local-en",
+          name: "Samantha",
+          lang: "en-US",
+          localService: true,
+          default: true,
+        },
+      ],
+      speak: systemSpeak,
+      cancel: systemCancel,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    const fake = fakeSpeechClient();
+    const stopTrack = vi.fn();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })),
+        enumerateDevices: vi.fn(async () => []),
+      },
+    });
+    class FakeRecorder {
+      state = "inactive";
+      mimeType = "audio/webm";
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+
+    render(
+      <StrictMode>
+        <SpeechCapabilityProvider client={undefined} instances={[]} settings={{}}>
+          <Reader id="window-a" label="Window A" text="Speaking inside StrictMode." />
+          <ReadAloudBar />
+        </SpeechCapabilityProvider>
+        <SpeechCapabilityProvider
+          client={fake.client}
+          instances={speechTestInstances() as never}
+          settings={speechTestSettings({ transcription: true })}
+        >
+          <ComposerVoiceButton onTranscript={vi.fn()} scope="window-b-composer" />
+        </SpeechCapabilityProvider>
+      </StrictMode>,
+    );
+
+    const user = userEvent.setup();
+    const winA = within(screen.getByTestId("window-a"));
+    await user.click(winA.getByText("read"));
+    await waitFor(() => expect(screen.getByTestId("window-a-state").textContent).toBe("speaking"));
+    expect(systemSpeak).toHaveBeenCalledTimes(1);
+
+    // Window B never loaded a playback controller yet; starting dictation must
+    // still broadcast a takeover claim that silences Window A immediately.
+    await user.click(screen.getByRole("button", { name: "Dictate message" }));
+    await waitFor(() => expect(screen.getByTestId("window-a-state").textContent).toBe("quiet"));
+    expect(systemCancel).toHaveBeenCalled();
   });
 });

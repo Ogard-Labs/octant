@@ -91,7 +91,8 @@ export function useReadAloud(options: UseReadAloudOptions = {}): ReadAloud {
 
   useEffect(() => {
     if (!ownsLocalController) return undefined;
-    return () => localController.dispose();
+    localController.attach();
+    return () => localController.detach();
   }, [localController, ownsLocalController]);
 
   const snapshot = useSyncExternalStore(

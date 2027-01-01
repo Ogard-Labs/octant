@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeReadAloudPreferences } from "./readAloudPreferences";
@@ -98,7 +98,7 @@ describe("SystemVoiceSettings", () => {
     expect(spoken).toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "Sample" }));
-    expect(spoken).toHaveLength(1);
+    await waitFor(() => expect(spoken).toHaveLength(1));
     expect(spoken[0]?.text).toContain("prøve på stemmen");
     expect(spoken[0]?.voice).toBe(nora);
     expect(spoken[0]?.rate).toBe(1.25);

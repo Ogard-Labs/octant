@@ -97,6 +97,49 @@ function parsePreferences(raw: string | null): ReadAloudPreferences {
   }
 }
 
+export const READ_ALOUD_BROADCAST_CHANNEL = "octant-read-aloud";
+export const READ_ALOUD_CLAIM_STORAGE_KEY = "octant.voice-read-aloud-claim.v1";
+
+export function createReadAloudWindowId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `win-${String(Date.now())}-${String(Math.random()).slice(2)}`;
+}
+
+/**
+ * Claims foreground speech ownership across open windows on this computer so
+ * starting playback or dictation in one window silences any other window even
+ * if the claiming window has not loaded its playback engine yet.
+ */
+export function broadcastReadAloudForegroundClaim(
+  windowId: string,
+  existingChannel?: BroadcastChannel,
+): void {
+  if (existingChannel !== undefined) {
+    try {
+      existingChannel.postMessage({ type: "claim", windowId });
+    } catch {
+      // Ignore broadcast failures if the channel is closing.
+    }
+  } else if (typeof BroadcastChannel === "function") {
+    try {
+      const channel = new BroadcastChannel(READ_ALOUD_BROADCAST_CHANNEL);
+      channel.postMessage({ type: "claim", windowId });
+      channel.close();
+    } catch {
+      // Ignore unavailable BroadcastChannel environments.
+    }
+  }
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(READ_ALOUD_CLAIM_STORAGE_KEY, `${windowId}:${String(Date.now())}`);
+    } catch {
+      // Ignore restricted storage.
+    }
+  }
+}
+
 function parseSavedSystemVoice(value: unknown): SavedSystemVoice | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const record = value as Record<string, unknown>;

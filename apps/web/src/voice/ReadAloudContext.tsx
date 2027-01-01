@@ -2,6 +2,8 @@ import type { ReadAloudMode } from "@octant/domain";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { ReadAloudSnapshot, ReadAloudSpeakRequest } from "./readAloudController";
 import {
+  broadcastReadAloudForegroundClaim,
+  createReadAloudWindowId,
   readReadAloudPreferences,
   subscribeReadAloudPreferences,
   writeReadAloudPreferences,
@@ -23,6 +25,8 @@ export interface ReadAloudControllerHandle {
   readonly setSpeed: (speed: number) => void;
   readonly setMode: (mode: ReadAloudMode) => void;
   readonly returnToOrigin: () => void;
+  readonly attach: () => void;
+  readonly detach: () => void;
   readonly dispose: () => void;
 }
 
@@ -47,31 +51,52 @@ function idleSnapshot(speed: number, mode: ReadAloudMode): ReadAloudSnapshot {
 /**
  * Defers loading the playback controller, sentence splitter, brief formatter,
  * and system voice catalog until the person actually starts reading aloud.
+ * Supports `attach` / `detach` so React StrictMode effect replays in
+ * development never leave the shared controller permanently disposed.
  */
 class LazyReadAloudController implements ReadAloudControllerHandle {
+  readonly #windowId = createReadAloudWindowId();
   readonly #listeners = new Set<() => void>();
-  #inner: ReadAloudControllerHandle | undefined;
+  #inner:
+    | {
+        readonly subscribe: (listener: () => void) => () => void;
+        readonly snapshot: () => ReadAloudSnapshot;
+        readonly speak: (request: ReadAloudSpeakRequest) => Promise<void>;
+        readonly pause: () => void;
+        readonly resume: () => void;
+        readonly stop: () => void;
+        readonly silenceForTakeover: () => void;
+        readonly setSpeed: (speed: number) => void;
+        readonly setMode: (mode: ReadAloudMode) => void;
+        readonly returnToOrigin: () => void;
+        readonly dispose: () => void;
+      }
+    | undefined;
   #innerUnsubscribe: (() => void) | undefined;
-  #loading: Promise<ReadAloudControllerHandle> | undefined;
+  #loading:
+    | Promise<{
+        readonly subscribe: (listener: () => void) => () => void;
+        readonly snapshot: () => ReadAloudSnapshot;
+        readonly speak: (request: ReadAloudSpeakRequest) => Promise<void>;
+        readonly pause: () => void;
+        readonly resume: () => void;
+        readonly stop: () => void;
+        readonly silenceForTakeover: () => void;
+        readonly setSpeed: (speed: number) => void;
+        readonly setMode: (mode: ReadAloudMode) => void;
+        readonly returnToOrigin: () => void;
+        readonly dispose: () => void;
+      }>
+    | undefined;
   #unsubscribePrefs: (() => void) | undefined;
   #generation = 0;
-  #disposed = false;
+  #active = true;
   #idleSnapshot: ReadAloudSnapshot;
 
   constructor() {
     const prefs = readReadAloudPreferences();
     this.#idleSnapshot = idleSnapshot(prefs.speed, prefs.mode);
-    if (typeof window !== "undefined") {
-      this.#unsubscribePrefs = subscribeReadAloudPreferences(() => {
-        if (this.#inner !== undefined) return;
-        const next = readReadAloudPreferences();
-        if (next.speed === this.#idleSnapshot.speed && next.mode === this.#idleSnapshot.mode) {
-          return;
-        }
-        this.#idleSnapshot = idleSnapshot(next.speed, next.mode);
-        this.#notify();
-      });
-    }
+    this.#subscribePrefs();
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -83,11 +108,36 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
 
   snapshot = (): ReadAloudSnapshot => this.#inner?.snapshot() ?? this.#idleSnapshot;
 
+  attach(): void {
+    this.#active = true;
+    const prefs = readReadAloudPreferences();
+    if (
+      this.#inner === undefined &&
+      (prefs.speed !== this.#idleSnapshot.speed || prefs.mode !== this.#idleSnapshot.mode)
+    ) {
+      this.#idleSnapshot = idleSnapshot(prefs.speed, prefs.mode);
+      this.#notify();
+    }
+    this.#subscribePrefs();
+  }
+
+  detach(): void {
+    this.#active = false;
+    this.#generation += 1;
+    this.#unsubscribePrefs?.();
+    this.#unsubscribePrefs = undefined;
+    this.#innerUnsubscribe?.();
+    this.#innerUnsubscribe = undefined;
+    this.#inner?.dispose();
+    this.#inner = undefined;
+    this.#loading = undefined;
+  }
+
   async speak(request: ReadAloudSpeakRequest): Promise<void> {
-    if (this.#disposed) return;
+    if (!this.#active) return;
     const gen = ++this.#generation;
     const controller = await this.#ensureInner();
-    if (this.#disposed || gen !== this.#generation) return;
+    if (!this.#active || gen !== this.#generation) return;
     await controller.speak(request);
   }
 
@@ -106,7 +156,11 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
 
   silenceForTakeover(): void {
     this.#generation += 1;
-    this.#inner?.silenceForTakeover();
+    if (this.#inner !== undefined) {
+      this.#inner.silenceForTakeover();
+      return;
+    }
+    broadcastReadAloudForegroundClaim(this.#windowId);
   }
 
   setSpeed(speed: number): void {
@@ -130,23 +184,35 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
   }
 
   dispose(): void {
-    this.#disposed = true;
-    this.#generation += 1;
-    this.#unsubscribePrefs?.();
-    this.#unsubscribePrefs = undefined;
-    this.#innerUnsubscribe?.();
-    this.#innerUnsubscribe = undefined;
-    this.#inner?.dispose();
-    this.#inner = undefined;
+    this.detach();
     this.#listeners.clear();
   }
 
-  async #ensureInner(): Promise<ReadAloudControllerHandle> {
+  #subscribePrefs(): void {
+    if (
+      typeof window === "undefined" ||
+      this.#inner !== undefined ||
+      this.#unsubscribePrefs !== undefined
+    ) {
+      return;
+    }
+    this.#unsubscribePrefs = subscribeReadAloudPreferences(() => {
+      if (this.#inner !== undefined) return;
+      const next = readReadAloudPreferences();
+      if (next.speed === this.#idleSnapshot.speed && next.mode === this.#idleSnapshot.mode) {
+        return;
+      }
+      this.#idleSnapshot = idleSnapshot(next.speed, next.mode);
+      this.#notify();
+    });
+  }
+
+  async #ensureInner() {
     if (this.#inner !== undefined) return this.#inner;
     if (this.#loading === undefined) {
-      this.#loading = import("./readAloudController").then(({ ReadAloudController }) => {
-        const instance = new ReadAloudController();
-        if (this.#disposed) {
+      const loadingPromise = import("./readAloudController").then(({ ReadAloudController }) => {
+        const instance = new ReadAloudController(this.#windowId);
+        if (!this.#active || this.#loading !== loadingPromise) {
           instance.dispose();
           return instance;
         }
@@ -157,6 +223,7 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
         this.#notify();
         return instance;
       });
+      this.#loading = loadingPromise;
     }
     return this.#loading;
   }
@@ -180,7 +247,10 @@ const ReadAloudOriginContext = createContext<ReadAloudOrigin | undefined>(undefi
  */
 export function ReadAloudProvider(props: { readonly children: ReactNode }) {
   const [controller] = useState<ReadAloudControllerHandle>(() => createReadAloudHandle());
-  useEffect(() => () => controller.dispose(), [controller]);
+  useEffect(() => {
+    controller.attach();
+    return () => controller.detach();
+  }, [controller]);
   return <ReadAloudContext.Provider value={controller}>{props.children}</ReadAloudContext.Provider>;
 }
 
