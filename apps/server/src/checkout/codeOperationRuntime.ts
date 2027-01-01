@@ -4432,7 +4432,8 @@ function approvalWording(
         ].join("\n");
         break;
       case "push-git":
-        message = "Allow pushing these changes?";
+        message =
+          command.force === undefined ? "Allow pushing these changes?" : "Force-push this branch?";
         effectDetail = [
           `${command.remote}: ${command.localRef} → ${command.remoteRef}`,
           ...(command.force === undefined

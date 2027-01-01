@@ -855,8 +855,8 @@ const PushGit = Schema.Struct({
    * Replace the remote branch's history instead of adding to it. `with-lease`
    * names the remote head it expects to replace, so a branch that moved since
    * is refused by Git; `plain` overwrites whatever is there. The host accepts
-   * `with-lease` on the thread's own branch only, and `plain` only with an
-   * approval for this one act, never on a standing grant.
+   * either on the thread's own branch only, and only with an approval for this
+   * one act, never on a standing grant.
    */
   force: Schema.optional(
     Schema.Union([

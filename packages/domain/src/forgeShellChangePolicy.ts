@@ -6,9 +6,9 @@
  * At Full access the provider's own `git` and forge command-line tool are the
  * person's choice, so a push or a pull-request change through the shell is
  * journaled rather than asked about. Two acts stay the person's even there:
- * a plain force-push (it needs the person's approval for that one act, which
- * a standing Full access grant does not stand in for) and a push to another
- * thread's branch (never). A merge follows the Project's Agents may merge
+ * a force-push, with or without a lease (it needs the person's approval for
+ * that one act, which a standing Full access grant does not stand in for) and
+ * a push to another thread's branch (never). A merge follows the Project's Agents may merge
  * switch, which is on unless the person turned it off (maintainer decision,
  * 2026-12-07): with it off a merge needs the person's approval for that one
  * act, as it does in Octant's own merge tool. A command that reads as one of
@@ -1359,11 +1359,11 @@ function connectorServerCalling(name: string, tool: string): string | undefined 
 }
 
 /**
- * The line a command crosses, or `undefined`. A plain force-push (or a force
- * of any kind onto a branch that is not the thread's own) needs the person's
- * approval for that one act, and so does a merge where the person turned the
- * Project's Agents may merge switch off; a push that names another thread's
- * branch, or pushes every branch while other threads have some, is never the
+ * The line a command crosses, or `undefined`. A force-push needs the person's
+ * approval for that one act, also with a lease and onto the thread's own
+ * branch (maintainer decision, 2027-01-01). So does deleting a branch that is
+ * not the thread's own, and a merge where the person turned the Project's
+ * Agents may merge switch off. A push that names another thread's branch, or pushes every branch while other threads have some, is never the
  * thread's to make. A target the command hides is not a crossing: Octant
  * cannot see it, and records it instead.
  */
@@ -1393,8 +1393,8 @@ export function forgeShellHardLine(
     if (change.kind !== "push") continue;
     if (change.branches.some((branch) => others.has(branch))) return "other-thread-branch";
     if (change.allBranches && others.size > 0) return "other-thread-branch";
-    if (change.force === "plain") return "force-push-not-asked";
-    if (change.force === "with-lease" || change.deletes) {
+    if (change.force !== "none") return "force-push-not-asked";
+    if (change.deletes) {
       const ontoOwn = change.branches.every((branch) => branch === threads.ownBranch);
       if (!ontoOwn || change.allBranches) return "force-push-not-asked";
     }
@@ -1414,7 +1414,7 @@ export function forgeShellHardLineMessage(
     case "merge-not-asked":
       return `Octant refused this command: this Project's Agents may merge switch is off, so a ${forge === "gitlab" ? "merge request" : "pull request"} is merged only with the person's approval for that merge. Use Octant's merge tool, which asks for it, or ask the person to turn the switch on.`;
     case "force-push-not-asked":
-      return "Octant refused this command: a plain force-push, or a force or delete on a branch that is not this thread's own, happens only with the person's approval for that one act. Ask them, or use Octant's push tool with force-with-lease on this thread's own branch.";
+      return "Octant refused this command: replacing a branch on the remote, also with a lease, or deleting one that is not this thread's own, happens only when the person allows that one push. Deleting the branch and pushing it again is the same act. To replace this thread's own branch, use octant_pull_request with operation force-push, which asks them. To bring in the base branch without replacing anything, merge it in and push normally. If you do not have that tool, leave the push to the person and say so.";
     case "other-thread-branch":
       return "Octant refused this command: it pushes to a branch another thread works on, which this thread never changes.";
   }
@@ -1502,4 +1502,4 @@ export const FORGE_CONNECTOR_MERGE_REFUSAL =
 
 /** Generic shell consent cannot bind a forge act to a repository, head and checks. */
 export const FORGE_SHELL_TOOL_REQUIRED_MESSAGE =
-  "Octant refused this command: below Full access, pushes and pull-request changes must use Octant's Git and pull-request tools, which check the repository, branch, revision, authority and required approval.";
+  "Octant refused this command: below Full access, pushes and pull-request changes go through octant_pull_request, which checks the repository, branch, revision, authority and required approval. Its create operation pushes this thread's branch and opens its pull request; force-push replaces the branch after a rebase or an amend. If you do not have that tool, leave the change to the person and say so.";

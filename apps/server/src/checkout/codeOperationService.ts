@@ -10865,7 +10865,7 @@ function pushRefusalText(reason: PushBranchRefusal): string {
     case "not-own-branch":
       return "A thread pushes only its own branch. This branch is not this thread's, so nothing was pushed.";
     case "needs-the-persons-request":
-      return "A plain force-push needs the person's approval for this one act, and so does a push to the default branch unless this Project allows it. A standing grant does not cover either, so nothing was pushed.";
+      return "A force-push needs the person's approval for this one act, and so does a push to the default branch unless this Project allows it. A standing grant does not cover either, so nothing was pushed.";
     case "lease-missing":
       return "A force-with-lease must name the remote head it replaces, so nothing was pushed.";
   }
