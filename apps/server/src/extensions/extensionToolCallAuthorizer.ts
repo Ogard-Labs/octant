@@ -41,10 +41,12 @@ export function createExtensionToolCallAuthorizer(options: {
    */
   readonly isHostScope: (windowId: WindowId) => boolean;
   /**
-   * Whether the scope a turn runs under is a paired device's. Such a turn's
-   * prompt is approved once and never remembered, whoever answers it.
+   * Whether the scope a turn runs under is a paired device held to less than the
+   * host's person: one below Full access, or one whose approval is not proved.
+   * Such a turn's prompt is approved once and never remembered, whoever answers
+   * it, and a connector set to Allow still asks.
    */
-  readonly isPairedDeviceScope: (windowId: WindowId) => boolean;
+  readonly isRestrictedDeviceScope: (windowId: WindowId) => boolean;
   /**
    * Whether the thread has taken in outside content, from the journal's
    * taint, under Strict: outside Strict the mark adds no ask.
@@ -107,7 +109,7 @@ export function createExtensionToolCallAuthorizer(options: {
       decision: decideExtensionToolGrant({
         inProject: call.thread.projectId !== undefined,
         hostOwnedTurn: options.isHostScope(call.windowId),
-        pairedDeviceTurn: options.isPairedDeviceScope(call.windowId),
+        restrictedDeviceTurn: options.isRestrictedDeviceScope(call.windowId),
         planTurn: call.thread.planTurn === true,
         fullAccessTurn: call.thread.fullAccessTurn === true,
         strictTurn: options.threadStrict?.(call.thread.id) === true,

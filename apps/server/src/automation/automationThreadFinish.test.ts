@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
-import { createTurnsAnsweredElsewhere } from "./turnsAnsweredElsewhere";
+import { createTurnsAnsweredElsewhere, turnArmsWaitUnasked } from "./turnsAnsweredElsewhere";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -39,11 +39,7 @@ import { AutomationCommandService } from "./automationCommandService";
 import { AutomationDispatchService } from "./automationDispatchService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
 import { AutomationProjection, hydrateAutomationProjection } from "./automationProjection";
-import {
-  armFinishWaitAsTurn,
-  canArmFinishWaitPrincipal,
-  createAutomationRouteHandler,
-} from "./automationRoutes";
+import { armFinishWaitAsTurn, createAutomationRouteHandler } from "./automationRoutes";
 import {
   listRemoteFinishWaitTargets,
   mergeFinishWaitTargetCandidates,
@@ -364,6 +360,7 @@ function createHarness(options?: {
     now: () => Date.parse(clockIso),
     uuid,
     proposals: { service: proposals, draft },
+    personPairedDeviceCurrent: () => true,
     readFinishWaitTarget: (input) =>
       targetFacts.get(input.threadId) ?? { kind: "unavailable", reason: "missing" },
     listFinishWaitTargets: () => [
@@ -386,12 +383,17 @@ function createHarness(options?: {
   const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) =>
     threadId === String(ORIGIN_THREAD) ? runningTurn : undefined,
   );
-  // A turn in the harness's window acts as that window; any other scope, as a
-  // paired device's, has no principal to arm as.
-  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined =>
-    String(windowId) === String(WINDOW_ID)
-      ? { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 }
+  let steeredFromDevice = false;
+  // A turn in the harness's window acts as that window and one from the device
+  // the person paired at Full access as that device; any other scope has no
+  // principal to arm as.
+  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined => {
+    if (String(windowId) === String(WINDOW_ID))
+      return { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 };
+    return String(windowId) === FULL_DEVICE
+      ? remotePrincipal({ admittedBy: "host-person" })
       : undefined;
+  };
   proposals.bindFinishWaitArmer(
     async ({ windowId, ...input }) => {
       const principal = turnPrincipal(windowId);
@@ -405,11 +407,11 @@ function createHarness(options?: {
         ? { status: "confirmed", automationId: armed.automation.id }
         : { status: "not-created", message: "The wait was not set up." };
     },
-    ({ windowId, threadId }) => {
-      if (turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
-      const principal = turnPrincipal(windowId);
-      return principal !== undefined && canArmFinishWaitPrincipal(principal);
-    },
+    ({ windowId, threadId, fullAccess }) =>
+      turnArmsWaitUnasked(
+        { threadId, fullAccess, principal: turnPrincipal(windowId) },
+        { ...turnsAnsweredElsewhere, heldToDevice: () => steeredFromDevice },
+      ),
   );
 
   const tools = (
@@ -482,13 +484,20 @@ function createHarness(options?: {
     setClock: (next: string) => {
       clockIso = next as UtcTimestamp;
     },
-    answerFromPairedDevice: () => turnsAnsweredElsewhere.mark(String(ORIGIN_THREAD)),
+    answerFromPairedDevice: (answerer?: "host-person") =>
+      turnsAnsweredElsewhere.mark(String(ORIGIN_THREAD), answerer),
+    steerFromPairedDevice: () => {
+      steeredFromDevice = true;
+    },
     startNextTurn: () => {
       runningTurn = `${runningTurn}+`;
     },
     uuid,
   };
 }
+
+/** The scope of the device the person paired at Full access. */
+const FULL_DEVICE = "dd000000-0000-4000-8000-000000000001";
 
 function remotePrincipal(overrides: {
   readonly admittedBy?: "host-person" | "hub-roster";
@@ -498,7 +507,7 @@ function remotePrincipal(overrides: {
   return {
     kind: "remote-device",
     hostId: LOCAL_HOST_ID as never,
-    deviceId: "dd000000-0000-4000-8000-000000000001" as never,
+    deviceId: FULL_DEVICE as never,
     credentialGeneration: 1,
     origin: overrides.origin ?? "https://app.example.test",
     protocolVersion: 1,
@@ -1056,7 +1065,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(h.projection.getDefinition(fullAccessId)?.runLevel).toBe("full-access");
   });
 
-  it("keeps the card for a turn from a paired device, which has no principal here to arm as, even when Strict is off", async () => {
+  it("keeps the card below Full access for a turn from a paired device, even when Strict is off", async () => {
     const h = createHarness();
     const call = h.tools(false, false, "ee000000-0000-4000-8000-000000000001").execute({
       name: "octant_propose_routine",
@@ -1081,7 +1090,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
   });
 
-  it("keeps the card for a window's turn a paired device answered, even when Strict is off, and arms with no card in the next turn", async () => {
+  it("keeps the card below Full access for a window's turn a paired device answered, even when Strict is off, and arms with no card in the next turn", async () => {
     const h = createHarness();
     const propose = () =>
       h.tools(false, false).execute({
@@ -1113,6 +1122,76 @@ describe("thread-finished follow-ups and routine waits", () => {
     h.startNextTurn();
     expect(await propose()).toMatchObject({ result: { status: "created" } });
     expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  const followUp = (action: object = { action: "same-thread", prompt: "Inspect the report." }) => ({
+    name: "octant_propose_routine",
+    inputJson: JSON.stringify({
+      name: "Follow up after build",
+      trigger: "thread-finished",
+      targetThreadId: TARGET_THREAD,
+      targetMode: "code",
+      targetProjectId: TARGET_PROJECT,
+      condition: "turn-finished",
+      ...action,
+    }),
+  });
+
+  it("arms with no card at Full access for a turn the person sent from a device paired at Full access, as that device", async () => {
+    const h = createHarness();
+    const result = await h.tools(true, false, FULL_DEVICE).execute(followUp());
+    expect(result).toMatchObject({ result: { status: "created" } });
+    const [armed] = h.projection.listArmedFinishWaits();
+    expect(armed?.wait.armedBy).toMatchObject({ kind: "remote-device", deviceId: FULL_DEVICE });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
+  });
+
+  it("arms with no card at Full access for a window's turn the person answered or steered from their phone", async () => {
+    const h = createHarness();
+    h.answerFromPairedDevice("host-person");
+    h.steerFromPairedDevice();
+    expect(await h.tools(true, false).execute(followUp())).toMatchObject({
+      result: { status: "created" },
+    });
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it.each([
+    ["the thread runs below Full access", { fullAccess: false }],
+    ["the device is paired below Full access", { scope: "ee000000-0000-4000-8000-000000000001" }],
+    ["Strict is on", { strict: true }],
+    ["someone else answered in the turn", { answered: true }],
+    ["the routine it runs is in another Project", { otherProject: true }],
+  ] as ReadonlyArray<
+    readonly [
+      string,
+      {
+        readonly fullAccess?: boolean;
+        readonly scope?: string;
+        readonly strict?: boolean;
+        readonly answered?: boolean;
+        readonly otherProject?: boolean;
+      },
+    ]
+  >)("keeps a device's wait on the card when %s", async (_case, change) => {
+    const h = createHarness();
+    if (change.answered === true) h.answerFromPairedDevice();
+    const routineId = h.uuid();
+    void h
+      .tools(change.fullAccess ?? true, change.strict ?? false, change.scope ?? FULL_DEVICE, {
+        readLevel: () => "full-access",
+        readRoutineRun: () => ({ projectId: TARGET_PROJECT, levels: ["ask-first"] }),
+      })
+      .execute(
+        change.otherProject === true
+          ? followUp({ action: "run-routine", targetRoutineId: routineId })
+          : followUp(),
+      );
+    await vi.waitFor(() =>
+      expect(h.proposals.list(decodeWindowId(change.scope ?? FULL_DEVICE))).toHaveLength(1),
+    );
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
   });
 
   it("holds agent-proposed thread-finished waits on the person's card under Strict even at Full access and arms only on confirm", async () => {

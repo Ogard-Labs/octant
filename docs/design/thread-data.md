@@ -591,9 +591,11 @@
     turn would run at. It waits.
   - The granted documents of [`octant_document`](agent-tools.md#documents-and-media)
     and the [Agent access folders](code-worktrees.md) of Code, which only a local
-    window's turn may use, and a [finish wait](routines.md) armed with no card.
+    window's turn may use, and, below Full access, a
+    [finish wait](routines.md) armed with no card.
     The turn takes the message, and from then until it ends it is held to a
-    device's limits: both tools refuse, and a wait it proposes keeps its card.
+    device's limits: both tools refuse, and below Full access a wait it proposes
+    keeps its card.
 
   The hold is set before the runtime is asked, so nothing can run between, and
   lifted if the runtime declines the message. It lives in memory on the running

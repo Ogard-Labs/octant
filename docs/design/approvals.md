@@ -224,7 +224,7 @@ mechanisms are:
         up what may.
     13. A Codex connector's own question about access to an app
         ([Codex](runtime-codex.md)): the answer can outlast the call, so Full
-        access never gives it. This item and the three after it are a maintainer
+        access never gives it. This item and the four after it are a maintainer
         decision of 2027-01-01.
     14. A connector whose [Agent access](connectors.md#connectors-and-user-added-mcp-servers) the
         person set to **Ask**, and one set to **Allow** when a routine, or
@@ -239,11 +239,17 @@ mechanisms are:
     16. An ask the person turned on themselves, such as **Ask again** for
         pictures and clips, **Ask before using** on a model role, or **Confirm
         automations an agent repeats in its own thread**.
+    17. A picture or clip whose kept provider and model can no longer run,
+        because its profile was turned off or the model was removed: the person
+        named that model, so Octant drops the choice and asks for another
+        instead of picking one. In a turn nobody attends, the call is refused.
 
-    The code still asks in three cases that are not on the list: a connector set
-    to **Allow** in a turn a paired device sent; a wait an agent sets up in a turn
-    that a paired device sent, answered or steered; and a picture or clip whose
-    kept model can no longer run.
+    A connector set to **Allow**, and a wait an agent sets up, ask nothing in a
+    turn that a device the person paired at Full access sent, answered or
+    steered: that device is the person (maintainer decision, 2027-01-01). A
+    device paired below Full access, or one whose approval is not proved, is
+    not. A turn it sent keeps both cards, and a turn it answered keeps the
+    wait's card.
 
     Who is asking is not on the list. A device the host's own person paired
     sets a thread, a Project, or the default to Full access and starts a
