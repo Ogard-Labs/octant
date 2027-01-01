@@ -480,6 +480,18 @@ describe("a note changed on another device meanwhile", () => {
     expect(host.view().notes).toMatchObject([{ text: "mine", tags: ["trip"] }]);
   });
 
+  it("takes the tags it was given beside the question along, should it then be deleted", async () => {
+    const { drafts, host, read, elsewhere } = await conflicted();
+    host.apply({ kind: "set-saved-note-tags", noteId: noteId(1), tags: ["trip"] });
+    read();
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    read();
+    expect(elsewhere()).toBe("deleted");
+    drafts.keepMine(noteId(1));
+    await settled();
+    expect(host.view().notes).toMatchObject([{ text: "mine", tags: ["trip"] }]);
+  });
+
   it("waits for a choice when it was deleted while the save was out", async () => {
     const { drafts, host, note, elsewhere } = over();
     drafts.write(noteId(1), { title: "Note 1", text: "mine" }, note());
@@ -793,6 +805,17 @@ describe("where a new one belongs", () => {
       await settled();
       expect(there()).toEqual([["First", "trip"]]);
     });
+
+    it("goes along, too, when it is deleted right after it was put there", async () => {
+      const { drafts, id, there, read, elsewhere, host } = await asked();
+      expect(there()).toEqual([["From the phone", "trip"]]);
+      host.apply({ kind: "delete-saved-note", noteId: id });
+      read();
+      expect(elsewhere(id)).toBe("deleted");
+      drafts.keepMine(id);
+      await settled();
+      expect(there()).toEqual([["First", "trip"]]);
+    });
   });
 });
 
@@ -967,27 +990,54 @@ describe("two windows on this device", () => {
     expect(host.view().notes).toMatchObject([{ text: "From the phone", tags: ["home"] }]);
   });
 
-  it("keep the tag picked in one when it takes the other's text, before the list has any", async () => {
+  it.each([{ there: [] }, { there: ["home"] }])(
+    "keep the tag picked in one when it takes the other's text with $there, before the list has any",
+    async ({ there }) => {
+      const { one, other, device, host } = two(fakeNoteHost());
+      const id = one.drafts.begin("note");
+      one.type("First", id);
+      const answer = one.holdAnswer();
+      void one.drafts.save(id);
+      device.tell();
+      one.type("First and more", id);
+      other.type("First and other", id);
+      if (there.length > 0) other.drafts.place(id, { tags: there });
+      device.tell();
+      one.drafts.place(id, { tags: ["trip"] });
+      expect(one.elsewhere(id)).toBe("changed");
+      one.drafts.takeTheirs(id);
+      await settled();
+      device.tell();
+      for (const { shown } of [one, other])
+        expect(shown(id)).toMatchObject({ text: "First and other", tags: ["trip"] });
+      await answer();
+      device.tell();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(host.view().notes).toMatchObject([{ text: "First and other", tags: ["trip"] }]);
+    },
+  );
+
+  it("keep the later tags of the other where one of them has earlier ones left to put there", async () => {
     const { one, other, device, host } = two(fakeNoteHost());
     const id = one.drafts.begin("note");
-    one.type("First", id);
-    const answer = one.holdAnswer();
-    void one.drafts.save(id);
-    device.tell();
-    one.type("First and more", id);
-    other.type("First and other", id);
-    device.tell();
+    one.type("Pack", id);
+    one.loseAnswer();
+    await one.drafts.save(id);
+    // The host is slow with what the one put there before.
+    const before = Promise.withResolvers<void>();
+    one.drafts.placing.place(id, { projects: [] }, () => before.promise);
     one.drafts.place(id, { tags: ["trip"] });
-    expect(one.elsewhere(id)).toBe("changed");
-    one.drafts.takeTheirs(id);
+    device.tell();
+    one.read();
+    other.drafts.place(id, { tags: ["trip", "home"] });
+    device.tell();
+    before.resolve();
     await settled();
     device.tell();
-    for (const { shown } of [one, other])
-      expect(shown(id)).toMatchObject({ text: "First and other", tags: ["trip"] });
-    await answer();
-    device.tell();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(host.view().notes).toMatchObject([{ text: "First and other", tags: ["trip"] }]);
+    for (const { shown } of [one, other]) expect(shown(id)?.tags).toEqual(["trip", "home"]);
+    other.read();
+    await settled();
+    expect(host.view().notes).toMatchObject([{ text: "Pack", tags: ["trip", "home"] }]);
   });
 
   it("show none as saved that one of them knows to be deleted", async () => {
@@ -1230,6 +1280,63 @@ describe("two windows on this device", () => {
     expect(one.elsewhere()).toBe("deleted");
   });
 
+  it("ask nothing while a save is out, though a list from before it has no such note", async () => {
+    const { one, other, device, host } = two(fakeNoteHost());
+    const before = host.view();
+    const id = one.drafts.begin("note");
+    one.type("Pack", id);
+    await one.drafts.save(id);
+    for (const { read } of [one, other]) read();
+    other.type("Pack a", id);
+    const answer = other.holdAnswer();
+    void other.drafts.save(id);
+    other.drafts.reconcile(before);
+    device.tell();
+    one.type("Pack a tent", id);
+    device.tell();
+    expect(other.elsewhere(id)).toBeUndefined();
+    await answer();
+    other.read();
+    expect(other.drafts.held().get(id)).toMatchObject({ draft: { text: "Pack a tent" } });
+    expect(other.elsewhere(id)).toBeUndefined();
+  });
+
+  it("go by the answer to a save for the text it gave way to, not by a list from before", async () => {
+    const { one, other, device, host } = two(fakeNoteHost());
+    const before = host.view();
+    const id = one.drafts.begin("note");
+    one.type("Pack", id);
+    await one.drafts.save(id);
+    device.tell();
+    for (const { read } of [one, other]) read();
+    other.type("Pack a", id);
+    const answer = other.holdAnswer();
+    void other.drafts.save(id);
+    one.type("Pack b", id);
+    device.tell();
+    other.drafts.reconcile(before);
+    other.drafts.takeTheirs(id);
+    await answer();
+    expect(other.shown(id)?.text).toBe("Pack b");
+    // The host has the text that was given up, so the person is asked about that one.
+    expect(other.elsewhere(id)).toBe("changed");
+  });
+
+  it("ask about a deleted one once the save of a text that gave way to the other's fails", async () => {
+    const { one, other, device, host } = two();
+    one.type("mine");
+    const answer = one.holdAnswer("failed");
+    void one.drafts.save(noteId(1));
+    other.type("theirs");
+    device.tell();
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    one.read();
+    one.drafts.takeTheirs(noteId(1));
+    await answer();
+    expect(one.shown()?.text).toBe("theirs");
+    expect(one.elsewhere()).toBe("deleted");
+  });
+
   it.each(["in the last list", "never in one"])(
     "still ask about a deleted one after the other wrote on, %s and with none to read now",
     async (known) => {
@@ -1251,6 +1358,18 @@ describe("two windows on this device", () => {
       expect(one.elsewhere(id)).toBe("deleted");
     },
   );
+
+  it("still ask about a deleted one when the other, with an older list, takes its words back", async () => {
+    const { one, other, device, host } = two();
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    one.type("mine");
+    await one.drafts.save(noteId(1));
+    other.type("The words of 1 and more");
+    other.type("The words of 1");
+    device.tell();
+    expect(one.shown()?.text).toBe("mine");
+    expect(one.elsewhere()).toBe("deleted");
+  });
 
   it("count words as stored that the other stored, also where one has no room", () => {
     const host = fakeNoteHost([fixtureNote(1)]);

@@ -229,9 +229,7 @@ export class NoteDrafts {
       if (held.kept) {
         if (this.#seen.has(id)) this.#known(held.draft);
         else this.#set(id, undefined);
-      } else if (this.#seen.has(id)) this.#match(id);
-      // A new one from another window may be younger than the list.
-      else if (this.#left(id)) this.#gone(id);
+      } else this.#compare(id);
     }
   }
 
@@ -329,7 +327,7 @@ export class NoteDrafts {
       // It was let go of, and another text was begun in its place: the answer is not about that one.
       this.#set(id, now, now.unstored);
       const view = outcome.status === "saved" ? outcome.view : list;
-      return this.#match(id, noteIn(view, id));
+      return this.#compare(id, noteIn(view, id));
     }
     const { problem: _problem, ...answered } = now;
     if (outcome.status === "saved") return this.#keep(answered, sent, outcome.view);
@@ -340,7 +338,7 @@ export class NoteDrafts {
     if (outcome.status === "failed") {
       this.#put({ ...answered, unsaved });
       // A list that came while the save was out may hold it, or other words, or have lost it.
-      return this.#left(id) ? this.#gone(id) : this.#match(id);
+      return this.#compare(id);
     }
     const { reason, message } = outcome.refusal;
     const stale = reason === "changed-elsewhere" || reason === "not-found";
@@ -383,6 +381,14 @@ export class NoteDrafts {
     this.#put({ ...held, draft, unsaved: !whole && !held.written && held.unsaved });
   }
 
+  /** What the host has of it, or that it is gone from there. While a save is out, its answer tells. */
+  #compare(id: string, note: HostNote | undefined = this.#seen.get(id)): void {
+    if (this.#out.has(id)) return;
+    // A new one from another window may be younger than the list.
+    if (note === undefined && this.#left(id)) this.#gone(id);
+    else this.#match(id, note);
+  }
+
   /** The draft beside what the host holds. Its own words are written on; others wait for the person. */
   #match(id: string, note: HostNote | undefined = this.#seen.get(id)): void {
     const held = this.#held.get(id);
@@ -398,8 +404,11 @@ export class NoteDrafts {
     const lost = sent.some((words) => sameWords(words, note));
     if (!wanted && !lost && (base === undefined || !sameWords(base, note))) {
       if (isSaved(draft)) return this.#end(draft);
-      const asked = { draft, unsaved: true, elsewhere: "changed" } as const;
-      const waits = { ...settledElsewhere(held), ...asked };
+      const { projects, tags } = note;
+      const asked = { unsaved: true, elsewhere: "changed" } as const;
+      // Both texts are where the note was last put, also should it now be deleted.
+      const there = { ...draft, projects, tags, ...held.draft.placed };
+      const waits = { ...settledElsewhere(held), ...asked, draft: there };
       return placed ? this.#put(waits) : this.#set(id, waits, held.unstored);
     }
     const next = onto(draft, note);
@@ -448,6 +457,9 @@ export class NoteDrafts {
     };
     if (Object.keys(places).length > 0)
       this.placing.place(id, places, async (now) => {
+        const shown = this.#held.get(id)?.draft;
+        // What waits by then in a text that was written on top of this one is a later choice.
+        if (shown?.placed !== undefined && holds(shown, draft)) return;
         if (!this.place(id, now)) await this.#placeOnHost?.(id, now);
       });
     return draft;
@@ -498,10 +510,8 @@ export class NoteDrafts {
     const now = same
       ? { ...settledElsewhere(held), draft: knowingBoth(held.draft, theirs) }
       : foundHere(theirs, false);
-    const deleted = { unsaved: true, elsewhere: "deleted" } as const;
-    const shown = this.#left(id) ? { ...now, ...deleted } : this.#asked(now);
-    this.#set(id, shown, same && held.unstored);
-    this.#match(id);
+    this.#set(id, this.#asked(now), same && held.unstored);
+    this.#compare(id);
     if (!same) this.#waitFor(id);
   }
 
@@ -540,8 +550,9 @@ export class NoteDrafts {
     }
     if (older) return;
     this.#weigh(id, held);
-    // The host has it, which this window's list may not say yet.
-    if (base !== undefined && isSaved(theirs)) this.#match(id, { ...theirs, ...base });
+    // The host has it, which this window's list may not say yet. One that is gone stays so.
+    if (base !== undefined && isSaved(theirs) && !this.#left(id))
+      this.#match(id, { ...theirs, ...base });
   };
 
   /**
