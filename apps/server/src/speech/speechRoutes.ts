@@ -833,6 +833,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
         modelId: body.modelId,
         target: body.target,
         billingConsentAccepted: body.billingConsentAccepted,
+        ...(body.holdToTalk === undefined ? {} : { holdToTalk: body.holdToTalk }),
         ...(body.language === undefined ? {} : { language: body.language }),
         ...(body.maxDurationMs === undefined ? {} : { maxDurationMs: body.maxDurationMs }),
         ...(dependencies.credentialResolver === undefined
@@ -1005,6 +1006,26 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     if (action === "commit" && request.method === "POST") {
       bumpLiveSessionIdle(managed);
       managed.session.commitTurn();
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (action === "mode" && request.method === "POST") {
+      bumpLiveSessionIdle(managed);
+      const decoded = await readJson(request, 1_024);
+      if (
+        decoded.kind !== "ok" ||
+        typeof decoded.value !== "object" ||
+        decoded.value === null ||
+        typeof (decoded.value as { readonly holdToTalk?: unknown }).holdToTalk !== "boolean"
+      ) {
+        return refuse(
+          "Live voice mode requires a boolean holdToTalk flag.",
+          "invalid",
+          400,
+          origin,
+        );
+      }
+      managed.session.setHoldToTalk((decoded.value as { readonly holdToTalk: boolean }).holdToTalk);
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 

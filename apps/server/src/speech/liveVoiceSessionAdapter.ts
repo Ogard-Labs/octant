@@ -51,6 +51,7 @@ export interface LiveVoiceSession {
     readonly accepted: boolean;
     readonly reason?: string;
   };
+  readonly setHoldToTalk: (enabled: boolean) => void;
   readonly commitTurn: () => void;
   readonly bargeIn: () => void;
   readonly reportAgentProgress: (callUtteranceId: string, summary: string) => void;
@@ -68,6 +69,7 @@ export interface LiveVoiceSessionOptions {
   readonly modelId: ProviderModelId;
   readonly target: VoiceCallTarget;
   readonly billingConsentAccepted: boolean;
+  readonly holdToTalk?: boolean | undefined;
   readonly recentCommittedSummaries?: ReadonlyArray<string> | undefined;
   readonly language?: string | undefined;
   readonly maxDurationMs?: number | undefined;
@@ -217,10 +219,18 @@ export async function startLiveVoiceSession(
   let framesSentInBurst = 0;
   let lastSpokenCaption = "";
   let mediaUsageKnown = false;
+  let holdToTalkMode = options.holdToTalk === true;
   let activeResponseInFlight = false;
   let pendingResponseCreate = false;
+  let hasBufferedAudioForCommit = false;
+  let awaitingCommitBeforeResponse = false;
+  let currentOpenAiUserItemId: string | undefined;
+  const staleOpenAiUserItemIds = new Set<string>();
   let geminiSetupReady = options.backend !== "gemini-live";
+  let geminiActivityOpen = false;
   const pendingBeforeSetup: Array<string> = [];
+  const pendingGeminiControlFrames: Array<string> = [];
+  let pendingGeminiCommit: "activityEnd" | "audioStreamEnd" | undefined;
 
   const emit = (event: LiveVoiceSessionEvent) => {
     for (const listener of listeners) listener(event);
@@ -261,6 +271,7 @@ export async function startLiveVoiceSession(
         String(options.modelId),
         sanitizedContext,
         options.language,
+        holdToTalkMode,
       ),
     ),
   );
@@ -274,17 +285,47 @@ export async function startLiveVoiceSession(
         // Handled by error/close listeners.
       }
     }
+    for (const control of pendingGeminiControlFrames.splice(0)) {
+      try {
+        if (!closed && socket.readyState === WS_OPEN) socket.send(control);
+      } catch {
+        // Handled by error/close listeners.
+      }
+    }
+    if (pendingGeminiCommit !== undefined) {
+      const commitKind = pendingGeminiCommit;
+      pendingGeminiCommit = undefined;
+      try {
+        if (!closed && socket.readyState === WS_OPEN) {
+          socket.send(
+            JSON.stringify(
+              commitKind === "activityEnd"
+                ? { realtimeInput: { activityEnd: {} } }
+                : { realtimeInput: { audioStreamEnd: true } },
+            ),
+          );
+        }
+      } catch {
+        // Handled by error/close listeners.
+      }
+    }
   };
 
-  const sendOrQueueGemini = (payload: Record<string, unknown>) => {
+  const sendGeminiControl = (payload: Record<string, unknown>) => {
     const encoded = JSON.stringify(payload);
     if (!geminiSetupReady) {
-      if (pendingBeforeSetup.length < MAX_BUFFERED_AUDIO_FRAMES) {
-        pendingBeforeSetup.push(encoded);
-      }
+      pendingGeminiControlFrames.push(encoded);
       return;
     }
     socket.send(encoded);
+  };
+
+  const retireOpenAiUserItem = () => {
+    if (currentOpenAiUserItemId !== undefined) {
+      staleOpenAiUserItemIds.add(currentOpenAiUserItemId);
+      currentOpenAiUserItemId = undefined;
+    }
+    lastSpokenCaption = "";
   };
 
   const handleRawMessage = (rawText: string) => {
@@ -309,9 +350,8 @@ export async function startLiveVoiceSession(
         activeResponseInFlight = true;
       } else if (msgType === "response.done" || msgType === "response.cancelled") {
         activeResponseInFlight = false;
-        // Clear previous turn's spoken caption once the turn's response ends so it
-        // can never be reused to satisfy a later unrelated tool call.
-        lastSpokenCaption = "";
+        // Retire the completed turn's user item & caption so neither can satisfy a later turn.
+        retireOpenAiUserItem();
         if (pendingResponseCreate && !closed && socket.readyState === WS_OPEN) {
           pendingResponseCreate = false;
           try {
@@ -321,7 +361,28 @@ export async function startLiveVoiceSession(
           }
         }
       } else if (msgType === "input_audio_buffer.speech_started") {
-        lastSpokenCaption = "";
+        retireOpenAiUserItem();
+      } else if (msgType === "input_audio_buffer.committed") {
+        hasBufferedAudioForCommit = false;
+        const committedId = typeof payload.item_id === "string" ? payload.item_id : undefined;
+        if (committedId !== undefined) {
+          if (currentOpenAiUserItemId !== undefined && currentOpenAiUserItemId !== committedId) {
+            staleOpenAiUserItemIds.add(currentOpenAiUserItemId);
+          }
+          currentOpenAiUserItemId = committedId;
+        }
+        if (awaitingCommitBeforeResponse) {
+          awaitingCommitBeforeResponse = false;
+          if (activeResponseInFlight) {
+            pendingResponseCreate = true;
+          } else if (!closed && socket.readyState === WS_OPEN) {
+            try {
+              socket.send(JSON.stringify({ type: "response.create" }));
+            } catch {
+              // Ignore on closing socket.
+            }
+          }
+        }
       }
     }
 
@@ -331,15 +392,27 @@ export async function startLiveVoiceSession(
       payload,
       audioGeneration,
       lastSpokenCaption,
+      currentOpenAiUserItemId,
+      staleOpenAiUserItemIds,
       dedupe,
     });
 
     if (handled.usageReported) mediaUsageKnown = true;
+    if (handled.acceptedOpenAiItemId !== undefined && currentOpenAiUserItemId === undefined) {
+      currentOpenAiUserItemId = handled.acceptedOpenAiItemId;
+    }
     if (handled.spokenCaption !== undefined) {
       lastSpokenCaption = handled.spokenCaption;
     }
     if (handled.consumedSpokenCaption || handled.clearSpokenCaption) {
-      lastSpokenCaption = "";
+      if (options.backend === "gpt-live") {
+        retireOpenAiUserItem();
+      } else {
+        lastSpokenCaption = "";
+      }
+    }
+    if (handled.clearPendingCommitResponse) {
+      awaitingCommitBeforeResponse = false;
     }
     if (handled.deferResponseCreate) {
       pendingResponseCreate = true;
@@ -435,31 +508,90 @@ export async function startLiveVoiceSession(
               audio: Buffer.from(pcm24k).toString("base64"),
             }),
           );
+          hasBufferedAudioForCommit = true;
         } else {
           const audioBase64 = Buffer.from(pcm).toString("base64");
-          sendOrQueueGemini({
+          const encodedAudio = JSON.stringify({
             realtimeInput: {
               audio: { mimeType: "audio/pcm;rate=16000", data: audioBase64 },
             },
           });
+          if (!geminiSetupReady) {
+            // Reject overflow explicitly instead of silently dropping audio or commits.
+            if (pendingBeforeSetup.length >= MAX_BUFFERED_AUDIO_FRAMES) {
+              return {
+                accepted: false,
+                reason: "Audio buffer filled before Gemini Live setup completed.",
+              };
+            }
+            if (holdToTalkMode && !geminiActivityOpen) {
+              geminiActivityOpen = true;
+              pendingBeforeSetup.push(JSON.stringify({ realtimeInput: { activityStart: {} } }));
+            }
+            pendingBeforeSetup.push(encodedAudio);
+          } else {
+            if (holdToTalkMode && !geminiActivityOpen) {
+              geminiActivityOpen = true;
+              socket.send(JSON.stringify({ realtimeInput: { activityStart: {} } }));
+            }
+            socket.send(encodedAudio);
+          }
+          hasBufferedAudioForCommit = true;
         }
         return { accepted: true };
       } catch {
         return { accepted: false, reason: "Failed to transmit audio frame." };
       }
     },
+    setHoldToTalk(enabled) {
+      holdToTalkMode = enabled;
+      if (closed || socket.readyState !== WS_OPEN) return;
+      if (options.backend === "gpt-live") {
+        try {
+          socket.send(
+            JSON.stringify({
+              type: "session.update",
+              session: {
+                type: "realtime",
+                audio: {
+                  input: {
+                    turn_detection: enabled ? null : { type: "server_vad" },
+                  },
+                },
+              },
+            }),
+          );
+        } catch {
+          // Best-effort mode update.
+        }
+      }
+    },
     commitTurn() {
       if (closed || socket.readyState !== WS_OPEN) return;
       try {
         if (options.backend === "gpt-live") {
+          // Never send an empty commit or ask for a duplicate response if no fresh audio was buffered.
+          if (!hasBufferedAudioForCommit) return;
+          hasBufferedAudioForCommit = false;
+          awaitingCommitBeforeResponse = true;
           socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
-          if (activeResponseInFlight) {
-            pendingResponseCreate = true;
-          } else {
-            socket.send(JSON.stringify({ type: "response.create" }));
-          }
         } else {
-          sendOrQueueGemini({ realtimeInput: { audioStreamEnd: true } });
+          const commitKind =
+            holdToTalkMode && geminiActivityOpen ? "activityEnd" : "audioStreamEnd";
+          geminiActivityOpen = false;
+          hasBufferedAudioForCommit = false;
+          if (!geminiSetupReady) {
+            // Preserve the commit in its own dedicated slot so audio backpressure never drops it.
+            pendingGeminiCommit = commitKind;
+          } else {
+            socket.send(
+              JSON.stringify(
+                commitKind === "activityEnd"
+                  ? { realtimeInput: { activityEnd: {} } }
+                  : { realtimeInput: { audioStreamEnd: true } },
+              ),
+            );
+          }
         }
       } catch {
         // Best-effort turn commit.
@@ -468,6 +600,8 @@ export async function startLiveVoiceSession(
     bargeIn() {
       if (closed) return;
       audioGeneration += 1;
+      pendingResponseCreate = false;
+      awaitingCommitBeforeResponse = false;
       try {
         if (options.backend === "gpt-live") {
           // Only send response.cancel when a response is actually in flight so OpenAI
@@ -476,7 +610,7 @@ export async function startLiveVoiceSession(
             socket.send(JSON.stringify({ type: "response.cancel" }));
           }
         } else {
-          sendOrQueueGemini({ clientContent: { turnComplete: false } });
+          sendGeminiControl({ clientContent: { turnComplete: false } });
         }
       } catch {
         // Best-effort cancel.
@@ -507,7 +641,7 @@ export async function startLiveVoiceSession(
             socket.send(JSON.stringify({ type: "response.create" }));
           }
         } else {
-          sendOrQueueGemini({
+          sendGeminiControl({
             toolResponse: {
               functionResponses: [
                 {
@@ -566,6 +700,7 @@ function initialLiveSetupPayload(
   modelId: string,
   sanitizedContext: string,
   language: string | undefined,
+  holdToTalk: boolean,
 ): Record<string, unknown> {
   const instructions = [
     "You are the voice interface for Octant. Handle natural listening, turn-taking, and concise spoken progress.",
@@ -591,6 +726,7 @@ function initialLiveSetupPayload(
               model: "gpt-transcribe",
               ...(language === undefined ? {} : { languages: [language] }),
             },
+            turn_detection: holdToTalk ? null : { type: "server_vad" },
           },
           output: {
             format: { type: "audio/pcm", rate: 24_000 },
@@ -622,6 +758,9 @@ function initialLiveSetupPayload(
       model: `models/${modelId}`,
       systemInstruction: { parts: [{ text: instructions }] },
       generationConfig: { responseModalities: ["AUDIO"] },
+      ...(holdToTalk
+        ? { realtimeInputConfig: { automaticActivityDetection: { disabled: true } } }
+        : {}),
       inputAudioTranscription: {},
       outputAudioTranscription: {},
       tools: [
@@ -653,20 +792,26 @@ function parseLiveProviderEvent(input: {
   readonly payload: Record<string, unknown>;
   readonly audioGeneration: number;
   readonly lastSpokenCaption: string;
+  readonly currentOpenAiUserItemId: string | undefined;
+  readonly staleOpenAiUserItemIds: ReadonlySet<string>;
   readonly dedupe: CallUtteranceDeduplicator;
 }): {
   readonly events: ReadonlyArray<LiveVoiceSessionEvent>;
   readonly usageReported: boolean;
   readonly spokenCaption?: string | undefined;
+  readonly acceptedOpenAiItemId?: string | undefined;
   readonly consumedSpokenCaption?: boolean | undefined;
   readonly clearSpokenCaption?: boolean | undefined;
+  readonly clearPendingCommitResponse?: boolean | undefined;
   readonly deferResponseCreate?: boolean | undefined;
 } {
   const events: Array<LiveVoiceSessionEvent> = [];
   let usageReported = false;
   let spokenCaption: string | undefined;
+  let acceptedOpenAiItemId: string | undefined;
   let consumedSpokenCaption = false;
   let clearSpokenCaption = false;
+  let clearPendingCommitResponse = false;
   let deferResponseCreate = false;
 
   if (input.payload.error !== undefined || input.payload.type === "error") {
@@ -682,7 +827,10 @@ function parseLiveProviderEvent(input: {
       rawMsg.includes("no active response") ||
       rawMsg.includes("buffer too small")
     ) {
-      return { events, usageReported };
+      if (code === "input_audio_buffer_commit_empty" || rawMsg.includes("buffer too small")) {
+        clearPendingCommitResponse = true;
+      }
+      return { events, usageReported, clearPendingCommitResponse };
     }
     if (
       code === "conversation_already_has_active_response" ||
@@ -715,8 +863,16 @@ function parseLiveProviderEvent(input: {
     } else if (type === "conversation.item.input_audio_transcription.completed") {
       const text =
         typeof input.payload.transcript === "string" ? input.payload.transcript.trim() : "";
-      if (text.length > 0) {
+      const itemId = typeof input.payload.item_id === "string" ? input.payload.item_id : undefined;
+      const itemMatchesCurrentTurn =
+        itemId !== undefined
+          ? !input.staleOpenAiUserItemIds.has(itemId) &&
+            (input.currentOpenAiUserItemId === undefined ||
+              itemId === input.currentOpenAiUserItemId)
+          : input.currentOpenAiUserItemId === undefined && input.staleOpenAiUserItemIds.size === 0;
+      if (text.length > 0 && itemMatchesCurrentTurn) {
         spokenCaption = text;
+        if (itemId !== undefined) acceptedOpenAiItemId = itemId;
         events.push({ kind: "caption", speaker: "person", text, final: true });
       }
     } else if (
@@ -763,7 +919,7 @@ function parseLiveProviderEvent(input: {
               request: buildDelegatedCallRequest({
                 callId: input.callId,
                 utteranceId: callId,
-                spokenText: input.lastSpokenCaption,
+                spokenText: input.lastSpokenCaption.trim(),
                 reformulatedText: instruction,
                 scopeChanged: parsedArgs.scope_changed === true,
               }),
@@ -774,7 +930,13 @@ function parseLiveProviderEvent(input: {
         }
       }
     }
-    return { events, usageReported, spokenCaption, consumedSpokenCaption };
+    return {
+      events,
+      usageReported,
+      spokenCaption,
+      acceptedOpenAiItemId,
+      consumedSpokenCaption,
+    };
   }
 
   // Gemini Live events
@@ -799,16 +961,15 @@ function parseLiveProviderEvent(input: {
   ) {
     const piece = serverContent.inputTranscription.text;
     const prev = input.lastSpokenCaption;
-    const accumulated = (
-      prev.length === 0 ? piece : piece.startsWith(prev) ? piece : `${prev}${piece}`
-    ).trim();
-    if (accumulated.length > 0) {
-      // Gemini Live emits incremental inputTranscription chunks without a guaranteed
-      // `finished: true` flag; retain accumulated text for tool correlation on this turn.
+    // Preserve raw whitespace between incremental chunks (e.g. "Run " + "tests")
+    // and trim only when surfacing captions or delegating requests.
+    const accumulated =
+      prev.length === 0 ? piece : piece.startsWith(prev) ? piece : `${prev}${piece}`;
+    if (accumulated.trim().length > 0) {
       spokenCaption = accumulated;
       const final =
         serverContent.inputTranscription.finished === true || serverContent.turnComplete === true;
-      events.push({ kind: "caption", speaker: "person", text: accumulated, final });
+      events.push({ kind: "caption", speaker: "person", text: accumulated.trim(), final });
     }
   }
   if (serverContent?.turnComplete === true || serverContent?.generationComplete === true) {
@@ -867,7 +1028,7 @@ function parseLiveProviderEvent(input: {
         request: buildDelegatedCallRequest({
           callId: input.callId,
           utteranceId: id,
-          spokenText: input.lastSpokenCaption,
+          spokenText: input.lastSpokenCaption.trim(),
           reformulatedText: instruction,
           scopeChanged: call.args?.scope_changed === true,
         }),

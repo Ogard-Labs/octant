@@ -304,4 +304,177 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("disables OpenAI server VAD in Hold-to-Talk, skips empty commits, waits for committed before response.create, and rejects late prior-turn item_id transcripts", async () => {
+    const socket = new FakeLiveSocket();
+    const started = await startLiveVoiceSession({
+      callId: "call-gpt-htt",
+      backend: "gpt-live",
+      instance: makeInstance("https://api.openai.com/v1", "OpenAI API"),
+      modelId: ProviderModelId.make("gpt-realtime-2.1-mini"),
+      target: {
+        mode: "checkout" as never,
+        threadId: "code-htt",
+        title: "Hold to talk test",
+        agentLabel: "Claude Code",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+      holdToTalk: true,
+      credentialResolver: { has: async () => true, resolve: async () => "sk-live-secret" },
+      createWebSocket: () => {
+        queueMicrotask(() => socket.emit("open"));
+        return socket;
+      },
+    });
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    const events: Array<LiveVoiceSessionEvent> = [];
+    started.session.subscribe((ev) => events.push(ev));
+
+    // 1. Initial setup with holdToTalk: true explicitly disables server VAD.
+    const setup = JSON.parse(socket.sent[0]!) as {
+      readonly session?: {
+        readonly audio?: { readonly input?: { readonly turn_detection?: unknown } };
+      };
+    };
+    expect(setup.session?.audio?.input?.turn_detection).toBeNull();
+
+    // 2. Empty commitTurn (before any audio sent) emits zero commits or response.create frames.
+    const sentBeforeEmpty = socket.sent.length;
+    started.session.commitTurn();
+    expect(socket.sent.length).toBe(sentBeforeEmpty);
+
+    // 3. After audio arrives, commitTurn sends commit ONLY and waits for input_audio_buffer.committed
+    //    before sending response.create.
+    expect(started.session.sendAudioPcm(new Uint8Array(640))).toEqual({ accepted: true });
+    started.session.commitTurn();
+    expect(socket.sent.at(-1)).toContain("input_audio_buffer.commit");
+    expect(socket.sent.some((m) => m.includes("response.create"))).toBe(false);
+    socket.emit("message", {
+      data: JSON.stringify({ type: "input_audio_buffer.committed", item_id: "item-a" }),
+    });
+    expect(socket.sent.at(-1)).toContain("response.create");
+
+    // 4. Switching back to hands-free re-enables server_vad.
+    started.session.setHoldToTalk(false);
+    expect(socket.sent.at(-1)).toContain("server_vad");
+
+    // 5. Turn B starts and commits item-b; a delayed transcript for item-a MUST be ignored so
+    //    Turn B's tool call cannot bypass mandatory review!
+    socket.emit("message", { data: JSON.stringify({ type: "input_audio_buffer.speech_started" }) });
+    socket.emit("message", {
+      data: JSON.stringify({ type: "input_audio_buffer.committed", item_id: "item-b" }),
+    });
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: "item-a",
+        transcript: "Run the unit tests",
+      }),
+    });
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "response.function_call_arguments.done",
+        name: "delegate_to_octant_agent",
+        call_id: "fn-late-a",
+        arguments: JSON.stringify({ instruction: "Run the unit tests" }),
+      }),
+    });
+    const turnB = events.find(
+      (e) => e.kind === "delegated-request" && e.request.utteranceId === "fn-late-a",
+    );
+    expect(turnB?.kind).toBe("delegated-request");
+    if (turnB?.kind === "delegated-request") {
+      expect(turnB.request.spokenText).toBe("");
+      expect(turnB.request.requiresReview).toBe(true);
+    }
+    started.session.end();
+  });
+
+  it("rejects Gemini pre-setup buffer overflow explicitly, preserves commitTurn ordering, and preserves spaces across incremental chunks", async () => {
+    const socket = new FakeLiveSocket();
+    const started = await startLiveVoiceSession({
+      callId: "call-gem-overflow",
+      backend: "gemini-live",
+      instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+      modelId: ProviderModelId.make("gemini-2.5-flash-native-audio"),
+      target: {
+        mode: "folder" as never,
+        threadId: "work-gem",
+        title: "Gemini overflow",
+        agentLabel: "Codex",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+      holdToTalk: true,
+      credentialResolver: { has: async () => true, resolve: async () => "goog-secret" },
+      createWebSocket: () => {
+        queueMicrotask(() => socket.emit("open"));
+        return socket;
+      },
+    });
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    const events: Array<LiveVoiceSessionEvent> = [];
+    started.session.subscribe((ev) => events.push(ev));
+
+    // Setup disables automaticActivityDetection when holdToTalk is true.
+    expect(socket.sent[0]).toContain("automaticActivityDetection");
+
+    // Frame 1 queues activityStart + audio (2 entries); fill up to 64 buffered frames cleanly,
+    // and verify the next frame is rejected explicitly (never silently dropped).
+    let acceptedCount = 0;
+    let rejectedCount = 0;
+    for (let i = 0; i < 65; i += 1) {
+      const res = started.session.sendAudioPcm(new Uint8Array(320));
+      if (res.accepted) acceptedCount += 1;
+      else rejectedCount += 1;
+    }
+    expect(acceptedCount).toBe(63);
+    expect(rejectedCount).toBe(2);
+
+    // commitTurn before setupComplete MUST still be delivered after setupComplete flushes frames.
+    started.session.commitTurn();
+    socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+    expect(socket.sent.at(-1)).toContain("activityEnd");
+
+    // Incremental chunks "Run " + "tests" preserve the space -> "Run tests", matching tool call cleanly.
+    socket.emit("message", {
+      data: new TextEncoder().encode(
+        JSON.stringify({ serverContent: { inputTranscription: { text: "Run " } } }),
+      ),
+    });
+    socket.emit("message", {
+      data: new TextEncoder().encode(
+        JSON.stringify({ serverContent: { inputTranscription: { text: "tests" } } }),
+      ),
+    });
+    socket.emit("message", {
+      data: new TextEncoder().encode(
+        JSON.stringify({
+          toolCall: {
+            functionCalls: [
+              {
+                id: "gem-space-1",
+                name: "delegate_to_octant_agent",
+                args: { instruction: "Run tests", scope_changed: false },
+              },
+            ],
+          },
+        }),
+      ),
+    });
+    const delegated = events.find(
+      (e) => e.kind === "delegated-request" && e.request.utteranceId === "gem-space-1",
+    );
+    expect(delegated?.kind).toBe("delegated-request");
+    if (delegated?.kind === "delegated-request") {
+      expect(delegated.request.spokenText).toBe("Run tests");
+      expect(delegated.request.requiresReview).toBe(false);
+    }
+    started.session.end();
+  });
 });

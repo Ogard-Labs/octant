@@ -473,6 +473,9 @@ export class MobileVoiceCall {
       void this.#releaseCaptureOnly();
       this.#phase = "muted";
       this.#notice = "Microphone muted.";
+      this.#emit();
+      this.#drainDeferredReply(this.#sessionToken);
+      return;
     } else {
       this.#phase = this.#pendingDecisions > 0 ? "needs-you" : "idle";
       this.#notice = "Microphone unmuted. Tap Talk when ready.";

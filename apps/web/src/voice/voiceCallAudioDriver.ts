@@ -310,6 +310,7 @@ export function createVoiceCallAudioDriver(
           modelId: options.liveModelId,
           target: options.target,
           billingConsentAccepted: true,
+          holdToTalk,
           ...(options.language === undefined ? {} : { language: options.language }),
         },
         onEvent: (event: LiveVoiceClientEvent) => {
@@ -698,6 +699,9 @@ export function createVoiceCallAudioDriver(
     },
     setHoldToTalk(enabled) {
       holdToTalk = enabled;
+      if (liveHandle !== undefined) {
+        void liveHandle.setHoldToTalk?.(enabled).catch(() => undefined);
+      }
       if (enabled) {
         pendingRestartCapture = false;
         captureToken += 1;

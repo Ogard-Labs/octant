@@ -70,6 +70,7 @@ export const LiveVoiceSessionStartRequest = Schema.Struct({
   target: VoiceCallTarget,
   billingConsentAccepted: Schema.Literal(true),
   language: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(32))),
+  holdToTalk: Schema.optional(Schema.Boolean),
   maxDurationMs: Schema.optional(PositiveInt),
 });
 export type LiveVoiceSessionStartRequest = typeof LiveVoiceSessionStartRequest.Type;

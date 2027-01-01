@@ -353,4 +353,60 @@ describe("cloud streaming speech-to-text adapters", () => {
     });
     expect(await finishPromise).toEqual({ status: "completed", text: "Check the build" });
   });
+
+  it("never duplicates multi-sentence Gemini finished transcripts and keeps late post-finish chunks past 500 ms", async () => {
+    vi.useFakeTimers();
+    try {
+      const socket = new FakeSocket();
+      const started = await startCloudSpeechStream({
+        provider: "google-live-transcribe",
+        instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+        modelId: ProviderModelId.make("gemini-transcribe-live-1"),
+        credentialResolver: { has: async () => true, resolve: async () => "goog-key" },
+        createWebSocket: () => {
+          queueMicrotask(() => socket.emit("open"));
+          return socket;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(started.status).toBe("ready");
+      if (started.status !== "ready") return;
+
+      socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+      expect(await started.session.sendFrame(new Uint8Array(320))).toEqual({ status: "accepted" });
+
+      // Multiple finished: true sentences MUST NOT duplicate earlier text.
+      socket.emit("message", {
+        data: JSON.stringify({
+          serverContent: { inputTranscription: { text: "First sentence.", finished: true } },
+        }),
+      });
+      socket.emit("message", {
+        data: JSON.stringify({
+          serverContent: { inputTranscription: { text: "Second sentence.", finished: true } },
+        }),
+      });
+      socket.emit("message", {
+        data: JSON.stringify({
+          serverContent: { inputTranscription: { text: "run the tests" } },
+        }),
+      });
+
+      const finishPromise = started.session.finish();
+      // A chunk arriving 500 ms after finish() must NOT be cut off prematurely.
+      await vi.advanceTimersByTimeAsync(500);
+      socket.emit("message", {
+        data: JSON.stringify({
+          serverContent: { inputTranscription: { text: " but do not push" } },
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await finishPromise).toEqual({
+        status: "completed",
+        text: "First sentence. Second sentence. run the tests but do not push",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1987,6 +1987,16 @@ describe("streaming dictation routes", () => {
     );
     expect(outOfOrder?.status).toBe(409);
 
+    // POST /mode toggles Hold-to-Talk turn detection cleanly.
+    const modeRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/mode`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ holdToTalk: true }),
+      }),
+    );
+    expect(modeRes?.status).toBe(204);
+
     // POST /commit triggers Hold-to-Talk turn commit cleanly.
     const commitRes = await handler(
       request(`/api/speech/live-sessions/${sessionId}/commit`, { method: "POST" }),

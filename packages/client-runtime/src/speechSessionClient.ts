@@ -353,6 +353,16 @@ export async function startLiveVoiceSessionImpl(
       });
       if (!res.ok) throw await speechFailureOf(res, sseAbort.signal);
     },
+    async setHoldToTalk(enabled) {
+      if (closed) return;
+      const res = await sendSpeechRequest(options, `${base}/mode`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ holdToTalk: enabled }),
+        signal: sseAbort.signal,
+      });
+      if (!res.ok) throw await speechFailureOf(res, sseAbort.signal);
+    },
     async interrupt() {
       if (closed) return;
       const res = await sendSpeechRequest(options, `${base}/interrupt`, {
