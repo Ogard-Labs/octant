@@ -180,7 +180,9 @@ export function MobileEntryGate(props: {
     );
   }
   const wrap = props.wrapEntry ?? ((content: ReactNode) => content);
-  if (entry === "demo") return wrap(props.demo(() => setEntry("welcome")));
+  if (entry === "demo") {
+    return wrap(<DemoGround>{props.demo(() => setEntry("welcome"))}</DemoGround>);
+  }
   return wrap(
     <MobileEntryWelcome
       checking={entry === "checking"}
@@ -191,6 +193,16 @@ export function MobileEntryGate(props: {
       onDemo={() => setEntry("demo")}
     />,
   );
+}
+
+/**
+ * The first screen's own colour while the sample workspace is made. The bare
+ * window showed instead, in the colour iOS keeps from the last run: a light
+ * page on a phone that has gone dark since.
+ */
+function DemoGround(props: { readonly children: ReactNode }) {
+  const { colors } = useTheme("sheet");
+  return <View style={{ flex: 1, backgroundColor: colors.canvas }}>{props.children}</View>;
 }
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };

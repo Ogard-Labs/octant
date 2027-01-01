@@ -14,7 +14,9 @@ interface ElementProps {
   readonly testID?: string;
   readonly onPress?: () => void;
   readonly disabled?: boolean;
+  readonly style?: unknown;
 }
+const CANVAS = "#16171c";
 const appState = vi.hoisted(() => ({
   currentState: "active" as AppStateStatus,
   listeners: new Set<(next: AppStateStatus) => void>(),
@@ -35,7 +37,14 @@ vi.mock("react-native", () => ({
       props.children,
     ),
   View: (props: ElementProps) =>
-    createElement("div", { "data-testid": props.testID }, props.children),
+    createElement(
+      "div",
+      {
+        "data-testid": props.testID,
+        "data-ground": Object.assign({}, ...[props.style].flat(9)).backgroundColor,
+      },
+      props.children,
+    ),
   ActivityIndicator: () => createElement("span", null, "Checking"),
   Platform: { OS: "ios" },
   StyleSheet: {
@@ -48,7 +57,7 @@ vi.mock("react-native", () => ({
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../ui/OctantMark", () => ({ OctantMark: () => null }));
 vi.mock("../../design-system", async () => ({
-  useTheme: () => ({ colors: {} }),
+  useTheme: () => ({ colors: { canvas: CANVAS } }),
   GlassSurface: (props: ElementProps) => createElement("div", null, props.children),
   // The real scales: the screen names its sizes and corners by role.
   ...(await import("../../design-system/tokens")),
@@ -82,6 +91,7 @@ const NO_PASSCODE: DeviceAuthenticator = {
 async function mount(
   readHosts: NonNullable<Parameters<typeof MobileEntryGate>[0]["readHosts"]>,
   live?: ReactNode,
+  sample?: ReactNode,
 ) {
   const mounted = vi.fn();
   const container = document.createElement("div");
@@ -93,11 +103,13 @@ async function mount(
         readHosts,
         live: live ?? createElement(Live, { mounted }),
         demo: (leave) =>
-          createElement(
-            "button",
-            { "data-testid": "leave-demo", onClick: leave },
-            "Offline sample",
-          ),
+          sample === undefined
+            ? createElement(
+                "button",
+                { "data-testid": "leave-demo", onClick: leave },
+                "Offline sample",
+              )
+            : sample,
       }),
     ),
   );
@@ -298,6 +310,17 @@ describe("public offline entry", () => {
     expect(readHosts).toHaveBeenCalledTimes(1);
     await click("mobile-entry-connect");
     expect(mounted).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the first screen's colour while the demo is made, and not the bare window", async () => {
+    const { container } = await mount(async () => ({ kind: "ok", hosts: [] }), undefined, null);
+    const grounds = () =>
+      [...container.querySelectorAll("[data-ground]")].map((view) =>
+        view.getAttribute("data-ground"),
+      );
+    expect(grounds()).toContain(CANVAS);
+    await click("mobile-entry-demo");
+    expect(container.textContent).toBe("");
+    expect(grounds()).toEqual([CANVAS]);
   });
   it("tells the app once which way in was chosen, so unlocking it opens that page", async () => {
     for (const choice of ["connect", "pair"] as const) {
