@@ -328,6 +328,15 @@ describe("dropping a section on another", () => {
     expect(drop(quarters, "x", "d", "end")).toBe("place: a:q b:q c:q x:q / d:q");
   });
 
+  it("takes its place from the side it came from where it cannot stand beside, as on the middle", () => {
+    const halves = "a:h b:h c:h d:h";
+    for (const part of ["start", "middle", "end"] as const) {
+      expect(drop(halves, "a", "c", part, "half")).toBe("place: b:h c:h / a:h d:h");
+      expect(drop(halves, "b", "c", part, "half")).toBe("place: a:h c:h / b:h d:h");
+      expect(drop(halves, "d", "b", part, "half")).toBe("place: a:h d:h / b:h c:h");
+    }
+  });
+
   it("only changes the places of two on one line, and does nothing where it already stands", () => {
     expect(drop("a:h b:h c:f", "b", "a", "start")).toBe("before: b:h a:h / c:f");
     expect(drop("a:h b:h c:f", "b", "a", "end")).toBeUndefined();
@@ -349,7 +358,15 @@ describe("dropping a section on another", () => {
   });
 
   it("keeps every section once, on lines no longer than four quarters, whatever is dropped where", () => {
-    const from = ["a:h b:q c:q d:f e:q f:h g:h | s t", "a:q b:q c:q d:q e:h f:f g:q | s t"];
+    const from = [
+      "a:h b:q c:q d:f e:q f:h g:h | s t",
+      "a:q b:q c:q d:q e:h f:f g:q | s t",
+      "a:h b:h c:h d:h e:h f:h g:h | s t",
+    ];
+    const placeOf = (of: HomeSections, id: string) => {
+      const column = of.find((section) => section.id === id)?.column;
+      return of.filter((section) => section.column === column).findIndex((each) => each.id === id);
+    };
     const ids = [..."abcdefgst"];
     const tracks = { full: 4, half: 2, quarter: 1 };
     for (const text of from)
@@ -367,7 +384,11 @@ describe("dropping a section on another", () => {
                 const used = line.reduce((sum, { width = "full" }) => sum + tracks[width], 0);
                 expect(used, said).toBeLessThanOrEqual(4);
               }
-              if (result.lands === "place") continue;
+              expect(lines(result.sections), said).not.toBe(lines(sections));
+              if (result.lands === "place") {
+                expect(placeOf(result.sections, id), said).toBe(placeOf(sections, onto));
+                continue;
+              }
               // What is marked as beside is beside, on the side that is marked.
               const line = drawn.find((each) => each.some((section) => section.id === onto)) ?? [];
               const at = line.findIndex((section) => section.id === onto);

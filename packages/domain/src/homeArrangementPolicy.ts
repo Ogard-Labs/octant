@@ -150,7 +150,7 @@ function narrower(left: HomeSectionWidth, right: HomeSectionWidth): HomeSectionW
  *    two halves, a half two quarters. The narrower shares of a full line are for
  *    a line above with room left, which would take the first half up to it.
  * 4. A section that cannot be shared gives up its place, at its own width, and
- *    what follows moves on.
+ *    the others close up, as on the middle.
  *
  * A page that draws quarters as halves (`narrowest`) is shared as it is drawn,
  * so what the person sees marked is what they get. Undefined when the drop
@@ -208,9 +208,14 @@ export function dropHomeSection(
     .find(shareLine);
   if (beside !== undefined) return { sections: beside, lands: side };
   // Nothing stands beside a full line that could not be shared.
-  return ontoWidth === "full"
-    ? dropHomeSection(sections, id, { id: on.id, part: "middle" }, narrowest)
-    : { sections: put(inItsPlace.moved, ontoWidth, "before"), lands: "place" };
+  if (ontoWidth === "full") {
+    return dropHomeSection(sections, id, { id: on.id, part: "middle" }, narrowest);
+  }
+  const fromAbove = sections.indexOf(moved) < sections.indexOf(onto);
+  return {
+    sections: put(inItsPlace.moved, ontoWidth, fromAbove ? "after" : "before"),
+    lands: "place",
+  };
 }
 
 /** Remove a personal widget from Yours, and from Home where it is shown. */

@@ -532,6 +532,67 @@ describe("arranging Home", () => {
     box.mockRestore();
   });
 
+  /** Says how many sections a line holds where the sections stand, as the stylesheet does for them alone. */
+  function drawToALine(holds: number) {
+    const real = window.getComputedStyle.bind(window);
+    return vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = real(element, pseudo);
+      if (element.closest(".home-columns__part") === null) return style;
+      const read = style.getPropertyValue.bind(style);
+      style.getPropertyValue = (name) => (name === "--oct-home-line" ? String(holds) : read(name));
+      return style;
+    });
+  }
+
+  it("fills that room as the page draws it, two to a line, and leaves it alone at one", async () => {
+    const { onCustomizationChange, user } = renderArranging({
+      customization: {
+        ...UNARRANGED,
+        sections: [
+          { id: "recent-work", column: "main", width: "quarter" },
+          { id: "new-issues", column: "main", width: "full" },
+        ],
+      },
+    });
+    await customize(user);
+    const box = layOut();
+    const main = document.querySelector<HTMLElement>(".home-columns__main") as HTMLElement;
+    const one = drawToALine(1);
+    expect(dragTo("new-issues", main, 1500, 50)).toBe("nothing ");
+    expect(onCustomizationChange).not.toHaveBeenCalled();
+    one.mockRestore();
+
+    // Two quarters are drawn as halves, so what is left there is a half.
+    const two = drawToALine(2);
+    expect(dragTo("new-issues", main, 1500, 50)).toBe("recent-work after");
+    expect(widths(onCustomizationChange)).toBe("recent-work:quarter new-issues:half");
+    two.mockRestore();
+    box.mockRestore();
+  });
+
+  it("does what is marked when a section is let go between two lines", async () => {
+    const { onCustomizationChange, user } = renderArranging();
+    await customize(user);
+    const box = layOut();
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    const main = document.querySelector<HTMLElement>(".home-columns__main") as HTMLElement;
+    const send = (onto: HTMLElement, type: string, clientX: number, clientY: number) => {
+      const made = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY });
+      fireEvent(onto, Object.assign(made, { dataTransfer }));
+      return made.defaultPrevented;
+    };
+    send(sectionOf("activity"), "dragstart", 0, 0);
+    // With nothing marked there is nothing to do, and nothing is taken.
+    expect(send(main, "dragover", 500, 950)).toBe(false);
+    send(sectionOf("recent-work"), "dragover", 950, 50);
+    expect(send(main, "dragover", 950, 950)).toBe(true);
+    expect(sectionOf("recent-work").dataset.dropTarget).toBe("after");
+    send(main, "drop", 950, 950);
+    expect(widths(onCustomizationChange)).toBe("recent-work:half activity:half new-issues:full");
+    expect(document.querySelector("[data-drop-target]")).toBeNull();
+    box.mockRestore();
+  });
+
   it("chooses a section's width on its bar, by keyboard, and keeps the focus there", async () => {
     const { onCustomizationChange, user } = renderArranging();
     await customize(user);

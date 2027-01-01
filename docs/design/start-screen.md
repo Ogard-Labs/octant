@@ -1220,10 +1220,11 @@ section on it. Who gets which width:
 - Where it has none, the two share the room of the one dropped on: a full line
   becomes two halves, and a half two quarters. If the line above has room that
   would take the first of them, they are made narrower until both fit there.
-- A section that cannot be shared gives up its place, at its own width, and what
-  follows moves on.
+- A section that cannot be shared gives up its place, at its own width, as over
+  its middle.
 
-The lines are shared as the page draws them, so what is marked is what happens.
+The lines are shared as the page draws them, so what is marked is what happens,
+also for a section let go between two lines.
 A page that draws one section to a line offers no sides, and a drag straight up
 or down only changes the order, since the grip stands at a section's left edge.
 
