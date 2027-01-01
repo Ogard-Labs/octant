@@ -1924,15 +1924,15 @@ function actionResultFrom(result: unknown, notFound: ActionRefusal): ForgePullRe
       }
     }
     case "unavailable":
+      // The adapter was asked, so the action is offered: GitLab is what is missing.
       switch (result.reason) {
         case "signed-out":
           return { status: "unavailable", reason: "unauthenticated" };
-        case "timeout":
-          return { status: "unavailable", reason: "disconnected" };
         case "forbidden":
+        case "not-found":
           return { status: "refused", reason: "failed" };
         default:
-          return ACTION_UNAVAILABLE;
+          return { status: "unavailable", reason: "disconnected" };
       }
     default:
       return ACTION_UNAVAILABLE;

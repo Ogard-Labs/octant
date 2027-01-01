@@ -3660,11 +3660,12 @@ sign in. A Project whose folder gives no answer is out of the list meanwhile, an
 its rows are back with the folder as far as the others left them room. Until its
 host has been read once after a start, they go with the next read GitHub answers,
 and with any sign-out unless the Project has a login of its own, because nobody
-can tell whose they are. A sign-out takes the Project's rows, its last read and
-its wait, also where the host is an Enterprise one `gh` signs in to no longer. A
-pull request merged here, or found merged or closed when its own page reads it,
-leaves the list at once in every Project on its repository, and stays out after a
-restart.
+can tell whose they are. A sign-out takes the Project's rows, its pull requests'
+own pages, its last read and its wait, on GitLab as on GitHub, also where the host
+is an Enterprise one `gh` signs in to no longer and where the Project has left the
+list meanwhile. A pull request merged here, or found merged or closed when its own
+page reads it, leaves the list at once in every Project on its repository, and
+stays out after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:

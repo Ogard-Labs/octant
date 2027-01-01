@@ -2261,6 +2261,7 @@ describe("CodeProjectPullRequestService", () => {
       ],
       remotes: { "/repos/octant": remoteOf("octant"), "/repos/docs": remoteOf("docs") },
     };
+    const enterpriseDocs = "https://code.example.com/octant/docs.git";
     /** A host whose clock the test moves, and the repositories it was asked for since last time. */
     const openedFixture = (options: Parameters<typeof serviceFixture>[0]) => {
       const clock = { seconds: 0 };
@@ -2942,6 +2943,52 @@ describe("CodeProjectPullRequestService", () => {
       expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
     });
 
+    it.each(["archived", "without a repository", "on a host gh was signed out of"])(
+      "asks at once again for a Project that was %s, however often it had failed before",
+      async (left) => {
+        const onEnterprise = [
+          { name: "origin", fetchUrl: enterpriseDocs, pushUrl: enterpriseDocs },
+        ];
+        let away = false;
+        const { service, clock, asked } = openedFixture({
+          projectSource: {
+            bootstrap: async () => ({
+              active: twoProjects.projects.slice(0, away && left === "archived" ? 1 : 2),
+            }),
+          },
+          remoteLookup: async (root) =>
+            root === "/repos/octant"
+              ? remoteOf("octant")
+              : left === "without a repository"
+                ? away
+                  ? []
+                  : remoteOf("docs")
+                : onEnterprise,
+          admittedHosts: () =>
+            new Set(away && left === "on a host gh was signed out of" ? [] : ["code.example.com"]),
+          list: async ({ name }) =>
+            name === "docs" ? { status: "timeout" } : { status: "ok", rows: [ghRow()] },
+        });
+        for (const seconds of [0, 30, 90, 210]) {
+          clock.seconds = seconds;
+          await service.refresh(windowId, opened, signal);
+        }
+        expect(asked().filter((name) => name === "docs")).toHaveLength(4);
+        clock.seconds = 280;
+        await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["octant"]);
+
+        // Any list that was drawn meanwhile saw it gone.
+        away = true;
+        clock.seconds = 341;
+        await service.query(windowId, { version: 1 });
+        away = false;
+        clock.seconds = 402;
+        await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["octant", "docs"]);
+      },
+    );
+
     it("knows GitHub's hosts before it decides which Projects are on GitHub", async () => {
       const url = "https://code.example.com/octant/octant.git";
       let hosts: ReadonlySet<string> = new Set();
@@ -3026,33 +3073,78 @@ describe("CodeProjectPullRequestService", () => {
       }
     });
 
-    it("keeps nothing of a Project whose Enterprise host is signed out, and reads it at once when it is back", async () => {
-      const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
-      try {
-        const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
-        const url = "https://code.example.com/octant/octant.git";
-        let hosts: ReadonlySet<string> = new Set(["code.example.com"]);
-        const { service, clock, asked } = openedFixture({
-          remotes: { "/repos/octant": [{ name: "origin", fetchUrl: url, pushUrl: url }] },
-          admittedHosts: () => hosts,
-          snapshotStore: store,
-        });
-        await service.refresh(windowId, opened, signal);
-        expect(asked()).toEqual(["octant"]);
-        expect(store.load()?.rows).toHaveLength(1);
-        hosts = new Set();
-        clock.seconds = 5;
-        await service.refresh(windowId, opened, signal);
-        expect(store.load()?.rows).toEqual([]);
+    it.each([
+      { meanwhile: "answers", rows: [ghRow()] },
+      { meanwhile: "gives no answer", rows: [ghRow()] },
+      { meanwhile: "answers, and that had no pull request", rows: [] },
+    ])(
+      "keeps nothing of a Project whose Enterprise host is signed out while its folder $meanwhile, and reads it at once when it is back",
+      async ({ meanwhile, rows }) => {
+        const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+        try {
+          const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+          let away = false;
+          const { service, clock, asked } = openedFixture({
+            projects: [twoProjects.projects[1]!],
+            remoteLookup: async () =>
+              away && meanwhile === "gives no answer"
+                ? undefined
+                : [{ name: "origin", fetchUrl: enterpriseDocs, pushUrl: enterpriseDocs }],
+            admittedHosts: () => new Set(away ? [] : ["code.example.com"]),
+            list: async () => ({ status: "ok", rows }),
+            snapshotStore: store,
+          });
+          await service.refresh(windowId, opened, signal);
+          expect(asked()).toEqual(["docs"]);
+          expect(store.load()?.rows).toHaveLength(rows.length);
+          away = true;
+          clock.seconds = 70;
+          await service.refresh(windowId, opened, signal);
+          expect(store.load()).toMatchObject({ rows: [], projectFreshness: [] });
 
-        hosts = new Set(["code.example.com"]);
-        expect((await service.query(windowId, { version: 1 })).rows).toEqual([]);
+          away = false;
+          clock.seconds = 71;
+          const { projectFreshness } = await service.query(windowId, { version: 1 });
+          expect(projectFreshness?.map(({ freshness }) => freshness)).toEqual([
+            { status: "empty" },
+          ]);
+          expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(rows.length);
+          expect(asked()).toEqual(["docs"]);
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      },
+    );
+
+    it.each(["their Enterprise host was signed out and in", "it was archived and back"])(
+      "looks a Project's two repositories up at once again after %s",
+      async (event) => {
+        let away = false;
+        let signedIn = false;
+        const { service } = openedFixture({
+          projectSource: {
+            bootstrap: async () => ({
+              active:
+                away && event === "it was archived and back" ? [] : [twoProjects.projects[1]!],
+            }),
+          },
+          remotes: {
+            "/repos/docs": ["docs", "renamed"].map((name) => {
+              const url = `https://code.example.com/octant/${name}.git`;
+              return { name, fetchUrl: url, pushUrl: url };
+            }),
+          },
+          admittedHosts: () => new Set(away ? [] : ["code.example.com"]),
+          baseRepository: async () => (signedIn ? { nodeId: "R_docs" } : undefined),
+        });
+        expect((await service.refresh(windowId, opened, signal)).rows).toEqual([]);
+        away = true;
+        await service.query(windowId, { version: 1 });
+        away = false;
+        signedIn = true;
         expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
-        expect(asked()).toEqual(["octant"]);
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    });
+      },
+    );
 
     it("keeps what the file holds of a Project whose folder is gone while GitHub gives no answer", async () => {
       const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
@@ -3109,30 +3201,35 @@ describe("CodeProjectPullRequestService", () => {
       }
     });
 
-    it("keeps no pull request's own page of an archived Project through a sign-out", async () => {
-      const own = { githubProfile: { host: "github.com", login: "work" } };
-      const active = [{ ...twoProjects.projects[0]!, ...own }, twoProjects.projects[1]!];
-      const { service, clock } = openedFixture({
-        ...twoProjects,
-        projectSource: { bootstrap: async () => ({ active }) },
-        list: async () => ({ status: "ok", rows: [] }),
-        detail: async () => ({
-          ...observedDetail,
-          pullRequest: { ...observedDetail.pullRequest, baseRepository: "octant/docs" },
-        }),
-      });
-      const page = { ...detailQuery, projectId: projectC, repositoryName: "docs" };
-      await service.refresh(windowId, opened, signal);
-      const read = await service.refreshDetail(windowId, page, signal);
-      expect(read.detail.state).toBe("observed");
-      const archived = active.splice(1);
-      await service.query(windowId, { version: 1 });
-      await service.revokeGithubDotCom();
-      active.push(...archived);
-      clock.seconds = 60;
-      await service.refresh(windowId, opened, signal);
-      expect((await service.queryDetail(windowId, page)).detail.state).toBe("empty");
-    });
+    it.each(["a sign-out", "a list that is opened"])(
+      "keeps no pull request's own page of an archived Project through %s",
+      async (event) => {
+        const own = { githubProfile: { host: "github.com", login: "work" } };
+        const active = [{ ...twoProjects.projects[0]!, ...own }, twoProjects.projects[1]!];
+        const { service, clock } = openedFixture({
+          ...twoProjects,
+          projectSource: { bootstrap: async () => ({ active }) },
+          list: async () => ({ status: "ok", rows: [] }),
+          detail: async () => ({
+            ...observedDetail,
+            pullRequest: { ...observedDetail.pullRequest, baseRepository: "octant/docs" },
+          }),
+        });
+        const page = { ...detailQuery, projectId: projectC, repositoryName: "docs" };
+        await service.refresh(windowId, opened, signal);
+        const read = await service.refreshDetail(windowId, page, signal);
+        expect(read.detail.state).toBe("observed");
+        const archived = active.splice(1);
+        await service.query(windowId, { version: 1 });
+        if (event === "a sign-out") await service.revokeGithubDotCom();
+        // Nothing is due yet, and no login left.
+        else await service.refresh(windowId, opened, signal);
+        active.push(...archived);
+        clock.seconds = 60;
+        await service.refresh(windowId, opened, signal);
+        expect((await service.queryDetail(windowId, page)).detail.state).toBe("empty");
+      },
+    );
 
     it("reads at once again after a pull request's own page found GitHub signed out", async () => {
       const githubProfile = { host: "github.com", login: "work" };
