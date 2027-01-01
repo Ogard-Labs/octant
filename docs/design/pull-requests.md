@@ -506,7 +506,8 @@ hold for every action in it:
     integrations](workspace.md#boards-and-integrations)) read the list from
     GitLab. Detail refreshes, actions and the Merge when ready check below make
     their own reads on demand. No background tick asks GitLab. A merge request
-    that its own read finds merged or closed leaves the list with that read.
+    that its own read finds merged or closed leaves the list with that read,
+    and a list read that began earlier does not bring it back.
     Every GitLab list read and detail read takes a rising
     sequence number, and a finished read is kept only when no newer read of the
     same Project (or the same merge request) has already been kept; otherwise

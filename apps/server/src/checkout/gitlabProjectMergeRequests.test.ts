@@ -728,6 +728,101 @@ describe("GitLab merge requests on the Pull requests views", () => {
     expect(await openAt(60)).toBe(1);
   });
 
+  const opened = { ...refreshAllWithGitlab, occasion: "opened" } as const;
+
+  it("two lists opened at the same moment ask GitLab once, and one opened during a Refresh asks nothing more", async () => {
+    const { service, gitlabList } = fixture();
+    const views = await Promise.all([
+      service.refresh(windowId, opened, signal),
+      service.refresh(windowId, opened, signal),
+    ]);
+    expect(gitlabList).toHaveBeenCalledTimes(1);
+    expect(views.map(({ rows }) => rows.length)).toEqual([2, 2]);
+
+    await Promise.all([
+      service.refresh(windowId, refreshAllWithGitlab, signal),
+      service.refresh(windowId, opened, signal),
+    ]);
+    expect(gitlabList).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a Project at once when it gets a repository or its GitLab sign-in, however often the list was opened before", async () => {
+    let seconds = 0;
+    let signedIn = false;
+    const remotes: Record<string, ReadonlyArray<FixtureRemote>> = {
+      "/repos/octant": [],
+      "/repos/app": remote("https://gitlab.com/acme/platform/app.git"),
+    };
+    const { service, githubList, gitlabList } = fixture({
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+      remotes,
+      remoteRepository: async () =>
+        signedIn
+          ? resolvedAt("gitlab.com", "acme/platform/app")
+          : { status: "signed-out", host: decodeForgeHost("gitlab.com") },
+    });
+    for (const at of [0, 30, 90, 210, 450, 930]) {
+      seconds = at;
+      expect((await service.refresh(windowId, opened, signal)).rows, String(at)).toEqual([]);
+    }
+    expect([githubList, gitlabList].map(({ mock }) => mock.calls.length)).toEqual([0, 0]);
+
+    remotes["/repos/octant"] = remote("https://github.com/octant/octant.git");
+    signedIn = true;
+    seconds = 1_000;
+    const view = await service.refresh(windowId, opened, signal);
+    expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
+  });
+
+  it("a GitLab read its window gave up on marks nothing, and the next list opened asks at once", async () => {
+    const leaving = new AbortController();
+    const { service, gitlabList } = fixture({
+      gitlabList: async (_request, reading) => {
+        if (reading !== leaving.signal) return { status: "ok", rows: [listedRow()] };
+        await new Promise<void>((resolve) =>
+          reading.addEventListener("abort", () => resolve(), { once: true }),
+        );
+        return { status: "disconnected" };
+      },
+    });
+    const left = service.refresh(windowId, opened, leaving.signal);
+    await vi.waitFor(() => expect(gitlabList).toHaveBeenCalledOnce());
+    leaving.abort();
+    await left;
+    const view = await service.refresh(windowId, opened, signal);
+    expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
+    expect(view.projectFreshness?.map(({ freshness }) => freshness.status)).toEqual([
+      "fresh",
+      "fresh",
+    ]);
+  });
+
+  it("a list read that began before a merge request was found merged does not bring it back", async () => {
+    const lists: Array<(result: ForgeActivePullRequestListResult) => void> = [];
+    const { service, gitlabList } = fixture({
+      projects: [codeProject(gitlabProject, "App", "/repos/app")],
+      gitlabList: () => new Promise((resolve) => lists.push(resolve)),
+      gitlabDetail: async ({ number }) => {
+        const review = observedReview(number);
+        return review.status === "observed"
+          ? { ...review, pullRequest: { ...review.pullRequest, state: "merged" } }
+          : review;
+      },
+    });
+    const rows = [listedRow(), listedRow({ number: 7, url: githubRow.url })];
+    const reading = service.refresh(windowId, refreshAllWithGitlab, signal);
+    await vi.waitFor(() => expect(gitlabList).toHaveBeenCalledTimes(1));
+    await service.refreshDetail(windowId, gitlabTarget, signal);
+    lists[0]?.({ status: "ok", rows });
+    expect((await reading).rows.map((row) => row.number)).toEqual([7]);
+
+    // A read that began after it has the newer word: the merge request was opened again.
+    const again = service.refresh(windowId, refreshAllWithGitlab, signal);
+    await vi.waitFor(() => expect(gitlabList).toHaveBeenCalledTimes(2));
+    lists[1]?.({ status: "ok", rows });
+    expect((await again).rows.map((row) => row.number).sort()).toEqual([12, 7]);
+  });
+
   it("a merge request its own read finds merged leaves the list of every Project on its repository", async () => {
     const { service } = fixture({
       projects: [

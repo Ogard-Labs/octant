@@ -705,8 +705,9 @@ recover them, and so does the phone's thread list. Reading one thread does not. 
 than its access to the Project, so the window asks for one more when a thread opens on a checkout that still waits.
 A thread opened right after a start asks for its files, their changes and its history before that answer, so the
 host looks at the checkout then, once for all of them, rather than refuse the first read.
-Between two reads of one checkout the window keeps the later observation. Available and unavailable checkouts are
-not re-probed, and the sidebar timer never walks the checkout tree.
+A Project's own folder that could not be read is looked at again when the thread list or such a read asks for it, at
+most once every 45 seconds. Between two reads of one checkout the window keeps the later observation. No other
+checkout is re-probed, and the sidebar timer never walks the checkout tree.
 Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
@@ -3613,7 +3614,10 @@ concurrently, results reconcile in stable Project order, and every refresh path
 remains within preview bounds. The journal never stores that cache and never
 sees a per-poll event; it stores only the user's opt-in toggle and exact PR
 identities already produced by Code operations. The bounded list cache survives
-host restart and is cleared when GitHub authority is revoked.
+host restart and is cleared when GitHub authority is revoked. It holds 100 pull
+requests. Open ones come before merged and closed ones however many of those
+there are, and the list says it is not complete while a Project it shows had
+open ones cut.
 
 **Opening the pull request list** (maintainer request, 2027-01-01). A cached list
 still calls a pull request open that was merged elsewhere since. In a window on
@@ -3626,11 +3630,17 @@ nothing.
 
 It is the person opening the list, never a timer while it stays open, and never
 the dock. The host decides which Projects are due when the read's turn comes, so
-two lists opened together read once. A Project whose read failed waits 30
-seconds, doubling to 15 minutes while it keeps failing, and a rate limit's own
-time is kept to. Pull requests known to be merged or closed are not read again.
-Refresh waits for none of this. Nothing is asked while GitHub cannot be read and
-a listed Project is on GitHub, because the refusal would empty the list.
+two lists opened together read GitHub and GitLab once. A Project whose read
+failed waits 30 seconds, doubling to 15 minutes while it keeps failing, and a
+rate limit's own time is kept to. The same wait holds for asking which of two
+GitHub remotes a Project follows. The wait belongs to the repository that was
+read: a Project pointed at another one is read at once, and one with no
+repository, or signed out of GitLab, is not held back once it is connected. A
+window that closes before the answer comes is no failure, so nothing is marked
+and nothing waits. Pull requests known to be merged or closed are not read
+again. Refresh waits for none of this. Nothing is asked while GitHub cannot be
+read and a listed Project is on GitHub, because the refusal would empty the
+list.
 
 Any other window asks on its first visit only (maintainer decision, 2026-11-29).
 When the Pull requests page opens there with GitHub connected and its

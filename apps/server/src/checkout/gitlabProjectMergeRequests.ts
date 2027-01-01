@@ -227,6 +227,11 @@ export class GitlabProjectMergeRequests {
    */
   readonly #committed = new Map<string, number>();
   #started = 0;
+  /**
+   * The last read started when a merge request's own page found it merged or
+   * closed. A list read no later than that may still call it open.
+   */
+  readonly #settled = new Map<string, number>();
 
   constructor(options: {
     readonly reconcile?: ReconcileGitlabMerges;
@@ -282,13 +287,16 @@ export class GitlabProjectMergeRequests {
    */
   async refresh(
     candidates: ReadonlyArray<GitlabProjectCandidate>,
-    selects: (projectId: ProjectId, last: CodeProjectPullRequestFreshness | undefined) => boolean,
+    selects: (
+      candidate: GitlabProjectCandidate,
+      last: CodeProjectPullRequestFreshness | undefined,
+    ) => boolean,
     signal: AbortSignal,
   ): Promise<GitlabOverlay> {
     const selected = new Set(
       candidates
-        .filter(({ projectId }) =>
-          selects(projectId, this.#listed.get(String(projectId))?.freshness),
+        .filter((candidate) =>
+          selects(candidate, this.#listed.get(String(candidate.projectId))?.freshness),
         )
         .map((candidate) => String(candidate.projectId)),
     );
@@ -539,6 +547,7 @@ export class GitlabProjectMergeRequests {
     this.#details.set(key, held);
     const { state } = observed.pullRequest;
     if (state === "merged" || state === "closed") {
+      this.#settled.set(mergeRequestKey(repositoryKey(resolution), target.number), this.#started);
       // The lists hold open merge requests only, and were read before this one.
       for (const [projectId, listed] of this.#listed) {
         if (listed.repository !== repositoryKey(resolution)) continue;
@@ -742,6 +751,9 @@ export class GitlabProjectMergeRequests {
         signal,
       )
       .catch((): ForgeActivePullRequestListResult => ({ status: "disconnected" }));
+    // The window went away before GitLab had answered. That is no failure of
+    // GitLab's, so what is held stands as it was.
+    if (signal.aborted && listed.status !== "ok") return;
     if (!this.#commits(started)) return;
     const previous = this.#listed.get(key);
     const kept = previous?.repository === repository ? previous : undefined;
@@ -767,6 +779,8 @@ export class GitlabProjectMergeRequests {
     const observed = listed.rows.slice(0, LIST_LIMIT);
     this.#confirmCreates(candidate.projectId, resolution, observed);
     const rows = observed.flatMap((row) => {
+      const settledAt = this.#settled.get(mergeRequestKey(repository, row.number));
+      if (settledAt !== undefined && settledAt >= started.sequence) return [];
       const built = mergeRequestRow(candidate, split, row);
       return built === undefined ? [] : [built];
     });
@@ -889,8 +903,12 @@ function repositoryKey(resolution: {
   return `${String(resolution.host)}/${asciiLowerCase(resolution.path)}`;
 }
 
+function mergeRequestKey(repository: string, number: number): string {
+  return `${repository}!${String(number)}`;
+}
+
 function detailKey(projectId: ProjectId, repository: string, number: number): string {
-  return `${String(projectId)}:${repository}!${String(number)}`;
+  return `${String(projectId)}:${mergeRequestKey(repository, number)}`;
 }
 
 /**

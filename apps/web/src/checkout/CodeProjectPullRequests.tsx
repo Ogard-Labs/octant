@@ -60,6 +60,7 @@ import {
   readStoredValue,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
+import { refusedAsInvalid } from "../lib/sendWithNewField";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { RowWatchHandoff } from "./PullRequestHandoff";
 import { BulkBabysitDialog } from "./BulkBabysitDialog";
@@ -401,6 +402,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   }, [reloadCached]);
   const canReadWatches = props.babysitClient?.queryProjectPullRequestSwitches !== undefined;
   const askedSinceOpened = useRef(false);
+  // A host older than this window does not know that a list was opened and
+  // refuses the read. The rule it came with, the first visit's, stands there.
+  const [openingRefused, setOpeningRefused] = useState(false);
   useEffect(() => {
     if (!canReadWatches) return;
     return scheduleVisibleInterval(() => void reloadCached(), 20_000, {
@@ -432,6 +436,13 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       setWorkspace({ status: "ready", view });
     } catch (error) {
       if (listRevision.current !== revision) return;
+      if (command.kind === "refresh-all" && command.occasion && refusedAsInvalid(error)) {
+        setOpeningRefused(true);
+        setWorkspace((previous) =>
+          previous.status === "refreshing" ? { status: "ready", view: previous.view } : previous,
+        );
+        return;
+      }
       setWorkspace((previous) => ({
         status: "error",
         message:
@@ -681,7 +692,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // listed Project, a failed one included, leaves the list to Refresh and the
   // Project's own cadence.
   const mayAsk = view !== undefined && mayReadListedProjects(view, props.viewerLogin !== undefined);
-  const asksWhenOpened = props.readsWhenOpened === true && !dock && mayAsk;
+  const asksWhenOpened = props.readsWhenOpened === true && !openingRefused && !dock && mayAsk;
   const unchecked =
     workspace.status === "ready" && !dock
       ? connectedProjects.filter((project) => {

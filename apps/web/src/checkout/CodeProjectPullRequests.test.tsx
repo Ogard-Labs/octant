@@ -20,7 +20,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
-import type { CheckoutThreadClient } from "@octant/client-runtime";
+import { CheckoutThreadClientFailure, type CheckoutThreadClient } from "@octant/client-runtime";
 import {
   createCheckoutThreadClient,
   PullRequestControlsUnavailableError,
@@ -1752,7 +1752,7 @@ describe("CodeProjectPullRequests", () => {
     function open(
       options: {
         readonly load?: () => Promise<CodeProjectPullRequestView>;
-        readonly refresh?: () => Promise<CodeProjectPullRequestView>;
+        readonly refresh?: (command: unknown) => Promise<CodeProjectPullRequestView>;
         readonly renderDetail?: Parameters<typeof CodeProjectPullRequests>[0]["renderDetail"];
       } = {},
     ) {
@@ -1811,6 +1811,41 @@ describe("CodeProjectPullRequests", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it("goes by the first visit where an older host refuses to be asked on opening", async () => {
+      const older = async (command: unknown) => {
+        if (JSON.stringify(command).includes("occasion"))
+          throw new CheckoutThreadClientFailure({
+            category: "invalid",
+            message: "Pull request command is invalid.",
+          });
+        return aMomentAgo();
+      };
+      const checked = open({ refresh: older });
+      const { unmount } = render(checked.element("octocat"));
+      await waitFor(() => expect(checked.refresh).toHaveBeenCalledExactlyOnceWith(opened));
+      // A list that was checked before stays as it was, and nothing says it failed.
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled(),
+      );
+      expect(screen.getByText("List active pull requests")).toBeVisible();
+      expect(screen.queryByText(/could not be refreshed|is invalid/)).toBeNull();
+      expect(checked.refresh).toHaveBeenCalledTimes(1);
+      unmount();
+
+      const neverRefreshed = view({
+        rows: [],
+        freshness: { status: "empty" },
+        projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+      });
+      const unchecked = open({ load: async () => neverRefreshed, refresh: older });
+      render(unchecked.element("octocat"));
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      expect(unchecked.refresh.mock.calls).toEqual([
+        [opened],
+        [{ kind: "refresh-all", forges: ["gitlab"] }],
+      ]);
     });
 
     it("waits until GitHub can be read, and then asks once", async () => {
