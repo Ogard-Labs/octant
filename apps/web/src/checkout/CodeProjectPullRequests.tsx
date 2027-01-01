@@ -696,7 +696,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // Refresh does (maintainer decision, 2026-11-29): there a cached check of any
   // listed Project, a failed one included, leaves the list to Refresh and the
   // Project's own cadence.
-  const mayAsk = view !== undefined && mayReadListedProjects(view, props.viewerLogin !== undefined);
+  const mayAsk =
+    view !== undefined &&
+    connectedProjects.length > 0 &&
+    mayReadListedProjects(view, props.viewerLogin !== undefined);
   const asksWhenOpened = props.readsWhenOpened === true && !openingRefused && !dock && mayAsk;
   const unchecked =
     workspace.status === "ready" && !dock
@@ -705,8 +708,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           return freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined;
         })
       : [];
-  const firstVisitDue =
-    mayAsk && connectedProjects.length > 0 && unchecked.length === connectedProjects.length;
+  const firstVisitDue = mayAsk && unchecked.length === connectedProjects.length;
   // GitLab has no background cadence, so a GitLab Project never checked is
   // read on the first visit even when another Project's check is cached (a
   // GitHub snapshot survives a restart). Only those Projects are asked, so

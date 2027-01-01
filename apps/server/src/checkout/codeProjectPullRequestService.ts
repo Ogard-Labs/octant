@@ -452,6 +452,11 @@ export class CodeProjectPullRequestService {
   #gitlabReads: Promise<unknown> = Promise.resolve();
   /** What settled while a refresh was reading, which its older answer must not undo. */
   #settledWhileReading: Array<RowEdit> | undefined;
+  /**
+   * Rows only a pull request's own page has read as merged or closed. The next list
+   * asks once more, so that every Project on the repository records what it closed.
+   */
+  readonly #settledByPage = new Set<string>();
   #githubRevoked = false;
   /**
    * Enterprise hosts whose `gh` login answered unauthorized on the last read.
@@ -797,14 +802,15 @@ export class CodeProjectPullRequestService {
   }
 
   #signedOut(project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>): void {
-    if (this.#projectLogins.has(project.projectId)) {
-      this.#markProjectStale(project, "github-signed-out", undefined);
+    const ownLogin = this.#projectLogins.has(project.projectId);
+    if (ownLogin) {
       this.#revokedProjects.add(project.projectId);
       this.#dropProjectReads(project.projectId);
+      this.#forgetFreshness(project.projectId);
     } else {
       this.#revokeHost(this.repositoryHost(project.projectId));
-      this.#markProjectStale(project, "disconnected", undefined);
     }
+    this.#markProjectStale(project, ownLogin ? "github-signed-out" : "disconnected", undefined);
   }
 
   revokeGithub(): void {
@@ -1299,19 +1305,22 @@ export class CodeProjectPullRequestService {
     });
     this.#detailFreshness.set(key, { status: "fresh", lastSuccessfulRefreshAt: now });
     const settled = this.#rowFromObserved(authorized, observed, threads, now, recordedLink);
-    if (settled.state === "merged" || settled.state === "closed") {
+    if (!signal.aborted && (settled.state === "merged" || settled.state === "closed")) {
       const { linkId: _linkId, ...facts } = settled;
-      this.#settleRows(settled, (row) =>
-        row.projectId === settled.projectId
-          ? settled
-          : {
-              ...facts,
-              projectId: row.projectId,
-              projectName: row.projectName,
-              linkedThreads: row.linkedThreads,
-              ...(row.linkId === undefined ? {} : { linkId: row.linkId }),
-            },
-      );
+      this.#settleRows(settled, (row) => {
+        const next =
+          row.projectId === settled.projectId
+            ? settled
+            : {
+                ...facts,
+                projectId: row.projectId,
+                projectName: row.projectName,
+                linkedThreads: row.linkedThreads,
+                ...(row.linkId === undefined ? {} : { linkId: row.linkId }),
+              };
+        this.#settledByPage.add(this.#rowIdentityKey(next));
+        return next;
+      });
     }
     return this.#detailView({
       query: command,
@@ -2204,9 +2213,12 @@ export class CodeProjectPullRequestService {
     // Which Projects are on GitHub depends on the hosts gh signs in to.
     await this.#admittedHostsRead?.();
     const projects = await this.#resolveProjects(windowId, { forgeLookup: "when-due", signal });
+    // A sign-out finds what is held by its host, so a Project whose host nobody
+    // has read since the start is not held.
     const unreadable = new Set(
       projects
         .filter((project) => this.#unreadable.has(project))
+        .filter(({ projectId }) => this.#hostByProject.has(projectId))
         .map(({ projectId }) => String(projectId)),
     );
     const revocationGeneration = this.#revocationGeneration;
@@ -2430,7 +2442,7 @@ export class CodeProjectPullRequestService {
     // list, and have the room the open ones leave.
     const known = this.#knownBesideOpen(
       this.#knownRows(projects, threads),
-      this.#heldRows(projects, unreadable),
+      this.#authorizedRows(projects),
       answered,
       collected,
     );
@@ -2584,6 +2596,7 @@ export class CodeProjectPullRequestService {
       this.#cacheStats?.recordRefreshSucceeded("pull-request-list");
     }
     const now = decodeUtcTimestamp(this.#clock());
+    for (const row of collected) this.#settledByPage.delete(this.#rowIdentityKey(row));
     // A Project this read did not ask, or that did not answer, stands as it was.
     const refreshedRows = editRows(
       this.#mergeRows(
@@ -2593,9 +2606,11 @@ export class CodeProjectPullRequestService {
       this.#settledWhileReading ?? [],
     );
     const held = new Set([...known, ...collected].map((row) => this.#rowIdentityKey(row)));
-    const rows = this.#boundRows(refreshedRows, (row) =>
-      row.state === "open" ? 0 : held.has(this.#rowIdentityKey(row)) ? 1 : 2,
-    );
+    const rows = this.#boundRows(refreshedRows, (row) => {
+      if (unreadable.has(String(row.projectId))) return 3;
+      if (row.state === "open") return 0;
+      return held.has(this.#rowIdentityKey(row)) ? 1 : 2;
+    });
     const updatedProjects = projects.map((project) => this.#canonicalizeConnection(project));
     const kept = new Set(rows);
     for (const row of refreshedRows) {
@@ -2757,6 +2772,7 @@ export class CodeProjectPullRequestService {
   #cachedSettledRow(knownRow: CodeProjectPullRequestRow): CodeProjectPullRequestRow | undefined {
     if (this.#githubRevoked || this.#cache === undefined) return undefined;
     const wantedKey = this.#rowIdentityKey(knownRow);
+    if (this.#settledByPage.has(wantedKey)) return undefined;
     return this.#cache.rows.find(
       (row) =>
         (row.state === "merged" || row.state === "closed") &&
@@ -3126,7 +3142,8 @@ export class CodeProjectPullRequestService {
 
   /**
    * What is held of these Projects, for the next list to keep. A folder that could
-   * not be read says nothing of its Project, which shows its rows again once it can.
+   * not be read says nothing of its Project, which shows its rows again once it can,
+   * as far as the others left them room.
    */
   #heldRows(
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
@@ -3538,8 +3555,9 @@ export class CodeProjectPullRequestService {
       // A host whose login was found signed out shows none of its pull requests.
       rows: input.rows.filter((row) => !this.#revokedFor(row.projectId)),
       repositoriesTruncated: input.repositoriesTruncated,
-      pullRequestsTruncated: input.projects.some((project) =>
-        this.#cutProjects.has(String(project.projectId)),
+      pullRequestsTruncated: input.projects.some(
+        (project) =>
+          project.kind === "connected" && this.#cutProjects.has(String(project.projectId)),
       ),
       freshness: input.freshness,
       projectFreshness: input.projects.map((project) => ({

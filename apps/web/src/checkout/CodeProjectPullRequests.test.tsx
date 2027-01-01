@@ -1858,6 +1858,30 @@ describe("CodeProjectPullRequests", () => {
       await waitFor(() => expect(refresh).toHaveBeenCalledExactlyOnceWith(opened));
     });
 
+    it("waits for a Project to be connected when none could be placed as the page opened", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const unplaced = view({
+          projects: [{ kind: "unconnected", projectId: projectA, projectName: "Octant" }],
+          rows: [],
+          freshness: { status: "empty" },
+          projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+        });
+        let placed = false;
+        const { element, load, refresh } = open({ load: async () => (placed ? view() : unplaced) });
+        render(element("octocat"));
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(load.mock.calls.length).toBeGreaterThan(1);
+        expect(refresh).not.toHaveBeenCalled();
+
+        placed = true;
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     describe("beside the pull request being read", () => {
       const ownReading = (pullRequestState: string, readAt = new Date().toISOString()) =>
         decodeCodeProjectPullRequestDetailView({
