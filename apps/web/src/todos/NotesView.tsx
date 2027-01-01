@@ -145,15 +145,16 @@ export function NotesView(
   /** Why the last change asked for was not made, and to which of them. */
   const [problem, setProblem] = useState<{
     readonly id: string;
-    readonly asked: "changed" | "deleted";
+    readonly asked: SavedNoteCommand["kind"];
     readonly message: string;
   }>();
   const send = useCallback(
     async (id: string, command: SavedNoteCommand): Promise<boolean> => {
       const outcome = await change(command);
+      const { kind: asked } = command;
       // One deleted elsewhere already is as gone as it was asked to be.
       const gone =
-        command.kind === "delete-saved-note" &&
+        asked === "delete-saved-note" &&
         outcome.status === "refused" &&
         outcome.refusal.reason === "not-found";
       const message =
@@ -162,8 +163,11 @@ export function NotesView(
           : outcome.status === "refused"
             ? outcome.refusal.message
             : outcome.message;
-      const asked = command.kind === "delete-saved-note" ? "deleted" : "changed";
-      setProblem(message === undefined ? undefined : { id, asked, message });
+      setProblem((said) => {
+        if (message !== undefined) return { id, asked, message };
+        // What went well takes back only what was said of the same.
+        return said?.id === id && said.asked === asked ? undefined : said;
+      });
       return message === undefined;
     },
     [change],
@@ -306,7 +310,7 @@ export function NotesView(
     const note = notes.find((each) => String(each.id) === row.id);
     if (note !== undefined && !canSend) return;
     const draft = drafts.held().get(row.id)?.draft;
-    if (note === undefined && draft !== undefined && isEmpty(draft)) {
+    if (note === undefined && draft !== undefined && isEmpty(draft) && !mayBeOnHost(draft)) {
       moveOff(row.id);
       drafts.leave(row.id);
       return;
@@ -319,9 +323,11 @@ export function NotesView(
     const note = notes.find((each) => String(each.id) === row.id);
     const stayed = moveOff(row.id);
     drafts.drop(row.id);
-    if (note === undefined && (now === undefined || !mayBeOnHost(now.draft))) return;
+    const sent = note !== undefined || (now !== undefined && mayBeOnHost(now.draft));
     setDeleted((ids) => new Set(ids).add(row.id));
     const command = decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: row.id });
+    // Another window may have sent it a moment ago, which is not known here yet.
+    if (!sent) return void change(command);
     if (await send(row.id, command)) return;
     // Still there: what was being written in it is, too.
     setDeleted((ids) => new Set([...ids].filter((id) => id !== row.id)));
@@ -355,6 +361,7 @@ export function NotesView(
   const tags = useMemo(() => tagsInList(rows), [rows]);
   const saved = useMemo(() => notes.filter((note) => note.kind === kind).length, [notes, kind]);
   const nothing = rows.length === 0;
+  const notDeleted = problem?.asked === "delete-saved-note";
   /** The open one says its own. */
   const problemRow =
     problem?.id === openId ? undefined : rows.find((row) => row.id === problem?.id);
@@ -474,7 +481,7 @@ export function NotesView(
               ) : null}
               {problemRow === undefined || problem === undefined ? null : (
                 <p className="oct-row-detail todos-page__note" role="status">
-                  {`“${problemRow.title}” was not ${problem.asked}. ${problem.message}`}
+                  {`“${problemRow.title}” was not ${notDeleted ? "deleted" : "changed"}. ${problem.message}`}
                 </p>
               )}
               {shown.length === 0 ? (
@@ -510,7 +517,7 @@ export function NotesView(
               pageRef={page}
               problem={
                 problem?.id === open.id
-                  ? `${problem.asked === "deleted" ? "Not deleted. " : ""}${problem.message}`
+                  ? `${notDeleted ? "Not deleted. " : ""}${problem.message}`
                   : undefined
               }
               projects={props.projects}

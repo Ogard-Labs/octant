@@ -26,7 +26,7 @@ export interface NotePlaces {
 export interface NoteDraft extends NoteWords, NotePlaces {
   readonly id: string;
   readonly kind: SavedNoteKind;
-  /** Where it was put after a first save was sent, which the host may have as it was before. */
+  /** Where it was put after a first save was sent, while the host may have it as it was before. */
   readonly placed?: Partial<NotePlaces>;
   /** What the host held when the writing began; absent for one it is not known to have. */
   readonly base?: NoteWords & { readonly version: number };
@@ -99,9 +99,12 @@ export function together(one: NoteDraft["steps"], other: NoteDraft["steps"]): No
 export function knowingBoth(one: NoteDraft, other: NoteDraft): NoteDraft {
   const later = (one.base?.version ?? 0) < (other.base?.version ?? 0) ? other : one;
   const earlier = later === one ? other : one;
-  if (earlier.base?.version !== later.base?.version) return later;
+  const { placed, ...known } = later;
+  // Where one of them has told the host where it belongs, it no longer waits in the other.
+  const both = placed === undefined || earlier.placed === undefined ? known : later;
+  if (earlier.base?.version !== later.base?.version) return both;
   const more = earlier.sent.filter((words) => !later.sent.some((each) => sameWords(each, words)));
-  return { ...later, sent: remembered([...later.sent, ...more]) };
+  return { ...both, sent: remembered([...later.sent, ...more]) };
 }
 
 /** The change that saves the draft, or nothing while there is too little or too much to save. */
@@ -178,10 +181,10 @@ export function mayRetitle(draft: NoteWords, note: NoteWords): boolean {
  * The draft as an edit of the note the host now holds. Once the words there are
  * others than it was written on, no earlier try can still be taken.
  */
-export function onto({ placed: _placed, ...draft }: NoteDraft, note: HostNote): NoteDraft {
+export function onto(draft: NoteDraft, note: HostNote): NoteDraft {
   const { title, text, version, projects, tags } = note;
   const sent = draft.base !== undefined && sameWords(draft.base, note) ? draft.sent : [];
-  return { ...draft, projects, tags, base: { title, text, version }, sent };
+  return { ...draft, projects, tags, ...draft.placed, base: { title, text, version }, sent };
 }
 
 /** The note as the host holds it, ready to be written in. */

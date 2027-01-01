@@ -353,11 +353,13 @@ A to-do may be started again; each start adds a link.
 - **Changed or deleted elsewhere.** When the same text was changed in another
   window or on another device, nothing is written over: **Show it** takes the
   other text, **Keep mine** saves this one. Its tags and Projects are no part of
-  the choice. Two windows here that wrote before
-  either heard the other both ask, and the answer in one settles it in both. Where
-  it was deleted, Keep mine saves it as a new one. Each choice puts the focus back
-  in the text. When the open one is deleted elsewhere, the page that takes its
-  place has the focus as a whole, so what is typed on lands in no other note.
+  the choice: they are set as soon as the list host has the note, and where two
+  devices set them, the last to reach the list host stand. Two windows here that
+  wrote before either heard the other both ask, and the answer in one settles it in
+  both. Where it was deleted, Keep mine saves it as a new one, with its tags and
+  Projects. Each choice puts the focus back in the text. When the open one is
+  deleted elsewhere, the page that takes its place has the focus as a whole, so what
+  is typed on lands in no other note.
 - **Deleting one** puts the focus on the row beside it, or on New when none is
   left. Nothing brings the note back, also not a first save of it that is still on
   its way from any window. If the list host does not take the deletion, the note is
