@@ -128,7 +128,7 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenProjects?: () => void;
   readonly onAddCodeProject?: () => void;
   /** Reads a pull request beside the list; without it a row opens in the dock. */
-  readonly renderProjectPullRequestDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
+  readonly renderProjectPullRequestDetail?: CodeProjectPullRequestsProps["renderDetail"];
   readonly githubViewerLogin?: string;
   readonly githubProjectLogins?: ReadonlyMap<string, string>;
   /** Present on a window on this computer: the Pull requests page shows GitLab too. */
@@ -363,6 +363,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 : {
                     forges: props.gitlabPullRequests.forges,
                     readGitlabConnection: props.gitlabPullRequests.readConnection,
+                    readsWhenOpened: true,
                   })}
               {...(props.selectedProjectPullRequestKey === undefined
                 ? {}

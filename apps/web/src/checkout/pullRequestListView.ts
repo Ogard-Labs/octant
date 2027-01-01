@@ -1,4 +1,4 @@
-import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type { CodeProjectPullRequestFreshness, CodeProjectPullRequestRow } from "@octant/contracts";
 
 /**
  * The page's ordering and narrowing of the cached rows. Newest and Oldest order
@@ -109,6 +109,33 @@ function repositoryName(row: CodeProjectPullRequestRow): string {
 
 /** The name the Repository control lists and the window remembers. */
 export const pullRequestRepository = repositoryName;
+
+/** What a pull request's own page read of it last, and when. */
+export interface PullRequestOwnReading {
+  readonly key: string;
+  readonly state: "open" | "merged" | "closed";
+  readonly readAt: string;
+}
+
+/**
+ * The row of the pull request open beside the list, once the list has let it
+ * go. Its own page says what became of it: that it ended, or anything it read
+ * after the list did. Until then its state is unknown, never the open it was.
+ * A Project whose sign-in is gone keeps nothing of its private pull requests.
+ */
+export function departedPullRequestRow(
+  row: CodeProjectPullRequestRow,
+  listed: CodeProjectPullRequestFreshness,
+  own: PullRequestOwnReading | undefined,
+): CodeProjectPullRequestRow | undefined {
+  if (listed.staleReason === "disconnected" || listed.staleReason === "github-signed-out") {
+    return undefined;
+  }
+  const says =
+    own !== undefined &&
+    (own.state !== "open" || own.readAt >= (listed.lastSuccessfulRefreshAt ?? ""));
+  return { ...row, state: says ? own.state : "unknown" };
+}
 
 export interface PullRequestRepositoryOption {
   readonly key: string;

@@ -728,8 +728,13 @@ describe("GitLab merge requests on the Pull requests views", () => {
     expect(await openAt(60)).toBe(1);
   });
 
-  it("a merge request its own read finds merged leaves the list", async () => {
+  it("a merge request its own read finds merged leaves the list of every Project on its repository", async () => {
     const { service } = fixture({
+      projects: [
+        codeProject(githubProject, "Octant", "/repos/octant"),
+        codeProject(gitlabProject, "App", "/repos/app"),
+        codeProject(otherGitlabProject, "App again", "/repos/app"),
+      ],
       gitlabDetail: async ({ number }) => {
         const review = observedReview(number);
         return review.status === "observed"
@@ -740,7 +745,7 @@ describe("GitLab merge requests on the Pull requests views", () => {
     const listed = async () =>
       (await service.query(windowId, withGitlab)).rows.map((row) => row.number);
     await service.refresh(windowId, refreshAllWithGitlab, signal);
-    expect(await listed()).toEqual([12, 7]);
+    expect(await listed()).toEqual([12, 12, 7]);
 
     await service.refreshDetail(windowId, gitlabTarget, signal);
 

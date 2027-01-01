@@ -3594,24 +3594,17 @@ meets the person's request.
 
 Code also has a Project-scoped Pull requests workspace that
 lists active open and draft pull requests from authorized connected Code
-Projects. The same cached read backs the right dock's Pull requests tool and
-each Code thread's Environment group, scoped to the active Code thread's
-Project. The list is a cached read of a
-private host-local snapshot: navigating, ordinary board queries, the dock's
-tool and a visit to the page with a cached check do not call GitHub. GitHub is
-reached only by an explicit Refresh pull requests or per-Project refresh, by the page's
-first visit, or — for Projects that opted in — by a bounded background refresh
-cadence, all through the installed authenticated `gh` CLI. The first visit
-fetches once, as Refresh does (maintainer decision, 2026-11-29): when the Pull
-requests page opens with GitHub connected and its pull-request read allowed, at
-least one listed Project is on GitHub, and no listed Project has a cached
-check (a failed one counts), it starts the same refresh of every Project, through the same
-route, authority and rate-limit handling, and shows its refreshing state and
-any refusal as Refresh does. A window starts this at most once while it stays
-loaded; every later visit reads the cache. It is the person opening the page,
-not a background poll, and a refused fetch is not retried. The cadence is a
-journaled per-Project setting, off by default, floored at 30 seconds with a conservative default interval, backs off
-on failure without advancing its per-Project sync position, skips re-observing
+Projects. The same cached read backs Home, the right dock's Pull requests tool
+and each Code thread's Environment group, the last two scoped to the active Code
+thread's Project. The list is a cached read of a private host-local snapshot:
+ordinary board queries, the dock's tool and moving between threads do not call
+GitHub. GitHub is reached only by an explicit Refresh pull requests or
+per-Project refresh, by a person opening the list (below), or — for Projects
+that opted in — by a bounded background refresh cadence, all through the
+installed authenticated `gh` CLI. The cadence is a journaled per-Project
+setting, off by default, floored at 30 seconds with a conservative default
+interval, backs off on failure without advancing its per-Project sync position,
+skips re-observing
 cached merged/closed identities, and stops with an honest `unavailable` state
 when `gh` is missing or unauthenticated. Independent repository reads run
 concurrently, results reconcile in stable Project order, and every refresh path
@@ -3619,6 +3612,36 @@ remains within preview bounds. The journal never stores that cache and never
 sees a per-poll event; it stores only the user's opt-in toggle and exact PR
 identities already produced by Code operations. The bounded list cache survives
 host restart and is cleared when GitHub authority is revoked.
+
+**Opening the pull request list** (maintainer request, 2027-01-01). A cached list
+still calls a pull request open that was merged elsewhere since. In a window on
+the computer running Octant, opening the Pull requests page or Home, refreshing
+Home, or coming back to the window with either of them open therefore has the
+host read again each Project it last read 30 seconds ago or more, the bound
+Issues has. What is held is drawn at once and stands until the answer comes. The
+page shows its refreshing state and any refusal as Refresh does, and Home says
+nothing.
+
+It is the person opening the list, never a timer while it stays open, and never
+the dock. The host decides which Projects are due when the read's turn comes, so
+two lists opened together read once. A Project whose read failed waits 30
+seconds, doubling to 15 minutes while it keeps failing, and a rate limit's own
+time is kept to. Pull requests known to be merged or closed are not read again.
+Refresh waits for none of this. Nothing is asked while GitHub cannot be read and
+a listed Project is on GitHub, because the refusal would empty the list.
+
+Any other window asks on its first visit only (maintainer decision, 2026-11-29).
+When the Pull requests page opens there with GitHub connected and its
+pull-request read allowed, at least one listed Project is on GitHub, and no
+listed Project has a cached check (a failed one counts), it starts the same
+refresh of every Project as Refresh, through the same route, authority and
+rate-limit handling. A window starts this at most once while it stays loaded;
+every later visit reads the cache, and a refused fetch is not retried.
+
+A Project that cannot be read keeps its rows, says why and holds back no other.
+A pull request merged here, or found merged or closed when its own page reads
+it, leaves the list at once in every Project on its repository, and stays out
+after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:
@@ -3628,18 +3651,14 @@ repository's full path (the namespace and name) where the list spans
 repositories; groups are kept per forge and address, so one path on two
 addresses is two groups. Two open tabs of the same forge and number are each
 qualified with the repository. Desktop windows on the host request GitLab merge
-requests. A remote web window still omits them. The [phone
-app](mobile-maturity.md) requests GitLab alongside GitHub. The first-visit fetch
-runs once per window session, never in the dock. When every listed connected
-Project is unchecked (no cached check and no successful refresh) and there is a
-default GitHub viewer, or the page is GitLab-only, it refreshes every Project
-(asking for GitLab when the page shows it). A saved Project login alone does not
-trigger this fetch. Otherwise, when the host included GitLab and some listed
-Projects already have a check, each unchecked connected GitLab Project is
-refreshed alone, one at a time; GitHub Projects with a cached check and GitLab
-Projects already checked (fresh, or stale such as refused) are left to Refresh,
-and GitLab has no background cadence. The folder Octant makes for a thread
-started with no Project is not a Project the person chose, so without a GitHub
+requests, and opening the list reads them by the same rule. A remote web window
+still omits them. The [phone app](mobile-maturity.md) requests GitLab alongside
+GitHub. GitLab has no background cadence. While GitHub cannot be read and a
+listed Project is on GitHub, the page's first visit asks for each connected
+GitLab Project never checked, alone and one at a time, once per window session
+and never in the dock; one already checked (fresh, or stale such as refused) is
+left to Refresh. A saved Project login alone is not a default GitHub viewer and
+starts no fetch. The folder Octant makes for a thread started with no Project is not a Project the person chose, so without a GitHub
 or GitLab remote, or while its remotes cannot be read, it is left out of the
 page and of every count on it; with one it stands there as **No Project**. With
 no checkout Project at all the page offers **Add Project**, which opens the same
@@ -3692,8 +3711,11 @@ the list to the one it names. A count beside a status choice counts the rows the
 list would hold under every other choice, so it never promises rows the list
 lacks. The page says when some Project repositories could not be refreshed, and
 how many rows are cached. Before any Project has been refreshed (while the
-first-visit fetch runs, or when it cannot start) the page is one empty state
-with **Refresh**. How the page looks is in [Workspace presentation: Pull
+first read runs, or when it cannot start) the page is one empty state
+with **Refresh**. The pull request open beside the list keeps its row until
+another is opened, with the state its own page read last, so one that was merged
+neither shuts while it is read nor goes on saying open. Nothing is kept of a
+Project whose sign-in is gone. How the page looks is in [Workspace presentation: Pull
 requests and issues](workspace-presentation.md#pull-requests-and-issues).
 
 The [pull request row](workspace-presentation.md#pull-requests-and-issues) gives

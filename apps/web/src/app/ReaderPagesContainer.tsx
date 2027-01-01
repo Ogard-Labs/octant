@@ -25,7 +25,10 @@ import type { ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
 import type { ActiveWorkWaiting } from "../activeWork/activeWorkRows";
 import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
-import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestRow,
+} from "@octant/contracts";
 import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import { useMinuteTick } from "../polling/useMinuteTick";
@@ -1002,7 +1005,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     workerCoordinatorTitles,
   ]);
 
-  const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
+  const renderProjectPullRequestDetail = (
+    row: CodeProjectPullRequestRow,
+    onRead: (read: CodeProjectPullRequestDetailView) => void,
+  ) => {
     const query = {
       projectId: row.projectId,
       repositoryOwner: row.repositoryOwner,
@@ -1031,7 +1037,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }
         onSendLineNotes={actions.sendPullRequestLineNotes}
         query={query}
-        refresh={(command) => checkoutThreadClient.refreshProjectPullRequestDetail(command)}
+        refresh={async (command) => {
+          const read = await checkoutThreadClient.refreshProjectPullRequestDetail(command);
+          onRead(read);
+          return read;
+        }}
+        unlisted={row.state === "unknown"}
         updatedAt={row.updatedAt}
         loadPullRequests={(next) => checkoutThreadClient.queryProjectPullRequests(next)}
         {...(checkoutThreadClient.mergeProjectPullRequestStack === undefined

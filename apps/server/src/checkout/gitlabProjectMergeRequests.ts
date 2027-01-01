@@ -539,10 +539,10 @@ export class GitlabProjectMergeRequests {
     this.#details.set(key, held);
     const { state } = observed.pullRequest;
     if (state === "merged" || state === "closed") {
-      // The list holds open merge requests only, and was read before this one.
-      const listed = this.#listed.get(String(candidate.projectId));
-      if (listed?.repository === repositoryKey(resolution)) {
-        this.#listed.set(String(candidate.projectId), {
+      // The lists hold open merge requests only, and were read before this one.
+      for (const [projectId, listed] of this.#listed) {
+        if (listed.repository !== repositoryKey(resolution)) continue;
+        this.#listed.set(projectId, {
           ...listed,
           rows: listed.rows.filter((row) => row.number !== target.number),
         });

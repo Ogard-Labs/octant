@@ -2198,8 +2198,9 @@ comparison and an explicit apply action. Behavioral detail is in
 ## Pull requests and issues
 
 Pull requests and usage surfaces use explicit loaded, refreshing, stale,
-rate-limited, empty, unavailable, and error states. GitHub refresh is user
-triggered and asks `gh` only for open/draft rows. Connected repositories refresh
+rate-limited, empty, unavailable, and error states. GitHub is asked when a
+person refreshes or [opens the list](workspace.md#boards-and-integrations),
+and `gh` only for open/draft rows. Connected repositories refresh
 with at most four concurrent reads, then reconcile in stable Project order under
 the global preview bound. Known closed or merged identities are recovered
 separately. A signed-out host has one notice that names the host, says what to do, and offers

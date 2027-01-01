@@ -275,7 +275,12 @@ describe("Working on Home", () => {
     const row = await screen.findByRole("button", { name: /Resting thread/ });
     expect(row).toHaveTextContent("reviewer: Review the diff");
     expect(row.closest("li")).toHaveTextContent("Working for 12m");
-    expect(reader.center).toHaveBeenCalledWith({ status: "active", mode: "all", limit: 50 });
+    expect(reader.center).toHaveBeenCalledWith({
+      status: "active",
+      mode: "all",
+      limit: 50,
+      scope: "host",
+    });
   });
 
   it("keeps listing threads when the agent run read is refused", async () => {

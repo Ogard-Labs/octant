@@ -840,8 +840,8 @@ heading opens Settings › Usage.
 
 #### Pull requests
 
-**Pull requests** lists the person's open pull requests across every Code
-Project the window can access, from the cached Project pull-request snapshot,
+**Pull requests** lists the person's open pull requests across every active
+Code Project, from the cached Project pull-request snapshot,
 with those whose review was requested from the signed-in person first. A Project
 with a [GitHub login of its own](pull-requests.md) counts them by that login, as
 the Pull requests page does, and so do its failing checks. A pull request that
@@ -849,9 +849,12 @@ is both is listed once, as waiting. Anything that is neither is left out. A row
 names the pull request, its number and its repository, and says the one thing it
 needs: the person's review, a failing check, checks that passed, else the pull
 request's own state. A row opens that pull request's existing review for its
-Project. Reading the snapshot does not poll; the existing per-Project refresh
-cadence, an explicit refresh on the Pull requests workspace and that page's
-[first-visit fetch](workspace.md#boards-and-integrations) are what move it.
+Project. Home draws what the snapshot holds at once. In a window on the computer
+running Octant, opening Home, refreshing it or coming back to it then has the
+host read the Projects it last read a while ago, as [opening the Pull requests
+page](workspace.md#boards-and-integrations) does, so a pull request merged since
+does not stand as open. Nothing else on Home is read again with it, and nothing
+polls while Home stays open.
 GitLab Projects join the list on the same read when the host includes them: a
 merge request reads `name!12`, and "yours" means its author matches the person's
 GitLab login on that address, read once per Home visit from Settings ›

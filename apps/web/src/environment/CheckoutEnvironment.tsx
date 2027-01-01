@@ -59,7 +59,7 @@ import {
   type CheckoutAttachmentReader,
 } from "../checkout/CheckoutAttachmentGallery";
 import type { CheckoutAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
-import { projectFreshnessFor } from "../checkout/CodeProjectPullRequests";
+import { projectFreshnessFor } from "../checkout/pullRequestListAge";
 import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
 import {
   besideItsRow,
