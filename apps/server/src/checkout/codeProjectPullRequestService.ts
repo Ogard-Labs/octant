@@ -84,6 +84,7 @@ import { mapConcurrentOrdered } from "./boundedReads";
 import {
   remotesNameGitlab,
   type GitlabDetailRead,
+  type GitlabLastListed,
   type GitlabOverlay,
   type GitlabProjectCandidate,
   type GitlabProjectMergeRequests,
@@ -481,6 +482,8 @@ export class CodeProjectPullRequestService {
    * it. Every forge request names it; a caller never does.
    */
   readonly #hostByProject = new Map<ProjectId, string>();
+  /** The host each Project was last on, kept while its remotes name none. */
+  readonly #lastHostByProject = new Map<ProjectId, string>();
   /**
    * Projects the last resolution found unconnected, with when and the host
    * their remotes name, so a switch tick does not re-read their remotes on
@@ -743,6 +746,23 @@ export class CodeProjectPullRequestService {
     }
   }
 
+  /**
+   * Puts a Project on the host its remotes name, or on none. An owner and a name can be
+   * the same on two hosts, so what was read of it on another one is not kept.
+   */
+  #placeProject(projectId: ProjectId, host: string | undefined): void {
+    if (host === undefined) {
+      this.#hostByProject.delete(projectId);
+      return;
+    }
+    const moved = (this.#lastHostByProject.get(projectId) ?? host) !== host;
+    this.#lastHostByProject.set(projectId, host);
+    this.#hostByProject.set(projectId, host);
+    if (!moved) return;
+    this.#forgetProject(projectId);
+    this.#persistSnapshot();
+  }
+
   #readGeneration(projectId: ProjectId): symbol {
     const generation = this.#readGenerations.get(projectId) ?? Symbol();
     this.#readGenerations.set(projectId, generation);
@@ -806,10 +826,14 @@ export class CodeProjectPullRequestService {
     }
   }
 
-  /** The Projects anything is held of: a pull request, or only when its list was last read. */
+  /**
+   * The Projects anything is held of: a pull request, only when its list was last
+   * read, or a read that is still on its way.
+   */
   #heldProjects(): ReadonlySet<ProjectId> {
     const read = [...(this.#cache?.rows ?? []), ...this.#detailCache.values()];
     return new Set([
+      ...this.#readGenerations.keys(),
       ...read.map(({ projectId }) => projectId),
       ...[...this.#projectFreshness.keys()].map(projectOfFreshness).filter(isProjectId),
     ]);
@@ -1895,10 +1919,11 @@ export class CodeProjectPullRequestService {
       // A GitLab Project's refresh reads GitLab alone: GitHub has nothing of
       // it, and its refresh must not stand in for GitHub's.
       const projects = await this.#resolveProjects(windowId);
-      const candidates = await this.#gitlabCandidates(windowId, projects);
       const overlay = await this.#readGitlab(false, () =>
-        gitlab.refresh(
-          candidates,
+        this.#refreshGitlab(
+          gitlab,
+          windowId,
+          projects,
           ({ projectId }) => String(projectId) === String(command.projectId),
           signal,
         ),
@@ -1911,7 +1936,15 @@ export class CodeProjectPullRequestService {
     }
     const [{ view }, overlay] = await Promise.all([
       this.#refreshCore(windowId, githubCommand, signal, options),
-      this.#readGitlab(opened, () => this.#refreshGitlab(gitlab, windowId, opened, signal)),
+      this.#readGitlab(opened, async () =>
+        this.#refreshGitlab(
+          gitlab,
+          windowId,
+          await this.#resolveProjects(windowId),
+          (candidate, last) => !opened || this.#gitlabDueWhenOpened(candidate, last),
+          signal,
+        ),
+      ),
     ]);
     return this.#withGitlab(view, overlay);
   }
@@ -1927,37 +1960,61 @@ export class CodeProjectPullRequestService {
     return answer;
   }
 
-  /** GitLab's part of a refresh of every Project, or of the ones due when a list is opened. */
+  /**
+   * Reads the lists of the GitLab Projects `selects` picks, and keeps nothing of a
+   * Project that is on GitLab no longer.
+   */
   async #refreshGitlab(
     gitlab: GitlabProjectMergeRequests,
     windowId: WindowId,
-    onlyDue: boolean,
+    projects: ReadonlyArray<CodeProjectPullRequestConnection>,
+    selects: Parameters<GitlabProjectMergeRequests["refresh"]>[1],
     signal: AbortSignal,
   ): Promise<GitlabOverlay> {
-    const projects = await this.#resolveProjects(windowId);
-    gitlab.forgetAllBut(new Set(projects.map(({ projectId }) => String(projectId))));
-    // A failure is the repository's the remotes name, as on GitHub.
-    const askedOf = ({ remotes }: GitlabProjectCandidate) =>
-      remotes.map(({ fetchUrl }) => fetchUrl).join("\n");
+    const candidates = await this.#gitlabCandidates(windowId, projects);
+    // A folder that gave no answer may still hold a GitLab repository.
+    const onGitlab = new Set<string>(
+      [...candidates, ...projects.filter((project) => this.#unreadable.has(project))].map(
+        ({ projectId }) => projectId,
+      ),
+    );
+    gitlab.forgetAllBut(onGitlab);
+    for (const projectId of this.#gitlabWaits.keys()) {
+      if (!onGitlab.has(projectId)) this.#gitlabWaits.delete(projectId);
+    }
     const read: GitlabProjectCandidate[] = [];
     const overlay = await gitlab.refresh(
-      await this.#gitlabCandidates(windowId, projects),
+      candidates,
       (candidate, last) => {
-        const { projectId } = candidate;
-        if (onlyDue && !this.#dueWhenOpened(this.#gitlabWaits, projectId, askedOf(candidate), last))
-          return false;
-        read.push(candidate);
-        return true;
+        const selected = selects(candidate, last);
+        if (selected) read.push(candidate);
+        return selected;
       },
       signal,
     );
     for (const candidate of read) {
       const answered = !overlay.failed.has(String(candidate.projectId));
       if (answered || !signal.aborted) {
-        this.#paceRead(this.#gitlabWaits, candidate.projectId, askedOf(candidate), answered);
+        this.#paceRead(this.#gitlabWaits, candidate.projectId, gitlabAsked(candidate), answered);
       }
     }
     return overlay;
+  }
+
+  /** Whether an opened list reads a GitLab Project: always where only a login was missing. */
+  #gitlabDueWhenOpened(
+    candidate: GitlabProjectCandidate,
+    last: GitlabLastListed | undefined,
+  ): boolean {
+    return (
+      last?.withoutLogin === true ||
+      this.#dueWhenOpened(
+        this.#gitlabWaits,
+        candidate.projectId,
+        gitlabAsked(candidate),
+        last?.freshness,
+      )
+    );
   }
 
   #dueWhenOpened(
@@ -2073,17 +2130,18 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
   ): Promise<ReadonlyArray<GitlabProjectCandidate>> {
-    const unconnected = new Set(
+    const unconnected = new Map(
       projects
         .filter((project) => project.kind === "unconnected")
-        .map((project) => String(project.projectId)),
+        .map((project) => [String(project.projectId), project]),
     );
     if (unconnected.size === 0) return [];
     const bootstrap = await this.#projects.bootstrap(windowId);
     const candidates = await Promise.all(
       bootstrap.active.map(async (project): Promise<GitlabProjectCandidate | undefined> => {
+        const connection = unconnected.get(String(project.id));
         if (
-          !unconnected.has(String(project.id)) ||
+          connection === undefined ||
           project.connectedRepository !== undefined ||
           project.binding === undefined
         ) {
@@ -2092,9 +2150,11 @@ export class CodeProjectPullRequestService {
         const remotes = await this.#rememberedRemotes(project.binding.canonicalRoot).catch(
           () => undefined,
         );
-        return remotes === undefined
-          ? undefined
-          : { projectId: project.id, projectName: listedName(project), remotes };
+        if (remotes === undefined) {
+          this.#unreadable.add(connection);
+          return undefined;
+        }
+        return { projectId: project.id, projectName: listedName(project), remotes };
       }),
     );
     return candidates.filter(
@@ -2956,8 +3016,10 @@ export class CodeProjectPullRequestService {
           }
           const read = await lookup;
           if (read === undefined) unread = true;
-          remotes = read ?? [];
-          identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
+          else {
+            remotes = read;
+            identity = await this.#resolveRepositoryFromRemotes(project.id, read, options);
+          }
         }
         // The folder Octant made for a thread without a Project is no
         // repository until the thread's work gives it a remote.
@@ -2977,7 +3039,7 @@ export class CodeProjectPullRequestService {
           }
         }
         if (identity !== undefined) {
-          this.#hostByProject.set(project.id, identity.host);
+          this.#placeProject(project.id, identity.host);
           this.#unconnectedByProject.delete(String(project.id));
         } else if (unread) {
           // A failed read keeps the host the Project last resolved; with none
@@ -2994,14 +3056,14 @@ export class CodeProjectPullRequestService {
           // GitHub host, which every host lookup then agrees on. With no
           // repository to read, it waits for none once it has one again.
           const placed = unconnectedRemotesHost(remotes, this.#admittedHosts());
-          const host =
+          this.#placeProject(
+            project.id,
             placed.status === "resolved"
               ? placed.host
               : placed.status === "none"
                 ? "github.com"
-                : undefined;
-          if (host === undefined) this.#hostByProject.delete(project.id);
-          else this.#hostByProject.set(project.id, host);
+                : undefined,
+          );
           this.#githubWaits.delete(project.id);
           this.#unconnectedByProject.set(String(project.id), {
             atMs: Date.parse(this.#clock()),
@@ -3068,18 +3130,14 @@ export class CodeProjectPullRequestService {
     }>,
     options?: { readonly forgeLookup?: ForgeLookup; readonly signal?: AbortSignal },
   ): Promise<{ readonly host: string; readonly owner: string; readonly name: string } | undefined> {
-    const parsed = parseConnectedGitHubRemotes(remotes, this.#admittedHosts());
-    if (parsed === undefined || parsed.length === 0) {
-      this.#unmatchedRemotes.delete(projectId);
-      return undefined;
-    }
-    const host = parsed[0]?.host;
+    const parsed = parseConnectedGitHubRemotes(remotes, this.#admittedHosts()) ?? [];
+    const [only] = parsed;
     // The same owner and name on two hosts are two repositories: never one Project's.
-    if (host === undefined || parsed.some((entry) => entry.host !== host)) return undefined;
-    if (parsed.length === 1) {
-      const only = parsed[0];
-      return only === undefined ? undefined : { host, owner: only.owner, name: only.repository };
-    }
+    const host = parsed.every((entry) => entry.host === only?.host) ? only?.host : undefined;
+    // With nothing to look up there is nothing to wait for either.
+    if (host === undefined || parsed.length === 1) this.#unmatchedRemotes.delete(projectId);
+    if (host === undefined || only === undefined) return undefined;
+    if (parsed.length === 1) return { host, owner: only.owner, name: only.repository };
     const candidates = parsed.map((entry) => ({ owner: entry.owner, name: entry.repository }));
     const first = candidates[0];
     if (first === undefined) return undefined;
@@ -4619,6 +4677,11 @@ function projectFreshnessKey(
   project: Extract<CodeProjectPullRequestConnection, { readonly kind: "connected" }>,
 ): string {
   return repositoryKey(project.projectId, project.repositoryOwner, project.repositoryName);
+}
+
+/** A failure to read a GitLab Project is the repository's its remotes name, as on GitHub. */
+function gitlabAsked({ remotes }: GitlabProjectCandidate): string {
+  return remotes.map(({ fetchUrl }) => fetchUrl).join("\n");
 }
 
 function projectOfFreshness(key: string): string {

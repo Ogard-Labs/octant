@@ -149,7 +149,8 @@ function fixture(
       signal: AbortSignal,
     ) => Promise<string | undefined>;
     readonly availability?: "unavailable" | "unverified";
-    readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote>>>;
+    /** A folder that is there and `undefined` gives no answer. */
+    readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote> | undefined>>;
     readonly remoteRepository?: GitlabMergeRequestReads["remoteRepository"];
     readonly gitlabList?: GitlabMergeRequestReads["listActive"];
     readonly gitlabDetail?: GitlabMergeRequestReads["observeReviewByIdentity"];
@@ -269,7 +270,7 @@ function fixture(
         active,
       }),
     },
-    remotes: { remotes: async (root) => remotes[root] ?? [] },
+    remotes: { remotes: async (root) => (root in remotes ? remotes[root] : []) },
     admittedHosts: () => options.githubHosts ?? new Set(),
     list: { listActive: githubList },
     detail: { observeReviewByIdentity: githubDetail },
@@ -936,7 +937,14 @@ describe("GitLab merge requests on the Pull requests views", () => {
     }
   });
 
-  it.each(["archived", "without a repository", "signed out of GitLab"])(
+  it.each([
+    "archived",
+    "without a repository",
+    "on GitHub",
+    "signed out of GitLab",
+    "signed out of GitLab, as a merge request's own page found",
+    "signed out of GitLab, as an action found",
+  ])(
     "asks GitLab at once again for a Project that was %s, however often it had failed before",
     async (left) => {
       let seconds = 0;
@@ -953,9 +961,13 @@ describe("GitLab merge requests on the Pull requests views", () => {
         clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
         projects,
         remotes,
-        remoteRepository: async () => resolvedAt("code.acme.io", "acme/platform/app"),
+        remoteRepository: async () =>
+          away && left.endsWith("as an action found")
+            ? undefined
+            : resolvedAt("code.acme.io", "acme/platform/app"),
         gitlabList: async () =>
           away ? { status: "unauthorized", signedOut: true } : { status: "timeout" },
+        gitlabDetail: async () => ({ status: "unauthorized", signedOut: true }),
       });
       for (const at of [0, 30, 90, 210, 280]) {
         seconds = at;
@@ -967,8 +979,13 @@ describe("GitLab merge requests on the Pull requests views", () => {
       away = true;
       if (left === "archived") projects.pop();
       if (left === "without a repository") remotes["/repos/app"] = [];
+      if (left === "on GitHub") remotes["/repos/app"] = remote("https://github.com/acme/app.git");
       seconds = 341;
-      await service.refresh(windowId, refreshAllWithGitlab, signal);
+      if (left.endsWith("own page found")) {
+        await service.refreshDetail(windowId, gitlabTarget, signal);
+      } else if (left.endsWith("as an action found")) {
+        await service.gitlabRepository(windowId, gitlabProject, "fresh", signal);
+      } else await service.refresh(windowId, refreshAllWithGitlab, signal);
       away = false;
       if (left === "archived") projects.push(project!);
       remotes["/repos/app"] = remote("https://code.acme.io/acme/platform/app.git");
@@ -979,24 +996,144 @@ describe("GitLab merge requests on the Pull requests views", () => {
     },
   );
 
-  it("keeps nothing of a GitLab Project that left the list, which no read would find signed out", async () => {
-    const projects = [
-      codeProject(githubProject, "Octant", "/repos/octant"),
-      codeProject(gitlabProject, "App", "/repos/app"),
-    ];
-    const { service, gitlabList } = fixture({ projects });
+  it("holds a GitLab Project back no longer once its own Refresh has worked", async () => {
+    let seconds = 0;
+    const { service, gitlabList } = fixture({
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+      gitlabList: async () => ({ status: "timeout" }),
+    });
+    for (const at of [0, 30, 90, 210]) {
+      seconds = at;
+      await service.refresh(windowId, opened, signal);
+    }
+    gitlabList.mockResolvedValue({ status: "ok", rows: [listedRow()] });
+    seconds = 215;
+    const own = { kind: "refresh-project", projectId: gitlabProject, forges: ["gitlab"] } as const;
+    await service.refresh(windowId, own, signal);
+    seconds = 245;
+    gitlabList.mockClear();
+    await service.refresh(windowId, opened, signal);
+    expect(gitlabList).toHaveBeenCalledOnce();
+  });
+
+  it.each(["left the list", "is on GitHub now"])(
+    "keeps nothing of a GitLab Project that %s, which no read would find signed out",
+    async (why) => {
+      let seconds = 0;
+      const projects = [
+        codeProject(githubProject, "Octant", "/repos/octant"),
+        codeProject(gitlabProject, "App", "/repos/app"),
+      ];
+      const remotes: Record<string, ReadonlyArray<FixtureRemote>> = {
+        "/repos/octant": remote("https://github.com/octant/octant.git"),
+        "/repos/app": remote("https://gitlab.com/acme/platform/app.git"),
+      };
+      const { service, gitlabList } = fixture({
+        clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+        projects,
+        remotes,
+        githubList: async ({ name }) => ({
+          status: "ok",
+          rows: name === "octant" ? [githubRow] : [],
+        }),
+      });
+      await service.refresh(windowId, opened, signal);
+      await service.refreshDetail(windowId, gitlabTarget, signal);
+      const archived = why === "left the list" ? projects.splice(1) : [];
+      if (why === "is on GitHub now") {
+        remotes["/repos/app"] = remote("https://github.com/acme/app.git");
+      }
+      seconds = 70;
+      await service.refresh(windowId, opened, signal);
+      projects.push(...archived);
+      remotes["/repos/app"] = remote("https://gitlab.com/acme/platform/app.git");
+      seconds = 140;
+      const { rows } = await service.query(windowId, withGitlab);
+      expect(rows.map((row) => row.number)).toEqual([7]);
+      const { detail } = await service.queryDetail(windowId, gitlabTarget);
+      expect(detail.state).toBe("empty");
+      await service.refresh(windowId, opened, signal);
+      expect(gitlabList).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each(["when it is asked", "between the two looks at it"])(
+    "keeps the merge requests of a GitLab Project whose folder gives no answer %s",
+    async (when) => {
+      let seconds = 0;
+      let answers = Infinity;
+      const { service, gitlabList } = fixture({
+        clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+        projects: [codeProject(gitlabProject, "App", "/repos/app")],
+        remotes: {
+          get "/repos/app"() {
+            if (answers === 0) return undefined;
+            answers -= 1;
+            // An answer is remembered for a minute, so the next look asks the folder again.
+            if (answers === 0) seconds += 61;
+            return remote("https://gitlab.com/acme/platform/app.git");
+          },
+        },
+      });
+      await service.refresh(windowId, opened, signal);
+      seconds = 70;
+      answers = when === "when it is asked" ? 0 : 1;
+      const meanwhile = await service.refresh(windowId, opened, signal);
+      expect(meanwhile.rows).toEqual([]);
+      expect(gitlabList).toHaveBeenCalledOnce();
+      answers = Infinity;
+      const { rows } = await service.query(windowId, withGitlab);
+      expect(rows.map((row) => row.number)).toEqual([12]);
+    },
+  );
+
+  it("keeps a Project's merge requests when the window closes while the page of one waits for glab", async () => {
+    const leaving = new AbortController();
+    const { service } = fixture({
+      gitlabDetail: async ({ number }, reading) => {
+        if (reading !== leaving.signal) return observedReview(number);
+        // The run of glab is stopped with the window, and gives no login.
+        leaving.abort();
+        return { status: "unauthorized", signedOut: true };
+      },
+    });
     await service.refresh(windowId, opened, signal);
     await service.refreshDetail(windowId, gitlabTarget, signal);
-    const archived = projects.splice(1);
-    await service.refresh(windowId, opened, signal);
-    projects.push(...archived);
+    await service.refreshDetail(windowId, gitlabTarget, leaving.signal);
     const { rows } = await service.query(windowId, withGitlab);
-    expect(rows.map((row) => row.number)).toEqual([7]);
-    const { detail } = await service.queryDetail(windowId, gitlabTarget);
-    expect(detail.state).toBe("empty");
-    await service.refresh(windowId, opened, signal);
-    expect(gitlabList).toHaveBeenCalledTimes(2);
+    expect(rows.map((row) => row.number)).toEqual([12, 7]);
+    const { detail, freshness } = await service.queryDetail(windowId, gitlabTarget);
+    expect([detail.state, freshness.status]).toEqual(["observed", "fresh"]);
   });
+
+  it.each(["a merge request's page", "a list"])(
+    "takes nothing read since the person signed in with %s that began before and found no login",
+    async (first) => {
+      const gone = { status: "unauthorized", signedOut: true } as const;
+      const before = Promise.withResolvers<typeof gone>();
+      const { service, gitlabList, gitlabDetail } = fixture({
+        projects: [codeProject(gitlabProject, "App", "/repos/app")],
+      });
+      const list = () => service.refresh(windowId, refreshAllWithGitlab, signal);
+      const page = () => service.refreshDetail(windowId, gitlabTarget, signal);
+      const [asked, begun, since] =
+        first === "a list"
+          ? [gitlabList.mockReturnValueOnce(before.promise), list, page]
+          : [gitlabDetail.mockReturnValueOnce(before.promise), page, list];
+      const late = begun();
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
+      await since();
+      before.resolve(gone);
+      await late;
+      if (first === "a list") {
+        const { detail } = await service.queryDetail(windowId, gitlabTarget);
+        expect(detail.state).toBe("observed");
+      } else {
+        const { rows } = await service.query(windowId, withGitlab);
+        expect(rows.map((row) => row.number)).toEqual([12]);
+      }
+    },
+  );
 
   it("finds a Project on GitLab once glab answers, though its first lookup got no answer", async () => {
     const lists = { opened, refreshed: refreshAllWithGitlab };

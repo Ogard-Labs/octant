@@ -3639,9 +3639,10 @@ own time is kept to. The same wait holds for asking which of two GitHub remotes
 a Project follows, except for a pull request's own page, and for asking a `glab`
 that gave no answer whose address a remote is, where a list is only drawn. The
 wait belongs to the repository that was read and the login it was read with: a
-Project pointed at another one, or given another login, is read at once. So is
-one that had no repository or was signed out once it is connected, and one that
-was archived once it is back. Being signed out is an answer, and a window that
+Project pointed at another one, also one of the same name on another host, or
+given another login, is read at once. So is one that had no repository or was
+signed out once it is connected, one that was archived once it is back, and one
+whose own Refresh has worked. Being signed out is an answer, and a window that
 closes before the answer comes is no failure, so neither makes a Project wait.
 Pull requests a list has read as merged or closed are not read again. Refresh
 waits for none of this. Nothing is asked while GitHub cannot be read and a
@@ -3664,9 +3665,10 @@ and with any sign-out unless the Project has a login of its own, because nobody
 can tell whose they are. A sign-out takes the Project's rows, its pull requests'
 own pages, its last read and its wait, on GitLab as on GitHub, also where the host
 is an Enterprise one `gh` signs in to no longer and where the Project has left the
-list meanwhile. A pull request merged here, or found merged or closed when its own
-page reads it, leaves the list at once in every Project on its repository, and
-stays out after a restart.
+list meanwhile. A Project that moves to another host or forge keeps none of them
+either: no sign-out on the old one would find them. A pull request merged here, or
+found merged or closed when its own page reads it, leaves the list at once in every
+Project on its repository, and stays out after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:
