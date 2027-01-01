@@ -202,7 +202,7 @@ describe("the list beside the open one", () => {
     expect(screen.getByText("No notes yet")).toBeVisible();
   });
 
-  it("deletes a new one only after its first save, which would bring it back", async () => {
+  it("deletes a new one for good whose first save is still on its way", async () => {
     const user = userEvent.setup();
     const host = fakeNoteHost();
     const answer = slow(host);
@@ -213,14 +213,13 @@ describe("the list beside the open one", () => {
     act(() => rows()[0]?.focus());
     await user.keyboard("{Delete}");
     await user.click(await screen.findByRole("button", { name: "Delete note" }));
-    expect(screen.getByText("No notes yet")).toBeVisible();
-    expect(host.change).toHaveBeenCalledTimes(1);
     await answer();
-    await waitFor(() => expect(host.change).toHaveBeenCalledTimes(2));
+    expect(host.change).toHaveBeenCalledTimes(2);
     expect(host.view().notes).toHaveLength(0);
+    expect(screen.getByText("No notes yet")).toBeVisible();
   });
 
-  it("deletes one again that another window's first save brings to the host later", async () => {
+  it("keeps one deleted when another window's first save comes to the host after that", async () => {
     const user = userEvent.setup();
     const host = fakeNoteHost();
     const { title, text: words, projects, tags } = fixtureNote(1);
@@ -230,16 +229,14 @@ describe("the list beside the open one", () => {
       `octant.notes.unsaved.v1:${listKey}:${noteId(1)}:other`,
       JSON.stringify({ ...saving, sent: [{ title, text: words }], steps: { other: 1 }, changedAt }),
     );
-    const { rerender } = render(<Page host={host} />);
+    render(<Page host={host} />);
     act(() => screen.getByRole("option", { name: /^Note 1/ }).focus());
     await user.keyboard("{Delete}");
     await user.click(await screen.findByRole("button", { name: "Delete note" }));
     await waitFor(() => expect(host.change).toHaveBeenCalledTimes(1));
     const { id: noteIdNow, kind: noteKind, ...added } = saving;
     host.apply({ kind: "add-saved-note", noteId: noteIdNow, noteKind, ...added });
-    rerender(<Page host={host} revision={1} />);
-    await waitFor(() => expect(host.view().notes).toHaveLength(0));
-    expect(screen.getByText("No notes yet")).toBeVisible();
+    expect(host.view().notes).toHaveLength(0);
   });
 
   it("is searched in titles, texts and tags, and says when nothing matches", async () => {
@@ -519,6 +516,67 @@ describe("where one belongs", () => {
         projects: [{ name: "Storefront" }],
       }),
     );
+  });
+
+  it("stays where it was put when another device's text is taken", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost();
+    host.change.mockImplementationOnce(async (command) => {
+      host.apply(command);
+      throw new Error("The answer never came.");
+    });
+    const page = render(<Page host={host} />);
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    await user.keyboard("Packing");
+    fireEvent.blur(window);
+    await screen.findByText("Not saved yet", { selector: ".note-page__state" });
+    await user.click(screen.getByRole("button", { name: "Add Project" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Storefront" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+    await user.type(await screen.findByRole("combobox", { name: "Find or add a tag" }), "trip");
+    await user.keyboard("{Enter}{Escape}");
+    const [{ id, title: named, version: expectedVersion } = fixtureNote(1)] = host.view().notes;
+    host.apply({
+      kind: "edit-saved-note",
+      noteId: String(id),
+      expectedVersion,
+      title: named,
+      text: "From the phone",
+    });
+    page.rerender(<Page host={host} revision={1} />);
+    expect(await screen.findByText("Changed elsewhere.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Tags: trip" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Projects: Storefront" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show it" }));
+    await waitFor(() =>
+      expect(host.view().notes).toMatchObject([
+        { text: "From the phone", tags: ["trip"], projects: [{ name: "Storefront" }] },
+      ]),
+    );
+  });
+
+  it("says when the tag picked while a new one was being saved could not be set", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost();
+    const answer = Promise.withResolvers<void>();
+    host.change.mockImplementationOnce(async (command) => {
+      await answer.promise;
+      return host.apply(command);
+    });
+    render(<Page host={host} />);
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    await user.keyboard("Packing");
+    fireEvent.blur(window);
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+    await user.type(await screen.findByRole("combobox", { name: "Find or add a tag" }), "trip");
+    await user.keyboard("{Enter}{Escape}");
+    expect(screen.getByRole("button", { name: "Tags: trip" })).toBeVisible();
+    host.change.mockRejectedValueOnce(new Error("The connection was lost."));
+    await act(async () => answer.resolve());
+    expect(await screen.findByText("The connection was lost.")).toBeVisible();
+    expect(host.view().notes).toMatchObject([{ title: "Packing", tags: [] }]);
+    expect(screen.getByRole("button", { name: "Add tag" })).toBeVisible();
   });
 });
 

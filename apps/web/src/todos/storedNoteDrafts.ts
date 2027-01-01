@@ -88,28 +88,40 @@ export class StoredNoteDrafts {
     const older = this.#theirs(draft.id)
       .filter(([, theirs]) => holds(draft, theirs) && (over || !holds(theirs, draft)))
       .map(([key]) => key);
-    if (over) this.#own.delete(draft.id);
-    if (over && older.length === 0 && !this.has(draft.id)) return true;
-    try {
-      const { localStorage } = this.#window;
-      try {
-        localStorage.setItem(own, JSON.stringify(draft));
-        if (!over) this.#own.add(draft.id);
-      } catch (error) {
-        if (!over) throw error;
-      }
-      for (const key of over ? [...older, own] : older) localStorage.removeItem(key);
+    if (!over) {
+      if (!this.#store(own, draft)) return false;
+      this.#own.add(draft.id);
+      for (const key of older) this.#remove(key);
       return true;
-    } catch {
-      return over;
     }
+    this.#own.delete(draft.id);
+    if (older.length === 0 && !this.has(draft.id)) return true;
+    // Where there is no room for saved words, there may be for saying that they are over.
+    const { base: _base, ...rest } = draft;
+    const said = this.#store(own, draft) || this.#store(own, { ...rest, title: "", text: "" });
+    // A window that is not told why its words went would put them back, again and again.
+    for (const key of said ? [...older, own] : [own]) this.#remove(key);
+    return true;
   }
 
   /** All this window wrote is in what another one has, or is over. */
   takeOut(id: string): void {
     this.#own.delete(id);
+    this.#remove(this.#key(id));
+  }
+
+  #store(key: string, draft: NoteDraft): boolean {
     try {
-      this.#window.localStorage.removeItem(this.#key(id));
+      this.#window.localStorage.setItem(key, JSON.stringify(draft));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  #remove(key: string): void {
+    try {
+      this.#window.localStorage.removeItem(key);
     } catch {
       // No storage here, so nothing is in it.
     }

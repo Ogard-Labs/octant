@@ -60,8 +60,9 @@ export function isEmpty(draft: NoteWords): boolean {
 }
 
 /** The host is known to hold all of it already. */
-export function isSaved({ kind, base, sent, ...words }: NoteDraft): boolean {
-  return base !== undefined && sent.length === 0 && sameWords(wordsToSave(kind, words), base);
+export function isSaved({ kind, base, sent, placed, ...words }: NoteDraft): boolean {
+  if (base === undefined || sent.length > 0 || placed !== undefined) return false;
+  return sameWords(wordsToSave(kind, words), base);
 }
 
 /** The tries left in `draft` once `sent` is answered. Those on a later version are other ones. */

@@ -41,6 +41,18 @@ it("gives the words that were written on top of others, whatever the clock said"
   for (const texts of found(draft("one"), last)) expect(texts).toEqual([last]);
 });
 
+it("keeps no copy of words that others were written on top of", () => {
+  const device = fakeDevice();
+  const [one, other] = ["one", "other"].map(
+    (writer) => new StoredNoteDrafts("list", writer, device.open()),
+  );
+  one?.put(draft("one"));
+  device.tell();
+  other?.put(draft("one two", { steps: { a: 1, b: 1 } }));
+  device.tell();
+  expect([one?.has(noteId(1)), other?.has(noteId(1))]).toEqual([false, true]);
+});
+
 /** The storage of one window, and another window's entry for the note as it hears of it. */
 function hearing() {
   const { localStorage } = fakeDevice().open();

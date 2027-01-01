@@ -166,7 +166,8 @@ Each list has one **list host**.
   Notes and prompts are kept the same way under aggregate type `saved-note`, with
   `saved-note.created@1`, `saved-note.edited@1` (title or text),
   `saved-note.projects-set@1`, `saved-note.tags-set@1` and
-  `saved-note.deleted@1`.
+  `saved-note.deleted@1`. Deleting one the host does not have yet is journaled
+  too, so a first save that comes after it does not bring it back either.
 - **Who may change it.** A window on the list host, and a device the list
   host's own person paired, which acts as the person. Both read
   `GET /api/todos` and send changes to `POST /api/todos/commands`, and for notes and
@@ -351,18 +352,19 @@ A to-do may be started again; each start adds a link.
   file. A browser tab asks in the browser's own words.
 - **Changed or deleted elsewhere.** When the same text was changed in another
   window or on another device, nothing is written over: **Show it** takes the
-  other text, **Keep mine** saves this one. Two windows here that wrote before
+  other text, **Keep mine** saves this one. Its tags and Projects are no part of
+  the choice. Two windows here that wrote before
   either heard the other both ask, and the answer in one settles it in both. Where
   it was deleted, Keep mine saves it as a new one. Each choice puts the focus back
   in the text. When the open one is deleted elsewhere, the page that takes its
   place has the focus as a whole, so what is typed on lands in no other note.
 - **Deleting one** puts the focus on the row beside it, or on New when none is
-  left. It waits for a first save still on its way, which would bring the note
-  back, and is sent again when another window's comes later. If the list host does
-  not take it, the note is back with what was being written in it, and that is
-  saved. It is opened again, and says "Not deleted" and why, only while the focus
-  is where the deletion left it. Otherwise a line over the list names it and says
-  why, and the person writes on where they are.
+  left. Nothing brings the note back, also not a first save of it that is still on
+  its way from any window. If the list host does not take the deletion, the note is
+  back with what was being written in it, and that is saved. It is opened again, and
+  says "Not deleted" and why, only while the focus is where the deletion left it.
+  Otherwise a line over the list names it and says why, and the person writes on
+  where they are.
 - **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
   new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
   and text, in the message box. The draft has no source and the thread no link

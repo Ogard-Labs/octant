@@ -1,10 +1,4 @@
-import {
-  decodeSavedNoteCommand,
-  type SavedNote,
-  type SavedNoteKind,
-  type SavedNoteListView,
-} from "@octant/contracts/saved-notes";
-import type { TodoProjectLink } from "@octant/contracts/todos";
+import type { SavedNote, SavedNoteKind, SavedNoteListView } from "@octant/contracts/saved-notes";
 import { askBeforeClosing } from "./noteClosing";
 import {
   commandFor,
@@ -30,7 +24,6 @@ import { NotePlacing } from "./notePlacing";
 import type { SavedNotes } from "./savedNotes";
 import { wordsToSave } from "./savedNoteModel";
 import { StoredNoteDrafts, type NoteWindow } from "./storedNoteDrafts";
-import { projectKey } from "./todoListModel";
 
 export interface HeldNote {
   readonly draft: NoteDraft;
@@ -51,6 +44,9 @@ export interface HeldNote {
 
 /** What is known of one before the keeper adds where its words are. */
 type Held = Omit<HeldNote, "saving" | "unstored">;
+
+/** Puts one the host has where it belongs. The page says so when that fails. */
+type PlaceOnHost = (id: string, places: Partial<NotePlaces>) => Promise<void>;
 
 /** How long after the last key a text is saved without being left. */
 const QUIET_MS = 10_000;
@@ -89,13 +85,14 @@ export class NoteDrafts {
   readonly #stored: StoredNoteDrafts;
   readonly #listeners = new Set<() => void>();
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Those with a save under way, those that were left again meanwhile, and when each is over. */
+  /** Those with a save under way, those to save again after it, and when each is over. */
   readonly #out = new Set<string>();
   readonly #again = new Set<string>();
   readonly #runs = new Map<string, Promise<void>>();
   #held: ReadonlyMap<string, HeldNote> = new Map();
   #change: SavedNotes["change"] | undefined;
   #canSend = false;
+  #placeOnHost: PlaceOnHost | undefined;
   #seen: ReadonlyMap<string, SavedNote> = new Map();
   #seenView: SavedNoteListView | undefined;
   /** Where those the host has were last put. */
@@ -125,9 +122,10 @@ export class NoteDrafts {
   };
 
   /** How changes reach the list host now, and whether they may. */
-  connect(change: SavedNotes["change"], canSend: boolean): void {
+  connect(change: SavedNotes["change"], canSend: boolean, placeOnHost: PlaceOnHost): void {
     this.#change = change;
     this.#canSend = canSend;
+    this.#placeOnHost = placeOnHost;
   }
 
   /** An empty one to write in: the one already waiting for words, if there is one. */
@@ -167,11 +165,15 @@ export class NoteDrafts {
     if (this.#held.get(id)?.written === true) this.#saveRested(id);
   }
 
-  /** The Projects and tags of one the host has never had go with its first save. False for any other. */
+  /**
+   * The Projects and tags of a new one go with its first save, and after it where the host
+   * may have it already. False for any other, which has none of them waiting here.
+   */
   place(id: string, places: Partial<NotePlaces>): boolean {
     const held = this.#held.get(id);
-    if (held === undefined || held.draft.base !== undefined) return false;
+    if (held === undefined) return false;
     const { draft } = held;
+    if (draft.base !== undefined && draft.placed === undefined) return false;
     const placed = mayBeOnHost(draft) ? { placed: { ...draft.placed, ...places } } : {};
     this.#put({ ...held, draft: this.#changed(draft, { ...places, ...placed }), written: true });
     return true;
@@ -209,11 +211,6 @@ export class NoteDrafts {
     if (this.#runs.get(id) === run) this.#runs.delete(id);
   }
 
-  /** Once the host has answered what was sent of it, whatever the answer. */
-  async answered(id: string): Promise<void> {
-    await this.#runs.get(id);
-  }
-
   /**
    * The list as the window now shows it. A draft nobody else touched follows the
    * new version; one whose words were changed elsewhere waits for the person.
@@ -239,7 +236,7 @@ export class NoteDrafts {
   keepMine(id: string): string {
     const held = this.#held.get(id);
     if (held === undefined) return id;
-    const { base: _base, ...words } = held.draft;
+    const { base: _base, placed, ...words } = held.draft;
     const note = this.#seen.get(id);
     // Chosen over what other windows wrote, so it takes the place of that too.
     const steps = this.#stored
@@ -248,12 +245,25 @@ export class NoteDrafts {
     const draft: NoteDraft =
       held.elsewhere === "deleted"
         ? // A deleted one never comes back under its own name.
-          { ...words, id: crypto.randomUUID(), sent: [] }
-        : this.#changed(note === undefined ? held.draft : this.#onto(held.draft, note), { steps });
-    this.#put({ ...settledElsewhere(held), draft, unsaved: false });
+          { ...words, ...placed, id: crypto.randomUUID(), sent: [] }
+        : this.#changed(
+            // Where it was put follows once its words are there.
+            note === undefined
+              ? held.draft
+              : { ...onto(held.draft, note), ...(placed === undefined ? {} : { placed }) },
+            { steps },
+          );
+    this.#put({ ...settledElsewhere(held), draft, unsaved: false, written: true });
     if (draft.id !== id) this.drop(id);
     void this.save(draft.id);
     return draft.id;
+  }
+
+  /** The person takes the other text. Where they put it holds for that one too. */
+  takeTheirs(id: string): void {
+    const draft = this.#held.get(id)?.draft;
+    if (draft !== undefined && this.#seen.has(id)) this.#placeThere(draft);
+    this.drop(id);
   }
 
   /**
@@ -393,12 +403,15 @@ export class NoteDrafts {
       ...(held.elsewhere === undefined ? held : settledElsewhere(held)),
       unsaved: held.unsaved && !isSaved(next),
     };
-    if (isSaved(next) || base?.version !== note.version) this.#put({ ...now, draft: next });
+    if (isSaved(next) || base?.version !== note.version || draft.placed !== undefined)
+      this.#put({ ...now, draft: next });
     else if (held.elsewhere !== undefined) this.#set(id, this.#asked(now), unstored);
   }
 
   /** It is no longer on the host. What was written in it waits for the person. */
   #gone(id: string): void {
+    // The last list may say otherwise, and is not asked again.
+    this.#seen = new Map([...this.#seen].filter(([each]) => each !== id));
     const held = this.#held.get(id);
     if (held === undefined || held.elsewhere === "deleted") return;
     if (isOver(held.draft)) return this.drop(id);
@@ -406,20 +419,19 @@ export class NoteDrafts {
     this.#set(id, { ...settledElsewhere(held), ...asked }, held.unstored);
   }
 
-  /**
-   * The draft on the note the host now holds. That is put where this one was put while
-   * its first save was out, or after the answer to it was lost.
-   */
+  /** The draft on the note the host now holds. */
   #onto(draft: NoteDraft, note: HostNote): NoteDraft {
-    const { id: noteId, placed: { projects, tags } = {} } = draft;
-    const keys = (links: ReadonlyArray<TodoProjectLink>) => links.map(projectKey).join("\n");
-    if (projects !== undefined && keys(projects) !== keys(note.projects))
-      void this.#change?.(
-        decodeSavedNoteCommand({ kind: "set-saved-note-projects", noteId, projects }),
-      );
-    if (tags !== undefined && tags.join("\n") !== note.tags.join("\n"))
-      void this.#change?.(decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags }));
+    this.#placeThere(draft);
     return onto(draft, note);
+  }
+
+  /**
+   * Puts the host's where this one was put while its first save was out, or its answer
+   * lost. In turn with what the person chooses after it.
+   */
+  #placeThere({ id, placed }: NoteDraft): void {
+    if (placed !== undefined)
+      this.placing.place(id, placed, async (places) => this.#placeOnHost?.(id, places));
   }
 
   /** What this window now has of it, in storage too. */

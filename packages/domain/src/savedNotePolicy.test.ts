@@ -91,6 +91,15 @@ describe("note and prompt decisions", () => {
     expect(l.titles()).toEqual([]);
   });
 
+  it("keeps one deleted whose first save comes after that", () => {
+    const l = list();
+    const gone = { kind: "delete-saved-note", noteId: id(1) } as const;
+    expect(l.run(gone).kind).toBe("append");
+    expect(l.add(1, "note", "Late")).toMatchObject({ kind: "refused", reason: "not-found" });
+    expect(l.run(gone)).toMatchObject({ kind: "refused", reason: "not-found" });
+    expect(l.titles()).toEqual([]);
+  });
+
   it("takes a resent edit whose words are there already", () => {
     const l = list();
     l.add(1, "note", "Draft", "One");
@@ -142,7 +151,7 @@ describe("note and prompt decisions", () => {
     expect(l.run({ kind: "set-saved-note-projects", noteId: id(1), projects: [] }).kind).toBe(
       "unchanged",
     );
-    expect(l.run({ kind: "delete-saved-note", noteId: id(9) })).toMatchObject({
+    expect(l.run({ kind: "set-saved-note-tags", noteId: id(9), tags: ["home"] })).toMatchObject({
       kind: "refused",
       reason: "not-found",
     });

@@ -141,7 +141,49 @@ export function NotesView(
   const canSend = view !== undefined && !readOnly;
   const drafts = noteDraftsFor(props.listKey);
   const held = useSyncExternalStore(drafts.subscribe, drafts.held);
-  useLayoutEffect(() => drafts.connect(change, canSend), [drafts, change, canSend]);
+
+  /** Why the last change asked for was not made, and to which of them. */
+  const [problem, setProblem] = useState<{
+    readonly id: string;
+    readonly asked: "changed" | "deleted";
+    readonly message: string;
+  }>();
+  const send = useCallback(
+    async (id: string, command: SavedNoteCommand): Promise<boolean> => {
+      const outcome = await change(command);
+      // One deleted elsewhere already is as gone as it was asked to be.
+      const gone =
+        command.kind === "delete-saved-note" &&
+        outcome.status === "refused" &&
+        outcome.refusal.reason === "not-found";
+      const message =
+        gone || outcome.status === "saved"
+          ? undefined
+          : outcome.status === "refused"
+            ? outcome.refusal.message
+            : outcome.message;
+      const asked = command.kind === "delete-saved-note" ? "deleted" : "changed";
+      setProblem(message === undefined ? undefined : { id, asked, message });
+      return message === undefined;
+    },
+    [change],
+  );
+  const placeOnHost = useCallback(
+    async (noteId: string, { projects, tags }: Partial<NotePlaces>): Promise<void> => {
+      if (projects !== undefined)
+        await send(
+          noteId,
+          decodeSavedNoteCommand({ kind: "set-saved-note-projects", noteId, projects }),
+        );
+      if (tags !== undefined)
+        await send(noteId, decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags }));
+    },
+    [send],
+  );
+  useLayoutEffect(
+    () => drafts.connect(change, canSend, placeOnHost),
+    [drafts, change, canSend, placeOnHost],
+  );
   useLayoutEffect(() => {
     if (view !== undefined) drafts.reconcile(view);
   }, [drafts, view]);
@@ -209,57 +251,7 @@ export function NotesView(
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
 
-  /** Why the last change asked for was not made, and to which of them. */
-  const [problem, setProblem] = useState<{
-    readonly id: string;
-    readonly asked: "changed" | "deleted";
-    readonly message: string;
-  }>();
   const [deleting, setDeleting] = useState<NoteRow>();
-
-  const send = useCallback(
-    async (id: string, command: SavedNoteCommand): Promise<boolean> => {
-      const outcome = await change(command);
-      // One deleted elsewhere already is as gone as it was asked to be.
-      const gone =
-        command.kind === "delete-saved-note" &&
-        outcome.status === "refused" &&
-        outcome.refusal.reason === "not-found";
-      const message =
-        gone || outcome.status === "saved"
-          ? undefined
-          : outcome.status === "refused"
-            ? outcome.refusal.message
-            : outcome.message;
-      const asked = command.kind === "delete-saved-note" ? "deleted" : "changed";
-      setProblem(message === undefined ? undefined : { id, asked, message });
-      return message === undefined;
-    },
-    [change],
-  );
-
-  /** Those whose deletion the host has not answered. */
-  const erasing = useRef(new Set<string>());
-  const erase = useCallback(
-    async (id: string): Promise<boolean> => {
-      erasing.current.add(id);
-      const gone = await send(
-        id,
-        decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: id }),
-      );
-      erasing.current.delete(id);
-      if (!gone) setDeleted((ids) => new Set([...ids].filter((each) => each !== id)));
-      return gone;
-    },
-    [send],
-  );
-  // The first save of one can come to the host after its deletion, from another window.
-  useEffect(() => {
-    for (const note of view?.notes ?? []) {
-      const id = String(note.id);
-      if (deleted.has(id) && !erasing.current.has(id)) void erase(id);
-    }
-  }, [deleted, erase, view]);
 
   const choose = useCallback((id: string) => {
     // What is said of this one is read in it, and what was said of another is over.
@@ -328,12 +320,11 @@ export function NotesView(
     const stayed = moveOff(row.id);
     drafts.drop(row.id);
     if (note === undefined && (now === undefined || !mayBeOnHost(now.draft))) return;
-    erasing.current.add(row.id);
     setDeleted((ids) => new Set(ids).add(row.id));
-    // A first save still on its way would bring it back if the deletion overtook it.
-    if (note === undefined) await drafts.answered(row.id);
-    if (await erase(row.id)) return;
+    const command = decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: row.id });
+    if (await send(row.id, command)) return;
     // Still there: what was being written in it is, too.
+    setDeleted((ids) => new Set([...ids].filter((id) => id !== row.id)));
     if (now !== undefined && !now.kept) drafts.putBack(now);
     // Opened again only if the person waits where the deletion left them.
     if (!stayed()) return;
@@ -524,7 +515,7 @@ export function NotesView(
               }
               projects={props.projects}
               row={open}
-              send={send}
+              placeOnHost={placeOnHost}
               startWord={words.start}
               drafts={drafts}
               textRef={text}
@@ -625,35 +616,20 @@ function OpenNote(props: {
   /** The open one goes; the one beside it takes its place. */
   readonly onLeft: (id: string) => void;
   readonly writeOn: (id: string) => void;
-  readonly send: (id: string, command: SavedNoteCommand) => Promise<boolean>;
+  readonly placeOnHost: (id: string, places: Partial<NotePlaces>) => Promise<void>;
   readonly askDelete: () => void;
   readonly pageRef: Parameters<typeof NoteEditor>[0]["pageRef"];
   readonly titleRef: Parameters<typeof NoteEditor>[0]["titleRef"];
   readonly textRef: Parameters<typeof NoteEditor>[0]["textRef"];
 }) {
-  const { canSend, drafts, held, hostId, kind, note, onStart, row, send } = props;
+  const { canSend, drafts, held, hostId, kind, note, onStart, row } = props;
   const words = held?.draft ?? note ?? { title: "", text: "" };
   const { placing } = drafts;
   const asked = useSyncExternalStore(placing.subscribe, placing.asked).get(row.id);
   const { projects, tags } = { ...row, ...asked };
-  // One the list has is placed on its host at once; a new one takes its places along.
+  // One the host is known to have is placed there at once, a new one takes its places along.
   const tell = async (places: Partial<NotePlaces>) => {
-    const noteId = row.id;
-    if (note === undefined && drafts.place(noteId, places)) return;
-    if (places.projects !== undefined)
-      await send(
-        noteId,
-        decodeSavedNoteCommand({
-          kind: "set-saved-note-projects",
-          noteId,
-          projects: places.projects,
-        }),
-      );
-    if (places.tags !== undefined)
-      await send(
-        noteId,
-        decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags: places.tags }),
-      );
+    if (!drafts.place(row.id, places)) await props.placeOnHost(row.id, places);
   };
   const place = (places: Partial<NotePlaces>) => placing.place(row.id, places, tell);
   const placeable = note === undefined || canSend;
@@ -673,7 +649,7 @@ function OpenNote(props: {
       onShowTheirs={() => {
         if (held?.elsewhere === "deleted") props.onLeft(row.id);
         else props.writeOn(row.id);
-        drafts.drop(row.id);
+        drafts.takeTheirs(row.id);
       }}
       onTryAgain={() => {
         void drafts.save(row.id);

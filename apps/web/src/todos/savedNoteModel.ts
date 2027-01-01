@@ -79,8 +79,8 @@ function rowOf(note: SavedNote, held: HeldNote | undefined): NoteRow {
     words: firstWords(note.kind, words),
     changedAt: note.updatedAt,
     unsaved: held?.unsaved ?? false,
-    projects: note.projects,
-    tags: note.tags,
+    projects: held?.draft.placed?.projects ?? note.projects,
+    tags: held?.draft.placed?.tags ?? note.tags,
   };
   if (held === undefined) restingRows.set(note, row);
   return row;

@@ -683,6 +683,17 @@ describe("the notes and prompts beside the to-dos", () => {
     expect(restarted.readNotes()).toMatchObject({ notes: [] });
   });
 
+  it("stay deleted when their first save comes after that, also over a restart", async () => {
+    const h = host();
+    const gone = await h.fromWindow(COMMANDS, { kind: "delete-saved-note", noteId: NOTE_1 });
+    expect((await notes(gone)).notes).toEqual([]);
+    const late = decodeSavedNoteCommand(note(NOTE_1, "Late"));
+    expect(h.store.changeNotes(late, actor)).toMatchObject({ reason: "not-found" });
+    const restarted = h.start();
+    expect(restarted.changeNotes(late, actor)).toMatchObject({ reason: "not-found" });
+    expect(restarted.readNotes()).toMatchObject({ notes: [] });
+  });
+
   it("are read and changed by a window and a device the person paired, and record which one did", async () => {
     const h = host();
     await h.fromDevice("host-person", COMMANDS, note(NOTE_1, "From the phone"));
@@ -752,7 +763,7 @@ describe("the notes and prompts beside the to-dos", () => {
     await h.fromDevice("host-person", COMMANDS, edit("Edited on the phone"));
     const refusals = [
       [edit("Edited on the laptop"), 409, "changed-elsewhere"],
-      [{ kind: "delete-saved-note", noteId: NOTE_2 }, 404, "not-found"],
+      [{ kind: "set-saved-note-tags", noteId: NOTE_2, tags: ["work"] }, 404, "not-found"],
       [prompt(NOTE_2, "Empty", "  "), 409, "malformed"],
       [note(NOTE_2, "Two\nlines"), 400, "malformed"],
     ] as const;

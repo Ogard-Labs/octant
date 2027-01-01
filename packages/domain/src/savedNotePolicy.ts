@@ -144,6 +144,15 @@ export function decideSavedNoteCommand(
 
   const record = state.notes.get(String(command.noteId));
   if (record === undefined) {
+    const { noteId } = command;
+    // Its first save may still be on its way, and is not to bring it back.
+    if (command.kind === "delete-saved-note" && !state.deleted.has(String(noteId)))
+      return {
+        kind: "append",
+        noteId,
+        expectedVersion: 0,
+        event: { eventName: SAVED_NOTE_DELETED, payload: { noteId } },
+      };
     return refused("not-found", "That note or prompt is not in the list.");
   }
   const note = record.note;
