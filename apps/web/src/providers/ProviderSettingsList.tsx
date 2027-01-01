@@ -798,6 +798,9 @@ function AgentEligibleModelsControls(props: {
     });
     return listed.filter((group) => group.models.length > 0);
   }, [props.agentEligibleModels, props.instances, props.observedByInstance]);
+  const isOn = (model: AgentEligibleGroup["models"][number]) =>
+    model.refs.some((ref) => selectedKeys.has(agentEligibleModelKey(ref)));
+  const chosen = groups.flatMap((group) => group.models).filter(isOn).length;
 
   function toggle(refs: ReadonlyArray<AgentEligibleModelRef>, enabled: boolean) {
     const named = new Set(refs.map(agentEligibleModelKey));
@@ -810,11 +813,7 @@ function AgentEligibleModelsControls(props: {
   return (
     <section aria-label="Agent-eligible models" className="setgroup agent-eligible-models">
       <SettingsFold
-        state={
-          selected.length === 0
-            ? "None"
-            : `${selected.length} ${selected.length === 1 ? "model" : "models"}`
-        }
+        state={chosen === 0 ? "None" : `${chosen} ${chosen === 1 ? "model" : "models"}`}
         settingId="agent-eligible-models"
         title="Agent-eligible models"
       >
@@ -842,7 +841,7 @@ function AgentEligibleModelsControls(props: {
                   tooltip={String(model.id)}
                 >
                   <OctantSwitch
-                    checked={model.refs.some((ref) => selectedKeys.has(agentEligibleModelKey(ref)))}
+                    checked={isOn(model)}
                     disabled={props.busy}
                     label={model.offered ? name : `${name}, no longer offered`}
                     onCheckedChange={(checked) => toggle(model.refs, checked)}

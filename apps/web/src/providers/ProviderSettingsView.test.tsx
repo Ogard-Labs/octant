@@ -4231,6 +4231,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const list = fold("Agent-eligible models");
+    expect(within(list).getByText("3 models")).toBeVisible();
     await user.click(within(list).getByText("Agent-eligible models"));
     const providers = [...list.querySelectorAll<HTMLElement>(".setgroup[role=group]")];
     expect(
