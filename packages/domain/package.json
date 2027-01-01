@@ -284,7 +284,8 @@
     "./connect-shared-forms": "./src/connectSharedForms.ts",
     "./connect-shared-meeting": "./src/connectSharedMeeting.ts",
     "./connect-shared-merge": "./src/connectSharedMerge.ts",
-    "./read-aloud-policy": "./src/readAloudPolicy.ts"
+    "./read-aloud-policy": "./src/readAloudPolicy.ts",
+    "./streaming-dictation-policy": "./src/streamingDictationPolicy.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

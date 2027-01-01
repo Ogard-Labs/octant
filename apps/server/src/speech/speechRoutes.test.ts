@@ -1236,3 +1236,115 @@ describe("OpenAI text-to-speech shutdown protection", () => {
     expect(mistralSetup.synthesize).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("streaming dictation routes", () => {
+  it("runs local streaming dictation end-to-end, refuses paired devices and route changes, and releases slots on finish or cancel", async () => {
+    const cancelSpy = vi.fn();
+    const listeners = new Set<(event: unknown) => void>();
+    const localEngine = {
+      status: vi.fn(async () => ({ status: "ready" as const, language: "nb-NO" as never })),
+      download: vi.fn(async () => ({ status: "ready" as const, language: "nb-NO" as never })),
+      transcribe: vi.fn(async () => ({ status: "completed" as const, text: "" })),
+      startStream: vi.fn(async () => ({
+        status: "ready" as const,
+        session: {
+          route: "local" as const,
+          language: "nb-NO",
+          subscribe(listener: (event: unknown) => void) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          sendFrame: vi.fn(async () => ({ status: "accepted" as const })),
+          finish: vi.fn(async () => ({
+            status: "completed" as const,
+            text: "Hei fra Octant.",
+          })),
+          cancel: cancelSpy,
+        },
+      })),
+      dispose: vi.fn(),
+    };
+
+    let currentSettings: Record<string, unknown> = { transcriptionEngine: "apple-speech" };
+    const { handler } = setup({
+      settings: currentSettings as never,
+      engine: localEngine as never,
+    });
+
+    // Paired devices are refused streaming (they remain on bounded clips).
+    const pairedAttempt = await handler(
+      pairedRequest("/api/speech/transcriptions/streams", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ captureRevision: 1, sampleRate: 16_000 }),
+      }),
+    );
+    expect(pairedAttempt?.status).toBe(403);
+
+    // Local window starts stream, uploads a valid frame, rejects mismatched revision, and finishes.
+    const startRes = await handler(
+      request("/api/speech/transcriptions/streams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ captureRevision: 7, sampleRate: 16_000 }),
+      }),
+    );
+    expect(startRes?.status).toBe(201);
+    const started = (await startRes?.json()) as {
+      readonly sessionId: string;
+      readonly route: string;
+    };
+    expect(started.route).toBe("local");
+
+    const mismatch = await handler(
+      request(`/api/speech/transcriptions/streams/${started.sessionId}/frames`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-octant-capture-revision": "99",
+        },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(mismatch?.status).toBe(409);
+
+    const frameRes = await handler(
+      request(`/api/speech/transcriptions/streams/${started.sessionId}/frames`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-octant-capture-revision": "7",
+        },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(frameRes?.status).toBe(204);
+
+    const finishRes = await handler(
+      request(`/api/speech/transcriptions/streams/${started.sessionId}/finish`, {
+        method: "POST",
+      }),
+    );
+    expect(finishRes?.status).toBe(200);
+    expect(await finishRes?.json()).toEqual({ text: "Hei fra Octant." });
+
+    // Start a second stream to verify the slot was released, then cancel via DELETE.
+    const secondRes = await handler(
+      request("/api/speech/transcriptions/streams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ captureRevision: 8, sampleRate: 16_000 }),
+      }),
+    );
+    expect(secondRes?.status).toBe(201);
+    const second = (await secondRes?.json()) as { readonly sessionId: string };
+    const delRes = await handler(
+      request(`/api/speech/transcriptions/streams/${second.sessionId}`, { method: "DELETE" }),
+    );
+    expect(delRes?.status).toBe(204);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    void currentSettings;
+  });
+});

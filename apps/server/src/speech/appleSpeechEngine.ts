@@ -2,12 +2,21 @@ import { spawn as spawnChild } from "node:child_process";
 import { release as osRelease } from "node:os";
 import {
   decodeSpeechLocalEngineStatus,
+  SPEECH_STREAM_IDLE_TIMEOUT_MS,
+  SPEECH_STREAM_MAX_FRAME_BYTES,
+  SPEECH_STREAM_MAX_TOTAL_BYTES,
   SPEECH_TRANSCRIPT_MAX_CHARACTERS,
   type ProviderFailure,
   type SpeechLocalEngineStatus,
+  type SpeechStreamEvent,
   type SpeechTranscriptionLanguage,
   type VoiceDictionaryTerm,
 } from "@octant/contracts";
+import type {
+  SpeechStreamFinishResult,
+  SpeechStreamFrameResult,
+  SpeechStreamSession,
+} from "./speechStreamAdapter";
 
 /** macOS 26 is Darwin 25, the first system with Apple's on-device dictation API. */
 const FIRST_SUPPORTED_DARWIN = 25;
@@ -30,11 +39,25 @@ export interface LocalTranscriptionRequest {
   readonly signal?: AbortSignal;
 }
 
+export interface LocalStreamRequest {
+  readonly language?: SpeechTranscriptionLanguage;
+  readonly dictionary?: ReadonlyArray<VoiceDictionaryTerm>;
+  readonly idleTimeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+export type LocalStreamStartResult =
+  | { readonly status: "ready"; readonly session: SpeechStreamSession }
+  | { readonly status: "unavailable"; readonly engine: SpeechLocalEngineStatus }
+  | { readonly status: "failed"; readonly providerFailure: ProviderFailure };
+
 export interface AppleSpeechEngine {
   readonly status: (language?: SpeechTranscriptionLanguage) => Promise<SpeechLocalEngineStatus>;
   /** Starts fetching the model and answers at once; `status` follows it. */
   readonly download: (language?: SpeechTranscriptionLanguage) => Promise<SpeechLocalEngineStatus>;
   readonly transcribe: (request: LocalTranscriptionRequest) => Promise<LocalTranscriptionResult>;
+  /** Starts a live streaming on-device session (protocolVersion 2). */
+  readonly startStream?: (request: LocalStreamRequest) => Promise<LocalStreamStartResult>;
   /** Stops every helper; nothing runs past the host. */
   readonly dispose: () => void;
 }
@@ -258,9 +281,462 @@ export function createAppleSpeechEngine(options: AppleSpeechEngineOptions = {}):
     return started.status;
   }
 
+  async function startStream(request: LocalStreamRequest): Promise<LocalStreamStartResult> {
+    const refused = unsupported();
+    if (refused !== undefined) return { status: "unavailable", engine: refused };
+    const helperPath = options.helperPath;
+    if (helperPath === undefined || disposed) {
+      return {
+        status: "failed",
+        providerFailure: {
+          category: "unavailable",
+          message: "Apple Speech live dictation is unavailable on this host.",
+        },
+      };
+    }
+    if (request.signal?.aborted === true) {
+      return {
+        status: "failed",
+        providerFailure: { category: "interrupted", message: "The dictation was cancelled." },
+      };
+    }
+
+    let child: SpeechHelperChild;
+    try {
+      child = spawn(helperPath);
+    } catch {
+      return {
+        status: "failed",
+        providerFailure: {
+          category: "provider-failed",
+          message: "Apple Speech live dictation could not start.",
+        },
+      };
+    }
+    running.add(child);
+
+    const listeners = new Set<(event: SpeechStreamEvent) => void>();
+    const confirmedSegments: Array<string> = [];
+    const idleTimeoutMs = request.idleTimeoutMs ?? SPEECH_STREAM_IDLE_TIMEOUT_MS;
+    let buffered = Buffer.alloc(0);
+    let totalBytes = 0;
+    let closed = false;
+    let finishing = false;
+    let readyLanguage: string | undefined;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let finishResolve: ((result: SpeechStreamFinishResult) => void) | undefined;
+
+    const emit = (event: SpeechStreamEvent) => {
+      for (const listener of listeners) listener(event);
+    };
+
+    const clearIdle = () => {
+      if (idleTimer !== undefined) {
+        clearTimeout(idleTimer);
+        idleTimer = undefined;
+      }
+    };
+
+    const shutdown = (terminal?: SpeechStreamEvent, finishResult?: SpeechStreamFinishResult) => {
+      if (closed) return;
+      closed = true;
+      clearIdle();
+      request.signal?.removeEventListener("abort", onAbort);
+      running.delete(child);
+      try {
+        child.stdin.end();
+      } catch {
+        // Ignore.
+      }
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // Ignore.
+      }
+      if (terminal !== undefined) emit(terminal);
+      const resolveFinish = finishResolve;
+      finishResolve = undefined;
+      if (resolveFinish !== undefined) {
+        resolveFinish(
+          finishResult ?? {
+            status: "completed",
+            text: confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS),
+          },
+        );
+      }
+    };
+
+    const onAbort = () => {
+      shutdown(
+        {
+          kind: "interrupted",
+          reason: "The dictation was cancelled.",
+          confirmedText: confirmedSegments.join(" ").trim(),
+        },
+        {
+          status: "failed",
+          providerFailure: { category: "interrupted", message: "The dictation was cancelled." },
+        },
+      );
+    };
+    request.signal?.addEventListener("abort", onAbort, { once: true });
+
+    const bumpIdle = () => {
+      clearIdle();
+      idleTimer = setTimeout(() => {
+        shutdown(
+          {
+            kind: "interrupted",
+            reason: "Apple Speech timed out waiting for audio.",
+            confirmedText: confirmedSegments.join(" ").trim(),
+          },
+          {
+            status: "failed",
+            providerFailure: {
+              category: "unavailable",
+              message: "Apple Speech timed out waiting for audio.",
+            },
+          },
+        );
+      }, idleTimeoutMs);
+    };
+
+    const established = await new Promise<
+      | { readonly ok: true; readonly language: string }
+      | { readonly ok: false; readonly code: string }
+    >((resolve) => {
+      let settled = false;
+      const finishInit = (
+        outcome:
+          | { readonly ok: true; readonly language: string }
+          | { readonly ok: false; readonly code: string },
+      ) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(initTimer);
+        resolve(outcome);
+      };
+      const initTimer = setTimeout(
+        () => finishInit({ ok: false, code: "failed" }),
+        STATUS_TIMEOUT_MS,
+      );
+
+      child.on("error", () => {
+        finishInit({ ok: false, code: "failed" });
+        shutdown(
+          {
+            kind: "interrupted",
+            reason: "Apple Speech exited unexpectedly.",
+            confirmedText: confirmedSegments.join(" ").trim(),
+          },
+          {
+            status: "failed",
+            providerFailure: {
+              category: "provider-failed",
+              message: "Apple Speech exited unexpectedly.",
+            },
+          },
+        );
+      });
+
+      child.on("close", () => {
+        finishInit({ ok: false, code: "failed" });
+        if (!closed) {
+          const text = confirmedSegments
+            .join(" ")
+            .trim()
+            .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
+          if (finishing) {
+            shutdown({ kind: "completed", text }, { status: "completed", text });
+          } else {
+            shutdown(
+              {
+                kind: "interrupted",
+                reason: "Apple Speech closed before finishing.",
+                confirmedText: text,
+              },
+              {
+                status: "failed",
+                providerFailure: {
+                  category: "provider-failed",
+                  message: "Apple Speech closed before finishing.",
+                },
+              },
+            );
+          }
+        }
+      });
+
+      child.stdin.on("error", () => {
+        finishInit({ ok: false, code: "failed" });
+        shutdown(
+          {
+            kind: "interrupted",
+            reason: "Apple Speech stopped accepting audio.",
+            confirmedText: confirmedSegments.join(" ").trim(),
+          },
+          {
+            status: "failed",
+            providerFailure: {
+              category: "provider-failed",
+              message: "Apple Speech stopped accepting audio.",
+            },
+          },
+        );
+      });
+
+      child.stdout.on("data", (chunk) => {
+        if (closed) return;
+        buffered = Buffer.concat([buffered, chunk]);
+        if (buffered.byteLength > MAXIMUM_ANSWER_BYTES) {
+          finishInit({ ok: false, code: "failed" });
+          shutdown(
+            {
+              kind: "failed",
+              error: "Apple Speech returned an oversized response.",
+              category: "protocol",
+            },
+            {
+              status: "failed",
+              providerFailure: {
+                category: "protocol",
+                message: "Apple Speech returned an oversized response.",
+              },
+            },
+          );
+          return;
+        }
+        for (;;) {
+          const end = buffered.indexOf(0x0a);
+          if (end === -1) return;
+          const event = readStreamHelperEvent(buffered.subarray(0, end));
+          buffered = buffered.subarray(end + 1);
+          if (event === undefined) {
+            finishInit({ ok: false, code: "failed" });
+            shutdown(
+              {
+                kind: "failed",
+                error: "Apple Speech returned an unreadable event.",
+                category: "protocol",
+              },
+              {
+                status: "failed",
+                providerFailure: {
+                  category: "protocol",
+                  message: "Apple Speech returned an unreadable event.",
+                },
+              },
+            );
+            return;
+          }
+          if (event.kind === "ready") {
+            readyLanguage = event.language;
+            finishInit({ ok: true, language: event.language });
+            bumpIdle();
+            continue;
+          }
+          if (event.kind === "refused") {
+            finishInit({ ok: false, code: event.code });
+            shutdown(
+              {
+                kind: "failed",
+                error: "Apple Speech refused the streaming session.",
+                category: "unsupported",
+              },
+              {
+                status: "failed",
+                providerFailure: {
+                  category: "unsupported",
+                  message: "Apple Speech refused the streaming session.",
+                },
+              },
+            );
+            return;
+          }
+          if (event.kind === "partial") {
+            bumpIdle();
+            emit({
+              kind: "partial",
+              segmentId: event.segmentId,
+              revision: event.revision,
+              text: event.text,
+              timestampMs: Date.now(),
+            });
+            continue;
+          }
+          if (event.kind === "final") {
+            bumpIdle();
+            if (event.text.trim().length > 0) confirmedSegments.push(event.text.trim());
+            emit({
+              kind: "final",
+              segmentId: event.segmentId,
+              revision: event.revision,
+              text: event.text,
+              timestampMs: Date.now(),
+            });
+            continue;
+          }
+          if (event.kind === "completed") {
+            const text = event.text.trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
+            shutdown({ kind: "completed", text }, { status: "completed", text });
+            return;
+          }
+        }
+      });
+
+      const header = Buffer.from(
+        JSON.stringify({
+          protocolVersion: 2,
+          operation: "transcribe-stream",
+          ...(request.language === undefined ? {} : { language: request.language }),
+          contextualStrings: request.dictionary ?? [],
+        }),
+      );
+      const length = Buffer.alloc(4);
+      length.writeUInt32BE(header.byteLength);
+      child.stdin.write(Buffer.concat([length, header]));
+    });
+
+    if (!established.ok) {
+      shutdown();
+      if (established.code === "not-installed" || established.code === "unsupported-language") {
+        const engine = await status(request.language);
+        if (engine.status !== "ready") return { status: "unavailable", engine };
+      }
+      return {
+        status: "failed",
+        providerFailure: {
+          category: established.code === "unsupported-version" ? "unsupported" : "provider-failed",
+          message:
+            established.code === "unsupported-version"
+              ? "This Mac's speech helper does not support live streaming; falling back to clip dictation."
+              : "Apple Speech live dictation could not start.",
+        },
+      };
+    }
+
+    const session: SpeechStreamSession = {
+      route: "local",
+      language: readyLanguage,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      async sendFrame(pcm): Promise<SpeechStreamFrameResult> {
+        if (closed || finishing) {
+          return {
+            status: "rejected",
+            message: "The local live dictation session is already closed.",
+            category: "invalid",
+          };
+        }
+        if (
+          pcm.byteLength === 0 ||
+          pcm.byteLength % 2 !== 0 ||
+          pcm.byteLength > SPEECH_STREAM_MAX_FRAME_BYTES
+        ) {
+          return {
+            status: "rejected",
+            message: "Local audio frame size is invalid.",
+            category: "invalid",
+          };
+        }
+        if (totalBytes + pcm.byteLength > SPEECH_STREAM_MAX_TOTAL_BYTES) {
+          return {
+            status: "rejected",
+            message: "The dictation exceeded the two-minute local recording limit.",
+            category: "invalid",
+          };
+        }
+        totalBytes += pcm.byteLength;
+        bumpIdle();
+        const frameHeader = Buffer.alloc(4);
+        frameHeader.writeUInt32BE(pcm.byteLength);
+        try {
+          child.stdin.write(Buffer.concat([frameHeader, pcm]));
+          return { status: "accepted" };
+        } catch {
+          shutdown(
+            {
+              kind: "interrupted",
+              reason: "Apple Speech stopped accepting audio frames.",
+              confirmedText: confirmedSegments.join(" ").trim(),
+            },
+            {
+              status: "failed",
+              providerFailure: {
+                category: "provider-failed",
+                message: "Apple Speech stopped accepting audio frames.",
+              },
+            },
+          );
+          return {
+            status: "rejected",
+            message: "Apple Speech stopped accepting audio frames.",
+            category: "provider-failed",
+          };
+        }
+      },
+      finish() {
+        if (closed) {
+          return Promise.resolve({
+            status: "completed",
+            text: confirmedSegments.join(" ").trim().slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS),
+          });
+        }
+        finishing = true;
+        return new Promise<SpeechStreamFinishResult>((resolve) => {
+          finishResolve = resolve;
+          const endMarker = Buffer.alloc(4);
+          endMarker.writeUInt32BE(0);
+          try {
+            child.stdin.write(endMarker);
+          } catch {
+            const text = confirmedSegments
+              .join(" ")
+              .trim()
+              .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
+            shutdown({ kind: "completed", text }, { status: "completed", text });
+            return;
+          }
+          setTimeout(() => {
+            if (!closed) {
+              const text = confirmedSegments
+                .join(" ")
+                .trim()
+                .slice(0, SPEECH_TRANSCRIPT_MAX_CHARACTERS);
+              shutdown({ kind: "completed", text }, { status: "completed", text });
+            }
+          }, 10_000);
+        });
+      },
+      cancel(reason) {
+        shutdown(
+          {
+            kind: "interrupted",
+            reason: reason ?? "The dictation was cancelled.",
+            confirmedText: confirmedSegments.join(" ").trim(),
+          },
+          {
+            status: "failed",
+            providerFailure: {
+              category: "interrupted",
+              message: reason ?? "The dictation was cancelled.",
+            },
+          },
+        );
+      },
+    };
+
+    return { status: "ready", session };
+  }
+
   return {
     status,
     download: startDownload,
+    startStream,
     transcribe: async (request) => {
       const refused = unsupported();
       if (refused !== undefined) return { status: "unavailable", engine: refused };
@@ -382,6 +858,61 @@ function readEvent(
       return "code" in value && typeof value.code === "string"
         ? { kind: "refused", code: value.code }
         : undefined;
+    default:
+      return undefined;
+  }
+}
+
+type StreamHelperEvent =
+  | { readonly kind: "ready"; readonly language: string }
+  | {
+      readonly kind: "partial";
+      readonly segmentId: string;
+      readonly revision: number;
+      readonly text: string;
+    }
+  | {
+      readonly kind: "final";
+      readonly segmentId: string;
+      readonly revision: number;
+      readonly text: string;
+    }
+  | { readonly kind: "completed"; readonly text: string }
+  | { readonly kind: "refused"; readonly code: string };
+
+function readStreamHelperEvent(line: Uint8Array): StreamHelperEvent | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.from(line).toString("utf8"));
+  } catch {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || !("event" in value)) return undefined;
+  const record = value as Record<string, unknown>;
+  switch (record.event) {
+    case "ready":
+      return typeof record.language === "string"
+        ? { kind: "ready", language: record.language }
+        : undefined;
+    case "partial":
+    case "final":
+      return typeof record.segmentId === "string" &&
+        record.segmentId.length > 0 &&
+        typeof record.revision === "number" &&
+        Number.isInteger(record.revision) &&
+        record.revision >= 1 &&
+        typeof record.text === "string"
+        ? {
+            kind: record.event,
+            segmentId: record.segmentId,
+            revision: record.revision,
+            text: record.text,
+          }
+        : undefined;
+    case "completed":
+      return typeof record.text === "string" ? { kind: "completed", text: record.text } : undefined;
+    case "refused":
+      return typeof record.code === "string" ? { kind: "refused", code: record.code } : undefined;
     default:
       return undefined;
   }

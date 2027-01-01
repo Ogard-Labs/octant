@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { Mic, X } from "../ui/icons";
 import { dictationHoldsSend, type DictationPillProps } from "./composerDictation";
@@ -44,7 +44,16 @@ type Heard = "sound" | "silence" | "unreadable";
  * technology too; the bars and the running time are not.
  */
 export function DictationPill({ dictation }: DictationPillProps) {
-  const { phase, listen, startedAt, refusedSends } = dictation;
+  const {
+    phase,
+    listen,
+    startedAt,
+    refusedSends,
+    confirmedText,
+    provisionalText,
+    interruptedNotice,
+    keepConfirmed,
+  } = dictation;
   const bars = useRef<SVGPathElement>(null);
   const [heard, setHeard] = useState<Heard>("sound");
   const [refusing, setRefusing] = useState(false);
@@ -76,12 +85,18 @@ export function DictationPill({ dictation }: DictationPillProps) {
   const remaining = MAX_VOICE_RECORDING_MS - elapsed;
   const ending = phase === "recording" && remaining <= LAST_SECONDS_MS;
   // Read in the bars' place, or only announced while the bars say it.
+  const hasLivePreview =
+    phase === "recording" &&
+    ((confirmedText !== undefined && confirmedText.length > 0) ||
+      (provisionalText !== undefined && provisionalText.length > 0));
   const shown =
-    phase === "transcribing" || refusing
-      ? dictationHoldsSend(dictation)
-      : phase === "recording" && heard === "silence"
-        ? "Not hearing anything"
-        : undefined;
+    interruptedNotice !== undefined
+      ? interruptedNotice
+      : phase === "transcribing" || refusing
+        ? dictationHoldsSend(dictation)
+        : phase === "recording" && heard === "silence" && !hasLivePreview
+          ? "Not hearing anything"
+          : undefined;
   const said =
     phase === "starting"
       ? "Starting microphone…"
@@ -94,12 +109,17 @@ export function DictationPill({ dictation }: DictationPillProps) {
       className="thread-pill composer-notice dictation-pill"
       data-level={heard}
       data-phase={phase}
+      data-streaming={dictation.streaming === true ? "true" : undefined}
       role="group"
     >
       {phase === "transcribing" ? null : (
         <OctantStatusDot tone={phase === "recording" ? "danger" : "neutral"} />
       )}
-      <span aria-hidden="true" className="dictation-pill__level" hidden={shown !== undefined}>
+      <span
+        aria-hidden="true"
+        className="dictation-pill__level"
+        hidden={shown !== undefined || hasLivePreview}
+      >
         <svg height="16" viewBox={`0 0 ${String(DICTATION_BARS * BAR_PITCH)} 16`}>
           <path d={QUIET_BARS} ref={bars} />
         </svg>
@@ -108,12 +128,28 @@ export function DictationPill({ dictation }: DictationPillProps) {
           {phase === "starting" ? "Starting microphone…" : "Recording"}
         </span>
       </span>
+      {hasLivePreview && shown === undefined ? (
+        <span aria-live="off" className="dictation-pill__preview">
+          {confirmedText ? (
+            <span className="dictation-pill__confirmed">{confirmedText}</span>
+          ) : null}
+          {confirmedText && provisionalText ? " " : null}
+          {provisionalText ? (
+            <span className="dictation-pill__provisional">{provisionalText}</span>
+          ) : null}
+        </span>
+      ) : null}
       <span
         className={shown === undefined ? "sr-only" : "thread-pill__words dictation-pill__words"}
         role="status"
       >
         {shown ?? said}
       </span>
+      {keepConfirmed !== undefined && interruptedNotice !== undefined ? (
+        <OctantButton onClick={keepConfirmed} size="sm" type="button" variant="secondary">
+          Keep words
+        </OctantButton>
+      ) : null}
       {phase === "recording" ? (
         <span aria-live="off" className="dictation-pill__time">
           {ending

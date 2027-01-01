@@ -1,8 +1,11 @@
 import {
   type SettingsDeepLink,
   type SpeechFailureCategory,
+  SPEECH_LOCAL_SAMPLE_RATE,
   SpeechLocalEngineStatus,
   SpeechStatusResponse,
+  SpeechStreamEvent,
+  SpeechStreamStartResponse,
   type SpeechSynthesisFormat,
   SpeechTranscript,
   SpeechFailureResponse,
@@ -20,6 +23,17 @@ export interface SpeechSynthesisAudio {
   readonly mediaType: string;
 }
 
+export interface SpeechTranscriptionStreamHandle {
+  readonly sessionId: string;
+  readonly route: "local" | "cloud";
+  readonly captureRevision: number;
+  readonly language?: string | undefined;
+  readonly modelId?: string | undefined;
+  readonly sendFrame: (pcm: Uint8Array) => Promise<void>;
+  readonly finish: () => Promise<SpeechTranscript>;
+  readonly cancel: () => Promise<void>;
+}
+
 export interface SpeechClient {
   status(): Promise<SpeechStatusResponse>;
   transcribe(input: {
@@ -27,6 +41,12 @@ export interface SpeechClient {
     readonly language?: string;
     readonly signal?: AbortSignal;
   }): Promise<SpeechTranscript>;
+  startTranscriptionStream?(input: {
+    readonly captureRevision: number;
+    readonly language?: string;
+    readonly onEvent: (event: SpeechStreamEvent) => void;
+    readonly signal?: AbortSignal;
+  }): Promise<SpeechTranscriptionStreamHandle>;
   synthesize(input: {
     readonly text: string;
     readonly format?: SpeechSynthesisFormat;
@@ -84,6 +104,101 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
       });
       return decodeOrFail(response, decodeHostAnswer(SpeechTranscript), input.signal);
     },
+    async startTranscriptionStream(input) {
+      const response = await send(options, "/api/speech/transcriptions/streams", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          captureRevision: input.captureRevision,
+          sampleRate: SPEECH_LOCAL_SAMPLE_RATE,
+          ...(input.language === undefined ? {} : { language: input.language }),
+        }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      const started = await decodeOrFail(
+        response,
+        decodeHostAnswer(SpeechStreamStartResponse),
+        input.signal,
+      );
+      const sseAbort = new AbortController();
+      let closed = false;
+      const onExternalAbort = () => {
+        sseAbort.abort();
+      };
+      input.signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+      const eventsPath = `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/events`;
+      void readSseEvents(options, eventsPath, headers, sseAbort.signal, (event) => {
+        if (!closed) input.onEvent(event);
+      });
+
+      const cleanup = () => {
+        closed = true;
+        input.signal?.removeEventListener("abort", onExternalAbort);
+        sseAbort.abort();
+      };
+
+      return {
+        sessionId: started.sessionId,
+        route: started.route,
+        captureRevision: started.captureRevision,
+        ...(started.language === undefined ? {} : { language: started.language }),
+        ...(started.modelId === undefined ? {} : { modelId: String(started.modelId) }),
+        async sendFrame(pcm) {
+          if (closed) return;
+          const frameResponse = await send(
+            options,
+            `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/frames`,
+            {
+              method: "POST",
+              headers: {
+                ...headers,
+                "content-type": "application/octet-stream",
+                "x-octant-capture-revision": String(started.captureRevision),
+              },
+              body: Uint8Array.from(pcm),
+              signal: sseAbort.signal,
+            },
+          );
+          if (!frameResponse.ok) throw await failureOf(frameResponse, sseAbort.signal);
+        },
+        async finish() {
+          try {
+            const finishResponse = await send(
+              options,
+              `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}/finish`,
+              {
+                method: "POST",
+                headers,
+                ...(input.signal === undefined ? {} : { signal: input.signal }),
+              },
+            );
+            return await decodeOrFail(
+              finishResponse,
+              decodeHostAnswer(SpeechTranscript),
+              input.signal,
+            );
+          } finally {
+            cleanup();
+          }
+        },
+        async cancel() {
+          if (closed) return;
+          cleanup();
+          try {
+            await options.fetch(
+              new URL(
+                `/api/speech/transcriptions/streams/${encodeURIComponent(started.sessionId)}`,
+                options.baseUrl,
+              ).toString(),
+              { method: "DELETE", headers },
+            );
+          } catch {
+            // Best-effort server cleanup on cancel.
+          }
+        },
+      };
+    },
     async localEngine(language) {
       const response = await send(options, localEnginePath(language), { method: "GET", headers });
       return decodeOrFail(response, decodeHostAnswer(SpeechLocalEngineStatus), undefined);
@@ -133,6 +248,51 @@ function localEnginePath(language: string | undefined): string {
   return language === undefined
     ? "/api/speech/local-engine"
     : `/api/speech/local-engine?${new URLSearchParams({ language }).toString()}`;
+}
+
+async function readSseEvents(
+  options: SpeechClientOptions,
+  path: string,
+  headers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+  onEvent: (event: SpeechStreamEvent) => void,
+): Promise<void> {
+  try {
+    const response = await options.fetch(new URL(path, options.baseUrl).toString(), {
+      method: "GET",
+      headers,
+      signal,
+    });
+    if (!response.ok || response.body === null) return;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const decodeEvent = decodeHostAnswer(SpeechStreamEvent);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      for (;;) {
+        const boundary = buffer.indexOf("\n\n");
+        if (boundary === -1) break;
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const dataLines = block
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim());
+        if (dataLines.length === 0) continue;
+        try {
+          const parsed: unknown = JSON.parse(dataLines.join("\n"));
+          onEvent(decodeEvent(parsed));
+        } catch {
+          // Ignore malformed keepalive or unrecognized lines.
+        }
+      }
+    }
+  } catch {
+    // Stream closed or aborted cleanly.
+  }
 }
 
 async function send(options: SpeechClientOptions, path: string, init: RequestInit) {

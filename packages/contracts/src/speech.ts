@@ -168,10 +168,12 @@ export const SpeechCapabilityStatus = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     voice: Schema.optional(SpeechSynthesisVoice),
+    streamingSupported: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     status: Schema.Literal("ready"),
     engine: SpeechLocalEngine,
+    streamingSupported: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     status: Schema.Literal("unconfigured"),
@@ -200,6 +202,74 @@ export const SPEECH_LOCAL_SAMPLE_RATE = 16_000;
 export const SPEECH_LOCAL_WAV_HEADER_BYTES = 44;
 /** Two minutes, the longest dictation a window records, and ten seconds' slack. */
 export const SPEECH_LOCAL_MAX_PCM_BYTES = 130 * SPEECH_LOCAL_SAMPLE_RATE * 2;
+
+/** Maximum size of one 16 kHz mono Int16 PCM frame sent to streaming dictation. */
+export const SPEECH_STREAM_MAX_FRAME_BYTES = 65_536;
+/** Maximum total PCM bytes accepted by one streaming dictation session (2 min + slack). */
+export const SPEECH_STREAM_MAX_TOTAL_BYTES = SPEECH_LOCAL_MAX_PCM_BYTES;
+/** Idle timeout before the host closes a stalled streaming dictation session. */
+export const SPEECH_STREAM_IDLE_TIMEOUT_MS = 30_000;
+/** Maximum distinct segments tracked inside one streaming dictation session. */
+export const SPEECH_STREAM_MAX_SEGMENTS = 1_000;
+
+export const SpeechStreamRoute = Schema.Literals(["local", "cloud"]);
+export type SpeechStreamRoute = typeof SpeechStreamRoute.Type;
+
+export const SpeechStreamSessionStart = Schema.Struct({
+  captureRevision: PositiveInt,
+  sampleRate: Schema.Literal(SPEECH_LOCAL_SAMPLE_RATE),
+  language: Schema.optional(SpeechTranscriptionLanguage),
+});
+export type SpeechStreamSessionStart = typeof SpeechStreamSessionStart.Type;
+
+export const SpeechStreamStartResponse = Schema.Struct({
+  sessionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  route: SpeechStreamRoute,
+  captureRevision: PositiveInt,
+  language: Schema.optional(SpeechTranscriptionLanguage),
+  modelId: Schema.optional(ProviderModelId),
+});
+export type SpeechStreamStartResponse = typeof SpeechStreamStartResponse.Type;
+
+export const SpeechStreamEvent = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    sessionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    route: SpeechStreamRoute,
+    language: Schema.optional(SpeechTranscriptionLanguage),
+    modelId: Schema.optional(ProviderModelId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("partial"),
+    segmentId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+    revision: PositiveInt,
+    text: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+    timestampMs: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("final"),
+    segmentId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+    revision: PositiveInt,
+    text: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+    timestampMs: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("completed"),
+    text: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("interrupted"),
+    reason: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+    confirmedText: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("failed"),
+    error: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2_000)),
+    category: Schema.Union([Schema.Literals(["unconfigured", "invalid"]), ProviderFailureCategory]),
+    settingsTarget: Schema.optional(SettingsDeepLink),
+  }),
+]);
+export type SpeechStreamEvent = typeof SpeechStreamEvent.Type;
 
 /**
  * Whether the on-device engine can transcribe in the language Voice settings
@@ -287,5 +357,17 @@ export const decodeSpeechLocalEngineStatus = Schema.decodeUnknownSync(
 );
 export const decodeSpeechFailureResponse = Schema.decodeUnknownSync(
   SpeechFailureResponse,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechStreamSessionStart = Schema.decodeUnknownSync(
+  SpeechStreamSessionStart,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechStreamStartResponse = Schema.decodeUnknownSync(
+  SpeechStreamStartResponse,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechStreamEvent = Schema.decodeUnknownSync(
+  SpeechStreamEvent,
   STRICT_DECODE_OPTIONS,
 );

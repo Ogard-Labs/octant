@@ -61,6 +61,8 @@ export interface SpeechCapability {
   readonly openSettings?: (target: SettingsDeepLink) => void;
   /** Saved preferred dictation/voice language tag when configured in Voice settings. */
   readonly preferredLanguage?: string | undefined;
+  /** True when the active transcription route supports live streaming dictation. */
+  readonly streamingSupported?: boolean | undefined;
 }
 
 const NO_SPEECH: SpeechCapability = {
@@ -68,6 +70,9 @@ const NO_SPEECH: SpeechCapability = {
   status: speechStatusOf({}, []),
   refresh: () => undefined,
 };
+
+const LIVE_STT_MODEL_PATTERN =
+  /^(?:gpt-live-transcribe|voxtral-mini-transcribe-realtime-3-0|scribe_v3_live|gemini-transcribe-live-1)(?:-[a-z0-9._-]+)?$/i;
 
 const SpeechCapabilityContext = createContext<SpeechCapability>(NO_SPEECH);
 
@@ -155,6 +160,15 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     const status = speechStatusOf(props.settings, props.instances, undefined, {
       now: openAiTtsRetired ? OPENAI_TTS_RETIREMENT_AT_MS : OPENAI_TTS_RETIREMENT_AT_MS - 1,
     });
+    const effectiveStatus =
+      local && hostTranscription !== undefined
+        ? { ...status, transcription: hostTranscription }
+        : status;
+    const streamingSupported =
+      effectiveStatus.transcription.status === "ready" &&
+      ("engine" in effectiveStatus.transcription
+        ? effectiveStatus.transcription.engine === "apple-speech"
+        : LIVE_STT_MODEL_PATTERN.test(String(effectiveStatus.transcription.modelId)));
     return {
       client:
         local && client !== undefined
@@ -166,15 +180,13 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
               },
             }
           : client,
-      status:
-        local && hostTranscription !== undefined
-          ? { ...status, transcription: hostTranscription }
-          : status,
+      status: effectiveStatus,
       refresh,
       ...(hasOpenSettings ? { openSettings } : {}),
       ...(props.settings.language === undefined
         ? {}
         : { preferredLanguage: props.settings.language }),
+      ...(streamingSupported ? { streamingSupported: true } : {}),
     };
   }, [
     client,

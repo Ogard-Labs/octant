@@ -1,18 +1,23 @@
+import { randomUUID } from "node:crypto";
 import {
   decodeSpeechFailureResponse,
   decodeSpeechLocalEngineStatus,
   decodeSpeechStatusResponse,
+  decodeSpeechStreamSessionStart,
+  decodeSpeechStreamStartResponse,
   decodeSpeechSynthesisRequest,
   decodeSpeechTranscript,
   decodeSpeechTranscriptionLanguage,
   SPEECH_LOCAL_MAX_PCM_BYTES,
   SPEECH_LOCAL_WAV_HEADER_BYTES,
+  SPEECH_STREAM_MAX_FRAME_BYTES,
   SPEECH_TRANSCRIPTION_MAX_AUDIO_BYTES,
   type ProviderFailure,
   type ProviderInstance,
   type SettingsDeepLink,
   type SpeechEndpointRef,
   type SpeechFailureResponse,
+  type SpeechStreamEvent,
   type SpeechSynthesisEndpointRef,
   type SpeechTranscriptionLanguage,
   type VoiceSettings,
@@ -28,6 +33,7 @@ import {
   resolveSpeechEndpoint,
   resolveTranscriptionEndpoint,
   speechStatusOf,
+  streamingTranscriptionRouteOf,
   VOICE_SYNTHESIS_TARGET,
   VOICE_TRANSCRIPTION_TARGET,
   type RemoteSynthesisEntry,
@@ -49,13 +55,19 @@ import {
   transcriptionPreferencesOf,
   type SpeechAdapter,
 } from "./speechAdapter";
+import {
+  startCloudSpeechStream,
+  type SpeechStreamSession,
+  type SpeechWebSocketFactory,
+} from "./speechStreamAdapter";
 import { readLocalSpeechPcm, sniffSpeechAudioMediaType } from "./speechAudio";
 import type { SpeechGates } from "./speechGates";
 
-const METHODS = "GET, POST, OPTIONS";
-const HEADERS = "content-type, x-octant-window-capability";
+const METHODS = "GET, POST, DELETE, OPTIONS";
+const HEADERS = "content-type, x-octant-window-capability, x-octant-capture-revision";
 const STATUS_PATH = "/api/speech/status";
 const TRANSCRIPTIONS_PATH = "/api/speech/transcriptions";
+const TRANSCRIPTION_STREAMS_PATH = "/api/speech/transcriptions/streams";
 const SYNTHESIS_PATH = "/api/speech/synthesis";
 const LOCAL_ENGINE_PATH = "/api/speech/local-engine";
 // Multipart framing around a maximal clip: boundaries, part headers, model
@@ -80,6 +92,8 @@ export interface SpeechRouteDependencies {
   readonly makeAdapter?: (
     resolution: SpeechEndpointResolution & { status: "ready" },
   ) => SpeechAdapter;
+  /** Test seam: replace the WebSocket constructor for authorized cloud live STT. */
+  readonly createWebSocket?: SpeechWebSocketFactory;
   readonly now?: () => number;
 }
 
@@ -120,6 +134,49 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
   // by them.
   const pairedSynthesisAdmissions = new Map<string, ReadonlyArray<RemoteSynthesisEntry>>();
   const pairedSynthesesInFlight = new Set<string>();
+  interface ManagedStream {
+    readonly sessionId: string;
+    readonly ownerKey: string;
+    readonly captureRevision: number;
+    readonly routeKey: string;
+    readonly session: SpeechStreamSession;
+    readonly bufferedEvents: Array<SpeechStreamEvent>;
+    unsubscribe: () => void;
+    readonly release: () => void;
+    ssePush: ((event: SpeechStreamEvent) => void) | undefined;
+    sseClose: (() => void) | undefined;
+    closed: boolean;
+  }
+  const activeStreams = new Map<string, ManagedStream>();
+
+  function principalOwnerKey(principal: ClientPrincipal): string {
+    if (principal.kind === "remote-device") return `device:${String(principal.deviceId)}`;
+    return "local-window";
+  }
+
+  function routeKeyOf(settings: VoiceSettings): string {
+    if (settings.transcriptionEngine !== undefined) {
+      return `local:${settings.transcriptionEngine}:${settings.language ?? ""}`;
+    }
+    if (settings.transcription !== undefined) {
+      return `cloud:${String(settings.transcription.providerInstanceId)}:${String(settings.transcription.modelId)}:${settings.language ?? ""}`;
+    }
+    return "none";
+  }
+
+  function teardownStream(managed: ManagedStream, cancelReason?: string): void {
+    if (managed.closed) return;
+    managed.closed = true;
+    activeStreams.delete(managed.sessionId);
+    managed.unsubscribe();
+    if (cancelReason !== undefined) {
+      managed.session.cancel(cancelReason);
+    }
+    managed.sseClose?.();
+    managed.sseClose = undefined;
+    managed.ssePush = undefined;
+    managed.release();
+  }
   const adapterFor =
     dependencies.makeAdapter ??
     ((resolution) =>
@@ -221,6 +278,14 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return transcribe(request, origin, pairedDeviceId);
     }
 
+    if (url.pathname === TRANSCRIPTION_STREAMS_PATH && request.method === "POST") {
+      return startTranscriptionStream(request, origin, principal, pairedDeviceId);
+    }
+
+    if (url.pathname.startsWith(`${TRANSCRIPTION_STREAMS_PATH}/`)) {
+      return handleTranscriptionStreamSubroute(url.pathname, request, origin, principal);
+    }
+
     if (url.pathname === SYNTHESIS_PATH && request.method === "POST") {
       if (!mayReadAloud) {
         return refuse(PAIRED_READ_ALOUD_REASON, "unsupported", 403, origin);
@@ -230,6 +295,272 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
 
     return refuse("Speech request is invalid.", "invalid", 405, origin);
   };
+
+  async function startTranscriptionStream(
+    request: Request,
+    origin: string | null,
+    principal: ClientPrincipal,
+    pairedDeviceId: string | undefined,
+  ): Promise<Response> {
+    if (pairedDeviceId !== undefined) {
+      return refuse(
+        "Paired devices use bounded clip dictation rather than live streaming.",
+        "unsupported",
+        403,
+        origin,
+      );
+    }
+    const decoded = await readJson(request, 16_384);
+    if (decoded.kind === "too-large") {
+      return refuse("Streaming dictation request is too large.", "invalid", 413, origin);
+    }
+    if (decoded.kind === "invalid") {
+      return refuse("Streaming dictation request must be valid JSON.", "invalid", 400, origin);
+    }
+    let body;
+    try {
+      body = decodeSpeechStreamSessionStart(decoded.value);
+    } catch {
+      return refuse("Streaming dictation request is invalid.", "invalid", 400, origin);
+    }
+
+    const settings = dependencies.readVoiceSettings();
+    const localStatus =
+      settings.transcriptionEngine === undefined
+        ? undefined
+        : await localEngine.status(body.language ?? settings.language);
+    const route = streamingTranscriptionRouteOf(
+      settings,
+      dependencies.listInstances(),
+      localStatus,
+    );
+    if (!route.supported) {
+      return refuse(route.reason, "unsupported", 409, origin);
+    }
+
+    const release = gates.transcription.tryAcquire("local");
+    if (release === null) return busy(origin);
+
+    const preferences = transcriptionPreferencesOf(settings);
+    const effectiveLanguage = body.language ?? preferences.language;
+    let started:
+      | { readonly status: "ready"; readonly session: SpeechStreamSession }
+      | {
+          readonly status: "unavailable";
+          readonly engine: ReturnType<typeof decodeSpeechLocalEngineStatus>;
+        }
+      | { readonly status: "failed"; readonly providerFailure: ProviderFailure };
+
+    if (route.route === "local") {
+      if (localEngine.startStream === undefined) {
+        release();
+        return refuse(
+          "On-device live streaming is not supported by this host's speech engine.",
+          "unsupported",
+          501,
+          origin,
+        );
+      }
+      started = await localEngine.startStream({
+        ...(effectiveLanguage === undefined ? {} : { language: effectiveLanguage }),
+        ...(preferences.dictionary === undefined ? {} : { dictionary: preferences.dictionary }),
+        signal: request.signal,
+      });
+    } else {
+      started = await startCloudSpeechStream({
+        provider: route.provider,
+        instance: route.instance,
+        modelId: route.modelId,
+        ...(effectiveLanguage === undefined ? {} : { language: effectiveLanguage }),
+        ...(preferences.dictionary === undefined ? {} : { dictionary: preferences.dictionary }),
+        ...(dependencies.credentialResolver === undefined
+          ? {}
+          : { credentialResolver: dependencies.credentialResolver }),
+        ...(dependencies.createWebSocket === undefined
+          ? {}
+          : { createWebSocket: dependencies.createWebSocket }),
+        now,
+      });
+    }
+
+    if (started.status !== "ready") {
+      release();
+      if (started.status === "unavailable") {
+        return refuseTranscription(
+          localSpeechProblem(started.engine) ?? "Apple Speech did not answer on this Mac.",
+          origin,
+        );
+      }
+      return providerFailure(started.providerFailure, origin);
+    }
+
+    const sessionId = randomUUID();
+    const managed: ManagedStream = {
+      sessionId,
+      ownerKey: principalOwnerKey(principal),
+      captureRevision: body.captureRevision,
+      routeKey: routeKeyOf(settings),
+      session: started.session,
+      bufferedEvents: [
+        {
+          kind: "ready",
+          sessionId,
+          route: started.session.route,
+          ...(started.session.language === undefined ? {} : { language: started.session.language }),
+          ...(started.session.modelId === undefined ? {} : { modelId: started.session.modelId }),
+        },
+      ],
+      unsubscribe: () => undefined,
+      release,
+      ssePush: undefined,
+      sseClose: undefined,
+      closed: false,
+    };
+
+    managed.unsubscribe = started.session.subscribe((event) => {
+      if (managed.closed) return;
+      if (managed.ssePush !== undefined) {
+        managed.ssePush(event);
+      } else {
+        managed.bufferedEvents.push(event);
+      }
+      if (event.kind === "completed" || event.kind === "interrupted" || event.kind === "failed") {
+        teardownStream(managed);
+      }
+    });
+    activeStreams.set(sessionId, managed);
+
+    return json(
+      decodeSpeechStreamStartResponse({
+        sessionId,
+        route: started.session.route,
+        captureRevision: body.captureRevision,
+        ...(started.session.language === undefined ? {} : { language: started.session.language }),
+        ...(started.session.modelId === undefined ? {} : { modelId: started.session.modelId }),
+      }),
+      201,
+      origin,
+    );
+  }
+
+  async function handleTranscriptionStreamSubroute(
+    pathname: string,
+    request: Request,
+    origin: string | null,
+    principal: ClientPrincipal,
+  ): Promise<Response> {
+    const rest = pathname.slice(`${TRANSCRIPTION_STREAMS_PATH}/`.length);
+    const [sessionId, action, extra] = rest.split("/");
+    if (sessionId === undefined || sessionId.length === 0 || extra !== undefined) {
+      return refuse("Streaming dictation path is invalid.", "invalid", 404, origin);
+    }
+    const managed = activeStreams.get(sessionId);
+    if (managed === undefined) {
+      return refuse("Streaming dictation session was not found.", "invalid", 404, origin);
+    }
+    if (managed.ownerKey !== principalOwnerKey(principal)) {
+      return refuse(
+        "Streaming dictation session belongs to another owner.",
+        "invalid",
+        403,
+        origin,
+      );
+    }
+
+    if (action === undefined && request.method === "DELETE") {
+      teardownStream(managed, "The dictation was cancelled.");
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (action === "events" && request.method === "GET") {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const push = (event: SpeechStreamEvent) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+            } catch {
+              // Ignore enqueue errors on closed streams.
+            }
+          };
+          for (const queued of managed.bufferedEvents) push(queued);
+          managed.bufferedEvents.length = 0;
+          managed.ssePush = push;
+          managed.sseClose = () => {
+            try {
+              controller.close();
+            } catch {
+              // Already closed.
+            }
+          };
+          if (managed.closed) {
+            managed.sseClose();
+          }
+        },
+        cancel() {
+          teardownStream(managed, "Live dictation event stream closed.");
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          ...corsHeaders(origin),
+          "content-type": "text/event-stream",
+          "cache-control": "private, max-age=0, no-store",
+        },
+      });
+    }
+
+    // Recheck that Voice settings did not switch routes mid-stream.
+    if (routeKeyOf(dependencies.readVoiceSettings()) !== managed.routeKey) {
+      teardownStream(managed, "Voice settings changed while dictating.");
+      return refuse(
+        "Voice settings changed while dictating. Start again to use the new route.",
+        "unavailable",
+        409,
+        origin,
+      );
+    }
+
+    if (action === "frames" && request.method === "POST") {
+      const revHeader = request.headers.get("x-octant-capture-revision");
+      if (revHeader !== null && Number(revHeader) !== managed.captureRevision) {
+        return refuse("Capture revision mismatch.", "invalid", 409, origin);
+      }
+      if (exceedsDeclaredLength(request, SPEECH_STREAM_MAX_FRAME_BYTES)) {
+        return refuse("Audio frame exceeds the maximum frame size.", "invalid", 413, origin);
+      }
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      if (bytes.byteLength === 0 || bytes.byteLength > SPEECH_STREAM_MAX_FRAME_BYTES) {
+        return refuse("Audio frame size is invalid.", "invalid", 400, origin);
+      }
+      const accepted = await managed.session.sendFrame(bytes);
+      if (accepted.status === "rejected") {
+        const status =
+          accepted.category === "rate-limited" ? 429 : accepted.category === "invalid" ? 400 : 502;
+        return refuse(accepted.message, accepted.category, status, origin);
+      }
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (action === "finish" && request.method === "POST") {
+      const result = await managed.session.finish();
+      teardownStream(managed);
+      if (result.status === "failed") {
+        return providerFailure(result.providerFailure, origin);
+      }
+      return new Response(JSON.stringify(decodeSpeechTranscript({ text: result.text })), {
+        status: 200,
+        headers: {
+          ...corsHeaders(origin),
+          "content-type": "application/json",
+          "cache-control": "private, max-age=0, no-store",
+        },
+      });
+    }
+
+    return refuse("Streaming dictation request is invalid.", "invalid", 405, origin);
+  }
 
   async function transcribe(
     request: Request,
