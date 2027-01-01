@@ -1,9 +1,11 @@
 import type { TrackerMention } from "@octant/contracts";
 import {
   findAgentMentions,
+  formatAgentMentionAccountMeta,
   maskAgentMentions,
   type AgentMentionMatch,
 } from "@octant/domain/agent-mentions";
+import { ProviderGlyph } from "../providers/ProviderGlyph";
 import {
   useAgentLabels,
   useThreadNativeSetupServices,
@@ -26,17 +28,34 @@ function SentAgentMention({ match }: { readonly match: AgentMentionMatch }) {
   const services = useThreadNativeSetupServices();
   const picked = useAgentLabels()?.destinations?.get(match.text);
   const { tag } = match;
+  const localInstance =
+    tag.kind === "computer" || tag.destination !== undefined
+      ? undefined
+      : services?.instances.find((item) => String(item.id) === tag.providerInstanceId);
+  const driverKind =
+    tag.kind === "computer"
+      ? undefined
+      : tag.destination === undefined
+        ? localInstance?.driverKind
+        : picked?.account?.driverKind;
+  const rawProvider =
+    tag.kind === "computer"
+      ? undefined
+      : tag.destination === undefined
+        ? localInstance?.displayName
+        : picked?.account?.providerName;
   const parts: string[] = [];
   if (tag.kind === "model") {
     parts.push(picked?.account?.kind === "model" ? picked.account.modelName : tag.modelId);
   }
   if (tag.kind !== "computer") {
-    const provider =
-      tag.destination === undefined
-        ? services?.instances.find((item) => String(item.id) === tag.providerInstanceId)
-            ?.displayName
-        : picked?.account?.providerName;
-    parts.push(provider ?? `Provider …${tag.providerInstanceId.slice(-6)}`);
+    const providerLabel =
+      rawProvider === undefined
+        ? `Provider …${tag.providerInstanceId.slice(-6)}`
+        : driverKind === undefined
+          ? rawProvider
+          : formatAgentMentionAccountMeta({ providerName: rawProvider, driverKind });
+    parts.push(providerLabel);
   }
   if (tag.kind === "model" && tag.reasoning) parts.push(tag.reasoning);
   if (tag.destination !== undefined) {
@@ -45,7 +64,10 @@ function SentAgentMention({ match }: { readonly match: AgentMentionMatch }) {
   }
   return (
     <span className="prompt-token prompt-token--agent" data-prompt-token="agent" title={match.text}>
-      @{parts.join(" · ")}
+      {driverKind === undefined ? null : (
+        <ProviderGlyph displayName={rawProvider ?? driverKind} driverKind={driverKind} size={13} />
+      )}
+      {driverKind === undefined ? null : " "}@{parts.join(" · ")}
     </span>
   );
 }

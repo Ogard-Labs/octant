@@ -226,17 +226,20 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     ...(selectedFamily === undefined ? {} : { providerFamily: selectedFamily }),
     ...(storedExtensionReceipts.length === 0 ? {} : { initialReceipts: storedExtensionReceipts }),
   });
-  const slash = useComposerSlashCommands({
-    textarea: () => textareaRef.current,
-    draft: prompt,
-    onDraftChange: setPrompt,
-    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
-  });
   const providerMentions = useThreadProviderMentions(props.providerGroups, {
     kind: "draft",
     mode: THREAD_ROUTE.folder,
     projectId: props.projectId,
     providerInstanceId: props.selectedProviderInstanceId,
+  });
+  const slash = useComposerSlashCommands({
+    textarea: () => textareaRef.current,
+    draft: prompt,
+    onDraftChange: setPrompt,
+    onResolveExtensionReference: extensionDraft.resolveReference,
+    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    serverReach,
   });
   const atMenu = useComposerAtMenu({
     agentScope:
@@ -344,7 +347,8 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     trimmed.length > 0 &&
     !props.creating &&
     !submitting &&
-    !atMenu.resolving;
+    !atMenu.resolving &&
+    !slash.resolving;
   const stash = useNewTaskComposerStash({
     mode: THREAD_ROUTE.folder,
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
@@ -353,7 +357,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     prompt: prompt,
     textarea: textareaRef,
     setPrompt,
-    busy: props.creating === true || submitting || atMenu.resolving,
+    busy: props.creating === true || submitting || atMenu.resolving || slash.resolving,
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,

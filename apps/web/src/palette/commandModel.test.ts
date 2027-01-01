@@ -3,6 +3,7 @@ import {
   applySlashCommandToken,
   filterOctantCommands,
   groupOctantCommands,
+  parseSkillMentionToken,
   parseSlashCommandToken,
   type OctantCommand,
 } from "./commandModel";
@@ -37,6 +38,33 @@ describe("parseSlashCommandToken", () => {
   it("stays closed while the caret sits before the slash", () => {
     expect(parseSlashCommandToken("/chat", 0)).toBeUndefined();
     expect(parseSlashCommandToken("/chat", null)).toBeUndefined();
+  });
+});
+
+describe("parseSkillMentionToken", () => {
+  it("opens on a bare $ at the start of the draft or after whitespace", () => {
+    expect(parseSkillMentionToken("$", 1)).toEqual({ query: "", start: 0, end: 1 });
+    expect(parseSkillMentionToken("run $rev", 8)).toEqual({ query: "rev", start: 4, end: 8 });
+    expect(parseSkillMentionToken("first\n$tidy", 11)).toEqual({
+      query: "tidy",
+      start: 6,
+      end: 11,
+    });
+  });
+
+  it("ignores $ glued to preceding non-whitespace text", () => {
+    expect(parseSkillMentionToken("price$5", 7)).toBeUndefined();
+    expect(parseSkillMentionToken("foo$bar", 7)).toBeUndefined();
+  });
+
+  it("closes once whitespace separates the caret from $", () => {
+    expect(parseSkillMentionToken("$tidy next", 10)).toBeUndefined();
+    expect(parseSkillMentionToken("run $ next", 10)).toBeUndefined();
+  });
+
+  it("stays closed while the caret sits before $ or is null", () => {
+    expect(parseSkillMentionToken("run $tidy", 4)).toBeUndefined();
+    expect(parseSkillMentionToken("$tidy", null)).toBeUndefined();
   });
 });
 

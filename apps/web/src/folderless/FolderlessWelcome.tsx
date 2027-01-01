@@ -162,12 +162,6 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
   };
   // This composer has no suggestion list, so a capability token typed here can
   // only ever leave as unattached prose; the refusal says where one attaches.
-  const slash = useComposerSlashCommands({
-    draft: prompt,
-    onDraftChange: setPrompt,
-    textarea: () => textareaRef.current,
-    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
-  });
   const family = providerFamilyForThread(props.providerGroups, props.selectedProviderInstanceId);
   const extensionDraft = useExtensionDraftSelections({
     ...(props.extensionClient === undefined ? {} : { client: props.extensionClient }),
@@ -175,10 +169,24 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
     projectId: null,
     ...(family === undefined ? {} : { providerFamily: family }),
   });
+  const providerMentions = composerProviderMentions(
+    props.providerGroups,
+    props.selectedProviderInstanceId,
+  );
+  const slash = useComposerSlashCommands({
+    draft: prompt,
+    onDraftChange: setPrompt,
+    textarea: () => textareaRef.current,
+    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    ...(props.extensionClient === undefined
+      ? {}
+      : { onResolveExtensionReference: extensionDraft.resolveReference }),
+  });
   const atMenu = useComposerAtMenu({
     agentScope: { mode: THREAD_ROUTE.text },
     modelGroups: props.providerGroups,
-    provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
+    provider: providerMentions,
     draft: prompt,
     onDraftChange: setPrompt,
     textarea: () => textareaRef.current,
@@ -202,7 +210,12 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
     // A picture still being scaled down joins the staged files only when it
     // is done, so a draft stashed or restored meanwhile would leave it behind
     // or take it into the wrong draft.
-    busy: !ready || props.creating === true || atMenu.resolving || picturesScaling > 0,
+    busy:
+      !ready ||
+      props.creating === true ||
+      atMenu.resolving ||
+      slash.resolving ||
+      picturesScaling > 0,
     files: {
       current: stagedFiles,
       change: setStagedFiles,
@@ -219,7 +232,12 @@ export function FolderlessWelcome(props: FolderlessWelcomeProps) {
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
   const canSubmit =
-    !stayStarts.reserving && trimmed.length > 0 && ready && !props.creating && !atMenu.resolving;
+    !stayStarts.reserving &&
+    trimmed.length > 0 &&
+    ready &&
+    !props.creating &&
+    !atMenu.resolving &&
+    !slash.resolving;
   const failure = useDismissibleMessage(props.errorMessage);
   const statusMessage =
     failure.message ??

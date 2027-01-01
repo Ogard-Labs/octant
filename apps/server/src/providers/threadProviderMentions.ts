@@ -16,6 +16,7 @@ import {
   type ProviderModel,
   type ProviderProbeResult,
   type ProviderMention,
+  type ProviderSlashCommand,
   type ThreadNativeSetupRequest,
   type ThreadWorkingDirectory,
   type WindowId,
@@ -65,6 +66,7 @@ export type ThreadProviderMentionsOutcome =
   | {
       readonly status: "ok";
       readonly mentions: ReadonlyArray<ProviderMention>;
+      readonly commands?: ReadonlyArray<ProviderSlashCommand>;
       readonly models?: ReadonlyArray<ProviderModel>;
     }
   | { readonly status: "unauthorized" };
@@ -156,6 +158,13 @@ export interface ThreadProviderMentionsSources {
   readonly observedMentions: (
     instanceId: ProviderInstanceId,
   ) => ReadonlyArray<ProviderMention> | undefined;
+  readonly observedCommands?: (
+    instanceId: ProviderInstanceId,
+  ) => ReadonlyArray<ProviderSlashCommand> | undefined;
+  readonly observedProjectCommands?: (
+    instanceId: ProviderInstanceId,
+    projectRoot: string,
+  ) => ReadonlyArray<ProviderSlashCommand> | undefined;
   readonly resolveDriver: (instanceId: ProviderInstanceId) => ProviderDriver | undefined;
 }
 
@@ -183,6 +192,16 @@ export async function readThreadProviderMentions(
           (mention) => mention.scope !== "project",
         )
       : [];
+  const scopedCommands = (
+    targetInstanceId: ProviderInstanceId,
+    root?: string,
+  ): { readonly commands?: ReadonlyArray<ProviderSlashCommand> } => {
+    if (request.modelsFor !== undefined) return {};
+    const projectCommands =
+      root === undefined ? undefined : sources.observedProjectCommands?.(targetInstanceId, root);
+    const commands = projectCommands ?? sources.observedCommands?.(targetInstanceId);
+    return commands === undefined ? {} : { commands };
+  };
   const isDirectory = sources.isDirectory ?? isRealDirectory;
   const resolveWorkingDirectory =
     sources.resolveWorkingDirectory ?? resolveBoundThreadWorkingDirectory;
@@ -218,7 +237,7 @@ export async function readThreadProviderMentions(
       project.lifecycle !== "active" ||
       sources.isServerProject(project.id)
     ) {
-      return { status: "ok", mentions: accountOnly(instanceId) };
+      return { status: "ok", mentions: accountOnly(instanceId), ...scopedCommands(instanceId) };
     }
     projectRoot = await verifiedDirectory(project.binding.canonicalRoot);
     const executionPolicy =
@@ -256,7 +275,7 @@ export async function readThreadProviderMentions(
       latest === undefined ||
       String(latest.revisionId) !== String(thread.bindingRevisionId)
     ) {
-      return { status: "ok", mentions: accountOnly(instanceId) };
+      return { status: "ok", mentions: accountOnly(instanceId), ...scopedCommands(instanceId) };
     }
     let checkoutRoot: string | undefined;
     if (sources.resolveCheckoutRoot !== undefined) {
@@ -325,7 +344,7 @@ export async function readThreadProviderMentions(
       latest === undefined ||
       String(latest.revisionId) !== String(thread.bindingRevisionId)
     ) {
-      return { status: "ok", mentions: accountOnly(instanceId) };
+      return { status: "ok", mentions: accountOnly(instanceId), ...scopedCommands(instanceId) };
     }
     const selectedRoot = approvedWorkingFolderRoot(project, thread.workingFolderId);
     if (selectedRoot !== undefined) {
@@ -375,20 +394,32 @@ export async function readThreadProviderMentions(
     return { status: "ok", mentions: [], models };
   }
   if (nativeSetup?.skills !== true || projectRoot === undefined) {
-    return { status: "ok", mentions: accountOnly(instanceId) };
+    return {
+      status: "ok",
+      mentions: accountOnly(instanceId),
+      ...scopedCommands(instanceId, projectRoot),
+    };
   }
   const driver = sources.resolveDriver(instanceId);
   const listMentions = driver?.listMentions;
   if (listMentions === undefined) {
-    return { status: "ok", mentions: accountOnly(instanceId) };
+    return {
+      status: "ok",
+      mentions: accountOnly(instanceId),
+      ...scopedCommands(instanceId, projectRoot),
+    };
   }
   try {
     const mentions = await Effect.runPromise(
       listMentions({ instanceId, projectRoot, nativeSetup }),
     );
-    return { status: "ok", mentions };
+    return { status: "ok", mentions, ...scopedCommands(instanceId, projectRoot) };
   } catch {
-    return { status: "ok", mentions: accountOnly(instanceId) };
+    return {
+      status: "ok",
+      mentions: accountOnly(instanceId),
+      ...scopedCommands(instanceId, projectRoot),
+    };
   }
 }
 

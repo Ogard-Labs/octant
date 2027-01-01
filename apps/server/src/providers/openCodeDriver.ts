@@ -2642,8 +2642,9 @@ function makeConnection(
     let explicitlyStopped = false;
     let client: OpenCodeClientPort | undefined;
     /**
-     * A Work or Code session opens at its Project root, so its list replaces
-     * the probe's. Chat runs no command, so its sessions keep the probe's.
+     * A Work or Code session opens at its Project root, so its list is kept
+     * scoped to that Project root rather than overwriting the account-wide
+     * commands seen by other Projects or Chat.
      */
     const observeSessionCommands = (): Effect.Effect<void> => {
       const list = client?.commands;
@@ -2651,7 +2652,11 @@ function makeConnection(
       return Effect.promise(() =>
         list().then(
           (commands) => {
-            options.runtimeRegistry.setObservedCommands(options.instanceId, commands);
+            options.runtimeRegistry.setObservedProjectCommands(
+              options.instanceId,
+              projectRoot,
+              commands,
+            );
           },
           () => undefined,
         ),

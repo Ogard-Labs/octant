@@ -323,6 +323,10 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
     disabled: false,
   });
   const activeMention = mention.activeOptionId;
+  const providerMentions = composerProviderMentions(
+    props.providerGroups,
+    props.selectedProviderInstanceId,
+  );
   const slash = useComposerSlashCommands({
     draft: props.draft,
     onDraftChange: (draft, caretIndex) => {
@@ -331,6 +335,10 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
     },
     textarea: () => messageRef.current,
     provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    ...(props.onResolveExtensionReference === undefined
+      ? {}
+      : { onResolveExtensionReference: resolveExtensionReference }),
   });
   const atMenu = useComposerAtMenu({
     agentScope:
@@ -338,7 +346,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
         ? undefined
         : { mode: THREAD_ROUTE.text, threadId: props.agentThreadId },
     modelGroups: props.agentThreadId === null ? undefined : props.providerGroups,
-    provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
+    provider: providerMentions,
     draft: props.draft,
     onDraftChange: props.onDraftChange,
     textarea: () => messageRef.current,

@@ -151,6 +151,8 @@ function isNonFailureReadiness(readiness: ProviderObservedState["readiness"]): b
   return readiness === "ready" || readiness === "degraded" || readiness === "checking";
 }
 
+const MAX_OBSERVED_PROJECT_COMMANDS_PER_INSTANCE = 64;
+
 export class ProviderRuntimeRegistry {
   readonly #receiptDirectory: string | undefined;
   readonly #processIdentity: ((pid: number) => Promise<string | undefined>) | undefined;
@@ -161,6 +163,10 @@ export class ProviderRuntimeRegistry {
     | ((durationMs: number, kind: "started" | "reused") => void)
     | undefined;
   readonly #observedByInstance = new Map<ProviderInstanceId, ProviderObservedState>();
+  readonly #observedProjectCommandsByInstance = new Map<
+    ProviderInstanceId,
+    Map<string, ReadonlyArray<ProviderSlashCommand>>
+  >();
   readonly #verifiedToolModelsByInstance = new Map<
     ProviderInstanceId,
     ReadonlyArray<ProviderModelId>
@@ -245,9 +251,8 @@ export class ProviderRuntimeRegistry {
 
   /**
    * Replaces the provider's own slash commands on the instance's observation,
-   * for a session that reported its list changed (Claude Code's
-   * `commands_changed`, an ACP agent's `available_commands_update`). Without
-   * an observation nothing is recorded.
+   * for an account-level update (probe or Chat session). Without an observation
+   * nothing is recorded.
    */
   setObservedCommands(
     instanceId: ProviderInstanceId,
@@ -259,8 +264,44 @@ export class ProviderRuntimeRegistry {
     return this.#storeObservedState(commands.length === 0 ? rest : { ...rest, commands }, false);
   }
 
+  /**
+   * Records slash commands observed for one local Project root without
+   * overwriting the account-wide command list seen by other Projects or Chat.
+   */
+  setObservedProjectCommands(
+    instanceId: ProviderInstanceId,
+    projectRoot: string,
+    commands: ReadonlyArray<ProviderSlashCommand>,
+  ): void {
+    let byProject = this.#observedProjectCommandsByInstance.get(instanceId);
+    if (byProject === undefined) {
+      byProject = new Map();
+      this.#observedProjectCommandsByInstance.set(instanceId, byProject);
+    }
+    byProject.delete(projectRoot);
+    byProject.set(projectRoot, [...commands]);
+    if (byProject.size > MAX_OBSERVED_PROJECT_COMMANDS_PER_INSTANCE) {
+      const oldest = byProject.keys().next();
+      if (!oldest.done) byProject.delete(oldest.value);
+    }
+  }
+
+  observedProjectCommands(
+    instanceId: ProviderInstanceId,
+    projectRoot: string,
+  ): ReadonlyArray<ProviderSlashCommand> | undefined {
+    return this.#observedProjectCommandsByInstance.get(instanceId)?.get(projectRoot);
+  }
+
+  observedCommands(
+    instanceId: ProviderInstanceId,
+  ): ReadonlyArray<ProviderSlashCommand> | undefined {
+    return this.#observedByInstance.get(instanceId)?.commands;
+  }
+
   clearObservedState(instanceId: ProviderInstanceId): void {
     this.#observedByInstance.delete(instanceId);
+    this.#observedProjectCommandsByInstance.delete(instanceId);
     this.#verifiedToolModelsByInstance.delete(instanceId);
   }
 

@@ -522,4 +522,52 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       }),
     ).toEqual({ status: "ok", mentions: projectAndAccountMentions });
   });
+
+  it("returns Project-scoped slash commands without leaking another Project's commands", async () => {
+    const f = fixture({ projectType: "code" });
+    const otherRoot = makeFolder();
+    const projectCommands = [{ name: "deploy", description: "Deploy this Project" }];
+    const otherCommands = [{ name: "other-cmd", description: "Other Project" }];
+    const accountCommands = [{ name: "compact", description: "Compact conversation" }];
+    const sources: ThreadProviderMentionsSources = {
+      ...f.sources,
+      observedCommands: () => accountCommands,
+      observedProjectCommands: (_id, root) =>
+        root === f.root ? projectCommands : root === otherRoot ? otherCommands : undefined,
+    };
+
+    expect(
+      await readThreadProviderMentions(sources, windowId, {
+        kind: "mentions",
+        mode: "code",
+        threadId: String(checkoutThreadId),
+      }),
+    ).toEqual({
+      status: "ok",
+      mentions: projectAndAccountMentions,
+      commands: projectCommands,
+    });
+  });
+
+  it("falls back to account-level commands when a Project has no session-observed commands yet", async () => {
+    const f = fixture({ projectType: "code" });
+    const accountCommands = [{ name: "compact", description: "Compact conversation" }];
+    const sources: ThreadProviderMentionsSources = {
+      ...f.sources,
+      observedCommands: () => accountCommands,
+      observedProjectCommands: () => undefined,
+    };
+
+    expect(
+      await readThreadProviderMentions(sources, windowId, {
+        kind: "mentions",
+        mode: "code",
+        threadId: String(checkoutThreadId),
+      }),
+    ).toEqual({
+      status: "ok",
+      mentions: projectAndAccountMentions,
+      commands: accountCommands,
+    });
+  });
 });

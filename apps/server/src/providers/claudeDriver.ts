@@ -5,6 +5,7 @@ import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import type { ManagedToolAnswer } from "./managedMcpTools";
 import { readClaudeInstructionFiles } from "./claudeInstructionFiles";
+import { discoverClaudeNativeSkills } from "./providerNativeSkills";
 import { copyClaudeAccountSession } from "./claudeAccountSessionCopy";
 import { providerApprovalCall } from "./providerApprovalCall";
 import { claudeGitIdentityEnvironment, type ClaudeGitIdentity } from "./claudeGitIdentity";
@@ -27,6 +28,7 @@ import {
   type ProviderNativeSetup,
   type ProviderFailure,
   type ProviderInstanceId,
+  type ProviderMention,
   type ProviderModel,
   type ProviderModelId,
   type ProviderModelOptionValues,
@@ -2658,6 +2660,8 @@ function observation(
     readonly compactAnnounced?: boolean;
     /** The runtime's own slash commands, as it announced them when the probe opened it. */
     readonly commands?: ReadonlyArray<ProviderSlashCommand>;
+    /** The account's own skills and commands discovered from its Claude config folder. */
+    readonly mentions?: ReadonlyArray<ProviderMention>;
     /** The probe's launch carried the host's own non-essential traffic switch. */
     readonly hostTrafficDisabled?: boolean;
     readonly credentialStatus?: "stored" | "missing" | "unavailable";
@@ -2690,6 +2694,9 @@ function observation(
     ...(input.readiness !== "ready" || input.commands === undefined || input.commands.length === 0
       ? {}
       : { commands: input.commands }),
+    ...(input.readiness !== "ready" || input.mentions === undefined || input.mentions.length === 0
+      ? {}
+      : { mentions: input.mentions }),
     capabilities:
       input.readiness === "ready"
         ? {
@@ -2793,6 +2800,7 @@ function probeSdk(
     readonly models: readonly ProviderModel[];
     readonly compactAnnounced: boolean;
     readonly commands: ReadonlyArray<ProviderSlashCommand>;
+    readonly mentions: ReadonlyArray<ProviderMention>;
   },
   ProviderFailure,
   Scope.Scope
@@ -2840,10 +2848,24 @@ function probeSdk(
     if (models.length === 0) {
       return yield* Effect.fail(failure("protocol", "Claude returned no usable models."));
     }
+    const configDirectory =
+      environment.environment.CLAUDE_CONFIG_DIR !== undefined &&
+      environment.environment.CLAUDE_CONFIG_DIR !== ""
+        ? environment.environment.CLAUDE_CONFIG_DIR
+        : environment.environment.HOME !== undefined && environment.environment.HOME !== ""
+          ? join(environment.environment.HOME, ".claude")
+          : undefined;
+    const mentions =
+      configDirectory === undefined
+        ? []
+        : yield* Effect.promise(() =>
+            discoverClaudeNativeSkills({ configDirectory }).catch(() => []),
+          );
     return {
       models,
       compactAnnounced: query.initialization.compactAnnounced,
       commands: query.initialization.commands ?? [],
+      mentions,
     };
   });
 }
@@ -3003,6 +3025,7 @@ function makeProbe(
           models: sdkResult.models,
           compactAnnounced: sdkResult.compactAnnounced,
           commands: sdkResult.commands,
+          mentions: sdkResult.mentions,
           hostTrafficDisabled,
           ...(claudeAccountUsesStoredKey(options.authentication)
             ? { credentialStatus: "stored" as const }
@@ -3464,6 +3487,36 @@ export function makeClaudeDriver(options: ClaudeDriverOptions): ProviderDriver {
       ? {}
       : { nativeSessions: makeClaudeNativeSessions(options, options.sdk.listSessions) }),
     probe: makeProbe(options, environmentFactory, factories.clock),
+    listMentions: (input) => {
+      if (String(input.instanceId) !== String(options.instanceId)) {
+        return Effect.fail(
+          failure("invalid-configuration", "Provider instance does not match driver."),
+        );
+      }
+      if (
+        input.projectRoot !== undefined &&
+        (!isAbsolute(input.projectRoot) || resolve(input.projectRoot) !== input.projectRoot)
+      ) {
+        return Effect.fail(
+          failure(
+            "invalid-configuration",
+            "Provider Project root must be an absolute normalized path.",
+          ),
+        );
+      }
+      if (input.nativeSetup?.skills !== true) return Effect.succeed([]);
+      const configDirectory = options.configDirectory ?? claudeConfigurationDirectory(process.env);
+      const includeProject =
+        input.nativeSetup.projectCode === true && input.projectRoot !== undefined;
+      return Effect.promise(() =>
+        discoverClaudeNativeSkills({
+          configDirectory,
+          ...(includeProject && input.projectRoot !== undefined
+            ? { projectRoot: input.projectRoot }
+            : {}),
+        }),
+      );
+    },
     contextFacts: makeClaudeContextFacts(options, environmentFactory, factories.clock),
     forkSession: (input) => forkClaudeSession(options, input),
     acquire: ({
@@ -4201,7 +4254,15 @@ function makeConnection(
         }
       }
       if (message.kind === "commands-changed") {
-        options.runtimeRegistry.setObservedCommands(options.instanceId, message.commands);
+        if (mode === THREAD_ROUTE.text) {
+          options.runtimeRegistry.setObservedCommands(options.instanceId, message.commands);
+        } else {
+          options.runtimeRegistry.setObservedProjectCommands(
+            options.instanceId,
+            projectRoot,
+            message.commands,
+          );
+        }
       }
       if (message.kind === "notification") {
         const sanitized = redactClaudeSecrets(message.text)
@@ -6122,10 +6183,16 @@ function makeConnection(
         callbackState = state;
         sessions.set(input.sessionId, state);
         // A Work or Code session opens in its Project, so its list holds the
-        // Project's own commands and skills that the probe's folder lacks.
+        // Project's own commands and skills. Record them scoped to this Project
+        // root so they never overwrite account-level commands for other Projects
+        // or Chat.
         const announced = query.initialization.commands;
         if (mode !== THREAD_ROUTE.text && announced !== undefined && announced.length > 0) {
-          options.runtimeRegistry.setObservedCommands(options.instanceId, announced);
+          options.runtimeRegistry.setObservedProjectCommands(
+            options.instanceId,
+            projectRoot,
+            announced,
+          );
         }
         state.activeSession = options.runtimeLifecycle?.beginActiveSession(options.instanceId);
         startCollector(state);

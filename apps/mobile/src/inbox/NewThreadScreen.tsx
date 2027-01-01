@@ -645,6 +645,7 @@ export function NewThreadScreen(props: {
             onSubmit={page.onSubmit}
             placeholder={MOBILE_COPY.composerHome}
             slashCommands={page.slashCommands}
+            slashMentions={page.slashMentions}
             slashProviderLabel={page.slashProviderLabel}
             testID="mobile-new-thread-composer"
             typedScope={page.typedScope}

@@ -5,6 +5,8 @@ import {
   agentMentionProjects,
   agentMentionFromChoice,
   formatAgentMention,
+  formatAgentMentionAccountMeta,
+  formatAgentMentionProviderRowMeta,
   insertAgentMention,
   insertAtMentionText,
   type AgentMention,
@@ -150,7 +152,11 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
   const agents = useMemo(
     () =>
       catalog && !model && (!computer || project)
-        ? agentMentionChoices(project ? { ...catalog, computers: [] } : catalog, query, 24)
+        ? agentMentionChoices(
+            project ? { ...catalog, computers: [] } : catalog,
+            query,
+            query.trim() === "" && !project ? 12 : 48,
+          )
         : [],
     [catalog, model, computer, project, query],
   );
@@ -205,16 +211,19 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       };
     }
     const provider = safe(choice.providerName);
-    if (choice.kind === "provider")
+    const providerMeta = safe(formatAgentMentionAccountMeta(choice));
+    if (choice.kind === "provider") {
+      const detail = formatAgentMentionProviderRowMeta(choice);
       return {
         id: "provider-" + choice.providerInstanceId,
         icon: "server-outline",
         driver: choice.driverKind,
         title: provider,
-        detail: t("Provider"),
-        spoken: t`Mention provider ${provider}`,
+        detail: detail === "Provider" ? t("Provider") : safe(detail),
+        spoken: t`Mention provider ${providerMeta}`,
         choose: () => pick(choice),
       };
+    }
     const title = safe(choice.modelName);
     const more = choice.reasoningValues.length > 0;
     return {
@@ -222,8 +231,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       icon: "hardware-chip-outline",
       driver: choice.driverKind,
       title,
-      detail: provider,
-      spoken: t`Mention model ${title} from ${provider}`,
+      detail: providerMeta,
+      spoken: t`Mention model ${title} from ${providerMeta}`,
       more,
       choose: () => (more ? open({ ...step, model: choice }) : pick(choice)),
     };
@@ -297,7 +306,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       (row) => row.title.toLowerCase() === needle || row.id.toLowerCase() === "file-" + needle,
     );
     if (exact >= 0) rows.unshift(...paths.splice(exact, 1));
-    rows.splice(3, 0, ...paths);
+    rows.push(...paths);
   }
 
   const selected = Math.max(

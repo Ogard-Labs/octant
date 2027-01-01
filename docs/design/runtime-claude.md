@@ -1563,6 +1563,21 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   Mode activated, and `REPL` JavaScript blocks are not emitted in the assistant
   message stream or linked by ID to inner `toolu_cc_*` calls.
 
+## Native skills and Project-scoped commands
+
+During its probe, Claude Code discovers account skills and commands from
+`<configDir>/skills/*/SKILL.md` and `<configDir>/commands/**/*.md`
+(non-executing, symlink-safe, size-bounded, respecting `user-invocable: false`)
+into the observation's `mentions` with `invocation: "/"`, so account skills
+appear under **Skills** in `/` and `$` before a thread's first turn. In a local
+Work or Code thread or draft, `listMentions` returns account skills when
+`nativeSetup.skills` is on and adds the Project's `.claude/{skills,commands}`
+(winning deduplication and marked `scope: "project"`) only when both
+`nativeSetup.skills` and `nativeSetup.projectCode` are on. Slash commands
+announced on Work or Code session startup (`system/init`) or `commands_changed`
+are recorded scoped per `(instanceId, projectRoot)` rather than overwriting
+account-wide observed commands, preventing cross-Project or Chat leakage.
+
 ## Claude in Chrome
 
 Settings → Providers & Models → Claude Code → **Claude in Chrome** is a host-wide opt-in

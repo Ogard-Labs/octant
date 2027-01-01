@@ -16,6 +16,7 @@ import type {
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderMention,
+  ProviderSlashCommand,
   ThreadNativeSetupRequest,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
@@ -66,19 +67,26 @@ export interface AtMenuRow {
   readonly choose: () => void;
 }
 
-/** The provider's own skills and plugins a composer offers beside Octant's. */
+/** The provider's own skills, plugins, and Project-scoped commands for a composer. */
 export interface ComposerProviderMentions {
-  /** The provider's name, so each row says whose skill or plugin it is. */
+  /** The provider's name, so each row says whose skill, plugin, or command it is. */
   readonly label: string;
   readonly mentions: ReadonlyArray<ProviderMention>;
+  /** Account-level slash commands from the picker group, before any Project-scoped refresh. */
+  readonly commands?: ReadonlyArray<ProviderSlashCommand> | undefined;
   /**
    * Identifies the thread/Project/setup scope of `load`. Changing it drops
-   * earlier folder-scoped mentions immediately so stale Project skills never
-   * appear after switching threads or turning Project skills off.
+   * earlier folder-scoped mentions and commands immediately so stale Project
+   * entries never appear after switching threads or turning Project skills off.
    */
   readonly scopeKey?: string;
-  /** Loads thread- or Project-scoped mentions when the `@` menu opens. */
+  /** Loads thread- or Project-scoped mentions when `/`, `$`, or `@` opens. */
   readonly load?: () => Promise<ReadonlyArray<ProviderMention>>;
+  /** Loads thread- or Project-scoped mentions and slash commands together. */
+  readonly loadScoped?: () => Promise<{
+    readonly mentions: ReadonlyArray<ProviderMention>;
+    readonly commands?: ReadonlyArray<ProviderSlashCommand>;
+  }>;
 }
 
 /** The selected provider's own skills and plugins, as its picker group carries them. */
@@ -90,7 +98,11 @@ export function composerProviderMentions(
   const group = groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
   const mentions = group?.providerMentions;
   if (group === undefined || mentions === undefined || mentions.length === 0) return undefined;
-  return { label: group.driverLabel, mentions };
+  return {
+    label: group.driverLabel,
+    mentions,
+    ...(group.providerCommands === undefined ? {} : { commands: group.providerCommands }),
+  };
 }
 
 export type ThreadProviderMentionsTarget =
@@ -122,6 +134,7 @@ export function useThreadProviderMentions(
 ): ComposerProviderMentions | undefined {
   const services = useThreadNativeSetupServices();
   const readMentions = services?.readMentions;
+  const readScoped = services?.readProviderMentionsAndCommands;
   const revision = services?.revision ?? 0;
   const instanceId = target.providerInstanceId;
   const group =
@@ -141,7 +154,11 @@ export function useThreadProviderMentions(
   const request = useMemo<
     Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }> | undefined
   >(() => {
-    if (readMentions === undefined || group === undefined || instanceId === undefined) {
+    if (
+      (readMentions === undefined && readScoped === undefined) ||
+      group === undefined ||
+      instanceId === undefined
+    ) {
       return undefined;
     }
     if (target.kind === "thread") {
@@ -157,6 +174,7 @@ export function useThreadProviderMentions(
     };
   }, [
     readMentions,
+    readScoped,
     group,
     instanceId,
     target.kind,
@@ -181,21 +199,39 @@ export function useThreadProviderMentions(
   return useMemo<ComposerProviderMentions | undefined>(() => {
     if (group === undefined) return undefined;
     const mentions = group.providerMentions ?? [];
-    if (request === undefined || readMentions === undefined || scopeKey === undefined) {
-      return mentions.length === 0 ? undefined : { label: group.driverLabel, mentions };
+    const commands = group.providerCommands;
+    const loadScoped =
+      request === undefined
+        ? undefined
+        : readScoped !== undefined
+          ? () => readScoped(request)
+          : readMentions !== undefined
+            ? () => readMentions(request).then((loaded) => ({ mentions: loaded }))
+            : undefined;
+    if (loadScoped === undefined || scopeKey === undefined) {
+      return mentions.length === 0 && (commands === undefined || commands.length === 0)
+        ? undefined
+        : {
+            label: group.driverLabel,
+            mentions,
+            ...(commands === undefined ? {} : { commands }),
+          };
     }
     return {
       label: group.driverLabel,
       mentions,
+      ...(commands === undefined ? {} : { commands }),
       scopeKey,
-      load: () => readMentions(request),
+      load: () => loadScoped().then((result) => result.mentions),
+      loadScoped,
     };
-  }, [group, request, readMentions, scopeKey]);
+  }, [group, request, readMentions, readScoped, scopeKey]);
 }
 
 /** The runtime's own reference for a skill or plugin, as its own composer writes it. */
-function providerMentionReference(mention: ProviderMention): string {
-  return mention.kind === "skill" ? `$${mention.name}` : `@${mention.name}`;
+export function providerMentionReference(mention: ProviderMention): string {
+  const sigil = mention.invocation ?? (mention.kind === "skill" ? "$" : "@");
+  return `${sigil}${mention.name}`;
 }
 
 function headed(heading: string, rows: ReadonlyArray<AtMenuRow>): ReadonlyArray<AtMenuRow> {
@@ -347,40 +383,19 @@ export function useComposerAtMenu(input: {
         choose: app.controller.choose,
       });
     }
-    const nativeProviderSkillNames = new Set(
-      providerMentions
-        .filter((mention) => mention.kind === "skill")
-        .map((mention) => mention.name.toLowerCase()),
-    );
-    const activeProviderFolderLabel =
-      input.provider?.label === undefined
-        ? undefined
-        : `${input.provider.label} folder · Octant skill`.toLowerCase();
     const resolve = input.onResolveExtensionReference;
     if (resolve !== undefined) {
-      const addressable = commands.filter((command) => command.action.kind === "address");
+      // Skills live under `/` and `$`; `@` keeps tools, connectors, and servers.
+      const addressable = commands.filter(
+        (command) => command.action.kind === "address" && command.group !== "Skills",
+      );
       for (const command of filterOctantCommands(addressable, token.query).slice(
         0,
         MAX_EXTENSION_ROWS,
       )) {
         if (command.action.kind !== "address") continue;
         const reference = command.action.reference;
-        const icon = command.group === "Skills" ? "skill" : "server";
-        if (command.group === "Skills" && nativeProviderSkillNames.size > 0) {
-          const normalizedTitle = command.title.trim().toLowerCase();
-          const skillNameCandidate =
-            command.keywords?.find((keyword) =>
-              nativeProviderSkillNames.has(keyword.toLowerCase()),
-            ) ?? (nativeProviderSkillNames.has(normalizedTitle) ? normalizedTitle : undefined);
-          if (
-            skillNameCandidate !== undefined &&
-            activeProviderFolderLabel !== undefined &&
-            command.detail?.toLowerCase() === activeProviderFolderLabel
-          ) {
-            // The provider already offers this exact skill natively from its own folder.
-            continue;
-          }
-        }
+        const icon = "server" as const;
         if (input.serverReach !== undefined && !input.serverReach.hostedReferences.has(reference)) {
           extensions.push({
             id: command.id,
@@ -392,22 +407,10 @@ export function useComposerAtMenu(input: {
           });
           continue;
         }
-        const rawMeta = command.detail ?? command.group;
-        const overlapsNativeSkill =
-          command.group === "Skills" &&
-          nativeProviderSkillNames.size > 0 &&
-          (nativeProviderSkillNames.has(command.title.trim().toLowerCase()) ||
-            (command.keywords ?? []).some((keyword) =>
-              nativeProviderSkillNames.has(keyword.toLowerCase()),
-            ));
-        const meta =
-          overlapsNativeSkill && !rawMeta.toLowerCase().includes("octant")
-            ? `Octant · ${rawMeta}`
-            : rawMeta;
         extensions.push({
           id: command.id,
           title: command.title,
-          meta,
+          meta: command.detail ?? command.group,
           icon,
           choose: () => {
             const start = token.start;
@@ -430,7 +433,9 @@ export function useComposerAtMenu(input: {
     const query = token.query.toLowerCase();
     const provider = input.provider;
     for (const mention of providerMentions
-      .filter((candidate) => candidate.name.toLowerCase().includes(query))
+      .filter(
+        (candidate) => candidate.kind === "plugin" && candidate.name.toLowerCase().includes(query),
+      )
       .slice(0, MAX_EXTENSION_ROWS)) {
       const reference = providerMentionReference(mention);
       const providerLabel = provider?.label ?? "Provider";
@@ -444,7 +449,7 @@ export function useComposerAtMenu(input: {
         meta: [origin, mention.description]
           .filter((part) => part !== undefined && part.length > 0)
           .join(" · "),
-        icon: mention.kind === "skill" ? "skill" : "server",
+        icon: "server",
         choose: () => {
           const start = token.start;
           const written = `${reference} `;
@@ -476,34 +481,30 @@ export function useComposerAtMenu(input: {
       }
     }
   }
-  // Keep more than one kind visible before the menu scrolls. Full filenames
-  // and exact skill names still win over partial matches for an agent.
+  // Keep matching models, providers and computers grouped cleanly above files
+  // and tools; an exact filename or tool match still wins at index 0.
   const query = token?.query.toLowerCase();
   const exactPath =
     query &&
     (paths[0]?.title.toLowerCase() === query || paths[0]?.id.toLowerCase() === `file:${query}`);
   const exactExtension = query && extensions[0]?.title.toLowerCase().replace(/^[@$]/, "") === query;
-  // A bare `@` shows a few of each kind under its name, and then the rest; what
-  // is typed after it ranks one list.
+  // A bare `@` shows each kind under its heading; typing after `@` keeps
+  // matching models, providers and computers grouped together above files and tools.
   const rows: ReadonlyArray<AtMenuRow> =
     agents.rows.length === 0
-      ? [...extensions, ...paths]
+      ? [...paths, ...extensions]
       : query === ""
         ? [
-            ...headed("Agents", agents.rows.slice(0, 3)),
-            ...headed("Files", paths.slice(0, 2)),
-            ...headed("Skills and tools", extensions.slice(0, 2)),
-            ...headed("More", [...agents.rows.slice(3), ...extensions.slice(2), ...paths.slice(2)]),
+            ...headed("Agents", agents.rows),
+            ...headed("Files", paths),
+            ...headed("Tools", extensions),
           ]
         : [
             ...(exactPath ? paths.splice(0, 1) : []),
             ...(exactExtension ? extensions.splice(0, 1) : []),
-            ...agents.rows.slice(0, 3),
-            ...paths.slice(0, 2),
-            ...extensions.slice(0, 2),
-            ...agents.rows.slice(3),
-            ...extensions.slice(2),
-            ...paths.slice(2),
+            ...agents.rows,
+            ...paths,
+            ...extensions,
           ];
   const waiting = agents.pending && rows.length === 0 && modelPicker === undefined;
   const open = rows.length > 0 || modelPicker !== undefined || waiting;
@@ -625,7 +626,7 @@ export function ComposerAtTypeahead(props: {
           controller.active === undefined
             ? undefined
             : `${controller.listId}-${controller.active.id}`,
-        "aria-label": "Models, providers, computers, skills, tools and files you can mention",
+        "aria-label": "Models, providers, computers, tools and files you can mention",
         as: "ul",
         className: "folderless-composer__command-list scroll-fade",
         id: controller.listId,

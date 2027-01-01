@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { matchingSlashCommands, slashCommandQuery } from "./slashCommands";
+import {
+  matchingComposerCommandsAndSkills,
+  matchingSlashCommands,
+  skillMentionToken,
+  slashCommandQuery,
+} from "./slashCommands";
 
 const command = (name: string) => ({ name });
 
@@ -32,5 +37,31 @@ describe("slash command suggestions", () => {
   it("shows at most eight commands", () => {
     const commands = Array.from({ length: 20 }, (_, index) => command(`c${index}`));
     expect(matchingSlashCommands(commands, "c")).toHaveLength(8);
+  });
+
+  it("finds mid-sentence $ skill tokens at word boundaries", () => {
+    expect(skillMentionToken("$ti")).toEqual({ query: "ti", start: 0, end: 3 });
+    expect(skillMentionToken("Run $dep now", 8)).toEqual({ query: "dep", start: 4, end: 8 });
+    expect(skillMentionToken("price$5", 7)).toBeUndefined();
+    expect(skillMentionToken("Run $dep ", 9)).toBeUndefined();
+  });
+
+  it("merges provider skills into / and keeps $ limited to skills with deduplication", () => {
+    const commands = [command("deploy"), command("compact")];
+    const mentions = [
+      { kind: "skill" as const, name: "deploy", invocation: "/" as const },
+      { kind: "skill" as const, name: "tidy" },
+      { kind: "plugin" as const, name: "docs" },
+    ];
+    expect(
+      matchingComposerCommandsAndSkills({ commands, mentions, query: "", trigger: "slash" }).map(
+        (item) => item.name,
+      ),
+    ).toEqual(["/deploy", "$tidy", "/compact"]);
+    expect(
+      matchingComposerCommandsAndSkills({ commands, mentions, query: "", trigger: "skill" }).map(
+        (item) => item.name,
+      ),
+    ).toEqual(["/deploy", "$tidy"]);
   });
 });

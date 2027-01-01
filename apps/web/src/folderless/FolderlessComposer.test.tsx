@@ -1116,21 +1116,7 @@ describe("FolderlessComposer slash commands", () => {
     expect(draft).toHaveValue("/zzq");
   });
 
-  it("keeps skills out of the slash list even when the host can resolve them", async () => {
-    const user = userEvent.setup();
-    render(
-      <SlashHarness
-        commands={hostCommands()}
-        onResolveExtensionReference={vi.fn(async () => true)}
-      />,
-    );
-
-    await user.type(screen.getByLabelText("Message"), "/writ");
-
-    expect(screen.queryByRole("option", { name: /Writing review/ })).not.toBeInTheDocument();
-  });
-
-  it("hands a skill chosen from the @ list to the host resolution path instead of resolving it itself", async () => {
+  it("lists resolvable skills in / and $ and keeps them out of @", async () => {
     const user = userEvent.setup();
     const onResolveExtensionReference = vi.fn(async () => true);
     render(
@@ -1142,12 +1128,19 @@ describe("FolderlessComposer slash commands", () => {
 
     const draft = screen.getByLabelText("Message");
     await user.type(draft, "@writ");
-    const list = screen.getByRole("listbox", {
-      name: "Models, providers, computers, skills, tools and files you can mention",
-    });
-    await user.click(within(list).getByRole("option", { name: /Writing review/ }));
+    expect(screen.queryByRole("option", { name: /Writing review/ })).not.toBeInTheDocument();
 
+    await user.clear(draft);
+    await user.type(draft, "/writ");
+    const slashList = screen.getByRole("listbox", { name: "Commands you can run" });
+    await user.click(within(slashList).getByRole("option", { name: /Writing review/ }));
     expect(onResolveExtensionReference).toHaveBeenCalledWith(skillReference);
     expect(screen.getByLabelText("Message")).toHaveValue("");
+
+    await user.type(draft, "Check this with $writ");
+    const skillList = screen.getByRole("listbox", { name: "Skills you can use" });
+    await user.click(within(skillList).getByRole("option", { name: /Writing review/ }));
+    expect(onResolveExtensionReference).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Message")).toHaveValue("Check this with ");
   });
 });

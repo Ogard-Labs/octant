@@ -2,6 +2,7 @@ import {
   ProviderRegistrySnapshot,
   decodeHostAnswer,
   type ProviderInputModality,
+  type ProviderMention,
   type ProviderModelOption,
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
@@ -28,6 +29,8 @@ export interface MobileModelOption {
    * when it lists none.
    */
   readonly commands?: ReadonlyArray<ProviderSlashCommand>;
+  /** The provider's own account-level skills and plugins its observation listed. */
+  readonly mentions?: ReadonlyArray<ProviderMention>;
 }
 
 /**
@@ -108,6 +111,9 @@ export function normalizeMobileModelOptions(
         ...(observation.commands === undefined || observation.commands.length === 0
           ? {}
           : { commands: observation.commands }),
+        ...(observation.mentions === undefined || observation.mentions.length === 0
+          ? {}
+          : { mentions: observation.mentions }),
       });
     }
   }

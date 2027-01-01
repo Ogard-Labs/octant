@@ -75,6 +75,8 @@ export interface OctantCommand {
   /** How long ago a thread last moved, at its row's end where other rows have their keys. */
   readonly age?: string;
   readonly keywords?: ReadonlyArray<string>;
+  /** Shown but not chosen; `detail` then explains why. */
+  readonly unavailable?: true;
   readonly action: OctantCommandAction;
 }
 
@@ -110,8 +112,28 @@ export function parseSlashCommandToken(
 }
 
 /**
- * Remove the `/` token once its command has been chosen, leaving any prose the
- * user had already typed after it untouched.
+ * Find the `$` skill token the caret sits inside, at any word boundary.
+ * Closes at whitespace so `$50` or prose stays plain text when no skill matches.
+ */
+export function parseSkillMentionToken(
+  draft: string,
+  caretIndex: number | null,
+): SlashCommandToken | undefined {
+  if (caretIndex === null) return undefined;
+  const caret = Math.max(0, Math.min(caretIndex, draft.length));
+  const before = draft.slice(0, caret);
+  const sigil = before.lastIndexOf("$");
+  if (sigil === -1) return undefined;
+  const preceding = sigil === 0 ? "" : before.charAt(sigil - 1);
+  if (preceding !== "" && !/\s/.test(preceding)) return undefined;
+  const query = before.slice(sigil + 1);
+  if (/\s/.test(query)) return undefined;
+  return { query, start: sigil, end: caret };
+}
+
+/**
+ * Remove the `/` or `$` token once its command or skill has been chosen,
+ * leaving any prose the user had already typed after it untouched.
  */
 export function applySlashCommandToken(
   draft: string,
