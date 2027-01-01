@@ -478,46 +478,113 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
     });
   }, []);
 
-  const dispatchUtterance = useCallback(async (utteranceId: string, text: string) => {
-    const submitter = submitRef.current;
-    if (submitter === undefined) {
+  const dispatchUtterance = useCallback(
+    async (utteranceId: string, text: string) => {
+      const submitter = submitRef.current;
+      if (submitter === undefined) {
+        setActiveCall((current) =>
+          current === undefined
+            ? undefined
+            : {
+                ...current,
+                state: current.muted ? "muted" : "listening",
+                pendingUtterance: undefined,
+                statusNote: "This thread cannot accept voice turns right now.",
+              },
+        );
+        return;
+      }
+      if (submittedIdsRef.current.has(utteranceId)) return;
+      submittedIdsRef.current.add(utteranceId);
+      lastUtteranceIdRef.current = utteranceId;
       setActiveCall((current) =>
         current === undefined
           ? undefined
           : {
               ...current,
-              state: current.muted ? "muted" : "listening",
+              state: "working",
               pendingUtterance: undefined,
-              statusNote: "This thread cannot accept voice turns right now.",
+              statusNote: `${current.target.agentLabel} is working…`,
+              captions: [
+                ...current.captions.slice(-24),
+                {
+                  id: utteranceId,
+                  speaker: "person",
+                  text,
+                  timestampMs: Date.now(),
+                },
+              ],
             },
       );
-      return;
-    }
-    if (submittedIdsRef.current.has(utteranceId)) return;
-    submittedIdsRef.current.add(utteranceId);
-    lastUtteranceIdRef.current = utteranceId;
-    setActiveCall((current) =>
-      current === undefined
-        ? undefined
-        : {
-            ...current,
-            state: "working",
-            pendingUtterance: undefined,
-            statusNote: `${current.target.agentLabel} is working…`,
-            captions: [
-              ...current.captions.slice(-24),
-              {
-                id: utteranceId,
-                speaker: "person",
-                text,
-                timestampMs: Date.now(),
-              },
-            ],
-          },
-    );
-    try {
-      const outcome = await submitter(utteranceId, text);
-      if (outcome !== undefined && !outcome.ok) {
+      try {
+        const currentCall = activeCallRef.current;
+        const client = speechClientRef.current;
+        const workerFollowUpMatch =
+          currentCall?.isCoordinator === true && client?.coordinatorFollowUp !== undefined
+            ? /^(?:tell|ask|message|send to)\s+([^,.:]+?)(?:\s+to\s+|\s*[:,]\s*)(.+)$/i.exec(text)
+            : null;
+        if (
+          currentCall !== undefined &&
+          workerFollowUpMatch !== null &&
+          client?.coordinatorFollowUp !== undefined
+        ) {
+          const spokenTarget = workerFollowUpMatch[1]?.trim() ?? "";
+          const instruction = workerFollowUpMatch[2]?.trim() ?? text;
+          if (spokenTarget.length > 0 && instruction.length > 0) {
+            const routed = await client.coordinatorFollowUp({
+              mode: currentCall.target.mode === "work" ? "folder" : "checkout",
+              coordinatorThreadId: currentCall.target.threadId,
+              utteranceId,
+              spokenTarget,
+              spokenText: instruction,
+            });
+            if (routed.status !== "refused") {
+              const replyText = routed.spokenReply.trim();
+              if (replyText.length > 0) {
+                lastSpokenRef.current = replyText;
+                setActiveCall((prev) =>
+                  prev === undefined || prev.consentPending
+                    ? prev
+                    : {
+                        ...prev,
+                        state: "speaking",
+                        statusNote: undefined,
+                        captions: [
+                          ...prev.captions.slice(-24),
+                          {
+                            id: makeId("coordcap"),
+                            speaker: "agent",
+                            text: replyText,
+                            timestampMs: Date.now(),
+                          },
+                        ],
+                      },
+                );
+                if (currentCall.backend === "turn-by-turn") {
+                  speakCallText(currentCall, replyText, utteranceId);
+                }
+              }
+              return;
+            }
+          }
+        }
+        const outcome = await submitter(utteranceId, text);
+        if (outcome !== undefined && !outcome.ok) {
+          setActiveCall((current) =>
+            current === undefined
+              ? undefined
+              : {
+                  ...current,
+                  state: current.muted
+                    ? "muted"
+                    : current.pendingApprovals > 0
+                      ? "needs-you"
+                      : "listening",
+                  statusNote: outcome.message,
+                },
+          );
+        }
+      } catch (error) {
         setActiveCall((current) =>
           current === undefined
             ? undefined
@@ -528,27 +595,14 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
                   : current.pendingApprovals > 0
                     ? "needs-you"
                     : "listening",
-                statusNote: outcome.message,
+                statusNote:
+                  error instanceof Error ? error.message : "Could not send your spoken turn.",
               },
         );
       }
-    } catch (error) {
-      setActiveCall((current) =>
-        current === undefined
-          ? undefined
-          : {
-              ...current,
-              state: current.muted
-                ? "muted"
-                : current.pendingApprovals > 0
-                  ? "needs-you"
-                  : "listening",
-              statusNote:
-                error instanceof Error ? error.message : "Could not send your spoken turn.",
-            },
-      );
-    }
-  }, []);
+    },
+    [speakCallText],
+  );
 
   const receiveFinalUtterance = useCallback(
     async (input: {

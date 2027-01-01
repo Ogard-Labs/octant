@@ -43,9 +43,11 @@ import {
   subscriptionDescriptorIdOf,
   VOICE_SYNTHESIS_TARGET,
   VOICE_TRANSCRIPTION_TARGET,
+  type CoordinatorVoiceEvidenceItem,
   type RemoteSynthesisEntry,
   type SpeechEndpointResolution,
 } from "@octant/domain";
+import { CoordinatorVoiceBriefingController } from "../coordinator/coordinatorVoiceBriefing";
 import type { SubscriptionOAuthHost } from "@octant/provider-sdk/subscription-oauth";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
@@ -85,6 +87,8 @@ const TRANSCRIPTIONS_PATH = "/api/speech/transcriptions";
 const TRANSCRIPTION_STREAMS_PATH = "/api/speech/transcriptions/streams";
 const LIVE_SESSIONS_PATH = "/api/speech/live-sessions";
 const VOICES_PATH = "/api/speech/voices";
+const COORDINATOR_BRIEFING_PATH = "/api/speech/coordinator/briefing";
+const COORDINATOR_FOLLOW_UP_PATH = "/api/speech/coordinator/follow-up";
 const SYNTHESIS_PATH = "/api/speech/synthesis";
 const LOCAL_ENGINE_PATH = "/api/speech/local-engine";
 // Multipart framing around a maximal clip: boundaries, part headers, model
@@ -93,6 +97,26 @@ const TRANSCRIPTION_BODY_LIMIT = SPEECH_TRANSCRIPTION_MAX_AUDIO_BYTES + 65_536;
 const LOCAL_CLIP_LIMIT = SPEECH_LOCAL_MAX_PCM_BYTES + SPEECH_LOCAL_WAV_HEADER_BYTES;
 const PAIRED_TRANSCRIPTION_BODY_LIMIT = REMOTE_TRANSCRIPTION_MAX_AUDIO_BYTES + 65_536;
 const SYNTHESIS_BODY_LIMIT = 65_536;
+
+export interface CoordinatorVoiceRoutePort {
+  readonly readEvidence: (input: {
+    readonly principal: ClientPrincipal;
+    readonly mode: "checkout" | "folder";
+    readonly coordinatorThreadId: string;
+  }) => Promise<
+    | { readonly ok: true; readonly items: ReadonlyArray<CoordinatorVoiceEvidenceItem> }
+    | { readonly ok: false; readonly message: string; readonly status?: number }
+  >;
+  readonly sendToWorker: (input: {
+    readonly principal: ClientPrincipal;
+    readonly mode: "checkout" | "folder";
+    readonly coordinatorThreadId: string;
+    readonly workerId: string;
+    readonly projectId: string;
+    readonly text: string;
+    readonly utteranceId: string;
+  }) => Promise<{ readonly receiptId: string } | { readonly status: "uncertain" }>;
+}
 
 export interface SpeechRouteDependencies {
   readonly gates: SpeechGates;
@@ -129,6 +153,8 @@ export interface SpeechRouteDependencies {
     | { readonly ok: false; readonly message: string; readonly status?: number };
   /** Idle timeout for live voice sessions with no client activity (default 60s). */
   readonly liveSessionIdleTimeoutMs?: number;
+  /** Authoritative Code and Work coordinator voice briefing & follow-up port. */
+  readonly coordinatorVoice?: CoordinatorVoiceRoutePort;
   readonly now?: () => number;
 }
 
@@ -197,6 +223,50 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
   const activeStreams = new Map<string, ManagedStream>();
   const activeLiveSessions = new Map<string, ManagedLiveSession>();
   const liveIdleTimeoutMs = dependencies.liveSessionIdleTimeoutMs ?? 60_000;
+  interface ManagedCoordinatorVoice {
+    latestItems: ReadonlyArray<CoordinatorVoiceEvidenceItem>;
+    latestPrincipal: ClientPrincipal;
+    readonly controller: CoordinatorVoiceBriefingController;
+  }
+  const coordinatorControllers = new Map<string, ManagedCoordinatorVoice>();
+
+  function getOrCreateCoordinatorVoice(input: {
+    readonly ownerKey: string;
+    readonly mode: "checkout" | "folder";
+    readonly coordinatorThreadId: string;
+    readonly principal: ClientPrincipal;
+    readonly items: ReadonlyArray<CoordinatorVoiceEvidenceItem>;
+  }): ManagedCoordinatorVoice {
+    const key = `${input.ownerKey}:${input.mode}:${input.coordinatorThreadId}`;
+    const existing = coordinatorControllers.get(key);
+    if (existing !== undefined) {
+      existing.latestItems = input.items;
+      existing.latestPrincipal = input.principal;
+      return existing;
+    }
+    const port = dependencies.coordinatorVoice;
+    const entry: ManagedCoordinatorVoice = {
+      latestItems: input.items,
+      latestPrincipal: input.principal,
+      controller: new CoordinatorVoiceBriefingController({
+        readEvidence: () => entry.latestItems,
+        sendToWorker: async (dispatch) => {
+          if (port === undefined) return { status: "uncertain" };
+          return port.sendToWorker({
+            principal: entry.latestPrincipal,
+            mode: dispatch.mode,
+            coordinatorThreadId: input.coordinatorThreadId,
+            workerId: dispatch.workerId,
+            projectId: dispatch.projectId,
+            text: dispatch.text,
+            utteranceId: dispatch.utteranceId,
+          });
+        },
+      }),
+    };
+    coordinatorControllers.set(key, entry);
+    return entry;
+  }
 
   function teardownLiveSession(managed: ManagedLiveSession, endReason?: string): void {
     if (managed.closed) return;
@@ -439,6 +509,14 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return handleLiveSessionSubroute(url.pathname, request, origin, principal);
     }
 
+    if (url.pathname === COORDINATOR_BRIEFING_PATH && request.method === "POST") {
+      return handleCoordinatorBriefingRoute(request, origin, principal, pairedDeviceId);
+    }
+
+    if (url.pathname === COORDINATOR_FOLLOW_UP_PATH && request.method === "POST") {
+      return handleCoordinatorFollowUpRoute(request, origin, principal, pairedDeviceId);
+    }
+
     if (url.pathname === SYNTHESIS_PATH && request.method === "POST") {
       if (!mayReadAloud) {
         return refuse(PAIRED_READ_ALOUD_REASON, "unsupported", 403, origin);
@@ -448,6 +526,222 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
 
     return refuse("Speech request is invalid.", "invalid", 405, origin);
   };
+
+  async function handleCoordinatorBriefingRoute(
+    request: Request,
+    origin: string | null,
+    principal: ClientPrincipal,
+    pairedDeviceId: string | undefined,
+  ): Promise<Response> {
+    if (pairedDeviceId !== undefined) {
+      return refuse(
+        "Coordinator voice briefings run from this computer's windows.",
+        "unsupported",
+        403,
+        origin,
+      );
+    }
+    if (dependencies.coordinatorVoice === undefined) {
+      return refuse(
+        "Coordinator voice briefings are unavailable on this host.",
+        "unsupported",
+        501,
+        origin,
+      );
+    }
+    const decoded = await readJson(request, 32_768);
+    if (decoded.kind !== "ok" || typeof decoded.value !== "object" || decoded.value === null) {
+      return refuse("Coordinator briefing request must be valid JSON.", "invalid", 400, origin);
+    }
+    const body = decoded.value as {
+      readonly mode?: unknown;
+      readonly coordinatorThreadId?: unknown;
+      readonly announcedEvidenceKeys?: unknown;
+    };
+    if (
+      (body.mode !== "checkout" && body.mode !== "folder") ||
+      typeof body.coordinatorThreadId !== "string" ||
+      body.coordinatorThreadId.trim().length === 0
+    ) {
+      return refuse(
+        "Coordinator briefing requires mode ('checkout' or 'folder') and coordinatorThreadId.",
+        "invalid",
+        400,
+        origin,
+      );
+    }
+    const evidence = await dependencies.coordinatorVoice.readEvidence({
+      principal,
+      mode: body.mode,
+      coordinatorThreadId: body.coordinatorThreadId.trim(),
+    });
+    if (!evidence.ok) {
+      return refuse(evidence.message, "unsupported", evidence.status ?? 403, origin);
+    }
+    const managed = getOrCreateCoordinatorVoice({
+      ownerKey: principalOwnerKey(principal),
+      mode: body.mode,
+      coordinatorThreadId: body.coordinatorThreadId.trim(),
+      principal,
+      items: evidence.items,
+    });
+    const extraAnnouncedKeys = Array.isArray(body.announcedEvidenceKeys)
+      ? body.announcedEvidenceKeys.filter((item): item is string => typeof item === "string")
+      : [];
+    const briefing = managed.controller.brief({
+      nowMs: now(),
+      extraAnnouncedKeys,
+    });
+    return json(
+      {
+        spokenText: briefing.spokenText,
+        evidenceKeys: briefing.newlyAnnouncedKeys,
+        sources: briefing.sources.map((src) => ({
+          id: `${src.mode}:${src.workerId}`,
+          mode: src.mode === "folder" ? "work" : "code",
+          threadId: src.workerId,
+          label: src.workerTitle,
+          projectName: src.projectName,
+          freshnessLabel: src.freshnessLabel,
+          needsCardAction: src.needsCardAction,
+          evidenceKey: src.evidenceKey,
+        })),
+      },
+      200,
+      origin,
+    );
+  }
+
+  async function handleCoordinatorFollowUpRoute(
+    request: Request,
+    origin: string | null,
+    principal: ClientPrincipal,
+    pairedDeviceId: string | undefined,
+  ): Promise<Response> {
+    if (pairedDeviceId !== undefined) {
+      return refuse(
+        "Coordinator voice follow-ups run from this computer's windows.",
+        "unsupported",
+        403,
+        origin,
+      );
+    }
+    if (dependencies.coordinatorVoice === undefined) {
+      return refuse(
+        "Coordinator voice follow-ups are unavailable on this host.",
+        "unsupported",
+        501,
+        origin,
+      );
+    }
+    const decoded = await readJson(request, 32_768);
+    if (decoded.kind !== "ok" || typeof decoded.value !== "object" || decoded.value === null) {
+      return refuse("Coordinator follow-up request must be valid JSON.", "invalid", 400, origin);
+    }
+    const body = decoded.value as {
+      readonly mode?: unknown;
+      readonly coordinatorThreadId?: unknown;
+      readonly utteranceId?: unknown;
+      readonly spokenTarget?: unknown;
+      readonly spokenText?: unknown;
+    };
+    if (
+      (body.mode !== "checkout" && body.mode !== "folder") ||
+      typeof body.coordinatorThreadId !== "string" ||
+      body.coordinatorThreadId.trim().length === 0 ||
+      typeof body.utteranceId !== "string" ||
+      body.utteranceId.trim().length === 0 ||
+      typeof body.spokenText !== "string" ||
+      body.spokenText.trim().length === 0
+    ) {
+      return refuse(
+        "Coordinator follow-up requires mode, coordinatorThreadId, utteranceId, and spokenText.",
+        "invalid",
+        400,
+        origin,
+      );
+    }
+    const evidence = await dependencies.coordinatorVoice.readEvidence({
+      principal,
+      mode: body.mode,
+      coordinatorThreadId: body.coordinatorThreadId.trim(),
+    });
+    if (!evidence.ok) {
+      return refuse(evidence.message, "unsupported", evidence.status ?? 403, origin);
+    }
+    const managed = getOrCreateCoordinatorVoice({
+      ownerKey: principalOwnerKey(principal),
+      mode: body.mode,
+      coordinatorThreadId: body.coordinatorThreadId.trim(),
+      principal,
+      items: evidence.items,
+    });
+    const spokenTarget =
+      typeof body.spokenTarget === "string" && body.spokenTarget.trim().length > 0
+        ? body.spokenTarget.trim()
+        : body.spokenText.trim();
+    const outcome = await managed.controller.followUp({
+      spokenTarget,
+      instruction: body.spokenText.trim(),
+      utteranceId: body.utteranceId.trim(),
+    });
+    if (outcome.status === "dispatch") {
+      if (outcome.delivery.status === "delivered") {
+        return json(
+          {
+            status: "dispatch",
+            spokenReply: `Sent to ${outcome.target.workerTitle} in ${outcome.target.projectName}.`,
+            receiptId: outcome.delivery.receiptId,
+          },
+          200,
+          origin,
+        );
+      }
+      return json(
+        {
+          status: "unknown-receipt",
+          spokenReply:
+            "Delivery receipt was uncertain. Check the worker thread before trying again.",
+        },
+        200,
+        origin,
+      );
+    }
+    if (outcome.status === "duplicate") {
+      return json(
+        {
+          status: "duplicate-ignored",
+          spokenReply: "That request was already sent.",
+          receiptId: outcome.receiptId,
+        },
+        200,
+        origin,
+      );
+    }
+    if (outcome.status === "needs-clarification") {
+      return json(
+        {
+          status: "confirm-dispatch",
+          spokenReply: outcome.message,
+        },
+        200,
+        origin,
+      );
+    }
+    return json(
+      {
+        status:
+          outcome.reason === "approval-card-required"
+            ? "needs-on-screen-card"
+            : outcome.reason === "unknown-receipt"
+              ? "unknown-receipt"
+              : "refused",
+        spokenReply: outcome.message,
+      },
+      200,
+      origin,
+    );
+  }
 
   async function startLiveCallSessionRoute(
     request: Request,

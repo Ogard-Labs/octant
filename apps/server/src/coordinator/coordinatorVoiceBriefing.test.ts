@@ -287,4 +287,80 @@ describe("CoordinatorVoiceBriefingController", () => {
     expect(done).toMatchObject({ status: "refused", reason: "thread-done" });
     expect(sendToWorker).toHaveBeenCalledTimes(2);
   });
+
+  it("prevents concurrent double-dispatch on the same utteranceId and marks thrown transport errors uncertain", async () => {
+    const evidence: CoordinatorVoiceEvidenceItem[] = [
+      {
+        workerId: "work-build-2",
+        workerTitle: "Build worker",
+        projectId: "proj-atlas",
+        projectName: "Atlas",
+        mode: "folder",
+        linked: true,
+        grantActive: true,
+        visibleToCaller: true,
+        hostReachable: true,
+        status: "running",
+        summary: "Working.",
+        updatedAtMs: NOW - 60_000,
+        evidenceKey: "ev-w2",
+      },
+    ];
+
+    let releaseSend!: () => void;
+    const sendGate = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+    const sendToWorker = vi.fn(async () => {
+      await sendGate;
+      return { receiptId: "rcpt-concurrent-1" };
+    });
+    const controller = new CoordinatorVoiceBriefingController({
+      readEvidence: () => evidence,
+      sendToWorker,
+    });
+
+    const p1 = controller.followUp({
+      spokenTarget: "work-build-2",
+      instruction: "Retry build once",
+      utteranceId: "utt-race",
+    });
+    const p2 = controller.followUp({
+      spokenTarget: "work-build-2",
+      instruction: "Retry build once",
+      utteranceId: "utt-race",
+    });
+    releaseSend();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(sendToWorker).toHaveBeenCalledTimes(1);
+    expect(r1).toMatchObject({
+      status: "dispatch",
+      delivery: { status: "delivered", receiptId: "rcpt-concurrent-1" },
+    });
+    expect(r2).toMatchObject({ status: "refused", reason: "unknown-receipt" });
+
+    // Thrown transport error marks the utterance uncertain so retries refuse with zero duplicate send.
+    const throwingSend = vi.fn(async () => {
+      throw new Error("socket reset");
+    });
+    const throwController = new CoordinatorVoiceBriefingController({
+      readEvidence: () => evidence,
+      sendToWorker: throwingSend,
+    });
+    const first = await throwController.followUp({
+      spokenTarget: "work-build-2",
+      instruction: "Check logs",
+      utteranceId: "utt-throw",
+    });
+    expect(first).toMatchObject({ status: "dispatch", delivery: { status: "uncertain" } });
+    expect(throwingSend).toHaveBeenCalledTimes(1);
+
+    const retry = await throwController.followUp({
+      spokenTarget: "work-build-2",
+      instruction: "Check logs",
+      utteranceId: "utt-throw",
+    });
+    expect(retry).toMatchObject({ status: "refused", reason: "unknown-receipt" });
+    expect(throwingSend).toHaveBeenCalledTimes(1);
+  });
 });

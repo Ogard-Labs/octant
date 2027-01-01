@@ -1751,4 +1751,121 @@ describe("streaming dictation routes", () => {
     await sseRes?.body?.cancel();
     expect(sockets[0]!.closed).toBe(true);
   });
+
+  it("serves Code and Work coordinator voice briefings and idempotent follow-ups over authenticated routes", async () => {
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const sendToWorker = vi.fn(async () => ({ receiptId: "rcpt-coord-1" }));
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => configured,
+      listInstances: () => [compatible()],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      coordinatorVoice: {
+        readEvidence: async ({ mode }) => ({
+          ok: true,
+          items: [
+            {
+              workerId: mode === "folder" ? "work-1" : "code-1",
+              workerTitle: "Build worker",
+              projectId: "proj-1",
+              projectName: "Octant",
+              mode,
+              linked: true,
+              grantActive: true,
+              visibleToCaller: true,
+              hostReachable: true,
+              status: "completed",
+              summary: "Finished unit tests.",
+              updatedAtMs: nowMs - 60_000,
+              evidenceKey: `${mode}:ev-1`,
+            },
+            {
+              workerId: "offline-2",
+              workerTitle: "Remote worker",
+              projectId: "proj-2",
+              projectName: "Studio",
+              mode,
+              linked: true,
+              grantActive: true,
+              visibleToCaller: true,
+              hostReachable: false,
+              status: "running",
+              summary: "Linked computer is offline.",
+              updatedAtMs: nowMs - 120_000,
+              stale: true,
+              evidenceKey: `${mode}:ev-2`,
+            },
+          ],
+        }),
+        sendToWorker,
+      },
+      now: () => nowMs,
+    });
+
+    // Paired devices are refused coordinator voice routes (403).
+    const pairedBrief = await handler(
+      pairedRequest("/api/speech/coordinator/briefing", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "folder", coordinatorThreadId: "coord-work-1" }),
+      }),
+    );
+    expect(pairedBrief?.status).toBe(403);
+
+    // Work coordinator briefing returns spoken summary + inspectable sources (including disconnected host).
+    const briefRes = await handler(
+      request("/api/speech/coordinator/briefing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "folder", coordinatorThreadId: "coord-work-1" }),
+      }),
+    );
+    expect(briefRes?.status).toBe(200);
+    const brief = (await briefRes?.json()) as {
+      readonly spokenText: string;
+      readonly evidenceKeys: ReadonlyArray<string>;
+      readonly sources: ReadonlyArray<{ readonly threadId: string; readonly mode: string }>;
+    };
+    expect(brief.spokenText).toContain("Octant");
+    expect(brief.sources.some((s) => s.threadId === "work-1" && s.mode === "work")).toBe(true);
+    expect(brief.sources.some((s) => s.threadId === "offline-2")).toBe(true);
+
+    // Follow-up dispatches strictly once across retries with the same utteranceId.
+    const follow1 = await handler(
+      request("/api/speech/coordinator/follow-up", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "folder",
+          coordinatorThreadId: "coord-work-1",
+          utteranceId: "utt-coord-1",
+          spokenTarget: "Build worker",
+          spokenText: "Run integration tests next",
+        }),
+      }),
+    );
+    expect(follow1?.status).toBe(200);
+    expect(await follow1?.json()).toMatchObject({ status: "dispatch", receiptId: "rcpt-coord-1" });
+
+    const followDup = await handler(
+      request("/api/speech/coordinator/follow-up", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "folder",
+          coordinatorThreadId: "coord-work-1",
+          utteranceId: "utt-coord-1",
+          spokenTarget: "Build worker",
+          spokenText: "Run integration tests next",
+        }),
+      }),
+    );
+    expect(followDup?.status).toBe(200);
+    expect(await followDup?.json()).toMatchObject({ status: "duplicate-ignored" });
+    expect(sendToWorker).toHaveBeenCalledTimes(1);
+  });
 });

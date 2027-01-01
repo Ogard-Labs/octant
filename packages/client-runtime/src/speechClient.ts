@@ -158,6 +158,7 @@ export interface SpeechClient {
     readonly mode: "checkout" | "folder";
     readonly coordinatorThreadId: string;
     readonly utteranceId: string;
+    readonly spokenTarget?: string;
     readonly spokenText: string;
     readonly confirmed?: boolean;
     readonly signal?: AbortSignal;
@@ -575,6 +576,7 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
           mode: input.mode,
           coordinatorThreadId: input.coordinatorThreadId,
           utteranceId: input.utteranceId,
+          ...(input.spokenTarget === undefined ? {} : { spokenTarget: input.spokenTarget }),
           spokenText: input.spokenText,
           ...(input.confirmed === undefined ? {} : { confirmed: input.confirmed }),
         }),

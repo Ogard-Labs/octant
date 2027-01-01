@@ -29,6 +29,7 @@ export class CoordinatorVoiceBriefingController {
   readonly #port: CoordinatorVoiceDispatchPort;
   readonly #announcedKeys = new Set<string>();
   readonly #receipts = new CallUtteranceDeduplicator();
+  readonly #inFlight = new Set<string>();
   readonly #uncertainUtterances = new Set<string>();
   #active = true;
 
@@ -49,6 +50,7 @@ export class CoordinatorVoiceBriefingController {
   brief(options?: {
     readonly nowMs?: number;
     readonly includeAlreadyAnnounced?: boolean;
+    readonly extraAnnouncedKeys?: ReadonlyArray<string>;
   }): CoordinatorSpokenBriefing {
     if (!this.#active) {
       return {
@@ -67,9 +69,11 @@ export class CoordinatorVoiceBriefingController {
         marksRead: false,
       };
     }
+    const mergedAnnounced = new Set(this.#announcedKeys);
+    for (const key of options?.extraAnnouncedKeys ?? []) mergedAnnounced.add(key);
     const briefing = buildCoordinatorSpokenBriefing({
       items: this.#port.readEvidence(),
-      announcedKeys: this.#announcedKeys,
+      announcedKeys: mergedAnnounced,
       nowMs: options?.nowMs,
       includeAlreadyAnnounced: options?.includeAlreadyAnnounced,
     });
@@ -81,8 +85,9 @@ export class CoordinatorVoiceBriefingController {
 
   /**
    * Resolves and dispatches one spoken follow-up strictly within authorized
-   * scope, rechecking live evidence right before send so revoked grants,
-   * target drift, Done, approvals, or uncertain receipts never trigger side effects.
+   * scope, rechecking live evidence right before send and reserving the
+   * utterance synchronously before awaiting delivery so concurrent retries
+   * or thrown transport errors never trigger duplicate side effects.
    */
   async followUp(input: {
     readonly spokenTarget: string;
@@ -106,6 +111,16 @@ export class CoordinatorVoiceBriefingController {
       };
     }
 
+    if (this.#inFlight.has(input.utteranceId)) {
+      return {
+        status: "refused",
+        reason: "unknown-receipt",
+        message:
+          "That spoken follow-up is already in progress. Wait for its receipt before retrying.",
+        sideEffects: "none",
+      };
+    }
+
     const decision = resolveCoordinatorVoiceFollowUp({
       spokenTarget: input.spokenTarget,
       instruction: input.instruction,
@@ -118,26 +133,39 @@ export class CoordinatorVoiceBriefingController {
 
     if (decision.status !== "dispatch") return decision;
 
-    const outcome = await this.#port.sendToWorker({
-      workerId: decision.target.workerId,
-      projectId: decision.target.projectId,
-      mode: decision.target.mode,
-      text: decision.normalizedInstruction,
-      utteranceId: input.utteranceId,
-    });
+    // Reserve synchronously BEFORE awaiting the external send so two concurrent
+    // calls with the same utteranceId can never both enter sendToWorker.
+    this.#inFlight.add(input.utteranceId);
+    try {
+      const outcome = await this.#port.sendToWorker({
+        workerId: decision.target.workerId,
+        projectId: decision.target.projectId,
+        mode: decision.target.mode,
+        text: decision.normalizedInstruction,
+        utteranceId: input.utteranceId,
+      });
 
-    if ("receiptId" in outcome) {
-      this.#receipts.claim(input.utteranceId, outcome.receiptId);
+      if ("receiptId" in outcome) {
+        this.#receipts.claim(input.utteranceId, outcome.receiptId);
+        return {
+          ...decision,
+          delivery: { status: "delivered", receiptId: outcome.receiptId },
+        };
+      }
+
+      this.#uncertainUtterances.add(input.utteranceId);
       return {
         ...decision,
-        delivery: { status: "delivered", receiptId: outcome.receiptId },
+        delivery: { status: "uncertain" },
       };
+    } catch {
+      this.#uncertainUtterances.add(input.utteranceId);
+      return {
+        ...decision,
+        delivery: { status: "uncertain" },
+      };
+    } finally {
+      this.#inFlight.delete(input.utteranceId);
     }
-
-    this.#uncertainUtterances.add(input.utteranceId);
-    return {
-      ...decision,
-      delivery: { status: "uncertain" },
-    };
   }
 }

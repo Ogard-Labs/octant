@@ -2847,6 +2847,7 @@ export function startOctantServer(
       canOpenWorkspaceThread,
       codeOperationRuntime,
       checkoutThreadService,
+      coordinatorService,
       codeSessionAuthority,
       completeRepoLesson,
       isAuthenticatedPairedDeviceSessionCurrent,
@@ -2879,6 +2880,8 @@ export function startOctantServer(
       folderThreadService,
       folderTurnService,
       folderTurnProjection,
+      workCoordinatorService,
+      sendThreadTurn,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
     const {

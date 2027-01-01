@@ -95,10 +95,20 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   Pick<HarnessWiring, "completeRepoLesson"> &
   Pick<
     CheckoutRuntimeWiring,
-    "routeCheckoutThreadService" | "checkoutThreadService" | "codeOperationRuntime"
+    | "routeCheckoutThreadService"
+    | "checkoutThreadService"
+    | "codeOperationRuntime"
+    | "coordinatorService"
   > &
   Pick<CheckoutThreadWiring, "roots"> &
-  Pick<FolderThreadWiring, "folderThreadService" | "folderTurnService" | "canOpenWorkspaceThread"> &
+  Pick<
+    FolderThreadWiring,
+    | "folderThreadService"
+    | "folderTurnService"
+    | "canOpenWorkspaceThread"
+    | "workCoordinatorService"
+    | "sendThreadTurn"
+  > &
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
     folderThreadProjection: FolderThreadProjection;
@@ -311,6 +321,81 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
         };
       }
       return { ok: true };
+    },
+    coordinatorVoice: {
+      readEvidence: async ({ principal, mode, coordinatorThreadId }) => {
+        if (principal.kind !== "local-window") {
+          return {
+            ok: false,
+            message: "Coordinator voice briefings require a local desktop window.",
+            status: 403,
+          };
+        }
+        const winId = decodeWindowId(principal.windowId);
+        const threadKind =
+          mode === "checkout" ? ("thread.checkout" as const) : ("thread.folder" as const);
+        const canOpen = await windowCanOpenThread(
+          winId,
+          threadKind,
+          coordinatorThreadId,
+          principal,
+        );
+        if (!canOpen) {
+          return {
+            ok: false,
+            message: "This window cannot access the requested coordinator thread.",
+            status: 403,
+          };
+        }
+        if (mode === "folder") {
+          return {
+            ok: true,
+            items: deps.workCoordinatorService.readVoiceEvidence(coordinatorThreadId, winId),
+          };
+        }
+        // Pre-verify caller visibility on every local Code worker in this coordinator's roster.
+        const rawItems = deps.coordinatorService.readVoiceEvidence(coordinatorThreadId);
+        const visibleIds = new Set<string>();
+        for (const item of rawItems) {
+          if (item.evidenceKey.startsWith("linked:")) {
+            visibleIds.add(item.workerId);
+            continue;
+          }
+          const allowed = await windowCanOpenThread(
+            winId,
+            "thread.checkout",
+            item.workerId,
+            principal,
+          );
+          if (allowed) visibleIds.add(item.workerId);
+        }
+        return {
+          ok: true,
+          items: rawItems.map((item) => ({
+            ...item,
+            visibleToCaller: item.visibleToCaller && visibleIds.has(item.workerId),
+          })),
+        };
+      },
+      sendToWorker: async ({ principal, mode, workerId, text, utteranceId }) => {
+        if (principal.kind !== "local-window") return { status: "uncertain" };
+        const winId = decodeWindowId(principal.windowId);
+        const threadKind =
+          mode === "checkout" ? ("thread.checkout" as const) : ("thread.folder" as const);
+        const canOpen = await windowCanOpenThread(winId, threadKind, workerId, principal);
+        if (!canOpen) return { status: "uncertain" };
+        try {
+          const accepted = await deps.sendThreadTurn({
+            windowId: principal.windowId,
+            mode: mode === "checkout" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+            threadId: workerId,
+            prompt: text,
+          });
+          return accepted ? { receiptId: utteranceId } : { status: "uncertain" };
+        } catch {
+          return { status: "uncertain" };
+        }
+      },
     },
   });
   const imageProfiles = {
