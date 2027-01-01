@@ -146,6 +146,7 @@ export function canvasLookProperties(
     ["--octant-control", control],
     ["--octant-control-hover", ink(11)],
     ["--octant-control-pressed", ink(15)],
+    ["--octant-well", scheme === "light" ? tint(control, 65) : "rgb(0 0 0 / 34%)"],
     ["--octant-divider-strong", `color-mix(in oklab, ${strong} 55%, ${bg})`],
     ["--octant-text-strong", strong],
     ["--octant-text-primary", text],

@@ -154,8 +154,10 @@ describe("a Canvas's design system", () => {
     expect(properties.get("--octant-warning-text")).toBe("#facc15");
     expect(properties.get("--oct-font-heading")).toBe("Fraunces, serif");
     expect(properties.get("--oct-font-body")).toBe("Geist, sans-serif");
-    // What the app derives from its own ink is restated from the look's.
+    // What the app derives from its own ink is restated from the look's, and the
+    // recess it mixes from its control is the one of the look's scheme.
     expect(properties.get("--oct-fill-2")).toContain("color-mix");
+    expect(properties.get("--octant-well")).toBe("rgb(0 0 0 / 34%)");
     expect(properties.get("--oct-chart-grid")).toContain("#101014");
     // The stylesheets mix gridlines, card edges and bar tracks from this ink.
     expect(properties.get("--oct-wash-ink")).toBe(properties.get("--oct-fg-strong"));
