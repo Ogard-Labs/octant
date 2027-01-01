@@ -2,6 +2,7 @@ import {
   decodeCanvasContextSelection,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
+import { canvasSelectionDisplayName } from "@octant/domain";
 import type { CanvasRecipeFillRequest } from "./CreateCanvasDraft";
 
 /**
@@ -32,7 +33,7 @@ export function canvasRecipeFillTurn(request: CanvasRecipeFillRequest): {
       versionId: String(receipt.versionId),
       // A Canvas started from a recipe is always at its first version.
       sequence: 1,
-      displayName: receipt.title.replace(/[\\/]/g, " "),
+      displayName: canvasSelectionDisplayName(receipt.title),
       scope: "whole-canvas",
     }),
   };

@@ -406,6 +406,37 @@ describe("enqueueCanvasCommentTurn", () => {
     });
   });
 
+  it("sends about a Canvas whose titles hold more than a reference's name may", async () => {
+    const execute = vi.fn(async (command) => ({
+      status: "applied" as const,
+      requestId: command.requestId,
+      snapshot: snapshot("code"),
+    }));
+    const part = (label: string) => ({
+      ...selection,
+      displayName: "Home / landing",
+      scope: "element" as const,
+      target: { kind: "block" as const, blockId: "hero" as never, label },
+    });
+    const outcome = await enqueueCanvasCommentTurn(
+      { read: async () => snapshot("code"), execute },
+      {
+        mode: "code",
+        threadId,
+        prompt: "Tighten the hero",
+        attemptKey: "titles",
+        canvasSelection: { ...selection, displayName: "a".repeat(512) },
+        moreSelections: [part("Hero / title"), part(" ")],
+      },
+    );
+    expect(outcome).toEqual({ status: "sent" });
+    expect(execute.mock.calls[0]?.[0].payload.canvasSelections).toMatchObject([
+      { displayName: "a".repeat(256) },
+      { displayName: "Home - landing", target: { blockId: "hero", label: "Hero - title" } },
+      { displayName: "Home - landing", target: { blockId: "hero", label: "Home - landing" } },
+    ]);
+  });
+
   it("carries the further parts a Studio turn points at, each under its own stable id, within the composer's limit", async () => {
     const execute = vi.fn(async (command) => ({
       status: "applied" as const,

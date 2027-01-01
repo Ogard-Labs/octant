@@ -608,7 +608,7 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
       canvasId: CANVAS_ID,
       sequence: 2,
       definition: {
-        title: "Rollout plan",
+        title: "Rollout / phones",
         provenance: { mode: "code", threadId: THREAD_ID },
         blocks: [block],
       },
@@ -662,7 +662,10 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     const first = clientState.queuedMessages[0] as {
       readonly messageId: string;
       readonly prompt: string;
-      readonly canvasSelections: ReadonlyArray<{ readonly id: string }>;
+      readonly canvasSelections: ReadonlyArray<{
+        readonly id: string;
+        readonly displayName: string;
+      }>;
     };
     const second = clientState.queuedMessages[1] as {
       readonly messageId: string;
@@ -672,6 +675,7 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     expect(second.messageId).toBe(first.messageId);
     expect(second.prompt).toBe(first.prompt);
     expect(second.canvasSelections[0]?.id).toBe(first.canvasSelections[0]?.id);
+    expect(first.canvasSelections[0]?.displayName).toBe("Rollout - phones");
 
     await act(async () => {
       root.unmount();

@@ -25,7 +25,7 @@ import {
   type QuestionnaireResponse,
 } from "@octant/contracts";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
-import { isCompactInlineChoice } from "@octant/domain";
+import { canvasSelectionDisplayName, isCompactInlineChoice } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
@@ -182,7 +182,7 @@ export function ThreadInlineCanvases(
             canvasId: item.version.canvasId,
             versionId: item.version.versionId,
             sequence: item.version.sequence,
-            displayName: item.version.definition.title,
+            displayName: canvasSelectionDisplayName(item.version.definition.title),
             scope: "whole-canvas",
           },
         ],

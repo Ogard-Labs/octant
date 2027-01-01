@@ -170,6 +170,7 @@ import {
   adoptCanvasDirectionChanges,
   canvasShareActiveBlocks,
   branchCanvasDirection,
+  canvasSelectionDisplayName,
   setCanvasDirectionStatus,
   type DirectionAdoptScope,
   type PickerGroup,
@@ -3308,7 +3309,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 canvasId: props.tab.canvasId,
                 versionId: selectedVersionId,
                 sequence: expectedSequence,
-                displayName: definition.title,
+                displayName: canvasSelectionDisplayName(definition.title),
                 scope: "whole-canvas",
               }),
           },
@@ -4519,7 +4520,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                                   canvasId: props.tab.canvasId,
                                   versionId: selectedVersionId,
                                   sequence: expectedSequence,
-                                  displayName: definition.title,
+                                  displayName: canvasSelectionDisplayName(definition.title),
                                   scope: "element",
                                   target:
                                     target.kind === "node"
@@ -4527,13 +4528,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                                           kind: "node",
                                           blockId: target.blockId,
                                           nodeId: target.nodeId,
-                                          label: target.label,
+                                          label: canvasSelectionDisplayName(target.label),
                                         }
                                       : {
                                           kind: "frame",
                                           blockId: target.blockId,
                                           frameId: target.frameId,
-                                          label: target.label,
+                                          label: canvasSelectionDisplayName(target.label),
                                         },
                                 }),
                               );

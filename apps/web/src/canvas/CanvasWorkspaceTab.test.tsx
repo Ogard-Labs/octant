@@ -301,6 +301,25 @@ describe("CanvasWorkspaceTab", () => {
     );
   });
 
+  it("attaches a Canvas whose title is not a name a message can carry", async () => {
+    const onAttachContext = vi.fn();
+    const { version } = readyVersion;
+    render(
+      <CanvasWorkspaceTab
+        tab={canvasTab}
+        client={createCanvasClient({
+          ...readyVersion,
+          version: { ...version, definition: { ...version.definition, title: "Home / landing" } },
+        })}
+        onAttachContext={onAttachContext}
+      />,
+    );
+    await openCanvasTool("Attach to the message");
+    expect(onAttachContext).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: "Home - landing", scope: "whole-canvas" }),
+    );
+  });
+
   it("discards a superseded version selection when responses arrive out of order", async () => {
     type GetOutcome = Awaited<ReturnType<CanvasClient["get"]>>;
     const olderVersionId = "22222222-2222-4222-8222-222222222222";
