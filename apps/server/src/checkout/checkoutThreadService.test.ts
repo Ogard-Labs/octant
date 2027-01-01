@@ -10274,9 +10274,11 @@ describe("CheckoutThreadService.listFiles", () => {
     const recorded = [ids.checkout, current].map((id) =>
       decodeCodeCheckoutIdentity({ ...checkout, id, availability: "unavailable" }),
     );
+    let seconds = 0;
     const fixture = serviceFixture({
       threads: [left, own],
       allCheckouts: recorded,
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
       observedCheckout: decodeCodeCheckoutIdentity({ ...checkout, id: current }),
     });
     fixture.persistence.journal.append.mockImplementation(
@@ -10294,6 +10296,12 @@ describe("CheckoutThreadService.listFiles", () => {
     await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
     expect(await read(own)).toMatchObject({ status: "listed" });
     expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+
+    // Looked at again and found as it was, there is nothing more to record.
+    seconds = 60;
+    await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
     expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
   });
 

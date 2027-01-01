@@ -40,6 +40,11 @@ import {
   type ForgeRepositoryPath,
 } from "@octant/contracts/forge-identity";
 import type { PullRequestLinkService } from "./pullRequestLinkService";
+import {
+  cacheBackoffHolds,
+  extendCacheBackoff,
+  type CacheBackoff,
+} from "@octant/domain/cache-backoff-policy";
 import { asciiLowerCase, sameForgeRepository } from "@octant/domain/forge-remote-identity";
 import {
   gitlabRemoteLocation,
@@ -163,8 +168,8 @@ interface Remembered {
   readonly atMs: number;
   readonly remotes: string;
   readonly resolution: Resolution;
-  /** Whether glab said so. Without its answer the next list drawn may ask again. */
-  readonly answered: boolean;
+  /** Where glab gave no answer: how long lists are drawn before it is asked again. */
+  readonly backoff?: CacheBackoff;
 }
 
 interface ListedProject {
@@ -689,30 +694,34 @@ export class GitlabProjectMergeRequests {
     const key = String(candidate.projectId);
     const urls = uniqueUrls(candidate.remotes);
     const remotes = urls.join("\n");
-    const remembered = this.#resolutions.get(key);
+    const rememberedOf = () => {
+      const entry = this.#resolutions.get(key);
+      return entry?.remotes === remotes ? entry : undefined;
+    };
+    const remembered = rememberedOf();
     const nowMs = Date.parse(this.#clock());
     if (
       remembered !== undefined &&
-      remembered.remotes === remotes &&
-      ((mode === "remembered" && remembered.answered) ||
-        nowMs - remembered.atMs < RESOLUTION_MAX_AGE_MS)
+      (nowMs - remembered.atMs < RESOLUTION_MAX_AGE_MS ||
+        (mode === "remembered" &&
+          (remembered.backoff === undefined || cacheBackoffHolds(remembered.backoff, nowMs))))
     ) {
       return remembered.resolution;
     }
     const answer = await this.#resolveRemotes(urls, signal);
-    const held = this.#resolutions.get(key);
-    const known = held?.remotes === remotes && held.answered ? held.resolution : undefined;
-    if (answer === undefined && (known !== undefined || signal.aborted)) {
-      return (mode === "fresh" ? undefined : known) ?? { kind: "none" };
+    if (answer !== undefined) {
+      this.#resolutions.set(key, { atMs: nowMs, remotes, resolution: answer });
+      return answer;
     }
-    const resolution = answer ?? { kind: "none" };
-    this.#resolutions.set(key, {
-      atMs: nowMs,
-      remotes,
-      resolution,
-      answered: answer !== undefined,
-    });
-    return resolution;
+    const known = rememberedOf();
+    if (known !== undefined && known.backoff === undefined) {
+      return mode === "fresh" ? { kind: "none" } : known.resolution;
+    }
+    if (!signal.aborted) {
+      const backoff = extendCacheBackoff(remembered?.backoff, nowMs);
+      this.#resolutions.set(key, { atMs: nowMs, remotes, resolution: { kind: "none" }, backoff });
+    }
+    return { kind: "none" };
   }
 
   /** What the remotes name, or undefined where that could not be told. */

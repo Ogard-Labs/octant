@@ -3635,15 +3635,16 @@ The host decides which Projects are due when the read's turn comes, so two lists
 opened together read GitHub and GitLab once. A Project whose read failed waits
 30 seconds, doubling to 15 minutes while it keeps failing, and a rate limit's
 own time is kept to. The same wait holds for asking which of two GitHub remotes
-a Project follows, except for a pull request's own page. The wait belongs to the
-repository that was read and the login it was read with: a Project pointed at
-another one, or given another login, is read at once. So is one that had no
-repository or was signed out once it is connected, and one that was archived
-once it is back. A window that closes before the answer comes is no failure, so
-nothing is marked and nothing waits. Pull requests a list has read as merged or
-closed are not read again. Refresh waits for none of this. Nothing is asked
-while GitHub cannot be read and a listed Project is on GitHub, because the
-refusal would empty the list.
+a Project follows, except for a pull request's own page, and for asking a `glab`
+that gave no answer whose address a remote is, where a list is only drawn. The
+wait belongs to the repository that was read and the login it was read with: a
+Project pointed at another one, or given another login, is read at once. So is
+one that had no repository or was signed out once it is connected, and one that
+was archived once it is back. Being signed out is an answer, and a window that
+closes before the answer comes is no failure, so neither makes a Project wait.
+Pull requests a list has read as merged or closed are not read again. Refresh
+waits for none of this. Nothing is asked while GitHub cannot be read and a
+listed Project is on GitHub, because the refusal would empty the list.
 
 Any other window asks on its first visit only (maintainer decision, 2026-11-29).
 When the Pull requests page opens there with GitHub connected and its
@@ -3654,13 +3655,13 @@ rate-limit handling. A window starts this at most once while it stays loaded;
 every later visit reads the cache, and a refused fetch is not retried.
 
 A Project that cannot be read keeps its rows, says why and holds back no other.
-A `glab` that gives no answer changes nothing in the list. A Project whose
-folder gives none is out of the list meanwhile, and its rows are back with the
-folder as far as the others left them room. Until its host has been read once
-after a start they are not kept, because signing out of that host could not
-remove them. A pull request merged here, or found merged or closed when its own
-page reads it, leaves the list at once in every Project on its repository, and
-stays out after a restart.
+A `glab` that gives no answer takes nothing out of the list and sends nobody to
+sign in. A Project whose folder gives none is out of the list meanwhile, and its
+rows are back with the folder as far as the others left them room. Until its host
+has been read once after a start, they go with the next read and with any
+sign-out, because nobody can tell whose they are. A pull request merged here, or
+found merged or closed when its own page reads it, leaves the list at once in
+every Project on its repository, and stays out after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:

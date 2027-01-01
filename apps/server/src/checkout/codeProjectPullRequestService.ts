@@ -794,8 +794,11 @@ export class CodeProjectPullRequestService {
   #revokeHost(host: string): void {
     if (this.#revokedHosts.has(host)) return;
     this.#revokedHosts.add(host);
-    for (const [id, projectHost] of this.#hostByProject) {
-      if (projectHost !== host || this.#projectLogins.has(id)) continue;
+    // What the file brought back of a Project whose host nobody has read since the
+    // start may be this host's too, and no later sign-out would find it.
+    const held = (this.#cache?.rows ?? []).map(({ projectId }) => projectId);
+    for (const id of new Set([...this.#hostByProject.keys(), ...held])) {
+      if ((this.#hostByProject.get(id) ?? host) !== host || this.#projectLogins.has(id)) continue;
       this.#dropProjectReads(id);
       this.#forgetFreshness(id);
     }
@@ -1318,7 +1321,7 @@ export class CodeProjectPullRequestService {
                 linkedThreads: row.linkedThreads,
                 ...(row.linkId === undefined ? {} : { linkId: row.linkId }),
               };
-        this.#settledByPage.add(this.#rowIdentityKey(next));
+        if (row.state !== next.state) this.#settledByPage.add(this.#rowIdentityKey(next));
         return next;
       });
     }
@@ -2213,8 +2216,8 @@ export class CodeProjectPullRequestService {
     // Which Projects are on GitHub depends on the hosts gh signs in to.
     await this.#admittedHostsRead?.();
     const projects = await this.#resolveProjects(windowId, { forgeLookup: "when-due", signal });
-    // A sign-out finds what is held by its host, so a Project whose host nobody
-    // has read since the start is not held.
+    // No sign-out can tell whose a Project is whose host nobody has read since the
+    // start, so that one is not held.
     const unreadable = new Set(
       projects
         .filter((project) => this.#unreadable.has(project))
@@ -2301,11 +2304,13 @@ export class CodeProjectPullRequestService {
       }),
     ]);
     const knownIdentityRefreshFailed = new Set<string>();
+    const unanswered = new Set<CodeProjectPullRequestRow>();
     if (!refreshCurrent()) {
       return this.#refusedAfterRevocation(projects);
     }
     for (const { repository, listed } of listedResults) {
-      const answered = listed.status === "ok";
+      // Signed out is an answer too: once signed in, nothing may hold the Project back.
+      const answered = listed.status === "ok" || listed.status === "unauthorized";
       if (answered || !signal.aborted) this.#paceRead(projectFreshnessKey(repository), answered);
     }
 
@@ -2572,7 +2577,9 @@ export class CodeProjectPullRequestService {
         collected.push(observedRow);
       } else {
         knownIdentityRefreshFailed.add(String(repository.projectId));
-        collected.push(this.#canonicalizeRow(knownRow));
+        const asItWas = this.#canonicalizeRow(knownRow);
+        unanswered.add(asItWas);
+        collected.push(asItWas);
       }
     }
 
@@ -2596,7 +2603,9 @@ export class CodeProjectPullRequestService {
       this.#cacheStats?.recordRefreshSucceeded("pull-request-list");
     }
     const now = decodeUtcTimestamp(this.#clock());
-    for (const row of collected) this.#settledByPage.delete(this.#rowIdentityKey(row));
+    for (const row of collected) {
+      if (!unanswered.has(row)) this.#settledByPage.delete(this.#rowIdentityKey(row));
+    }
     // A Project this read did not ask, or that did not answer, stands as it was.
     const refreshedRows = editRows(
       this.#mergeRows(

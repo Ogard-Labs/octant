@@ -584,9 +584,12 @@ export class GitlabSignIn {
           retryAfterSeconds: prepared.retryAfterSeconds,
         };
       }
+      const { connection } = prepared;
+      if (connection.state !== "signed-out") return { status: "refused", reason: "failed" };
+      // A glab that ran out of time has not said that nobody is signed in.
       return {
         status: "refused",
-        reason: prepared.connection.state === "signed-out" ? "signed-out" : "failed",
+        reason: connection.reason === "timeout" ? "timeout" : "signed-out",
       };
     }
     return { status: "signed-in", credential: this.#credential(prepared, path, signal) };
