@@ -2483,13 +2483,15 @@ export class CheckoutThreadService {
       // on disk.
       // An unavailable checkout of the Project's own folder is asked again
       // once per bound: the folder may have been unreadable only for a moment,
-      // and nothing else would ever notice it came back.
+      // and nothing else would ever notice it came back. Every thread on the
+      // Project shares the one look.
       if (
         persisted.availability !== "waiting" &&
         !(
           persisted.availability === "unavailable" &&
           persisted.kind === "existing-worktree" &&
-          this.#recheckDue(String(thread.projectId))
+          (observedExistingCheckouts.has(String(thread.projectId)) ||
+            this.#recheckDue(String(thread.projectId)))
         )
       ) {
         recoveredCheckouts.set(String(persisted.id), persisted);
@@ -2537,6 +2539,22 @@ export class CheckoutThreadService {
                 thread.projectId,
               );
               observedExistingCheckouts.set(projectId, prepared.checkout);
+              // A thread that was not asked for may be the one on this checkout. The
+              // bound holds its own look back, so what this one saw is its answer too.
+              const seen = this.#persistence.readCodeCheckout(prepared.checkout.id);
+              if (
+                seen !== undefined &&
+                !checkoutsById.has(String(seen.id)) &&
+                !repeatsJournaledCheckout(seen, prepared.checkout)
+              ) {
+                this.#append(
+                  "code-checkout",
+                  seen.id,
+                  this.#persistence.readCodeCheckoutAggregateVersion(seen.id),
+                  "checkout.observed@1",
+                  { kind: "checkout-observed", checkout: prepared.checkout },
+                );
+              }
               if (prepared.linkedCheckouts !== undefined && prepared.linkedCheckouts.length > 0) {
                 observedExistingLinked.set(
                   projectId,

@@ -10264,6 +10264,39 @@ describe("CheckoutThreadService.listFiles", () => {
     expect(await read()).toMatchObject({ status: "listed" });
   });
 
+  it.each([
+    { way: "a window loads them all", loads: true },
+    { way: "the one on a checkout its Project left is opened first", loads: false },
+  ])("one look at a Project's folder serves every thread on it when $way", async ({ loads }) => {
+    const current = "00000000-0000-4000-8000-000000001014";
+    const left = thread();
+    const own = thread({ id: ids.unauthorizedThread, checkoutId: current as never });
+    const recorded = [ids.checkout, current].map((id) =>
+      decodeCodeCheckoutIdentity({ ...checkout, id, availability: "unavailable" }),
+    );
+    const fixture = serviceFixture({
+      threads: [left, own],
+      allCheckouts: recorded,
+      observedCheckout: decodeCodeCheckoutIdentity({ ...checkout, id: current }),
+    });
+    fixture.persistence.journal.append.mockImplementation(
+      ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof checkout } }> }) => {
+        for (const { payload } of events) {
+          recorded[recorded.findIndex(({ id }) => id === payload.checkout.id)] = payload.checkout;
+        }
+      },
+    );
+    (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+    const read = ({ id, checkoutId }: ReturnType<typeof thread>) =>
+      fixture.service.listFiles(ids.window, { threadId: id, checkoutId });
+
+    if (loads) await fixture.service.bootstrap(ids.window);
+    await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(await read(own)).toMatchObject({ status: "listed" });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+  });
+
   it("lists an extra folder from its own root when the authority places the request there", async () => {
     const fixture = serviceFixture();
     const list = vi.fn(async (_request: unknown) => ({
