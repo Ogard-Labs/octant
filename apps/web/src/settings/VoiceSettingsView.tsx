@@ -1,9 +1,9 @@
 import {
-  SPEECH_SYNTHESIS_MODEL_PRESETS,
   SPEECH_SYNTHESIS_VOICE_PRESETS,
   SPEECH_TRANSCRIPTION_MODEL_PRESETS,
   type ProviderInstanceId,
   type ProviderModelId,
+  type ProviderObservedState,
   type SettingsSettingId,
   type SpeechEndpointRef,
   type SpeechLocalEngineStatus,
@@ -17,13 +17,20 @@ import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { ShellSettings } from "@octant/contracts/shell";
 import {
   addVoiceDictionaryTerms,
+  isOpenAiApiSpeechEndpoint,
+  isRetiredOpenAiTtsModelId,
   listSpeechEligibleInstances,
   LOCAL_SPEECH_PAIRED_REASON,
   localSpeechProblem,
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  OPENAI_TTS_RETIREMENT_DATE_LABEL,
+  openAiSpeechAuthenticationProblem,
+  openAiTtsRetirementFor,
   resolveSpeechEndpoint,
   type SpeechEndpointResolution,
 } from "@octant/domain";
 import { useEffect, useId, useRef, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -31,8 +38,12 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { X } from "../ui/icons";
 import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
-import { useSpeechCapability } from "../voice/SpeechCapabilityContext";
-import { transcriptionChoices, type TranscriptionChoice } from "./harness/voiceModels";
+import { useOpenAiTtsRetired, useSpeechCapability } from "../voice/SpeechCapabilityContext";
+import {
+  suggestedSynthesisModelsFor,
+  transcriptionChoices,
+  type TranscriptionChoice,
+} from "./harness/voiceModels";
 import { SettingAnchor, SettingRow, SettingsEmptyRow, SettingsSection } from "./primitives";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import { settingId } from "./registry";
@@ -61,8 +72,27 @@ const SPEECH_SETTINGS: ReadonlySet<string> = new Set([
  */
 export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const instances = props.providerSnapshot?.instances ?? [];
+  const observedStates = props.providerSnapshot?.observedStates ?? [];
   const eligible = listSpeechEligibleInstances(instances);
-  const choices = transcriptionChoices(instances, props.providerSnapshot?.observedStates ?? []);
+  const choices = transcriptionChoices(instances, observedStates);
+  const watchOpenAiTtsRetirement =
+    openAiTtsRetirementFor(props.settings.synthesis, instances, OPENAI_TTS_RETIREMENT_AT_MS - 1) !==
+      undefined || instances.some((instance) => isOpenAiApiSpeechEndpoint(instance));
+  const openAiTtsRetired = useOpenAiTtsRetired(watchOpenAiTtsRetirement);
+  const policyNow = openAiTtsRetired
+    ? OPENAI_TTS_RETIREMENT_AT_MS
+    : OPENAI_TTS_RETIREMENT_AT_MS - 1;
+  const synthesisResolution = resolveSpeechEndpoint(props.settings.synthesis, instances, {
+    now: policyNow,
+  });
+  const synthesisRetirement = openAiTtsRetirementFor(
+    props.settings.synthesis,
+    instances,
+    policyNow,
+  );
+  const synthesisNeedsChange =
+    props.settings.synthesis !== undefined &&
+    (synthesisResolution.status === "unavailable" || synthesisRetirement !== undefined);
 
   const apply = (next: VoiceSettings) => props.onSettingsChange({ voice: next });
   const [speechOpen, setSpeechOpen] = useState(false);
@@ -107,7 +137,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             settingId="transcription"
           >
             {endpointNeeded(
-              "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
+              "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
             )}
           </SettingAnchor>
         </SettingsSection>
@@ -207,7 +237,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 settingId="synthesis"
               >
                 {endpointNeeded(
-                  "Add an API key from OpenAI or Mistral to choose a provider's voice.",
+                  "Add a Mistral API key or another compatible speech endpoint to choose a provider's voice.",
                 )}
               </SettingAnchor>
             </SettingsSection>
@@ -215,10 +245,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             <SettingsSection title="Text to speech">
               <div className="setgroup">
                 <SettingRow
-                  description={describeResolution(
-                    "synthesis",
-                    resolveSpeechEndpoint(props.settings.synthesis, instances),
-                  )}
+                  description={describeResolution("synthesis", synthesisResolution)}
                   focused={props.focusedSetting === settingId("synthesis")}
                   label="Read aloud with"
                   scope="app"
@@ -243,13 +270,19 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                     type="button"
                     variant="secondary"
                   >
-                    {props.settings.synthesis === undefined ? "Choose a voice…" : "Change…"}
+                    {props.settings.synthesis === undefined
+                      ? "Choose a voice…"
+                      : synthesisNeedsChange
+                        ? "Change voice"
+                        : "Change…"}
                   </OctantButton>
                   <SpeechEndpointForm
                     current={props.settings.synthesis}
                     direction="synthesis"
                     eligible={eligible}
                     instances={instances}
+                    now={policyNow}
+                    observedStates={observedStates}
                     onClose={() => setSpeechOpen(false)}
                     onSave={(ref) => {
                       setSpeechOpen(false);
@@ -258,6 +291,16 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                     open={speechOpen}
                   />
                 </SettingRow>
+                {synthesisRetirement === undefined ? null : (
+                  <OctantAlert
+                    layout="row"
+                    tone={synthesisRetirement.status === "retired" ? "danger" : "warning"}
+                  >
+                    {synthesisRetirement.status === "retired"
+                      ? `OpenAI retired ${String(synthesisRetirement.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Octant blocks requests to this route and will not switch voice or billing automatically. Choose another speech provider or switch to this computer's voices.`
+                      : `OpenAI is retiring ${String(synthesisRetirement.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Octant will not switch voice or billing automatically — choose another speech provider or switch to this computer's voices before it stops.`}
+                  </OctantAlert>
+                )}
               </div>
             </SettingsSection>
           )}
@@ -683,16 +726,18 @@ function describeResolution(
       ? "Dictation is off, so microphone controls stay hidden."
       : "No provider voice is chosen, so Read aloud uses this computer's voices.";
   }
-  // Read aloud falls back to the system's voices when the provider cannot speak;
-  // dictation has nothing to fall back to.
+  // A saved provider voice that cannot play is kept distinct from no
+  // selection: Octant never silently switches voices or billing.
   return dictation
     ? `Dictation is unavailable: ${resolution.reason}`
-    : `Read aloud uses this computer's voices for now. ${resolution.reason}`;
+    : `Saved voice unavailable: ${resolution.reason} Paired read-aloud and file narration stay unavailable until you change it.`;
 }
 
 type SpeechEndpointFormProps = {
   readonly open: boolean;
   readonly onClose: () => void;
+  readonly observedStates?: ReadonlyArray<ProviderObservedState>;
+  readonly now?: number;
 } & (
   | {
       readonly direction: "transcription";
@@ -722,10 +767,6 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
   >(undefined);
   const fieldId = useId();
   const label = props.direction === "transcription" ? "Dictation" : "Voice";
-  const modelPresets =
-    props.direction === "transcription"
-      ? SPEECH_TRANSCRIPTION_MODEL_PRESETS
-      : SPEECH_SYNTHESIS_MODEL_PRESETS;
   const options = props.eligible.map((instance) => ({
     id: String(instance.id),
     label: instance.displayName,
@@ -747,6 +788,31 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           },
         ]
       : options;
+  const initialProviderId = currentInstanceId ?? selectOptions[0]?.id ?? "";
+  const [selectedProviderId, setSelectedProviderId] = useState(initialProviderId);
+  useEffect(() => {
+    if (props.open) setSelectedProviderId(initialProviderId);
+  }, [props.open, initialProviderId]);
+  const selectedInstance = props.instances.find(
+    (instance) => String(instance.id) === selectedProviderId,
+  );
+  const selectedIsOpenAi =
+    selectedInstance !== undefined && isOpenAiApiSpeechEndpoint(selectedInstance);
+  const modelPresets =
+    props.direction === "transcription"
+      ? SPEECH_TRANSCRIPTION_MODEL_PRESETS
+      : suggestedSynthesisModelsFor(selectedInstance, props.observedStates);
+  const now = props.now ?? Date.now();
+  const dialogDescription =
+    props.direction === "transcription"
+      ? `Suggested models: ${modelPresets.join(", ")}. You can also enter another supported model ID.`
+      : selectedIsOpenAi && modelPresets.length === 0
+        ? now >= OPENAI_TTS_RETIREMENT_AT_MS
+          ? `OpenAI retired its classic text-to-speech models on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another speech provider or use this computer's voices.`
+          : `OpenAI is retiring its classic text-to-speech models on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another speech provider or use this computer's voices.`
+        : modelPresets.length > 0
+          ? `Suggested models: ${modelPresets.join(", ")}. Choose a voice supported by your model.`
+          : "Enter a text-to-speech model ID and voice supported by your provider.";
   const canSave = props.eligible.length > 0;
   const close = () => {
     setProblem(undefined);
@@ -766,11 +832,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
 
   return (
     <SettingsFormDialog
-      description={`Suggested models: ${modelPresets.join(", ")}.${
-        props.direction === "synthesis"
-          ? " Choose a voice supported by your model."
-          : " You can also enter another supported model ID."
-      }`}
+      description={dialogDescription}
       onClose={close}
       onSubmit={(event) => {
         const data = new FormData(event.currentTarget);
@@ -785,9 +847,36 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           setProblem({ field: "model", text: "Enter a model ID." });
           return;
         }
-        if (props.direction === "synthesis" && voice.length === 0) {
-          setProblem({ field: "voice", text: "Enter a voice." });
-          return;
+        const submittedInstance = props.instances.find(
+          (instance) => String(instance.id) === providerInstanceId,
+        );
+        if (
+          submittedInstance !== undefined &&
+          submittedInstance.driverKind === "openai-compatible"
+        ) {
+          const authProblem = openAiSpeechAuthenticationProblem(submittedInstance);
+          if (authProblem !== undefined) {
+            setProblem({ field: "provider", text: authProblem });
+            return;
+          }
+        }
+        if (props.direction === "synthesis") {
+          if (
+            submittedInstance !== undefined &&
+            isOpenAiApiSpeechEndpoint(submittedInstance) &&
+            isRetiredOpenAiTtsModelId(modelId) &&
+            now >= OPENAI_TTS_RETIREMENT_AT_MS
+          ) {
+            setProblem({
+              field: "model",
+              text: `OpenAI retired ${modelId} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another speech provider or use this computer's voices.`,
+            });
+            return;
+          }
+          if (voice.length === 0) {
+            setProblem({ field: "voice", text: "Enter a voice." });
+            return;
+          }
         }
         setProblem(undefined);
         const ref = {
@@ -814,11 +903,15 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
             ? { "aria-describedby": `${fieldId}-provider-error` }
             : {})}
           className="settings-view__select window-no-drag"
-          defaultValue={currentInstanceId ?? selectOptions[0]?.id ?? ""}
+          defaultValue={initialProviderId}
           disabled={selectOptions.length === 0}
           id={`${fieldId}-provider`}
           name="providerInstanceId"
-          onValueChange={() => clear("provider")}
+          onValueChange={(value) => {
+            setSelectedProviderId(value);
+            clear("provider");
+            clear("model");
+          }}
           options={
             selectOptions.length === 0 ? [{ id: "", label: "No eligible provider" }] : selectOptions
           }
@@ -835,7 +928,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           id={`${fieldId}-model`}
           name="modelId"
           onChange={() => clear("model")}
-          placeholder={modelPresets[0]}
+          placeholder={modelPresets[0] ?? "Model ID"}
           spellCheck={false}
         />
         {fieldError("model")}

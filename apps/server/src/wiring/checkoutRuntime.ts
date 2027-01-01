@@ -5629,6 +5629,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           await projectPullRequestService.boardSnapshot(windowId),
         );
       },
+      listOpenFollowUps: () =>
+        codeFollowUpService.listOpen((thread) =>
+          codeProjectAccess.hasActiveCheckoutProject(thread.projectId),
+        ),
       readFollowUp: (_windowId, threadId) => codeFollowUpService.read(threadId),
       executeFollowUp: (_windowId, command) => codeFollowUpService.execute(command),
       readPlanner: (windowId, projectId) => codePlannerService.readView(windowId, projectId),

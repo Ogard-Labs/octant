@@ -302,7 +302,9 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
         onClose={props.onClose}
         onOpenAdded={props.onOpenAdded}
         {...(props.voice === undefined ? {} : { voice: props.voice })}
-        voiceModels={voiceModelsOf(added.observed?.models, presetVoiceHintFor(added.instance))}
+        voiceModels={voiceModelsOf(added.observed?.models, presetVoiceHintFor(added.instance), {
+          instance: added.instance,
+        })}
       />
     );
   }

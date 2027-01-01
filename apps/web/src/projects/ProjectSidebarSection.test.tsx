@@ -7175,3 +7175,203 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
     ).toBeVisible();
   });
 });
+
+describe("activity row memoization", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  const makeStableProps = () => ({
+    archivedProjects: [] as ReadonlyArray<ProjectSummary>,
+    availabilityByProject: new Map(),
+    onArchive: vi.fn(),
+    onMove: vi.fn(),
+    onProjectOpen: vi.fn(),
+    onReorder: vi.fn(),
+    onRestore: vi.fn(),
+    onSelectThread: vi.fn(),
+    projects: [memoryProjectA] as ReadonlyArray<ProjectSummary>,
+  });
+
+  it("updates a memoized activity row when only its fork parent is renamed", async () => {
+    const user = userEvent.setup();
+    const stable = makeStableProps();
+    const threadActions = { byMode: { chat: {}, work: {}, code: { onCompleteThread: vi.fn() } } };
+    const threads = (parentTitle: string): ReadonlyArray<ThreadNavigationItem> => [
+      {
+        mode: "code",
+        projectId: String(memoryProjectA.id),
+        threadId: "parent-thread",
+        title: parentTitle,
+        updatedAt: "2026-08-14T11:00:00.000Z",
+      },
+      {
+        mode: "code",
+        projectId: String(memoryProjectA.id),
+        threadId: "child-thread",
+        title: "Follow-up branch",
+        lineageParentThreadId: "parent-thread",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+
+    const view = render(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={threadActions}
+        threads={threads("Original parent")}
+      />,
+    );
+
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={threadActions}
+        threads={threads("Renamed parent")}
+      />,
+    );
+
+    await user.hover(screen.getByRole("button", { name: /Follow-up branch/ }));
+    const details = await findThreadDetails();
+    expect(details).toHaveTextContent("Forked from Renamed parent");
+  });
+
+  it("updates a memoized activity row when only its action callback changes", async () => {
+    const user = userEvent.setup();
+    const stable = makeStableProps();
+    const firstComplete = vi.fn();
+    const secondComplete = vi.fn();
+    const threads: ReadonlyArray<ThreadNavigationItem> = [
+      {
+        mode: "code",
+        projectId: String(memoryProjectA.id),
+        threadId: "child-thread",
+        title: "Follow-up branch",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+
+    const view = render(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={{
+          byMode: { chat: {}, work: {}, code: { onCompleteThread: firstComplete } },
+        }}
+        threads={threads}
+      />,
+    );
+
+    const childRow = screen
+      .getByRole("button", { name: /Follow-up branch/ })
+      .closest(".activity-nav__row");
+    expect(childRow).not.toBeNull();
+    await user.click(
+      within(childRow as HTMLElement).getByRole("button", { name: "Settle thread" }),
+    );
+    expect(firstComplete).toHaveBeenCalledWith("child-thread");
+
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        threadActions={{
+          byMode: { chat: {}, work: {}, code: { onCompleteThread: secondComplete } },
+        }}
+        threads={threads}
+      />,
+    );
+
+    const updatedChildRow = screen
+      .getByRole("button", { name: /Follow-up branch/ })
+      .closest(".activity-nav__row");
+    expect(updatedChildRow).not.toBeNull();
+    await user.click(
+      within(updatedChildRow as HTMLElement).getByRole("button", { name: "Settle thread" }),
+    );
+    expect(secondComplete).toHaveBeenCalledWith("child-thread");
+    expect(firstComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates a memoized activity row when a stable canTurnIntoProject predicate flips", async () => {
+    const user = userEvent.setup();
+    const stable = makeStableProps();
+    const scratchProject = {
+      ...memoryProjectA,
+      id: "33333333-3333-4333-8333-333333333344" as ProjectId,
+      name: "Quick scratch folder",
+      type: "work",
+      origin: "scratch",
+    } as ProjectSummary;
+    let promotable = false;
+    const onTurnIntoProject = vi.fn();
+    const canTurnIntoProject = vi.fn(
+      (_threadId: string, projectId: string | undefined) =>
+        promotable && projectId === String(scratchProject.id),
+    );
+    const threadActions = {
+      byMode: {
+        chat: {},
+        work: {},
+        code: {
+          onCompleteThread: vi.fn(),
+          onTurnIntoProject,
+          canTurnIntoProject,
+        },
+      },
+    };
+    const threads: ReadonlyArray<ThreadNavigationItem> = [
+      {
+        mode: "code",
+        projectId: String(scratchProject.id),
+        threadId: "scratch-thread",
+        title: "Quick scratch note",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+    ];
+
+    const view = render(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        projects={[scratchProject]}
+        threadActions={threadActions}
+        threads={threads}
+      />,
+    );
+
+    const rowBefore = screen
+      .getByRole("button", { name: /Quick scratch note/ })
+      .closest(".activity-nav__row");
+    expect(rowBefore).not.toBeNull();
+    await user.click(
+      within(rowBefore as HTMLElement).getByRole("button", { name: "Thread actions" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Settle thread" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Turn into Project…" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    promotable = true;
+    view.rerender(
+      <ProjectSidebarSection
+        activityMode="all"
+        {...stable}
+        projects={[scratchProject]}
+        threadActions={threadActions}
+        threads={threads}
+      />,
+    );
+
+    const rowAfter = screen
+      .getByRole("button", { name: /Quick scratch note/ })
+      .closest(".activity-nav__row");
+    expect(rowAfter).not.toBeNull();
+    await user.click(
+      within(rowAfter as HTMLElement).getByRole("button", { name: "Thread actions" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Turn into Project…" })).toBeVisible();
+  });
+});

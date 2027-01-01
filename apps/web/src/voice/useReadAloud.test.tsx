@@ -110,4 +110,39 @@ describe("reading a reply aloud on the computer", () => {
     expect(FakeAudio.instances).toHaveLength(1);
     expect(screen.getByText("quiet")).toBeTruthy();
   });
+
+  it("never silently switches to system voices when a saved provider voice is retired or unavailable", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-06T00:00:00.000Z"));
+    try {
+      const systemSpeak = vi.fn();
+      vi.stubGlobal("speechSynthesis", { speak: systemSpeak, cancel: vi.fn() });
+      const fake = fakeSpeechClient();
+      const openAiInstance = {
+        ...speechTestInstances()[0]!,
+        displayName: "OpenAI",
+        configuration: {
+          ...speechTestInstances()[0]!.configuration,
+          baseUrl: "https://api.openai.com/v1",
+        },
+      };
+      render(
+        <SpeechCapabilityProvider
+          client={{ ...fake.client, status: async () => ({}) as never }}
+          instances={[openAiInstance as never]}
+          settings={speechTestSettings({ synthesis: true })}
+        >
+          <Reader text="Should not speak with a retired route." />
+        </SpeechCapabilityProvider>,
+      );
+
+      const user = userEvent.setup();
+      await user.click(screen.getByText("read"));
+      expect(fake.synthesize).not.toHaveBeenCalled();
+      expect(systemSpeak).not.toHaveBeenCalled();
+      expect(screen.getByTestId("error").textContent).toMatch(/January 6, 2027/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,23 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { createServer } from "node:http";
-import { arch, cpus, hostname, release, tmpdir, totalmem } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { arch, cpus, platform, release, totalmem } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  documentIsVisible,
-  scheduleVisibleInterval,
-} from "../apps/web/src/polling/documentVisibility";
+  capturePairedClientTraffic,
+  PAIRED_TRAFFIC_PHASES,
+  type PairedTrafficPhase,
+} from "./paired-refresh-evidence";
+export { capturePairedClientTraffic };
 
 export interface DurationSummary {
   readonly status: "measured";
@@ -86,6 +78,8 @@ export interface CaptureProvenance {
 }
 
 export interface VisibleThreadSwitchAttempt {
+  readonly phase?: "idle" | "streaming";
+  readonly burstStartedAtMs?: number;
   readonly requestedThreadId: string;
   readonly requestedAtMs: number;
   readonly selectedAtMs?: number;
@@ -150,6 +144,12 @@ export interface HostRouteSwitchSummary {
   readonly meanBytes?: number;
 }
 
+export interface RenderedChangeStreamSummary {
+  readonly opened: boolean;
+  readonly streamingNotices: number;
+  readonly streamingNavigationRefreshes: number;
+}
+
 export interface ScaleBenchmarkData {
   readonly captureArtifact?: CaptureArtifactStamp;
   readonly warmupRuns?: number;
@@ -164,12 +164,18 @@ export interface ScaleBenchmarkData {
   readonly localCodeSwitch: HostRouteSwitchSummary;
   readonly pairedCodeSwitchDuringStreaming?: HostRouteSwitchSummary;
   readonly localCodeSwitchDuringStreaming?: HostRouteSwitchSummary;
+  readonly renderedSwitches?: ReadonlyArray<
+    VisibleThreadSwitchAttempt & { readonly phase: "idle" | "streaming" }
+  >;
+  readonly renderedChangeStream?: RenderedChangeStreamSummary;
   readonly streamingTurns?: { readonly code: number; readonly work: number };
   readonly longestEventLoopStallMs: number;
 }
 
 export interface PairedClientTrafficSummary {
+  readonly phases?: readonly PairedTrafficPhase[];
   readonly transport:
+    | "loopback-shared-paired-refresh"
     | "loopback-paired-visibility-harness"
     | "simulated-paired-transport"
     | "local-loopback-paired-simulation";
@@ -231,7 +237,15 @@ export interface WorkspaceEvidenceInput {
   readonly limitations?: ReadonlyArray<string>;
 }
 
+interface RenderedWorkload {
+  readonly threads: number;
+  readonly phase: "idle" | "streaming";
+  readonly latency: SampleMetric;
+  readonly changeStream?: RenderedChangeStreamSummary;
+}
+
 export interface RenderedSwitchAggregation {
+  readonly byWorkload?: ReadonlyArray<RenderedWorkload>;
   readonly status: "measured" | "missing";
   readonly transport?: string;
   readonly completedCount: number;
@@ -391,6 +405,19 @@ export function evaluateVisibleThreadSwitch(
       status: "incomplete",
       threadId: attempt.requestedThreadId,
       reason: "Invalid or non-monotonic switch timestamps.",
+    };
+  }
+  if (
+    attempt.phase === "streaming" &&
+    (attempt.burstStartedAtMs === undefined ||
+      !Number.isFinite(attempt.burstStartedAtMs) ||
+      attempt.burstStartedAtMs < attempt.requestedAtMs ||
+      attempt.burstStartedAtMs >= Math.max(attempt.transcriptReadyAtMs, attempt.composerUsableAtMs))
+  ) {
+    return {
+      status: "incomplete",
+      threadId: attempt.requestedThreadId,
+      reason: "No scripted burst started between the request and the usable pane.",
     };
   }
   const selectionMs =
@@ -566,8 +593,55 @@ export function buildWorkspaceEvidenceReport(
     ),
   };
 
+  // Each scale artifact carries its own renderer samples. Older captures
+  // declared a standalone pane harness and cannot establish a store size.
+  const byWorkload: RenderedWorkload[] = [];
+  const seededAttempts: VisibleThreadSwitchAttempt[] = [];
+  for (const size of ["small", "large"] as const) {
+    const store = hostThreadSwitches[size];
+    if (store.status !== "measured" || input.renderedSwitches !== undefined) continue;
+    const attempts = input.hostSwitches?.[size]?.renderedSwitches ?? [];
+    seededAttempts.push(...attempts);
+    for (const phase of ["idle", "streaming"] as const) {
+      const completed = attempts
+        .filter((attempt) => attempt.phase === phase)
+        .map(evaluateVisibleThreadSwitch)
+        .filter((item) => item.status === "completed");
+      const latency = summarizeDurations(
+        completed.map((item) => item.totalRenderedMs),
+        "No completed rendered thread switches.",
+      );
+      const changeStream =
+        phase === "streaming" ? input.hostSwitches?.[size]?.renderedChangeStream : undefined;
+      // A partial phase can still describe its valid samples, but the report
+      // must flag any missing or rejected opens in the alternating pairs, and
+      // any streaming capture that did not verify live change-feed delivery.
+      if (latency.status === "missing" || completed.length !== store.local.runs)
+        missingEvidence.push(`renderedThreadSwitches.${size}.${phase}`);
+      if (
+        phase === "streaming" &&
+        completed.length > 0 &&
+        (!changeStream?.opened ||
+          changeStream.streamingNotices <= 0 ||
+          changeStream.streamingNavigationRefreshes <= 0)
+      ) {
+        missingEvidence.push(`renderedThreadSwitches.${size}.changeStream`);
+      }
+      byWorkload.push({
+        threads: store.totalThreads,
+        phase,
+        latency,
+        ...(changeStream === undefined ? {} : { changeStream }),
+      });
+    }
+  }
+  if (input.renderedSwitches !== undefined) missingEvidence.push("renderedThreadSwitches.seeded");
+  const capture = input.renderedSwitches ?? {
+    transport: "chromium-built-app-in-process-host",
+    attempts: seededAttempts,
+  };
   let renderedThreadSwitches: RenderedSwitchAggregation;
-  if (input.renderedSwitches === undefined || input.renderedSwitches.attempts.length === 0) {
+  if (capture.attempts.length === 0) {
     missingEvidence.push("renderedThreadSwitches");
     renderedThreadSwitches = {
       status: "missing",
@@ -585,7 +659,7 @@ export function buildWorkspaceEvidenceReport(
       reason: "Missing rendered thread switch capture.",
     };
   } else {
-    const outcomes = input.renderedSwitches.attempts.map(evaluateVisibleThreadSwitch);
+    const outcomes = capture.attempts.map(evaluateVisibleThreadSwitch);
     const completed = outcomes.filter((item) => item.status === "completed");
     const rejected = outcomes.filter((item) => item.status !== "completed");
     const renderedLatency = summarizeDurations(
@@ -603,7 +677,8 @@ export function buildWorkspaceEvidenceReport(
     }
     renderedThreadSwitches = {
       status: completed.length > 0 ? "measured" : "missing",
-      transport: input.renderedSwitches.transport,
+      transport: capture.transport,
+      ...(byWorkload.length === 0 ? {} : { byWorkload }),
       completedCount: completed.length,
       rejectedCount: rejected.length,
       rejectedReasons: rejected.map((item) => ({ status: item.status, reason: item.reason })),
@@ -650,6 +725,22 @@ export function buildWorkspaceEvidenceReport(
           reason: "Missing paired client traffic comparison.",
         });
 
+  if (pairedClientTraffic.status === "measured") {
+    for (const count of [1, 3]) {
+      const sample = pairedClientTraffic.profiles.find(
+        (profile) => profile.computerCount === count,
+      );
+      const phases = sample?.phases ?? [];
+      if (
+        !PAIRED_TRAFFIC_PHASES.every((phase) =>
+          phases.some((entry) => entry.phase === phase && entry.clients.length === count),
+        )
+      ) {
+        missingEvidence.push(`idleAndBackground.pairedClientTraffic.${count}.phases`);
+      }
+    }
+  }
+
   return {
     metadata: {
       revision: input.revision,
@@ -661,7 +752,7 @@ export function buildWorkspaceEvidenceReport(
       ...(input.requestedSize === undefined ? {} : { requestedSize: input.requestedSize }),
       limitations: input.limitations ?? [
         "Real host measurements (server startup, host idle CPU/RSS, and in-process scale route benchmarks) use disposable local SQLite stores without live provider turns or real network RTT.",
-        "Rendered thread switches and paired traffic are harness probes (a Chromium pane harness running production interactionTrace readiness logic, and a loopback HTTP paired-traffic harness running production documentVisibility scheduling); packaged desktop shell startup, full rendered desktop app switches, and connected-desktop live smokes remain separate.",
+        "Chromium and simulated paired reads exclude packaged desktop startup and live network conditions. Legacy pane captures have no seeded workload breakdown.",
       ],
     },
     complete: missingEvidence.length === 0,
@@ -890,17 +981,35 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
   lines.push(
     "",
     "## Rendered Thread Switches (Chromium Harness With Production Readiness Trace)",
-    "- Scope: Chromium harness page running production `traceThreadSwitchReady` (`apps/web/src/polling/interactionTrace.ts`) over a synthetic pane DOM; distinct from a full desktop app switch measurement.",
+    "- Chromium uses the renderer readiness trace. This measurement is distinct from a full desktop app switch measurement.",
   );
   const rendered = report.renderedThreadSwitches;
   if (rendered.status === "missing") {
     lines.push(`- Status: missing (${rendered.reason ?? "No rendered thread switches captured."})`);
+    if (rendered.rejectedCount > 0) {
+      lines.push(
+        `- Switches: ${rendered.completedCount} completed, ${rendered.rejectedCount} rejected`,
+        ...rendered.rejectedReasons.map(
+          (rejected) => `  - Rejected (${rejected.status}): ${rejected.reason}`,
+        ),
+      );
+    }
   } else {
     lines.push(
       `- Transport: \`${rendered.transport ?? "unknown"}\``,
       `- Switches: ${rendered.completedCount} completed, ${rendered.rejectedCount} rejected`,
-      `- Rendered usable latency: ${formatDurationSummary(rendered.renderedLatency)}`,
-      `- Separate host read latency: ${formatDurationSummary(rendered.hostReadLatency)}`,
+      ...(rendered.byWorkload === undefined
+        ? [
+            `- Rendered usable latency: ${formatDurationSummary(rendered.renderedLatency)}`,
+            `- Separate host read latency: ${formatDurationSummary(rendered.hostReadLatency)}`,
+          ]
+        : rendered.byWorkload.map(({ threads, phase, latency, changeStream }) => {
+            const streamSuffix =
+              changeStream === undefined
+                ? ""
+                : ` (live feed: ${changeStream.streamingNotices} notices, ${changeStream.streamingNavigationRefreshes} navigation refreshes)`;
+            return `- ${threads} threads, ${phase}: ${formatDurationSummary(latency)}${streamSuffix}`;
+          })),
       ...rendered.rejectedReasons.map(
         (rejected) => `  - Rejected (${rejected.status}): ${rejected.reason}`,
       ),
@@ -914,7 +1023,13 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
     if ("status" in sample) {
       return `- ${label}: ${sample.status} (${sample.reason})`;
     }
-    return `- ${label} (${sample.processRole}): ${sample.percentOfCore.toFixed(2)}% of 1 core over ${(sample.elapsedMs / 1000).toFixed(1)} s, RSS start ${sample.startMiB.toFixed(1)} MiB / peak ${sample.peakMiB.toFixed(1)} MiB / end ${sample.endMiB.toFixed(1)} MiB`;
+    // Restoring or reconnecting can take only a few milliseconds. Show the
+    // actual work for a burst instead of a core percentage over "0.0 s".
+    const cpu =
+      sample.elapsedMs < 1000
+        ? `${sample.cpuMs.toFixed(2)} ms CPU over ${sample.elapsedMs.toFixed(2)} ms`
+        : `${sample.percentOfCore.toFixed(2)}% of 1 core over ${(sample.elapsedMs / 1000).toFixed(1)} s`;
+    return `- ${label} (${sample.processRole}): ${cpu}, RSS start ${sample.startMiB.toFixed(1)} MiB / peak ${sample.peakMiB.toFixed(1)} MiB / end ${sample.endMiB.toFixed(1)} MiB`;
   };
   lines.push(
     formatIdle("Empty early", report.idleAndBackground.noClientHostIdle.emptyEarly),
@@ -924,26 +1039,51 @@ export function renderWorkspaceEvidenceMarkdown(report: WorkspaceEvidenceReport)
     formatIdle("6,000-thread sustained", report.idleAndBackground.noClientHostIdle.largeSustained),
     "",
     "## Loopback Paired-Traffic Harness (Visible, Covered, Hidden, Restored)",
-    "- Scope: Loopback HTTP harness running production `scheduleVisibleInterval` visibility gating (`apps/web/src/polling/documentVisibility.ts`); distinct from a full connected-desktop live smoke.",
+    "- The loopback simulation is distinct from a full connected-desktop live smoke. Bytes count response bodies. The simulation process includes the clients and the fixture server.",
   );
   const paired = report.idleAndBackground.pairedClientTraffic;
   if (paired.status === "missing") {
     lines.push(`- Status: missing (${paired.reason})`);
   } else {
     for (const profile of paired.profiles) {
-      const coveredOptionalSuffix =
-        profile.coveredOptionalReadsDuringIdle === undefined
-          ? ""
-          : ` (${profile.coveredOptionalReadsDuringIdle} optional reads)`;
+      const formatOptionalSuffix = (
+        phaseName: "visible" | "covered",
+        count: number | undefined,
+      ) => {
+        if (count === undefined) return "";
+        const phase = profile.phases?.find((entry) => entry.phase === phaseName);
+        if (phase === undefined) return ` (${count} optional reads)`;
+        const projects = phase.clients.reduce((sum, client) => sum + (client.projects ?? 0), 0);
+        const other = phase.clients.reduce((sum, client) => sum + client.optional, 0);
+        return ` (${count} optional reads: ${projects} Projects, ${other} other)`;
+      };
+      const coveredOptionalSuffix = formatOptionalSuffix(
+        "covered",
+        profile.coveredOptionalReadsDuringIdle,
+      );
+      const visibleOptionalSuffix = formatOptionalSuffix(
+        "visible",
+        profile.optionalReadsDuringIdle,
+      );
       const coveredStateLabel =
         profile.coveredFocusState === "unfocused-visible" ? " [unfocused-visible]" : "";
       lines.push(
         `- ${profile.computerCount} computer${profile.computerCount === 1 ? "" : "s"} (${profile.transport}, ${(profile.windowDurationMs / 1000).toFixed(1)} s windows):`,
-        `  - Visible idle: ${profile.visibleIdleRequests} requests, ${profile.visibleIdleBytes} bytes (${profile.optionalReadsDuringIdle} optional reads)`,
+        `  - Visible idle: ${profile.visibleIdleRequests} requests, ${profile.visibleIdleBytes} bytes${visibleOptionalSuffix}`,
         `  - Covered idle${coveredStateLabel}: ${profile.coveredIdleRequests} requests, ${profile.coveredIdleBytes} bytes${coveredOptionalSuffix}`,
         `  - Hidden idle: ${profile.hiddenIdleRequests} requests, ${profile.hiddenIdleBytes} bytes`,
         `  - Restored & reconnect: ${profile.restoredAndReconnectRequests} requests, ${profile.restoredAndReconnectBytes} bytes`,
       );
+      for (const sample of profile.phases ?? []) {
+        lines.push(
+          "  " + formatIdle(sample.phase, sample.process),
+          `    - Sidebar refreshes: ${sample.sidebarRefreshes}, To-dos refreshes: ${sample.todoRefreshes}`,
+          ...sample.clients.map(
+            (client) =>
+              `    - Client ${client.client}: ${client.requests} requests, ${client.bytes} bytes (navigation ${client.navigation}, Inbox ${client.pending}, Projects ${client.projects ?? 0}, threads ${client.thread}, operation frames ${client.live}, other optional ${client.optional})`,
+          ),
+        );
+      }
     }
   }
   lines.push("", "## Limitations", ...report.metadata.limitations.map((item) => `- ${item}`));
@@ -1205,464 +1345,16 @@ export function prepareCaptureOutputDirectory(options: {
   return { captureDir, isolatedRunSubdir: true };
 }
 
-function bundleProductionInteractionTrace(repoRoot: string): string {
-  const sourcePath = join(repoRoot, "apps/web/src/polling/interactionTrace.ts");
-  return execFileSync("bun", ["build", "--target=browser", "--format=esm", sourcePath], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-  });
-}
-
-export async function captureRenderedSwitchesWithChromium(options?: {
-  readonly rounds?: number;
-}): Promise<RenderedSwitchCapture> {
-  const rounds = options?.rounds ?? 4;
-  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const interactionTraceBundle = bundleProductionInteractionTrace(repoRoot);
-  const { chromium } = await import("playwright-core");
-  const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
-  const scratch = mkdtempSync(join(tmpdir(), "octant-rendered-switch-bench-"));
-  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
-  try {
-    browser = await chromium.launch({
-      headless: true,
-      ...(executablePath === undefined ? {} : { executablePath }),
-    });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const page = await context.newPage();
-    const origin = "https://workspace-bench.example.test";
-    await page.route("**/*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin === origin && url.pathname === "/interactionTrace.js") {
-        return route.fulfill({
-          contentType: "application/javascript; charset=utf-8",
-          body: interactionTraceBundle,
-        });
-      }
-      if (url.origin === origin && url.pathname === "/") {
-        return route.fulfill({
-          contentType: "text/html; charset=utf-8",
-          body: `<!doctype html>
-<html>
-<head>
-<style>
-  body { margin: 0; font-family: sans-serif; }
-  .workspace-pane { position: relative; width: 900px; height: 600px; padding: 16px; }
-  .composer-input { width: 600px; height: 48px; display: block; }
-  .cover-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; }
-  .cover-overlay[data-open="true"] { display: block; }
-</style>
-</head>
-<body>
-  <section class="workspace-pane" data-active="true" data-pane-thread-id="thread-a">
-    <div data-transcript-window=""><div data-transcript-row="">Initial A</div></div>
-    <textarea class="composer-input" aria-label="Message"></textarea>
-  </section>
-  <div class="cover-overlay" id="cover" data-open="false"></div>
-  <script type="module">
-    import {
-      clearInteractionMarks,
-      markInteraction,
-      readInteractionMarks,
-      traceThreadSwitchReady,
-    } from "/interactionTrace.js";
-
-    window.__OCTANT_PERF_TRACE = true;
-
-    window.__switchTo = async function(threadId, delayMs, coverDuringRender) {
-      clearInteractionMarks();
-      const requestedAtMs = performance.now();
-      markInteraction("renderer", "thread-switch-requested", threadId);
-      const stopTrace = traceThreadSwitchReady(threadId, { timeoutMs: 10_000 });
-
-      const pane = document.querySelector(".workspace-pane");
-      const win = pane.querySelector("[data-transcript-window]");
-      const composer = pane.querySelector(".composer-input");
-      const cover = document.getElementById("cover");
-      pane.setAttribute("data-pane-thread-id", threadId);
-      const selectedAtMs = performance.now();
-      win.setAttribute("aria-busy", "true");
-      win.innerHTML = "";
-      composer.disabled = true;
-      if (coverDuringRender) cover.setAttribute("data-open", "true");
-
-      const hostReadStart = performance.now();
-      const res = await fetch("/api/threads/" + threadId + "?delay=" + delayMs);
-      const payload = await res.json();
-      const hostReadMs = performance.now() - hostReadStart;
-
-      win.removeAttribute("aria-busy");
-      const row = document.createElement("div");
-      row.setAttribute("data-transcript-row", "");
-      row.textContent = payload.body;
-      win.appendChild(row);
-      const transcriptReadyAtMs = performance.now();
-      composer.disabled = false;
-      if (coverDuringRender) {
-        await new Promise((r) => requestAnimationFrame(() => r()));
-        cover.setAttribute("data-open", "false");
-      }
-
-      const readyMark = await new Promise((resolveReady, rejectReady) => {
-        const deadline = performance.now() + 10_000;
-        function waitForMark() {
-          const mark = readInteractionMarks().find(
-            (entry) =>
-              entry.layer === "renderer" &&
-              entry.name === "thread-switch-ready" &&
-              entry.threadId === threadId,
-          );
-          if (mark !== undefined) {
-            resolveReady(mark);
-            return;
-          }
-          if (performance.now() >= deadline) {
-            rejectReady(new Error("Timed out waiting for production thread-switch-ready mark."));
-            return;
-          }
-          requestAnimationFrame(waitForMark);
-        }
-        requestAnimationFrame(waitForMark);
-      });
-      stopTrace();
-
-      return {
-        requestedThreadId: threadId,
-        requestedAtMs,
-        selectedAtMs,
-        responseThreadId: payload.threadId,
-        renderedThreadId: pane.getAttribute("data-pane-thread-id"),
-        transcriptReadyAtMs,
-        composerUsableAtMs: readyMark.at,
-        hostReadMs,
-      };
-    };
-  </script>
-</body>
-</html>`,
-        });
-      }
-      if (url.origin === origin && url.pathname.startsWith("/api/threads/")) {
-        const threadId = url.pathname.split("/").at(-1) ?? "thread-a";
-        const delayMs = Number(url.searchParams.get("delay") ?? "4");
-        if (delayMs > 0) {
-          await new Promise((resolveDelay) => setTimeout(resolveDelay, delayMs));
-        }
-        return route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify({
-            threadId,
-            body: `Rendered transcript reply for ${threadId}`,
-          }),
-        });
-      }
-      return route.abort();
-    });
-
-    await page.goto(`${origin}/`);
-    await page.waitForFunction(
-      () => typeof (window as unknown as { __switchTo?: unknown }).__switchTo === "function",
-    );
-    const attempts: VisibleThreadSwitchAttempt[] = [];
-    const targets = ["thread-b", "thread-a"] as const;
-    for (let round = 0; round < rounds; round += 1) {
-      for (const target of targets) {
-        const attempt = (await page.evaluate(
-          ({ id, cover }) =>
-            (
-              window as unknown as {
-                __switchTo: (
-                  threadId: string,
-                  delayMs: number,
-                  coverDuringRender: boolean,
-                ) => Promise<VisibleThreadSwitchAttempt>;
-              }
-            ).__switchTo(id, 4, cover),
-          { id: target, cover: round === 0 && target === "thread-b" },
-        )) as VisibleThreadSwitchAttempt;
-        attempts.push(attempt);
-      }
-    }
-    return {
-      transport: "chromium-harness-with-production-interaction-trace",
-      attempts,
-    };
-  } finally {
-    try {
-      if (browser !== undefined) await browser.close();
-    } catch {
-      // Preserve cleanup of scratch directory even if browser close fails.
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  }
-}
-
-class HarnessVisibilityDocument {
-  #visibilityState: "visible" | "hidden" = "visible";
-  #focused = true;
-  readonly #listeners = new Map<string, Set<() => void>>();
-
-  get visibilityState(): "visible" | "hidden" {
-    return this.#visibilityState;
-  }
-
-  hasFocus(): boolean {
-    return this.#visibilityState === "visible" && this.#focused;
-  }
-
-  addEventListener(type: string, listener: () => void): void {
-    const bucket = this.#listeners.get(type) ?? new Set<() => void>();
-    bucket.add(listener);
-    this.#listeners.set(type, bucket);
-  }
-
-  removeEventListener(type: string, listener: () => void): void {
-    this.#listeners.get(type)?.delete(listener);
-  }
-
-  setState(state: "visible" | "hidden", focused: boolean): void {
-    const visibilityChanged = this.#visibilityState !== state;
-    const focusChanged = this.#focused !== focused;
-    this.#visibilityState = state;
-    this.#focused = focused;
-    if (visibilityChanged) {
-      const listeners = this.#listeners.get("visibilitychange");
-      if (listeners !== undefined) {
-        for (const listener of Array.from(listeners)) {
-          listener();
-        }
-      }
-    }
-    if (focusChanged) {
-      const eventType = focused ? "focus" : "blur";
-      const listeners = this.#listeners.get(eventType);
-      if (listeners !== undefined) {
-        for (const listener of Array.from(listeners)) {
-          listener();
-        }
-      }
-    }
-  }
-}
-
-function waitMs(durationMs: number): Promise<void> {
-  return new Promise((resolveWait) => setTimeout(resolveWait, durationMs));
-}
-
-export async function capturePairedClientTraffic(options?: {
-  readonly windowDurationMs?: number;
-  readonly pollIntervalMs?: number;
-}): Promise<ReadonlyArray<PairedClientTrafficSummary>> {
-  const windowDurationMs = options?.windowDurationMs ?? 400;
-  const pollIntervalMs = options?.pollIntervalMs ?? 100;
-
-  async function measureFleet(computerCount: 1 | 3): Promise<PairedClientTrafficSummary> {
-    interface TrafficWindowCounter {
-      requests: number;
-      bytes: number;
-      optionalReads: number;
-    }
-    let activeCounter: TrafficWindowCounter = { requests: 0, bytes: 0, optionalReads: 0 };
-    const snapCounter = (): TrafficWindowCounter => {
-      const snapshot = { ...activeCounter };
-      activeCounter = { requests: 0, bytes: 0, optionalReads: 0 };
-      return snapshot;
-    };
-
-    const server = createServer((req, res) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (url.pathname === "/api/code/navigation") {
-        const isDelta = url.searchParams.has("changes");
-        const body = isDelta
-          ? JSON.stringify({
-              kind: "delta",
-              base: "cursor-1",
-              cursor: "cursor-1",
-              value: { threads: [], runtime: [] },
-              order: {},
-              removed: {},
-            })
-          : JSON.stringify({
-              threads: Array.from({ length: 4 }, (_, index) => ({
-                id: `thread-${index + 1}`,
-                title: `Paired thread ${index + 1}`,
-              })),
-              runtime: [],
-            });
-        activeCounter.requests += 1;
-        activeCounter.bytes += Buffer.byteLength(body, "utf8");
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(body);
-        return;
-      }
-      if (url.pathname === "/api/pending-requests") {
-        const body = JSON.stringify({ requests: [], truncated: false });
-        activeCounter.requests += 1;
-        activeCounter.bytes += Buffer.byteLength(body, "utf8");
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(body);
-        return;
-      }
-      const body = JSON.stringify({});
-      activeCounter.requests += 1;
-      activeCounter.bytes += Buffer.byteLength(body, "utf8");
-      activeCounter.optionalReads += 1;
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(body);
-    });
-
-    await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
-
-    const globalScope = globalThis as Record<string, unknown>;
-    const hadDocument = Object.prototype.hasOwnProperty.call(globalScope, "document");
-    const previousDocument = globalScope.document;
-    const visibilityDoc = new HarnessVisibilityDocument();
-    globalScope.document = visibilityDoc;
-
-    let stopScheduler: (() => void) | undefined;
-    try {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        throw new Error("Paired visibility harness server did not bind a loopback port.");
-      }
-      const baseUrl = `http://127.0.0.1:${String(address.port)}`;
-
-      const cursors: Array<string | undefined> = Array.from(
-        { length: computerCount },
-        () => undefined,
-      );
-      const inFlight = new Set<Promise<void>>();
-      let polling = false;
-
-      const drainInFlight = async (): Promise<void> => {
-        while (inFlight.size > 0) {
-          await Promise.all(inFlight);
-        }
-      };
-
-      const pollFleet = async (): Promise<void> => {
-        if (!documentIsVisible() || polling) return;
-        polling = true;
-        const job = (async () => {
-          try {
-            await Promise.all(
-              cursors.map(async (cursor, index) => {
-                const navPath =
-                  cursor === undefined
-                    ? "/api/code/navigation"
-                    : `/api/code/navigation?changes=${encodeURIComponent(cursor)}`;
-                const [navRes, pendingRes] = await Promise.all([
-                  fetch(`${baseUrl}${navPath}`),
-                  fetch(`${baseUrl}/api/pending-requests`),
-                ]);
-                await navRes.arrayBuffer();
-                await pendingRes.arrayBuffer();
-                cursors[index] = "cursor-1";
-              }),
-            );
-          } finally {
-            polling = false;
-          }
-        })();
-        inFlight.add(job);
-        try {
-          await job;
-        } finally {
-          inFlight.delete(job);
-        }
-      };
-
-      // Drive the production visibility-aware interval scheduler directly.
-      stopScheduler = scheduleVisibleInterval(
-        () => {
-          void pollFleet();
-        },
-        pollIntervalMs,
-        { runImmediately: true },
-      );
-
-      // Wait for the immediate initial mount sync, then clear mount counters.
-      await drainInFlight();
-      snapCounter();
-
-      // 1. Visible & focused idle window: production scheduleVisibleInterval ticks normally.
-      await waitMs(windowDurationMs);
-      visibilityDoc.setState("visible", false);
-      await drainInFlight();
-      const visible = snapCounter();
-
-      // 2. Covered (unfocused-visible) idle window: document remains visible while unfocused.
-      if (visibilityDoc.hasFocus()) {
-        throw new Error("Covered window must be unfocused while remaining visible.");
-      }
-      await waitMs(windowDurationMs);
-      // Transition to hidden first so production scheduleVisibleInterval synchronously cancels
-      // its interval before draining any in-flight covered request.
-      visibilityDoc.setState("hidden", false);
-      await drainInFlight();
-      const covered = snapCounter();
-
-      // 3. Hidden idle window: production scheduleVisibleInterval cleared the interval on
-      // visibilitychange; server counter verifies zero requests without hardcoding.
-      await waitMs(windowDurationMs);
-      await drainInFlight();
-      const hidden = snapCounter();
-
-      // 4. Restored & reconnect: restoring visibility triggers scheduleVisibleInterval's
-      // immediate catch-up tick, followed by cursor invalidation + full reconnect sync.
-      visibilityDoc.setState("visible", true);
-      await Promise.resolve();
-      await drainInFlight();
-      stopScheduler();
-      stopScheduler = undefined;
-      cursors.fill(undefined);
-      await pollFleet();
-      await drainInFlight();
-      const restoredAndReconnect = snapCounter();
-
-      return {
-        transport: "loopback-paired-visibility-harness",
-        computerCount,
-        windowDurationMs,
-        visibleIdleRequests: visible.requests,
-        visibleIdleBytes: visible.bytes,
-        optionalReadsDuringIdle: visible.optionalReads,
-        coveredIdleRequests: covered.requests,
-        coveredIdleBytes: covered.bytes,
-        coveredOptionalReadsDuringIdle: covered.optionalReads,
-        coveredFocusState: "unfocused-visible",
-        hiddenIdleRequests: hidden.requests,
-        hiddenIdleBytes: hidden.bytes,
-        restoredAndReconnectRequests: restoredAndReconnect.requests,
-        restoredAndReconnectBytes: restoredAndReconnect.bytes,
-      };
-    } finally {
-      stopScheduler?.();
-      if (hadDocument) {
-        globalScope.document = previousDocument;
-      } else {
-        delete globalScope.document;
-      }
-      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
-    }
-  }
-
-  const single = await measureFleet(1);
-  const triple = await measureFleet(3);
-  return [single, triple];
-}
-
 function runCommand(command: string, args: ReadonlyArray<string>, env: NodeJS.ProcessEnv): string {
   const result = spawnSync(command, [...args], {
     env,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(
-      `${command} ${args.join(" ")} failed (${String(result.status)}):\n${result.stderr || result.stdout}`,
+      `${command} ${args.join(" ")} failed (${String(result.status)}):\n${result.stderr}\n${result.stdout}`,
     );
   }
   return result.stdout;
@@ -1731,6 +1423,10 @@ async function main(): Promise<void> {
       );
     }
 
+    const gitCommit = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
     const smallDir = join(targetDir, "small");
     const largeDir = join(targetDir, "large");
     const artifacts: {
@@ -1741,41 +1437,10 @@ async function main(): Promise<void> {
       largePrimedStart?: string;
       smallScale?: string;
       largeScale?: string;
-      renderedSwitches?: string;
       pairedTraffic?: string;
     } = {};
 
-    const env = { ...process.env, OCTANT_SCALE_BENCHMARK: "1" };
-    if (size === "small" || size === "both") {
-      mkdirSync(smallDir, { recursive: true });
-      runCommand(
-        "bun",
-        ["run", "--cwd", "apps/server", "test:evidence", "src/scale/threadLists.benchmark.test.ts"],
-        { ...env, OCTANT_SCALE_SMALL: "1", OCTANT_SCALE_BENCHMARK_OUT: smallDir },
-      );
-      const scaleFile = join(smallDir, "scale-benchmark.json");
-      const rawScale = JSON.parse(readFileSync(scaleFile, "utf8")) as ScaleBenchmarkData;
-      writeFileSync(
-        scaleFile,
-        `${JSON.stringify(stampJsonArtifact(rawScale, { runId, size: "small" }), null, 2)}\n`,
-      );
-      artifacts.smallScale = join("small", "scale-benchmark.json");
-    }
-    if (size === "large" || size === "both") {
-      mkdirSync(largeDir, { recursive: true });
-      runCommand(
-        "bun",
-        ["run", "--cwd", "apps/server", "test:evidence", "src/scale/threadLists.benchmark.test.ts"],
-        { ...env, OCTANT_SCALE_SMALL: "0", OCTANT_SCALE_BENCHMARK_OUT: largeDir },
-      );
-      const scaleFile = join(largeDir, "scale-benchmark.json");
-      const rawScale = JSON.parse(readFileSync(scaleFile, "utf8")) as ScaleBenchmarkData;
-      writeFileSync(
-        scaleFile,
-        `${JSON.stringify(stampJsonArtifact(rawScale, { runId, size: "large" }), null, 2)}\n`,
-      );
-      artifacts.largeScale = join("large", "scale-benchmark.json");
-    }
+    console.error("Building the host and measuring empty startup and idle time.");
     runCommand("bun", ["run", "--cwd", "apps/server", "build"], process.env);
     const emptyOut = runCommand(
       "bun",
@@ -1792,11 +1457,36 @@ async function main(): Promise<void> {
       ...(size === "small" || size === "both" ? ([["small", smallDir]] as const) : []),
       ...(size === "large" || size === "both" ? ([["large", largeDir]] as const) : []),
     ];
+    if (!skipBrowser) {
+      console.error("Building the web app for Chromium.");
+      runCommand("bun", ["run", "--cwd", "apps/web", "build"], process.env);
+    }
     for (const [label, dir] of selectedTargets) {
+      console.error(`Measuring ${label} workspace switches.`);
+      mkdirSync(dir, { recursive: true });
+      runCommand(
+        "bun",
+        ["run", "--cwd", "apps/server", "test:evidence", "src/scale/threadLists.benchmark.test.ts"],
+        {
+          ...process.env,
+          OCTANT_SCALE_BENCHMARK: "1",
+          OCTANT_SCALE_RENDERER: skipBrowser ? "0" : "1",
+          OCTANT_SCALE_SMALL: label === "small" ? "1" : "0",
+          OCTANT_SCALE_BENCHMARK_OUT: dir,
+        },
+      );
+      const scaleFile = join(dir, "scale-benchmark.json");
+      const rawScale = JSON.parse(readFileSync(scaleFile, "utf8")) as ScaleBenchmarkData;
+      writeFileSync(
+        scaleFile,
+        `${JSON.stringify(stampJsonArtifact(rawScale, { runId, size: label }), null, 2)}\n`,
+      );
+      artifacts[`${label}Scale`] = join(label, "scale-benchmark.json");
       const dataDir = join(dir, "data");
       if (!existsSync(join(dataDir, "octant.sqlite3")) || !statSync(dataDir).isDirectory()) {
         continue;
       }
+      console.error(`Measuring ${label} workspace startup and idle time.`);
       const firstOut = runCommand(
         "bun",
         ["scripts/benchmark-server-start.ts", String(runs), "--idle", "--data-folder", dataDir],
@@ -1832,15 +1522,7 @@ async function main(): Promise<void> {
       }
     }
 
-    if (!skipBrowser) {
-      const rendered = await captureRenderedSwitchesWithChromium();
-      writeFileSync(
-        join(targetDir, "rendered-switches.json"),
-        `${JSON.stringify(stampJsonArtifact(rendered, { runId, size }), null, 2)}\n`,
-      );
-      artifacts.renderedSwitches = "rendered-switches.json";
-    }
-
+    console.error("Measuring traffic with one and three simulated computers.");
     const pairedTraffic = await capturePairedClientTraffic();
     const pairedCapture: PairedTrafficCapture = {
       captureArtifact: { runId, size },
@@ -1852,16 +1534,12 @@ async function main(): Promise<void> {
     );
     artifacts.pairedTraffic = "paired-traffic.json";
 
-    const gitCommit = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-    }).trim();
     const provenance: CaptureProvenance = {
       runId,
       capturedAt: new Date().toISOString(),
       gitCommit,
-      runtime: `bun ${process.versions.bun ?? "unknown"} / node ${process.version}`,
-      host: hostname(),
+      runtime: `bun ${process.versions.bun ?? "unknown"} / node ${execFileSync("node", ["--version"], { encoding: "utf8" }).trim()}`,
+      host: platform(),
       machine: {
         arch: arch(),
         logicalCpus: cpus().length,

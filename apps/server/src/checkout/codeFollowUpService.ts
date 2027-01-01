@@ -12,7 +12,9 @@ import {
   type CheckoutThreadFollowUp,
   type CheckoutThreadFollowUpUpdated,
   type CheckoutThreadFollowUpView,
+  type CheckoutThreadOpenFollowUps,
   type ThreadId,
+  type ThreadWithCheckout,
 } from "@octant/contracts";
 import {
   CodeFollowUpPolicyRejected,
@@ -32,6 +34,7 @@ import {
   hasProcessedCodeFollowUpTrigger,
   readCodeFollowUpAggregateVersion,
   readCheckoutThreadFollowUp,
+  readOpenCheckoutThreadFollowUpViews,
   readOpenCodeFollowUpThreadIds,
 } from "../persistence/checkoutThreadProjection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -109,6 +112,22 @@ export class CodeFollowUpService {
   /** The board already holds the listed threads and needs no command versions. */
   openForListedThreads(threadIds: ReadonlyArray<ThreadId>): ReadonlySet<string> {
     return readOpenCodeFollowUpThreadIds(this.#persistence.connection, threadIds);
+  }
+
+  /**
+   * Read every currently open follow-up on a visible, non-archived checkout
+   * thread in one indexed query instead of per-thread reads.
+   */
+  listOpen(canReadThread?: (thread: ThreadWithCheckout) => boolean): CheckoutThreadOpenFollowUps {
+    const openViews = readOpenCheckoutThreadFollowUpViews(this.#persistence.connection);
+    const followUps: CheckoutThreadFollowUpView[] = [];
+    for (const view of openViews) {
+      const thread = this.#persistence.readThreadWithCheckout(view.threadId);
+      if (thread === undefined || thread.lifecycle === "archived") continue;
+      if (canReadThread !== undefined && !canReadThread(thread)) continue;
+      followUps.push(view);
+    }
+    return { followUps };
   }
 
   async execute(input: unknown): Promise<CheckoutThreadFollowUpUpdated> {
