@@ -161,6 +161,47 @@ describe("the list beside the open one", () => {
     expect(await row(/^Note 1/)).toHaveFocus();
   });
 
+  it("leaves the person where they write when one could not be deleted, and says so", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    const answer = Promise.withResolvers<never>();
+    host.change.mockImplementationOnce(() => answer.promise);
+    render(<Page host={host} />);
+    const first = await row(/^Note 1/);
+    act(() => first.focus());
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    await writeOn(user, " and");
+    await act(async () => answer.reject(new Error("The connection was lost.")));
+    expect(rows()).toHaveLength(2);
+    await user.keyboard(" on");
+    expect(text()).toHaveValue("The words of 2 and on");
+    expect(text()).toHaveFocus();
+    expect(screen.getByText("“Note 1” was not deleted. The connection was lost.")).toBeVisible();
+    await user.click(await row(/^Note 1/));
+    expect(screen.getByText("The connection was lost.")).toBeVisible();
+    expect(screen.queryByText(/was not deleted/)).toBeNull();
+  });
+
+  it("deletes one the host may have, though the answer to its first save never came", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost();
+    host.change.mockImplementationOnce(async (command) => {
+      host.apply(command);
+      throw new Error("The answer never came.");
+    });
+    render(<Page host={host} />);
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    await writeOn(user, "Once");
+    fireEvent.blur(window);
+    await screen.findByText("Not saved yet", { selector: ".note-page__state" });
+    act(() => rows()[0]?.focus());
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    await waitFor(() => expect(host.view().notes).toHaveLength(0));
+    expect(screen.getByText("No notes yet")).toBeVisible();
+  });
+
   it("is searched in titles, texts and tags, and says when nothing matches", async () => {
     const user = userEvent.setup();
     render(
@@ -441,25 +482,36 @@ describe("where one belongs", () => {
   });
 });
 
-it("keeps each of two tags picked before the host has answered", async () => {
-  const user = userEvent.setup();
-  const host = fakeNoteHost([fixtureNote(1), fixtureNote(2, { tags: ["alpha", "beta"] })]);
-  const answer = slow(host);
-  render(<Page host={host} />);
-  await row(/^Note 1/);
-  await user.click(screen.getByRole("button", { name: "Add tag" }));
-  for (const name of ["alpha", "beta"]) {
-    await user.click(await screen.findByRole("option", { name }));
-    expect(screen.getByRole("option", { name })).toHaveAttribute("aria-selected", "true");
-  }
-  await answer();
-  await waitFor(() =>
-    expect(host.view().notes.find((note) => String(note.id) === noteId(1))?.tags).toEqual([
-      "alpha",
-      "beta",
-    ]),
-  );
-});
+it.each(["at once", "with another note opened in between"])(
+  "keeps each of two tags picked %s before the host has answered",
+  async (how) => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2, { tags: ["alpha", "beta"] })]);
+    const answer = slow(host);
+    render(<Page host={host} />);
+    await row(/^Note 1/);
+    await user.click(screen.getByRole("button", { name: "Add tag" }));
+    await user.click(await screen.findByRole("option", { name: "alpha" }));
+    if (how !== "at once") {
+      await user.keyboard("{Escape}");
+      await user.click(await row(/^Note 2/));
+      await user.click(await row(/^Note 1/));
+      await user.click(screen.getByRole("button", { name: "Tags: alpha" }));
+    }
+    expect(await screen.findByRole("option", { name: "alpha" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.click(await screen.findByRole("option", { name: "beta" }));
+    await answer();
+    await waitFor(() =>
+      expect(host.view().notes.find((note) => String(note.id) === noteId(1))?.tags).toEqual([
+        "alpha",
+        "beta",
+      ]),
+    );
+  },
+);
 
 describe("using one", () => {
   it("puts a prompt's text in a new thread, in its one Project", async () => {

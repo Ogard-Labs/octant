@@ -32,7 +32,14 @@ import { NoteEditor } from "./NoteEditor";
 import { NoteProjects, NoteTags } from "./NotePlaces";
 import { PlacesFilterMenu } from "./PlacesFilterMenu";
 import { mostRecentRow, noteRows, searchNotes, wordsToUse, type NoteRow } from "./savedNoteModel";
-import { noteDraftsFor, type HeldNote, type NoteDrafts } from "./noteDrafts";
+import {
+  isEmpty,
+  mayBeOnHost,
+  noteDraftsFor,
+  type HeldNote,
+  type NoteDrafts,
+  type NotePlaces,
+} from "./noteDrafts";
 import { useSavedNotes, type SavedNotes } from "./savedNotes";
 import { StartControl, type StartProject } from "./StartControl";
 import {
@@ -44,7 +51,6 @@ import {
   type TodoProjectSource,
 } from "./todoListModel";
 import type { TodoStartTarget } from "./todoThreadModel";
-import { useNotePlacing } from "./useNotePlacing";
 import "../styles/todos.css";
 
 /** A note or prompt on its way into a new thread's message box. */
@@ -209,7 +215,12 @@ export function NotesView(
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
 
-  const [problem, setProblem] = useState<{ readonly id: string; readonly message: string }>();
+  /** Why the last change asked for was not made, and to which of them. */
+  const [problem, setProblem] = useState<{
+    readonly id: string;
+    readonly asked: "changed" | "deleted";
+    readonly message: string;
+  }>();
   const [deleting, setDeleting] = useState<NoteRow>();
 
   const send = async (id: string, command: SavedNoteCommand): Promise<boolean> => {
@@ -225,14 +236,21 @@ export function NotesView(
         : outcome.status === "refused"
           ? outcome.refusal.message
           : outcome.message;
-    setProblem(message === undefined ? undefined : { id, message });
+    const asked = command.kind === "delete-saved-note" ? "deleted" : "changed";
+    setProblem(message === undefined ? undefined : { id, asked, message });
     return message === undefined;
   };
 
   const choose = useCallback((id: string) => {
-    setProblem(undefined);
+    // What is said of this one is read in it, and what was said of another is over.
+    setProblem((said) => (said?.id === id ? said : undefined));
     setChosen({ id, byPerson: true });
   }, []);
+  /** Writing on in the open one leaves what is said of another where it is. */
+  const writeIn = (id: string) => {
+    setProblem((said) => (said?.id === id ? undefined : said));
+    setChosen({ id, byPerson: true });
+  };
 
   const begin = useCallback(() => {
     // What narrows the list would hide the one now being written.
@@ -258,21 +276,27 @@ export function NotesView(
     setFocus({ on: "row", id: chosen.id });
   };
 
-  /** The one beside it takes its place, so the hands stay where they were. */
-  const moveOff = (id: string) => {
+  /**
+   * The one beside it takes its place, so the hands stay where they were. The
+   * answer says later whether they still are.
+   */
+  const moveOff = (id: string): (() => boolean) => {
     const at = shown.findIndex((row) => row.id === id);
     const next = shown[at + 1] ?? shown[at - 1];
-    if (next === undefined) return setFocus({ on: "make", id });
-    setChosen({ id: next.id, byPerson: false });
-    setFocus({ on: "row", id: next.id });
+    if (next !== undefined) setChosen({ id: next.id, byPerson: false });
+    setFocus(next === undefined ? { on: "make", id } : { on: "row", id: next.id });
+    return () =>
+      document.activeElement ===
+      (next === undefined ? make.current : document.getElementById(rowId(next.id)));
   };
 
   const askDelete = (row: NoteRow) => {
     const note = notes.find((each) => String(each.id) === row.id);
     if (note !== undefined && !canSend) return;
-    if (note === undefined && row.words === "" && drafts.held().get(row.id)?.draft.title === "") {
+    const draft = drafts.held().get(row.id)?.draft;
+    if (note === undefined && draft !== undefined && isEmpty(draft)) {
       moveOff(row.id);
-      drafts.drop(row.id);
+      drafts.leave(row.id);
       return;
     }
     setDeleting(row);
@@ -281,10 +305,10 @@ export function NotesView(
   const remove = async (row: NoteRow) => {
     const now = drafts.held().get(row.id);
     const note = notes.find((each) => String(each.id) === row.id);
-    moveOff(row.id);
+    const stayed = moveOff(row.id);
     drafts.drop(row.id);
     // One whose first save is still out is on the host by the time this arrives.
-    if (note === undefined && now?.saving !== true) return;
+    if (note === undefined && (now === undefined || !mayBeOnHost(now.draft))) return;
     setDeleted((ids) => new Set(ids).add(row.id));
     const gone = await send(
       row.id,
@@ -294,6 +318,8 @@ export function NotesView(
     // Still there: what was being written in it is, too.
     setDeleted((ids) => new Set([...ids].filter((id) => id !== row.id)));
     if (now !== undefined && !now.kept) drafts.putBack(now);
+    // Opened again only if the person waits where the deletion left them.
+    if (!stayed()) return;
     setChosen({ id: row.id, byPerson: true });
     setFocus({ on: "row", id: row.id });
   };
@@ -321,6 +347,9 @@ export function NotesView(
   const tags = useMemo(() => tagsInList(rows), [rows]);
   const saved = useMemo(() => notes.filter((note) => note.kind === kind).length, [notes, kind]);
   const nothing = rows.length === 0;
+  /** The open one says its own. */
+  const problemRow =
+    problem?.id === openId ? undefined : rows.find((row) => row.id === problem?.id);
   const press = useCallback(
     (id: string) => {
       choose(id);
@@ -435,6 +464,11 @@ export function NotesView(
                     : `${read.message} The list below is the last one read.`}
                 </p>
               ) : null}
+              {problemRow === undefined || problem === undefined ? null : (
+                <p className="oct-row-detail todos-page__note" role="status">
+                  {`“${problemRow.title}” was not ${problem.asked}. ${problem.message}`}
+                </p>
+              )}
               {shown.length === 0 ? (
                 <p className="oct-row-detail todos-page__note" role="status">
                   {words.noMatch}
@@ -461,7 +495,7 @@ export function NotesView(
               kind={kind}
               known={known}
               note={notes.find((note) => String(note.id) === open.id)}
-              onChosen={choose}
+              onWriteIn={writeIn}
               onLeft={moveOff}
               onStart={props.onStart}
               otherProjects={props.otherProjects}
@@ -566,7 +600,7 @@ function OpenNote(props: {
   readonly known: ReadonlyArray<string>;
   readonly startWord: string;
   readonly onStart: NotesPageProps["onStart"];
-  readonly onChosen: (id: string) => void;
+  readonly onWriteIn: (id: string) => void;
   /** The open one goes; the one beside it takes its place. */
   readonly onLeft: (id: string) => void;
   readonly writeOn: (id: string) => void;
@@ -578,8 +612,11 @@ function OpenNote(props: {
 }) {
   const { canSend, drafts, held, hostId, kind, note, onStart, row, send } = props;
   const words = held?.draft ?? note ?? { title: "", text: "" };
+  const { placing } = drafts;
+  const asked = useSyncExternalStore(placing.subscribe, placing.asked).get(row.id);
+  const { projects, tags } = { ...row, ...asked };
   // One the list has is placed on its host at once; a new one takes its places along.
-  const { projects, tags, place } = useNotePlacing(row, async (places) => {
+  const tell = async (places: Partial<NotePlaces>) => {
     const noteId = row.id;
     if (note === undefined && drafts.place(noteId, places)) return;
     if (places.projects !== undefined)
@@ -596,7 +633,8 @@ function OpenNote(props: {
         noteId,
         decodeSavedNoteCommand({ kind: "set-saved-note-tags", noteId, tags: places.tags }),
       );
-  });
+  };
+  const place = (places: Partial<NotePlaces>) => placing.place(row.id, places, tell);
   const placeable = note === undefined || canSend;
   const uses = wordsToUse(kind, words);
   return (
@@ -608,7 +646,7 @@ function OpenNote(props: {
       onDelete={props.askDelete}
       onKeepMine={() => {
         const id = drafts.keepMine(row.id);
-        props.onChosen(id);
+        props.onWriteIn(id);
         props.writeOn(id);
       }}
       onShowTheirs={() => {
@@ -621,7 +659,7 @@ function OpenNote(props: {
         props.writeOn(row.id);
       }}
       onWrite={(next) => {
-        props.onChosen(row.id);
+        props.onWriteIn(row.id);
         drafts.write(row.id, next, note);
       }}
       pageRef={props.pageRef}

@@ -1,4 +1,3 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { StableHostId } from "@octant/contracts/remote-access";
 import {
   TODO_MAX_TAGS,

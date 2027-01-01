@@ -2,7 +2,7 @@ import { shortAge } from "@octant/domain/short-age";
 import type { SavedNote, SavedNoteKind } from "@octant/contracts/saved-notes";
 import type { TodoProjectLink } from "@octant/contracts/todos";
 import { interfaceLocale } from "../theme/interfaceLocale";
-import type { HeldNote, NoteWords } from "./noteDrafts";
+import type { HeldNote, NoteDraft, NoteWords } from "./noteDrafts";
 import { firstLineTitle, plainLine } from "./noteTitle";
 
 /** How much of a text a row can ever show. */
@@ -32,6 +32,12 @@ export function wordsToUse(kind: SavedNoteKind, words: NoteWords): string {
   const { title, text } = wordsToSave(kind, words);
   if (kind === "prompt" || title === firstLineTitle(text, kind)) return text;
   return text.trim() === "" ? title : `${title}\n\n${text}`;
+}
+
+/** What one being written is called, also while it has no words to go by. */
+export function draftTitle(draft: NoteDraft): string {
+  const { title } = wordsToSave(draft.kind, draft);
+  return title || draft.base?.title || (draft.kind === "note" ? "New note" : "New prompt");
 }
 
 /** The start of the text on one line, without the title a row already shows. */
@@ -102,7 +108,7 @@ export function noteRows(
     .sort((one, other) => other.draft.changedAt.localeCompare(one.draft.changedAt))
     .map(({ draft, unsaved }): NoteRow => ({
       id: draft.id,
-      title: wordsToSave(kind, draft).title || (kind === "note" ? "New note" : "New prompt"),
+      title: draftTitle(draft),
       words: firstWords(kind, draft),
       changedAt: draft.changedAt,
       unsaved,
