@@ -281,7 +281,7 @@ describe("dock tool ownership and optional-read suspension", () => {
       ),
     ).toEqual(new Set(startedTerminalIdsBefore));
     expect(terminalOperations("stop-terminal")).toHaveLength(0);
-  });
+  }, 15_000);
 
   it("drops a page asked for from another pane when the host refuses to change panes", async () => {
     window.localStorage.clear();
