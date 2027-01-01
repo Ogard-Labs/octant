@@ -5364,7 +5364,12 @@ describe("the pull request as an agent tool", () => {
       readonly template?: PullRequestTemplateRead;
       readonly strict?: boolean;
       /** A named head this repository holds in another worktree. */
-      readonly namedHead?: { readonly defaultBranch: boolean };
+      readonly namedHead?: {
+        readonly defaultBranch: boolean;
+        readonly defaultBranchUnknown?: true;
+      };
+      /** Where the remote's name leads once the card is answered. */
+      readonly movedRemote?: string;
     } = {},
   ) {
     const updateExtended = vi.fn(async () => ({
@@ -5395,6 +5400,9 @@ describe("the pull request as an agent tool", () => {
           ? ({ status: "found", oid: remoteOid } as const)
           : ({ status: git.remote === "unavailable" ? "unavailable" : "absent" } as const),
     );
+    const remotes = ["https://forge.example/octant.git", git.movedRemote].map((url) => [
+      { name: "origin", push: { kind: "network", url } },
+    ]);
     const executeOperation = vi.fn(
       async (_windowId: WindowId, command: CodeOperationCommand): Promise<CodeOperationResult> =>
         command.kind === "observe-git"
@@ -5402,6 +5410,7 @@ describe("the pull request as an agent tool", () => {
               kind: "git-observed",
               operationId: command.operationId,
               gitOperationId: command.gitOperationId,
+              remotes: git.movedRemote === undefined ? remotes[0] : remotes.shift(),
               head:
                 git.head?.kind === "detached"
                   ? { kind: "detached", oid: headOid }
@@ -5462,6 +5471,9 @@ describe("the pull request as an agent tool", () => {
               oid: headOid,
               worktreeRoot: "/worktrees/other",
               defaultBranch: git.namedHead?.defaultBranch === true,
+              ...(git.namedHead?.defaultBranchUnknown === true
+                ? { defaultBranchUnknown: true as const }
+                : {}),
             }),
             pullRequestExtended: { updateExtended } as never,
           }),
@@ -5549,10 +5561,10 @@ describe("the pull request as an agent tool", () => {
         thread: { executionPolicy } as Partial<ThreadWithCheckout>,
       });
       expect(request).toHaveBeenCalledOnce();
-      expect(sent(executeOperation)).toEqual(["observe-git", "push-git"]);
+      expect(sent(executeOperation)).toEqual(["observe-git", "observe-git", "push-git"]);
       const asked = (request.mock.calls as unknown as ReadonlyArray<[CodeOperationCommand]>)[0]![0];
       // The approval is bound to this command, so the one sent is the one asked about.
-      expect(executeOperation.mock.calls[1]?.[1]).toEqual({
+      expect(executeOperation.mock.calls[2]?.[1]).toEqual({
         ...asked,
         authorization: { kind: "approved", approvalId },
       });
@@ -5611,8 +5623,13 @@ describe("the pull request as an agent tool", () => {
       says: "never force-pushes",
     },
     {
-      name: "the thread's branch is the default one",
+      name: "the thread's branch is its base and the default one",
       thread: inOwnCheckout,
+      git: { namedHead: { defaultBranch: true } },
+      says: "never force-pushes",
+    },
+    {
+      name: "the thread's branch is the default one and its base another",
       git: { namedHead: { defaultBranch: true } },
       says: "never force-pushes",
     },
@@ -5638,6 +5655,29 @@ describe("the pull request as an agent tool", () => {
     expect(result).toMatchObject({
       result: { status: "force-pushed", branch: "feature/found" },
       isError: false,
+    });
+  });
+
+  it("force-push asks for a branch of the thread's own when nobody can name the default one", async () => {
+    const { request, result } = await forcePush({
+      git: { namedHead: { defaultBranch: true, defaultBranchUnknown: true } },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ result: { status: "force-pushed" }, isError: false });
+  });
+
+  it("force-push sends nothing when the remote's name leads elsewhere once the person answered", async () => {
+    const { request, executeOperation, result } = await forcePush({
+      git: { movedRemote: "https://forge.example/mirror.git" },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(sent(executeOperation)).not.toContain("push-git");
+    expect(result).toMatchObject({
+      result: {
+        error: "force-push-refused",
+        message: expect.stringContaining("address of origin changed"),
+      },
+      isError: true,
     });
   });
 

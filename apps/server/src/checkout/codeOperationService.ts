@@ -451,7 +451,7 @@ export interface CodeOperationAuthorityPort {
 export interface CodeOperationEvidencePort {
   readonly put: (
     content: string,
-    metadata?: { readonly truncated?: boolean },
+    metadata?: { readonly truncated?: boolean; readonly sentFor?: ThreadId },
   ) => CodeEvidenceReference;
   readonly read?: (reference: CodeEvidenceReference) => Awaitable<string | undefined>;
   /**
@@ -5352,7 +5352,8 @@ export class CodeOperationService {
     try {
       return {
         kind: "rewritten",
-        prompt: evidence.put(prompt),
+        // No event names it when its turn is then refused.
+        prompt: evidence.put(prompt, { sentFor: command.threadId }),
         sent: text,
         rewritten: prompt,
       };
@@ -8231,6 +8232,8 @@ export class CodeOperationService {
         readonly oid: string;
         readonly worktreeRoot: string;
         readonly defaultBranch: boolean;
+        /** Neither Git nor the forge could tell, so it counts as the default branch. */
+        readonly defaultBranchUnknown?: true;
       }
     | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   > {
@@ -8241,16 +8244,18 @@ export class CodeOperationService {
     });
     if (held === undefined) return { status: "unavailable" };
     if (held.status !== "checked-out") return held;
-    const defaultBranch =
-      held.defaultBranch === "yes" ||
-      ((await this.#options.pullRequests.actions
-        ?.defaultBranch?.({ threadId: thread.id }, signal)
-        .catch(() => undefined)) ?? branch) === branch;
+    const named =
+      held.defaultBranch === "yes"
+        ? branch
+        : await this.#options.pullRequests.actions
+            ?.defaultBranch?.({ threadId: thread.id }, signal)
+            .catch(() => undefined);
     return {
       status: "checked-out",
       oid: held.oid,
       worktreeRoot: held.worktreeRoot,
-      defaultBranch,
+      defaultBranch: named === undefined || named === branch,
+      ...(named === undefined ? { defaultBranchUnknown: true as const } : {}),
     };
   }
 

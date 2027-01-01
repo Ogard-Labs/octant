@@ -256,8 +256,8 @@
   purged thread uses, and keeps text another thread still uses until that
   thread is purged too. Not built: erasing what a purge left before this rule,
   which is such a thread's Code text and its comments, notes, goal, plan,
-  to-dos and requests, and an answer typed before it, which nothing ties to
-  its thread. Usage records are de-linked,
+  to-dos and requests, and an answer, or a message reworded or refused before
+  its turn, sent before it, which nothing ties to its thread. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the
   thread's identity leaves them (`subject_id` becomes NULL, modelled as a
   `deLinked` usage subject), and replay never re-links a purged thread.

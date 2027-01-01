@@ -120,11 +120,12 @@ hold for every action in it:
   delivery branch. Every force-push, with or without a lease, happens only with
   the person's approval for that one act, which a standing Full access grant
   does not stand in for; the person's own click in a window is that approval.
-  It covers the branch, the commit it replaces and the new head, so other work
-  in the repository while the card waits does not take it back, and a new commit
-  on the branch does. The thread's journal keeps the card and who answered it.
-  `octant_pull_request` never force-pushes the repository's default branch, nor
-  a branch the host cannot tell apart from it. A provider runtime's own shell is
+  It covers the branch, the commit it replaces, the new head and the remote's
+  address, so other work in the repository while the card waits does not take it
+  back, and a new commit on the branch does. The thread's journal keeps the card
+  and who answered it. `octant_pull_request` never force-pushes the repository's
+  default branch. Where neither Git nor the forge names it, a thread's branch
+  that is also its base, as on the Project's own checkout, counts as it. A provider runtime's own shell is
   the exception: it follows that runtime's permission mode, and Octant records
   the push and says so ([below](#local-actions)). Not built, and asking each
   time until then: taking the person's own words in the thread as the request,

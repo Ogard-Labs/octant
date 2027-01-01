@@ -680,6 +680,7 @@ export interface CodeAppManagedToolsOptions {
         readonly oid: string;
         readonly worktreeRoot: string;
         readonly defaultBranch: boolean;
+        readonly defaultBranchUnknown?: true;
       }
     | { readonly status: "absent" | "not-checked-out" | "unavailable" }
   >;
@@ -1164,6 +1165,8 @@ type RemoteBranchHead =
   | { readonly status: "found"; readonly oid: string }
   | { readonly status: "absent" }
   | { readonly status: "unavailable" };
+
+type ObservedRemotes = Extract<CodeOperationResult, { readonly kind: "git-observed" }>["remotes"];
 
 /** The commands one agent `create` sends, each approved together before any runs. */
 export interface PullRequestCreateCommands {
@@ -1769,6 +1772,7 @@ async function plannedCreatePush(
       readonly command: NonNullable<PullRequestCreateCommands["push"]>;
       /** What the remote holds for the branch now, where the host could read it. */
       readonly remote: RemoteBranchHead | undefined;
+      readonly remotes: ObservedRemotes;
     }
   | { readonly kind: "up-to-date" }
   | { readonly kind: "skipped"; readonly reason: string }
@@ -1820,6 +1824,7 @@ async function plannedOwnBranchPush(
   return {
     kind: "push",
     remote,
+    remotes: observed.remotes,
     command: {
       kind: "push-git",
       operationId: operationId(options),
@@ -1850,16 +1855,19 @@ async function pullRequestForcePushTool(
 ) {
   const branch = options.thread.deliveryTarget.branchIntent;
   // A thread in the Project's own checkout records the branch it found there
-  // as its base too, so whether that is the default branch is read from Git
-  // and the forge. One that cannot be told apart from it counts as it.
-  if (branch === options.thread.deliveryTarget.proposedBaseBranch) {
-    const held = await options.branchWorktree?.(branch, signal);
-    if (held?.status !== "checked-out" || held.defaultBranch) {
-      return failure(
-        "force-push-refused",
-        `This tool never force-pushes the repository's default branch, and ${branch} is it or could not be told apart from it. Nothing was pushed. Leave that push to the person.`,
-      );
-    }
+  // as its base too, so Git and the forge say whether that is the default
+  // branch. Where neither can, a branch that is also the base counts as it.
+  const alsoBase = branch === options.thread.deliveryTarget.proposedBaseBranch;
+  const held = await options.branchWorktree?.(branch, signal);
+  const mayBeDefault =
+    held?.status === "checked-out"
+      ? held.defaultBranch && (alsoBase || held.defaultBranchUnknown !== true)
+      : alsoBase;
+  if (mayBeDefault) {
+    return failure(
+      "force-push-refused",
+      `This tool never force-pushes the repository's default branch, and ${branch} is it or could not be told apart from it. Nothing was pushed. Leave that push to the person.`,
+    );
   }
   // A function, not a narrowed read: the signal can abort across each await.
   const interrupted = () => signal?.aborted === true;
@@ -1910,6 +1918,19 @@ async function pullRequestForcePushTool(
     (currentPosture(options) === "plan" ? "plan-mode-read-only" : undefined);
   if (changed !== undefined) return failure(changed);
   if (interrupted()) return failure("tool-interrupted");
+  // The card names the remote. Git's lease holds wherever that name leads, so
+  // it has to lead to the same address as when the person was asked.
+  const now = await plannedOwnBranchPush(options, signal);
+  if (interrupted()) return failure("tool-interrupted");
+  if (
+    now.kind === "push" &&
+    remoteAddress(now.remotes, command.remote) !== remoteAddress(planned.remotes, command.remote)
+  ) {
+    return failure(
+      "force-push-refused",
+      `The address of ${command.remote} changed while the person decided, so nothing was pushed. Look at the remote, then ask again with force-push.`,
+    );
+  }
   const result = await options.executeOperation(options.windowId, {
     ...command,
     authorization: { kind: "approved", approvalId: outcome.approvalId },
@@ -1936,6 +1957,10 @@ async function pullRequestForcePushTool(
     },
     isError: false,
   };
+}
+
+function remoteAddress(remotes: ObservedRemotes, name: string): string {
+  return JSON.stringify(remotes.find((remote) => remote.name === name)?.push ?? null);
 }
 
 /**
