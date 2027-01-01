@@ -1975,6 +1975,7 @@ describe("CodeProjectPullRequests", () => {
           mergeability: "conflicting",
           checks: "failing",
           review: "changes-requested",
+          babysit: { threadId, status: "checks" },
         };
         const mine = { ...view().rows[0], repositoryName: "site", number: 13, title: "Mine" };
         const { renderDetail, read } = pane();
@@ -1988,12 +1989,13 @@ describe("CodeProjectPullRequests", () => {
         expect(screen.getByText("2 pull requests")).toBeVisible();
         expect(heading("Needs your review")).toHaveTextContent("Needs your review1");
         expect(described()).toContain("Checks failing. Review changes requested. Conflicts.");
+        expect(described()).toContain("Waiting for checks");
 
         listed = view({ ...aMomentAgo(), rows: [mine] });
         act(() => read(ownReading("merged")));
         expect(await screen.findByText("Reading #12, merged")).toBeVisible();
         expect(described()).toContain("Merged. feature/manual-refresh → development.");
-        expect(described()).not.toMatch(/Checks|Review|Conflicts/);
+        expect(described()).not.toMatch(/Checks|Review|Conflicts|Waiting/);
         expect(screen.getByText("1 pull request")).toBeVisible();
         // It stays where it was, so nothing moves under the person reading it.
         expect(heading("Needs your review")).toHaveTextContent("Needs your review0");

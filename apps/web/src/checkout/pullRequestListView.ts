@@ -228,9 +228,10 @@ function sameLogin(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
+/** What the watch over an open request waits for. One that has ended waits for nothing. */
 export function babysitProgress(row: CodeProjectPullRequestRow) {
   const watch = row.babysit;
-  if (!watch) return undefined;
+  if (!watch || row.state === "merged" || row.state === "closed") return undefined;
   const statuses = {
     checking: "Checking readiness",
     connection: "Waiting for connection",

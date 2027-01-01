@@ -2232,6 +2232,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   const sentence = parts.map((part) => part.text).join(" ");
   const branches = `${row.headBranch} → ${row.baseBranch}`;
   const linked = row.linkedThreads.map((thread) => thread.title).join(", ");
+  const progress = babysitProgress(row);
   return (
     <WorkListRow
       author={row.author}
@@ -2263,9 +2264,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
               <span className="sr-only">Pinned</span>
             </span>
           ) : null}
-          {row.babysit ? (
-            <span className="work-list__meta-text">{babysitProgress(row)}</span>
-          ) : null}
+          {progress === undefined ? null : <span className="work-list__meta-text">{progress}</span>}
         </>
       }
       id={props.rowKey}
