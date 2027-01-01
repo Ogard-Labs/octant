@@ -1,6 +1,7 @@
 import type { MobileSynthesisResult } from "@octant/client-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { ReadAloud, type ReadAloudView } from "./readAloud";
+import { voiceProblem } from "./voiceSource";
 import { READ_ALOUD_COPY } from "./readAloudCopy";
 import { awaitReadingClaim, claimReading, parkReading } from "./readAloudParking";
 import type { ReadAloudPlayerPort, ReadAloudPlayback } from "./readAloudPlayerPort";
@@ -385,5 +386,36 @@ describe("a reply still being read when the app locks", () => {
       vi.useRealTimers();
     }
     expect(readAloud.reading).toBe(false);
+  });
+
+  it("hides read-aloud and surfaces the host's retirement refusal without sending audio requests", async () => {
+    const retiredReason =
+      "OpenAI retired gpt-4o-mini-tts on January 6, 2027. Choose another voice in Settings › Voice, images & video.";
+    expect(
+      voiceProblem({
+        status: "unavailable",
+        reason: retiredReason,
+        settingsTarget: { section: "voice", setting: "synthesis" as never },
+      }),
+    ).toContain("January 6, 2027");
+
+    const { readAloud, asked, notices } = fixture({
+      synthesize: async () => ({
+        status: "refused",
+        category: "unavailable",
+        message: retiredReason,
+      }),
+    });
+    // When host status reports unavailable, mobile keeps ReadAloud hidden and sends nothing.
+    readAloud.setReady(false);
+    expect(readAloud.view()).toEqual({ kind: "hidden" });
+    await readAloud.speak("reply-1", "Must not send.");
+    expect(asked).toHaveLength(0);
+
+    // Even if a request raced with the cutoff, the host's 412 refusal surfaces cleanly and stops.
+    readAloud.setReady(true);
+    await readAloud.speak("reply-1", "Racing cutoff.");
+    expect(asked).toHaveLength(1);
+    expect(notices.at(-1)).toContain("January 6, 2027");
   });
 });

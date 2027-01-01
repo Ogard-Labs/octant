@@ -12,7 +12,14 @@ import {
   type VoiceDictionaryTerm,
   type VoiceSettings,
 } from "@octant/contracts";
-import { transcriptionPromptOf } from "@octant/domain";
+import {
+  isOpenAiApiSpeechEndpoint,
+  isRetiredOpenAiTtsModelId,
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  OPENAI_TTS_RETIREMENT_DATE_LABEL,
+  openAiSpeechAuthenticationProblem,
+  transcriptionPromptOf,
+} from "@octant/domain";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import {
   cancelResponseBody,
@@ -100,6 +107,7 @@ export interface SpeechAdapterOptions {
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly fetch?: CompatibleFetch;
   readonly limits?: Partial<CompatibleHttpLimits>;
+  readonly now?: () => number;
 }
 
 // A 10 MB clip can take a while to transcribe; the chat default of ten
@@ -142,6 +150,7 @@ const AUDIO_FILE_EXTENSIONS: Readonly<Record<SpeechAudioMediaType, string>> = {
  * transcription or bytes from synthesis.
  */
 export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions): SpeechAdapter {
+  const now = options.now ?? Date.now;
   const endpoint = (limits: CompatibleHttpLimits) =>
     makeOpenAiCompatibleEndpoint({
       instanceId: String(options.instance.id),
@@ -155,6 +164,13 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
 
   return {
     transcribe: async (request) => {
+      const authProblem = openAiSpeechAuthenticationProblem(options.instance);
+      if (authProblem !== undefined) {
+        return {
+          status: "failed",
+          providerFailure: { category: "unsupported", message: authProblem },
+        };
+      }
       try {
         const form = new FormData();
         form.set("model", String(request.modelId));
@@ -208,6 +224,26 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
     },
 
     synthesize: async (request) => {
+      const authProblem = openAiSpeechAuthenticationProblem(options.instance);
+      if (authProblem !== undefined) {
+        return {
+          status: "failed",
+          providerFailure: { category: "unsupported", message: authProblem },
+        };
+      }
+      if (
+        isOpenAiApiSpeechEndpoint(options.instance) &&
+        isRetiredOpenAiTtsModelId(String(request.modelId)) &&
+        now() >= OPENAI_TTS_RETIREMENT_AT_MS
+      ) {
+        return {
+          status: "failed",
+          providerFailure: {
+            category: "unsupported",
+            message: `OpenAI retired ${String(request.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another voice in Settings › Voice, images & video.`,
+          },
+        };
+      }
       try {
         // Mistral's speech route takes the same model, input and
         // response_format as OpenAI's but names the voice `voice_id` and

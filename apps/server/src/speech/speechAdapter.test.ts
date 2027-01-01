@@ -267,6 +267,7 @@ describe("OpenAI-compatible speech adapter", () => {
   });
 
   it("returns synthesized bytes in the requested format and refuses an empty body", async () => {
+    const beforeCutoff = () => Date.parse("2027-01-05T23:59:59.000Z");
     const audio = Uint8Array.from([1, 2, 3, 4]);
     const fetch: FetchMock = vi.fn(
       async () => new Response(audio, { status: 200, headers: { "content-type": "audio/mpeg" } }),
@@ -275,6 +276,7 @@ describe("OpenAI-compatible speech adapter", () => {
       instance: instance(),
       credentialResolver,
       fetch,
+      now: beforeCutoff,
     });
 
     const result = await adapter.synthesize({
@@ -301,6 +303,7 @@ describe("OpenAI-compatible speech adapter", () => {
       instance: instance(),
       credentialResolver,
       fetch: async () => new Response(new Uint8Array(0), { status: 200 }),
+      now: beforeCutoff,
     });
     expect(
       await empty.synthesize({
@@ -310,6 +313,74 @@ describe("OpenAI-compatible speech adapter", () => {
         format: "wav",
       }),
     ).toMatchObject({ status: "failed", providerFailure: { category: "protocol" } });
+  });
+
+  it("refuses retired OpenAI TTS models and ChatGPT plan sign-in locally with zero outbound calls while keeping custom hosts working", async () => {
+    const afterCutoff = () => Date.parse("2027-01-06T00:00:00.000Z");
+    const fetch: FetchMock = vi.fn(
+      async () =>
+        new Response(Uint8Array.from([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        }),
+    );
+
+    const openAi = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance(),
+      credentialResolver,
+      fetch,
+      now: afterCutoff,
+    });
+    expect(
+      await openAi.synthesize({
+        text: "Hello",
+        modelId: "gpt-4o-mini-tts-2025-12-15" as never,
+        voice: "alloy" as never,
+        format: "mp3",
+      }),
+    ).toMatchObject({
+      status: "failed",
+      providerFailure: {
+        category: "unsupported",
+        message: expect.stringMatching(/January 6, 2027/),
+      },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+
+    const chatGptPlan = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ oauthDescriptorId: "chatgpt-plan" }),
+      credentialResolver,
+      fetch,
+      now: () => Date.parse("2027-01-05T12:00:00.000Z"),
+    });
+    expect(
+      await chatGptPlan.synthesize({
+        text: "Hello",
+        modelId: "gpt-4o-mini-tts" as never,
+        voice: "alloy" as never,
+        format: "mp3",
+      }),
+    ).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unsupported", message: expect.stringMatching(/ChatGPT plan/) },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+
+    const custom = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "http://127.0.0.1:7401/v1", authentication: "none" }),
+      credentialResolver,
+      fetch,
+      now: afterCutoff,
+    });
+    expect(
+      await custom.synthesize({
+        text: "Hello",
+        modelId: "gpt-4o-mini-tts" as never,
+        voice: "alloy" as never,
+        format: "mp3",
+      }),
+    ).toMatchObject({ status: "completed", mediaType: "audio/mpeg" });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -132,7 +132,17 @@ export function TurnActions(props: TurnActionsProps) {
             <GitFork aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
-        {text.length === 0 || readAloud.voice === "none" ? null : readAloud.speaking ? (
+        {text.length === 0 || readAloud.voice === "none" ? null : readAloud.voice ===
+          "unavailable" ? (
+          <OctantIconButton
+            disabled
+            label={`Read aloud unavailable. ${readAloud.unavailableReason ?? "Change voice in Settings."}`}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Volume2 aria-hidden="true" size={16} />
+          </OctantIconButton>
+        ) : readAloud.speaking ? (
           <OctantIconButton
             label="Stop reading"
             onClick={readAloud.stop}

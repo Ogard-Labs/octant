@@ -4,8 +4,14 @@ import {
   addVoiceDictionaryTerms,
   admitRemoteSynthesis,
   admitRemoteTranscription,
+  isOpenAiApiBaseUrl,
+  isOpenAiApiSpeechEndpoint,
+  isRetiredOpenAiTtsModelId,
   listSpeechEligibleInstances,
   LOCAL_SPEECH_PAIRED_REASON,
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  openAiSpeechAuthenticationProblem,
+  openAiTtsRetirementFor,
   PAIRED_READ_ALOUD_REASON,
   pairedDeviceSpeechStatusOf,
   readAloudPieces,
@@ -20,19 +26,37 @@ import {
 } from "./speechPolicy";
 
 const now = "2026-09-05T10:00:00.000Z";
+const beforeCutoff = Date.parse("2027-01-05T23:59:59.000Z");
+const atCutoff = OPENAI_TTS_RETIREMENT_AT_MS;
+const afterCutoff = Date.parse("2027-01-06T00:00:01.000Z");
 const compatibleId = "00000000-0000-4000-8000-00000000c001";
 const disabledId = "00000000-0000-4000-8000-00000000c002";
 const imageId = "00000000-0000-4000-8000-00000000c003";
+const chatGptPlanId = "00000000-0000-4000-8000-00000000c004";
+const customHostId = "00000000-0000-4000-8000-00000000c005";
+const mistralId = "00000000-0000-4000-8000-00000000c006";
 
-function compatible(id: string, enabled = true): ProviderInstance {
+function compatible(
+  id: string,
+  enabled = true,
+  options: {
+    readonly displayName?: string;
+    readonly baseUrl?: string;
+    readonly authentication?: "bearer" | "none";
+    readonly oauthDescriptorId?: string;
+  } = {},
+): ProviderInstance {
   return decodeProviderInstance({
     id,
-    displayName: enabled ? "OpenAI" : "Groq (off)",
+    displayName: options.displayName ?? (enabled ? "OpenAI" : "Groq (off)"),
     driverKind: "openai-compatible",
     configuration: {
       kind: "openai-compatible-http",
-      baseUrl: "https://api.openai.com/v1",
-      authentication: "bearer",
+      baseUrl: options.baseUrl ?? "https://api.openai.com/v1",
+      authentication: options.authentication ?? "bearer",
+      ...(options.oauthDescriptorId === undefined
+        ? {}
+        : { oauthDescriptorId: options.oauthDescriptorId }),
       protocol: "auto",
       manualModelIds: [],
     },
@@ -131,6 +155,8 @@ describe("speech endpoint policy", () => {
         },
       },
       instances,
+      undefined,
+      { now: beforeCutoff },
     );
     expect(status.transcription).toEqual({
       status: "unconfigured",
@@ -154,11 +180,26 @@ describe("speech endpoint policy", () => {
         voice: "alloy" as never,
       },
     };
-    const person = pairedDeviceSpeechStatusOf(configured, instances, { actsAsHostPerson: true });
-    expect(person.transcription).toEqual(speechStatusOf(configured, instances).transcription);
-    expect(person.synthesis).toEqual(speechStatusOf(configured, instances).synthesis);
+    const clock = { now: beforeCutoff };
+    const person = pairedDeviceSpeechStatusOf(
+      configured,
+      instances,
+      { actsAsHostPerson: true },
+      clock,
+    );
+    expect(person.transcription).toEqual(
+      speechStatusOf(configured, instances, undefined, clock).transcription,
+    );
+    expect(person.synthesis).toEqual(
+      speechStatusOf(configured, instances, undefined, clock).synthesis,
+    );
     expect(person.synthesis.status).toBe("ready");
-    const other = pairedDeviceSpeechStatusOf(configured, instances, { actsAsHostPerson: false });
+    const other = pairedDeviceSpeechStatusOf(
+      configured,
+      instances,
+      { actsAsHostPerson: false },
+      clock,
+    );
     expect(other.transcription).toEqual(person.transcription);
     expect(other.synthesis).toEqual({
       status: "unavailable",
@@ -168,12 +209,167 @@ describe("speech endpoint policy", () => {
     expect(PAIRED_READ_ALOUD_REASON).toBe(
       "Read-aloud needs a device this computer's person paired at Full access.",
     );
-    expect(pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }).synthesis).toEqual(
-      { status: "unconfigured", settingsTarget: VOICE_SYNTHESIS_TARGET },
-    );
     expect(
-      pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }).transcription,
+      pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }, clock).synthesis,
+    ).toEqual({ status: "unconfigured", settingsTarget: VOICE_SYNTHESIS_TARGET });
+    expect(
+      pairedDeviceSpeechStatusOf({}, instances, { actsAsHostPerson: true }, clock).transcription,
     ).toEqual({ status: "unconfigured", settingsTarget: VOICE_TRANSCRIPTION_TARGET });
+  });
+});
+
+describe("OpenAI text-to-speech retirement policy", () => {
+  const openAiApi = compatible(compatibleId, true, {
+    displayName: "OpenAI",
+    baseUrl: "https://api.openai.com/v1/",
+  });
+  const disabledOpenAi = compatible(disabledId, false, {
+    displayName: "OpenAI (disabled)",
+    baseUrl: "https://api.openai.com/v1",
+  });
+  const chatGptPlan = compatible(chatGptPlanId, true, {
+    displayName: "ChatGPT plan",
+    baseUrl: "https://api.openai.com/v1",
+    oauthDescriptorId: "chatgpt-plan",
+  });
+  const customHost = compatible(customHostId, true, {
+    displayName: "Local TTS",
+    baseUrl: "http://127.0.0.1:7401/v1",
+    authentication: "none",
+  });
+  const mistral = compatible(mistralId, true, {
+    displayName: "Mistral",
+    baseUrl: "https://api.mistral.ai/v1",
+  });
+  const all = [openAiApi, disabledOpenAi, chatGptPlan, customHost, mistral];
+
+  it("matches only OpenAI's actual API host, API-key authentication, and retired TTS models including snapshots", () => {
+    expect(isOpenAiApiBaseUrl("https://api.openai.com/v1")).toBe(true);
+    expect(isOpenAiApiBaseUrl("https://API.OPENAI.COM:443/v1/")).toBe(true);
+    expect(isOpenAiApiBaseUrl("https://api.openai.com")).toBe(true);
+    expect(isOpenAiApiBaseUrl("http://api.openai.com/v1")).toBe(false);
+    expect(isOpenAiApiBaseUrl("https://api.openai.com:8443/v1")).toBe(false);
+    expect(isOpenAiApiBaseUrl("https://api.openai.com.evil.invalid/v1")).toBe(false);
+    expect(isOpenAiApiBaseUrl("http://127.0.0.1:7401/v1")).toBe(false);
+    expect(isOpenAiApiBaseUrl("https://api.mistral.ai/v1")).toBe(false);
+
+    expect(isOpenAiApiSpeechEndpoint(openAiApi)).toBe(true);
+    expect(isOpenAiApiSpeechEndpoint(disabledOpenAi)).toBe(true);
+    expect(isOpenAiApiSpeechEndpoint(chatGptPlan)).toBe(false);
+    expect(isOpenAiApiSpeechEndpoint(customHost)).toBe(false);
+    expect(isOpenAiApiSpeechEndpoint(mistral)).toBe(false);
+    expect(openAiSpeechAuthenticationProblem(chatGptPlan as never)).toMatch(/ChatGPT plan/i);
+    expect(listSpeechEligibleInstances(all).map((instance) => String(instance.id))).toEqual([
+      compatibleId,
+      customHostId,
+      mistralId,
+    ]);
+
+    for (const retired of [
+      "tts-1",
+      "tts-1-1106",
+      "tts-1-hd",
+      "tts-1-hd-1106",
+      "gpt-4o-mini-tts",
+      "gpt-4o-mini-tts-2025-03-20",
+      "gpt-4o-mini-tts-2025-12-15",
+      "GPT-4O-MINI-TTS-2025-12-15",
+    ]) {
+      expect(isRetiredOpenAiTtsModelId(retired)).toBe(true);
+    }
+    for (const unaffected of [
+      "tts-2",
+      "tts-10",
+      "gpt-realtime-2.1-mini",
+      "voxtral-mini-tts-2603",
+      "whisper-1",
+      "gpt-4o-mini-transcribe",
+      "custom-tts-1",
+    ]) {
+      expect(isRetiredOpenAiTtsModelId(unaffected)).toBe(false);
+    }
+  });
+
+  it("warns before January 6, 2027 and fails closed locally at and after the cutoff for OpenAI TTS models", () => {
+    const saved = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-4o-mini-tts-2025-12-15" as never,
+      voice: "coral" as never,
+    };
+
+    expect(resolveSpeechEndpoint(saved, all, { now: beforeCutoff }).status).toBe("ready");
+    expect(openAiTtsRetirementFor(saved, all, beforeCutoff)).toMatchObject({
+      status: "retiring",
+      modelId: "gpt-4o-mini-tts-2025-12-15",
+    });
+
+    for (const cutoffNow of [atCutoff, afterCutoff]) {
+      const resolved = resolveSpeechEndpoint(saved, all, { now: cutoffNow });
+      expect(resolved).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(
+          /OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+        ),
+      });
+      expect(openAiTtsRetirementFor(saved, all, cutoffNow)?.status).toBe("retired");
+      expect(
+        pairedDeviceSpeechStatusOf(
+          { synthesis: saved },
+          all,
+          { actsAsHostPerson: true },
+          { now: cutoffNow },
+        ).synthesis,
+      ).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/January 6, 2027/),
+        settingsTarget: VOICE_SYNTHESIS_TARGET,
+      });
+    }
+  });
+
+  it("checks provider availability and auth independently of the date while preserving custom hosts and third-party voices", () => {
+    const disabledSaved = {
+      providerInstanceId: disabledId as never,
+      modelId: "tts-1-hd-1106" as never,
+      voice: "alloy" as never,
+    };
+    expect(resolveSpeechEndpoint(disabledSaved, all, { now: beforeCutoff })).toEqual({
+      status: "unavailable",
+      reason: "The chosen provider is disabled.",
+    });
+    expect(resolveSpeechEndpoint(disabledSaved, all, { now: afterCutoff })).toEqual({
+      status: "unavailable",
+      reason: "The chosen provider is disabled.",
+    });
+    expect(openAiTtsRetirementFor(disabledSaved, all, beforeCutoff)?.status).toBe("retiring");
+    expect(openAiTtsRetirementFor(disabledSaved, all, afterCutoff)?.status).toBe("retired");
+
+    const planSaved = {
+      providerInstanceId: chatGptPlanId as never,
+      modelId: "gpt-4o-mini-tts" as never,
+      voice: "alloy" as never,
+    };
+    expect(resolveSpeechEndpoint(planSaved, all, { now: beforeCutoff })).toEqual({
+      status: "unavailable",
+      reason: expect.stringMatching(/ChatGPT plan/),
+    });
+    expect(openAiTtsRetirementFor(planSaved, all, afterCutoff)).toBeUndefined();
+
+    const customSaved = {
+      providerInstanceId: customHostId as never,
+      modelId: "gpt-4o-mini-tts" as never,
+      voice: "alloy" as never,
+    };
+    expect(resolveSpeechEndpoint(customSaved, all, { now: afterCutoff }).status).toBe("ready");
+    expect(openAiTtsRetirementFor(customSaved, all, afterCutoff)).toBeUndefined();
+
+    const mistralSaved = {
+      providerInstanceId: mistralId as never,
+      modelId: "voxtral-mini-tts-2603" as never,
+      voice: "lars" as never,
+    };
+    expect(resolveSpeechEndpoint(mistralSaved, all, { now: afterCutoff }).status).toBe("ready");
+    expect(openAiTtsRetirementFor(mistralSaved, all, afterCutoff)).toBeUndefined();
   });
 });
 

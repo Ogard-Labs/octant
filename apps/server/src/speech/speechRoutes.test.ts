@@ -83,7 +83,11 @@ function setup(
   } = {},
 ) {
   const windowAuthorityStore = new WindowAuthorityStore();
-  windowAuthorityStore.register({ windowId: windowId as never, capability, now: nowMs });
+  windowAuthorityStore.register({
+    windowId: windowId as never,
+    capability,
+    now: options.now?.() ?? nowMs,
+  });
   const transcribe = vi.fn(
     options.adapter?.transcribe ?? (async () => ({ status: "completed" as const, text: "hi" })),
   );
@@ -1003,5 +1007,232 @@ describe("on-device transcription", () => {
     first?.();
     expect((await dictate(handler, clip(pcmClip(pcm))))?.status).toBe(200);
     second?.();
+  });
+});
+
+describe("OpenAI text-to-speech shutdown protection", () => {
+  const beforeCutoff = Date.parse("2027-01-05T23:59:59.000Z");
+  const atCutoff = Date.parse("2027-01-06T00:00:00.000Z");
+  const customHostId = "00000000-0000-4000-8000-00000000c010";
+  const mistralId = "00000000-0000-4000-8000-00000000c011";
+  const chatGptPlanId = "00000000-0000-4000-8000-00000000c012";
+
+  const customHost = decodeProviderInstance({
+    id: customHostId,
+    displayName: "Local TTS",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "http://127.0.0.1:7401/v1",
+      authentication: "none",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const mistralHost = decodeProviderInstance({
+    id: mistralId,
+    displayName: "Mistral",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.mistral.ai/v1",
+      authentication: "bearer",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const chatGptPlanHost = decodeProviderInstance({
+    id: chatGptPlanId,
+    displayName: "ChatGPT plan",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer",
+      oauthDescriptorId: "chatgpt-plan",
+      protocol: "responses",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  it.each([
+    "gpt-4o-mini-tts",
+    "gpt-4o-mini-tts-2025-12-15",
+    "tts-1",
+    "tts-1-1106",
+    "tts-1-hd",
+    "tts-1-hd-1106",
+  ])(
+    "rejects retired OpenAI TTS model %s locally from January 6, 2027 onward with zero outbound calls for desktop and paired devices",
+    async (modelId) => {
+      let currentNow = beforeCutoff;
+      const settings: VoiceSettings = {
+        synthesis: {
+          providerInstanceId: compatibleId as never,
+          modelId: modelId as never,
+          voice: "alloy" as never,
+        },
+      };
+      const { handler, synthesize } = setup({
+        settings,
+        instances: [compatible()],
+        now: () => currentNow,
+      });
+
+      const beforeStatus = decodeSpeechStatusResponse(
+        await (await handler(request("/api/speech/status")))?.json(),
+      );
+      expect(beforeStatus.synthesis.status).toBe("ready");
+      const beforeReply = await handler(
+        request("/api/speech/synthesis", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Still working before shutdown." }),
+        }),
+      );
+      expect(beforeReply?.status).toBe(200);
+      expect(synthesize).toHaveBeenCalledTimes(1);
+
+      currentNow = atCutoff;
+      const afterStatus = decodeSpeechStatusResponse(
+        await (await handler(request("/api/speech/status")))?.json(),
+      );
+      expect(afterStatus.synthesis).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/January 6, 2027/),
+        settingsTarget: { section: "voice", setting: "synthesis" },
+      });
+
+      const afterLocal = await handler(
+        request("/api/speech/synthesis", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Must not leave the host." }),
+        }),
+      );
+      expect(afterLocal?.status).toBe(412);
+      expect(decodeSpeechFailureResponse(await afterLocal?.json())).toEqual({
+        error: expect.stringMatching(/January 6, 2027/),
+        category: "unavailable",
+        settingsTarget: { section: "voice", setting: "synthesis" },
+      });
+
+      const afterPairedStatus = decodeSpeechStatusResponse(
+        await (
+          await handler(
+            pairedRequest("/api/speech/status", { admittedBy: "host-person", accessLevel: "full" }),
+          )
+        )?.json(),
+      );
+      expect(afterPairedStatus.synthesis).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/January 6, 2027/),
+        settingsTarget: { section: "voice", setting: "synthesis" },
+      });
+      const afterPaired = await handler(
+        pairedRequest("/api/speech/synthesis", {
+          method: "POST",
+          admittedBy: "host-person",
+          accessLevel: "full",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Must not leave the host from phone." }),
+        }),
+      );
+      expect(afterPaired?.status).toBe(412);
+      expect(synthesize).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("refuses ChatGPT plan sign-in independently of date and preserves custom hosts and Mistral after cutoff", async () => {
+    const planSetup = setup({
+      settings: {
+        synthesis: {
+          providerInstanceId: chatGptPlanId as never,
+          modelId: "gpt-4o-mini-tts" as never,
+          voice: "alloy" as never,
+        },
+      },
+      instances: [chatGptPlanHost],
+      now: () => beforeCutoff,
+    });
+    const planRes = await planSetup.handler(
+      request("/api/speech/synthesis", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hello" }),
+      }),
+    );
+    expect(planRes?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await planRes?.json())).toMatchObject({
+      category: "unavailable",
+      error: expect.stringMatching(/ChatGPT plan/),
+      settingsTarget: { section: "voice", setting: "synthesis" },
+    });
+    expect(planSetup.synthesize).not.toHaveBeenCalled();
+
+    const customSetup = setup({
+      settings: {
+        synthesis: {
+          providerInstanceId: customHostId as never,
+          modelId: "gpt-4o-mini-tts" as never,
+          voice: "alloy" as never,
+        },
+      },
+      instances: [customHost],
+      now: () => atCutoff,
+    });
+    expect(
+      (
+        await customSetup.handler(
+          request("/api/speech/synthesis", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ text: "Private server reusing tts ID." }),
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(customSetup.synthesize).toHaveBeenCalledTimes(1);
+
+    const mistralSetup = setup({
+      settings: {
+        synthesis: {
+          providerInstanceId: mistralId as never,
+          modelId: "voxtral-mini-tts-2603" as never,
+          voice: "lars" as never,
+        },
+      },
+      instances: [mistralHost],
+      now: () => atCutoff,
+    });
+    expect(
+      (
+        await mistralSetup.handler(
+          request("/api/speech/synthesis", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ text: "Third-party voice works." }),
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(mistralSetup.synthesize).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,7 +5,12 @@ import type {
   SpeechStatusResponse,
   VoiceSettings,
 } from "@octant/contracts";
-import { LOCAL_SPEECH_DOWNLOADING_REASON, speechStatusOf } from "@octant/domain";
+import {
+  LOCAL_SPEECH_DOWNLOADING_REASON,
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  openAiTtsRetirementFor,
+  speechStatusOf,
+} from "@octant/domain";
 import {
   createContext,
   useCallback,
@@ -15,6 +20,29 @@ import {
   useState,
   type ReactNode,
 } from "react";
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+/**
+ * Re-renders once when a saved retiring OpenAI TTS voice crosses its cutoff so
+ * open windows stop offering the retired route without waiting for a reload.
+ */
+export function useSpeechPolicyClock(
+  synthesis: VoiceSettings["synthesis"],
+  instances: ReadonlyArray<ProviderInstance>,
+): number {
+  const [, setTick] = useState(0);
+  const now = Date.now();
+  const retirement = openAiTtsRetirementFor(synthesis, instances, now);
+  const remaining =
+    retirement?.status === "retiring" ? OPENAI_TTS_RETIREMENT_AT_MS - now : undefined;
+  useEffect(() => {
+    if (remaining === undefined || remaining > MAX_TIMEOUT_MS) return undefined;
+    const timer = window.setTimeout(() => setTick((count) => count + 1), Math.max(1, remaining));
+    return () => window.clearTimeout(timer);
+  }, [remaining]);
+  return now;
+}
 
 export interface SpeechCapability {
   /** Absent when this renderer has no host speech routes to call. */
@@ -102,8 +130,10 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     return () => window.clearInterval(timer);
   }, [downloading, refresh]);
 
+  const policyNow = useSpeechPolicyClock(props.settings.synthesis, props.instances);
+
   const value = useMemo<SpeechCapability>(() => {
-    const status = speechStatusOf(props.settings, props.instances);
+    const status = speechStatusOf(props.settings, props.instances, undefined, { now: policyNow });
     return {
       client:
         local && client !== undefined
@@ -121,7 +151,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
           : status,
       refresh,
     };
-  }, [client, local, hostTranscription, props.settings, props.instances, refresh]);
+  }, [client, local, hostTranscription, policyNow, props.settings, props.instances, refresh]);
   return (
     <SpeechCapabilityContext.Provider value={value}>
       {props.children}

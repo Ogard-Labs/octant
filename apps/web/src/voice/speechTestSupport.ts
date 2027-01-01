@@ -10,7 +10,7 @@ export function speechTestInstances(): ReadonlyArray<ProviderInstance> {
   return [
     {
       id: SPEECH_TEST_INSTANCE_ID as never,
-      displayName: "OpenAI",
+      displayName: "Speech host",
       enabled: true,
       environmentPolicy: "inherit-host",
       version: 1 as never,
@@ -19,7 +19,7 @@ export function speechTestInstances(): ReadonlyArray<ProviderInstance> {
       driverKind: "openai-compatible",
       configuration: {
         kind: "openai-compatible-http",
-        baseUrl: "https://api.openai.com/v1",
+        baseUrl: "https://speech.example/v1",
         authentication: "bearer",
         protocol: "auto",
         manualModelIds: [],

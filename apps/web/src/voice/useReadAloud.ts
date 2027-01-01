@@ -1,16 +1,21 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
+import type { SettingsDeepLink } from "@octant/contracts";
 import { readAloudPieces } from "@octant/domain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 
-export type ReadAloudVoice = "provider" | "system" | "none";
+export type ReadAloudVoice = "provider" | "system" | "unavailable" | "none";
 
 export interface ReadAloud {
   /**
    * Where speech would come from: the configured provider, this computer's
-   * own voices when no provider is set, or nowhere at all.
+   * own voices when no provider is set, `unavailable` when a saved provider
+   * voice cannot play right now (never silently switched to system voices), or
+   * nowhere at all.
    */
   readonly voice: ReadAloudVoice;
+  readonly unavailableReason: string | undefined;
+  readonly settingsTarget: SettingsDeepLink | undefined;
   readonly speaking: boolean;
   readonly error: string | undefined;
   readonly speak: (text: string) => Promise<void>;
@@ -20,9 +25,9 @@ export interface ReadAloud {
 /**
  * Reads text aloud. A configured synthesis endpoint is asked for audio and the
  * bytes are played; without one the operating system's speech synthesizer
- * speaks locally and the host is never called. A provider that fails is
- * reported, not quietly replaced by the system voice — Settings said which
- * voice would speak, and this hook does what Settings said.
+ * speaks locally and the host is never called. A saved provider voice that is
+ * unavailable or fails is reported, never quietly replaced by the system voice
+ * — Settings distinguishes a saved voice that cannot play from no selection.
  */
 export function useReadAloud(): ReadAloud {
   const speech = useSpeechCapability();
@@ -33,9 +38,19 @@ export function useReadAloud(): ReadAloud {
   );
   const requestId = useRef(0);
 
-  const providerReady = speech.status.synthesis.status === "ready" && speech.client !== undefined;
+  const synthesis = speech.status.synthesis;
+  const providerReady = synthesis.status === "ready" && speech.client !== undefined;
+  const providerUnavailable = synthesis.status === "unavailable";
+  const unavailableReason = providerUnavailable ? synthesis.reason : undefined;
+  const settingsTarget = synthesis.status === "ready" ? undefined : synthesis.settingsTarget;
   const systemAvailable = typeof window !== "undefined" && "speechSynthesis" in window;
-  const voice: ReadAloudVoice = providerReady ? "provider" : systemAvailable ? "system" : "none";
+  const voice: ReadAloudVoice = providerReady
+    ? "provider"
+    : providerUnavailable
+      ? "unavailable"
+      : systemAvailable
+        ? "system"
+        : "none";
 
   const stop = useCallback(() => {
     requestId.current += 1;
@@ -84,6 +99,13 @@ export function useReadAloud(): ReadAloud {
       if (spoken.length === 0) return;
       stop();
       setError(undefined);
+      if (voice === "unavailable") {
+        setError(
+          unavailableReason ??
+            "The saved voice is unavailable. Choose another voice in Settings › Voice, images & video.",
+        );
+        return;
+      }
       const id = ++requestId.current;
       if (voice === "provider" && speech.client !== undefined) {
         setSpeaking(true);
@@ -136,12 +158,12 @@ export function useReadAloud(): ReadAloud {
         window.speechSynthesis.speak(utterance);
       }
     },
-    [playPiece, speech.client, stop, voice],
+    [playPiece, speech.client, stop, unavailableReason, voice],
   );
 
   useEffect(() => stop, [stop]);
 
-  return { voice, speaking, error, speak, stop };
+  return { voice, unavailableReason, settingsTarget, speaking, error, speak, stop };
 }
 
 class PlaybackFailure extends Error {}

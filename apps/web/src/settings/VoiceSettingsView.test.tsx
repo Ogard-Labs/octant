@@ -3,7 +3,7 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import type { SpeechLocalEngineStatus, VoiceSettings } from "@octant/contracts";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import { fakeSpeechClient } from "../voice/speechTestSupport";
 import { VoiceSettingsView } from "./VoiceSettingsView";
@@ -12,9 +12,22 @@ const now = "2026-09-05T10:00:00.000Z";
 const compatibleId = "00000000-0000-4000-8000-00000000c001";
 const imageId = "00000000-0000-4000-8000-00000000c003";
 const groqId = "00000000-0000-4000-8000-00000000c004";
+const mistralId = "00000000-0000-4000-8000-00000000c005";
+const customId = "00000000-0000-4000-8000-00000000c006";
+const chatGptPlanId = "00000000-0000-4000-8000-00000000c007";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function providerSnapshot(
-  options: { readonly enabled?: boolean; readonly withGroq?: boolean } = {},
+  options: {
+    readonly enabled?: boolean;
+    readonly withGroq?: boolean;
+    readonly withMistral?: boolean;
+    readonly withCustom?: boolean;
+    readonly withChatGptPlan?: boolean;
+  } = {},
 ): ProviderRegistrySnapshot {
   const groq = {
     id: groqId as never,
@@ -30,6 +43,58 @@ function providerSnapshot(
       baseUrl: "https://api.groq.com/openai/v1",
       authentication: "bearer" as const,
       protocol: "chat-completions" as const,
+      manualModelIds: [],
+    },
+  };
+  const mistral = {
+    id: mistralId as never,
+    displayName: "Mistral",
+    enabled: true,
+    environmentPolicy: "inherit-host" as const,
+    version: 1 as never,
+    createdAt: now as never,
+    updatedAt: now as never,
+    driverKind: "openai-compatible" as const,
+    configuration: {
+      kind: "openai-compatible-http" as const,
+      baseUrl: "https://api.mistral.ai/v1",
+      authentication: "bearer" as const,
+      protocol: "chat-completions" as const,
+      manualModelIds: [],
+    },
+  };
+  const custom = {
+    id: customId as never,
+    displayName: "Local TTS",
+    enabled: true,
+    environmentPolicy: "inherit-host" as const,
+    version: 1 as never,
+    createdAt: now as never,
+    updatedAt: now as never,
+    driverKind: "openai-compatible" as const,
+    configuration: {
+      kind: "openai-compatible-http" as const,
+      baseUrl: "http://127.0.0.1:8080/v1",
+      authentication: "none" as const,
+      protocol: "auto" as const,
+      manualModelIds: [],
+    },
+  };
+  const chatGptPlan = {
+    id: chatGptPlanId as never,
+    displayName: "ChatGPT plan",
+    enabled: true,
+    environmentPolicy: "inherit-host" as const,
+    version: 1 as never,
+    createdAt: now as never,
+    updatedAt: now as never,
+    driverKind: "openai-compatible" as const,
+    configuration: {
+      kind: "openai-compatible-http" as const,
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer" as const,
+      oauthDescriptorId: "chatgpt-plan" as never,
+      protocol: "responses" as const,
       manualModelIds: [],
     },
   };
@@ -69,6 +134,9 @@ function providerSnapshot(
         },
       },
       ...(options.withGroq === true ? [groq] : []),
+      ...(options.withMistral === true ? [mistral] : []),
+      ...(options.withCustom === true ? [custom] : []),
+      ...(options.withChatGptPlan === true ? [chatGptPlan] : []),
     ],
     // Groq lists its models; the OpenAI endpoint has not been checked yet, so
     // its preset's known transcription model stands in.
@@ -215,6 +283,8 @@ describe("VoiceSettingsView", () => {
   });
 
   it("requires a voice for speech and keeps the other direction untouched", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-05T12:00:00.000Z"));
     const user = userEvent.setup();
     const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
     const transcription = {
@@ -224,23 +294,30 @@ describe("VoiceSettingsView", () => {
     render(
       <VoiceSettingsView
         onSettingsChange={onSettingsChange}
-        providerSnapshot={providerSnapshot()}
+        providerSnapshot={providerSnapshot({ withMistral: true })}
         settings={{ transcription }}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
     const form = screen.getByRole("form", { name: "Voice for reading aloud" });
-    await user.type(within(form).getByRole("textbox", { name: "Voice model" }), "gpt-4o-mini-tts");
+    await user.type(
+      within(form).getByRole("textbox", { name: "Voice model" }),
+      "voxtral-mini-tts-2603",
+    );
     await user.click(within(form).getByRole("button", { name: "Save voice" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a voice.");
 
-    await user.type(within(form).getByRole("textbox", { name: "Voice" }), "coral");
+    await user.type(within(form).getByRole("textbox", { name: "Voice" }), "lars");
     await user.click(within(form).getByRole("button", { name: "Save voice" }));
 
     expect(onSettingsChange).toHaveBeenCalledWith({
       voice: {
         transcription,
-        synthesis: { providerInstanceId: compatibleId, modelId: "gpt-4o-mini-tts", voice: "coral" },
+        synthesis: {
+          providerInstanceId: compatibleId,
+          modelId: "voxtral-mini-tts-2603",
+          voice: "lars",
+        },
       },
     });
   });
@@ -268,7 +345,9 @@ describe("VoiceSettingsView", () => {
     expect(onSettingsChange).toHaveBeenCalledWith({ voice: {} });
   });
 
-  it("says whose voice reads aloud: none chosen, the chosen one, or this computer's while that one is off", () => {
+  it("distinguishes no selection from a saved voice that cannot play", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-05T12:00:00.000Z"));
     const synthesis = {
       providerInstanceId: compatibleId as never,
       modelId: "gpt-4o-mini-tts" as never,
@@ -289,12 +368,121 @@ describe("VoiceSettingsView", () => {
     expect(
       screen.getByText("Read aloud uses gpt-4o-mini-tts on OpenAI with the voice coral."),
     ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /retiring gpt-4o-mini-tts on January 6, 2027/,
+    );
     rerender(page({ synthesis }, false));
     expect(
       screen.getByText(
-        "Read aloud uses this computer's voices for now. The chosen provider is disabled.",
+        "Saved voice unavailable: The chosen provider is disabled. Paired read-aloud and file narration stay unavailable until you change it.",
       ),
     ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /retiring gpt-4o-mini-tts on January 6, 2027/,
+    );
+  });
+
+  it("handles OpenAI TTS shutdown around the January 6 cutoff for imported settings, disabled instances, and custom hosts", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-05T23:59:59.000Z"));
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const importedOpenAiVoice = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-4o-mini-tts-2025-12-15" as never,
+      voice: "coral" as never,
+    };
+    const snapshot = providerSnapshot({
+      withMistral: true,
+      withCustom: true,
+      withChatGptPlan: true,
+    });
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{ synthesis: importedOpenAiVoice }}
+      />,
+    );
+
+    // Before cutoff: still usable, warns clearly, offers Change voice and explicit local playback.
+    expect(
+      screen.getByText(
+        "Read aloud uses gpt-4o-mini-tts-2025-12-15 on OpenAI with the voice coral.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI is retiring gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+    );
+    expect(screen.getByRole("button", { name: "Change voice" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use this computer's voices" })).toBeVisible();
+
+    // Crossing the January 6 cutoff transitions to retired unavailability without reload.
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(
+      screen.getByText(
+        /Saved voice unavailable: OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027\. Octant blocks requests/,
+    );
+
+    // Opening Change voice omits OpenAI's retired TTS suggestions, excludes ChatGPT plan,
+    // refuses saving the retired OpenAI model, and lets the user switch to Mistral.
+    await user.click(screen.getByRole("button", { name: "Change voice" }));
+    const form = screen.getByRole("form", { name: "Voice for reading aloud" });
+    expect(form.textContent).not.toContain("Suggested models: gpt-4o-mini-tts");
+    expect(within(form).queryByText("ChatGPT plan")).toBeNull();
+    await user.click(within(form).getByRole("button", { name: "Save voice" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Switching explicitly to local voices clears the retired provider voice only on user click.
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Use this computer's voices" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ voice: {} });
+
+    // A disabled OpenAI instance still checks provider availability independently of date while keeping the retirement warning.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ enabled: false })}
+        settings={{ synthesis: importedOpenAiVoice }}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Saved voice unavailable: The chosen provider is disabled. Paired read-aloud and file narration stay unavailable until you change it.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-tts-2025-12-15/,
+    );
+
+    // A custom/private compatible host reusing the exact same model ID remains ready after cutoff with no warning.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          synthesis: {
+            providerInstanceId: customId as never,
+            modelId: "gpt-4o-mini-tts" as never,
+            voice: "alloy" as never,
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("Read aloud uses gpt-4o-mini-tts on Local TTS with the voice alloy."),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change…" })).toBeVisible();
   });
 
   it("saves the dictation language, and Automatic removes it", async () => {
@@ -436,7 +624,9 @@ describe("Apple Speech in Voice settings", () => {
       voice: { transcriptionEngine: "apple-speech" },
     });
     expect(
-      screen.getByText("Add an API key from OpenAI or Mistral to choose a provider's voice."),
+      screen.getByText(
+        "Add a Mistral API key or another compatible speech endpoint to choose a provider's voice.",
+      ),
     ).toBeVisible();
   });
 
