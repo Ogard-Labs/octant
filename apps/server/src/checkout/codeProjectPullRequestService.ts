@@ -909,7 +909,11 @@ export class CodeProjectPullRequestService {
     // it, without waiting for the next refresh.
     const factById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
     const rows = this.#boundRows(
-      this.#mergeRows(cachedRows, this.#boundRows(this.#knownRows(projects, threads))),
+      this.#mergeRows(
+        cachedRows,
+        this.#boundRows(this.#knownRows(projects, threads), threadRowsFirst),
+      ),
+      threadRowsFirst,
     ).map((row) => {
       const pullRequest = {
         repository: { owner: row.repositoryOwner, name: row.repositoryName },
@@ -2560,9 +2564,9 @@ export class CodeProjectPullRequestService {
       ),
       this.#settledWhileReading ?? [],
     );
-    const rows = this.#boundRows(
-      refreshedRows,
-      new Set([...known, ...collected].map((row) => this.#rowIdentityKey(row))),
+    const held = new Set([...known, ...collected].map((row) => this.#rowIdentityKey(row)));
+    const rows = this.#boundRows(refreshedRows, (row) =>
+      row.state === "open" ? 0 : held.has(this.#rowIdentityKey(row)) ? 1 : 2,
     );
     const updatedProjects = projects.map((project) => this.#canonicalizeConnection(project));
     const kept = new Set(rows);
@@ -4354,24 +4358,19 @@ export class CodeProjectPullRequestService {
   }
 
   /**
-   * The rows there is room for, newest first. Open ones are kept before any other,
-   * so no number of merged ones hides an older open one, then those of `preferred`.
+   * The rows there is room for, newest first. Those of a lower rank are kept before
+   * any of a higher one: no number of merged ones may hide an older open one.
    */
   #boundRows(
     rows: ReadonlyArray<CodeProjectPullRequestRow>,
-    preferred: ReadonlySet<string> = new Set(),
+    rank: (row: CodeProjectPullRequestRow) => number,
   ): ReadonlyArray<CodeProjectPullRequestRow> {
     const newest = this.#newestFirst(rows);
     if (newest.length <= MAX_CODE_PROJECT_PULL_REQUEST_ROWS) return newest;
-    const rank = new Map(
-      newest.map((row) => [
-        row,
-        row.state === "open" ? 0 : preferred.has(this.#rowIdentityKey(row)) ? 1 : 2,
-      ]),
-    );
+    const ranks = new Map(newest.map((row) => [row, rank(row)]));
     const kept = new Set(
       [...newest]
-        .sort((left, right) => (rank.get(left) ?? 2) - (rank.get(right) ?? 2))
+        .sort((left, right) => (ranks.get(left) ?? 0) - (ranks.get(right) ?? 0))
         .slice(0, MAX_CODE_PROJECT_PULL_REQUEST_ROWS),
     );
     return newest.filter((row) => kept.has(row));
@@ -4392,6 +4391,15 @@ export class CodeProjectPullRequestService {
       generatedAt: decodeUtcTimestamp(this.#clock()),
     });
   }
+}
+
+/**
+ * What a board, the sidebar and a thread's own list need: each looks a row up by
+ * its thread, so one no thread is linked to gives way first.
+ */
+function threadRowsFirst(row: CodeProjectPullRequestRow): number {
+  if (row.linkedThreads.length === 0) return 2;
+  return row.state === "open" ? 0 : 1;
 }
 
 /** The query GitHub's view echoes: a client's request for other forges is answered apart. */

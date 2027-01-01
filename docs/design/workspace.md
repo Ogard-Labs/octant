@@ -3617,7 +3617,8 @@ identities already produced by Code operations. The bounded list cache survives
 host restart and is cleared when GitHub authority is revoked. It holds 100 pull
 requests. Open ones come before merged and closed ones however many of those
 there are, and the list says it is not complete while a Project it shows had
-open ones cut.
+open ones cut. Where threads are joined to them, on a card, in the sidebar and
+for Babysit, those linked to a thread come before all others.
 
 **Opening the pull request list** (maintainer request, 2027-01-01). A cached list
 still calls a pull request open that was merged elsewhere since. In a window on

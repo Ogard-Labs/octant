@@ -2433,6 +2433,26 @@ describe("CodeProjectPullRequestService", () => {
       expect(observeReviewByIdentity).not.toHaveBeenCalled();
     });
 
+    it("keeps a thread's own pull requests on its card beside a hundred open ones of others", async () => {
+      const { service } = openedFixture({
+        knownPullRequests: [{ number: 900, observedAt: "2026-08-21T07:59:00Z" }],
+        list: async ({ limit }) => ({
+          status: "ok",
+          rows: Array.from({ length: Math.min(100, limit) }, (_, index) =>
+            ghRow({ number: index + 1, headBranch: `feature/other-${index + 1}` }),
+          ),
+        }),
+      });
+      await service.refresh(windowId, opened, signal);
+      const { rows } = await service.boardSnapshot(windowId);
+      expect(rows).toHaveLength(100);
+      expect(rows.find((row) => row.number === 900)?.linkedThreads).toMatchObject([{ threadId }]);
+      // The one Babysit would watch.
+      expect(await service.linkedPullRequests(windowId, threadId)).toMatchObject([{ number: 900 }]);
+      // The list itself still shows every open one.
+      expect((await service.query(windowId, { version: 1 })).rows).toHaveLength(100);
+    });
+
     it("lists a Project added a moment after the others were read", async () => {
       const active = [twoProjects.projects[0]!];
       const { service, clock, asked } = openedFixture({
