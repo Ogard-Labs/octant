@@ -135,8 +135,8 @@ export const MIN_HARNESS_COMMAND_SECONDS_SETTING = 10;
 export const MAX_HARNESS_COMMAND_SECONDS_SETTING = 600;
 /**
  * How much of a command's output the model reads, in kilobytes, counted from
- * its end. The top leaves room for the encoding a tool result adds: a result
- * over 64 KB is cut to a preview of its start instead.
+ * its end. A tool result holds 64 KB as it is encoded, so the top leaves room
+ * for that, and output that grows more than it leaves is cut shorter.
  */
 export const DEFAULT_HARNESS_COMMAND_OUTPUT_KILOBYTES = 32;
 export const MIN_HARNESS_COMMAND_OUTPUT_KILOBYTES_SETTING = 4;

@@ -144,6 +144,55 @@ describe("the command limits the person set", () => {
     expect(timeouts).toEqual([120_000]);
     expect(ran.result).toMatchObject({ bounds: { returnedBytes: 32 * 1_024 } });
   });
+
+  it("keeps the end of output that grows too large as it is encoded, and room for a note", async () => {
+    const note = "Look at the last line first. ".repeat(140).trim();
+    const line = (index: number) => JSON.stringify({ id: index, ok: true, path: "/a" });
+    const output = [...Array.from({ length: 4_000 }, (_, index) => line(index)), "the end"].join(
+      "\n",
+    );
+    const { tools } = await fixture(
+      {},
+      {
+        shell: { run: async () => ({ status: "ran", exitCode: 1, output, truncated: false }) },
+        steering: () => [note],
+      },
+      "code",
+      undefined,
+      () => ({ commandSeconds: 120, commandOutputKilobytes: 48 }),
+    );
+
+    const { result } = (await call(tools, "bash", { command: "cat log" })) as {
+      readonly result: {
+        readonly output: string;
+        readonly bounds: { readonly returnedBytes: number; readonly omittedBytes: number };
+      };
+    };
+
+    expect(output.endsWith(result.output)).toBe(true);
+    expect(result.bounds.returnedBytes + result.bounds.omittedBytes).toBe(output.length);
+    expect(result).toMatchObject({ exitCode: 1, note_from_person: [note] });
+    const encoded = Buffer.byteLength(JSON.stringify(result), "utf8");
+    expect(encoded).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
+    // As much as fits, not merely something that does.
+    expect(encoded).toBeGreaterThan(MAX_PROVIDER_TOOL_RESULT_BYTES - 8 * 1_024);
+  });
+
+  it("never starts the output in the middle of a character", async () => {
+    const output = `${"å".repeat(8_000)}!`;
+    const { tools } = await fixture(
+      {},
+      { shell: { run: async () => ({ status: "ran", exitCode: 0, output, truncated: false }) } },
+      "code",
+      undefined,
+      () => ({ commandSeconds: 120, commandOutputKilobytes: 4 }),
+    );
+
+    expect((await call(tools, "bash", { command: "cat names" })).result).toMatchObject({
+      output: `${"å".repeat(2_047)}!`,
+      bounds: { truncated: true, returnedBytes: 4_095, omittedBytes: 16_001 - 4_095 },
+    });
+  });
 });
 
 describe("native harness tools", () => {
@@ -655,6 +704,7 @@ describe("native harness tools", () => {
       readonly callEnded?: NativeHarnessToolPorts["callEnded"];
       /** Runs while the check command runs, as a concurrent change would. */
       readonly duringRun?: (goals: GoalService) => Promise<void>;
+      readonly output?: string;
     }) {
       const goals = new GoalService({ store: input.store ?? new InMemoryGoalStore() });
       await goals.execute({
@@ -679,7 +729,7 @@ describe("native harness tools", () => {
               return {
                 status: "ran",
                 exitCode: input.exitCodes[command] ?? 1,
-                output: "ok",
+                output: input.output ?? "ok",
                 truncated: false,
               };
             },
@@ -713,6 +763,23 @@ describe("native harness tools", () => {
         "test",
         "test",
       ]);
+    });
+
+    it("shows the end of a check's output whole, however its quotes grow it", async () => {
+      const { tools } = await goalFixture({
+        criteria: [{ text: "Parser tests pass", check: "bun run test parser" }],
+        exitCodes: { "bun run test parser": 1 },
+        // Every character takes twice its size, so 32 KB of it fills a result.
+        output: `${'"'.repeat(80_000)}1 test failed`,
+      });
+      const { result } = (await call(tools, "goal-check", { criterionId: "c1" })) as {
+        readonly result: { readonly output: string };
+      };
+      expect(result).toMatchObject({ outcome: "unmet", goal: { status: "active" } });
+      expect(result.output.endsWith('"1 test failed')).toBe(true);
+      expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
     });
 
     it("refuses a check to a turn narrowed to Plan and runs no command", async () => {

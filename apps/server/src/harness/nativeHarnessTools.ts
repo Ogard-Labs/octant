@@ -655,14 +655,12 @@ async function execute(
           : refused(run.refusal.reason, run.refusal.message);
       }
       if (run.status === "cancelled") return refused("tool-interrupted");
-      const bounded = boundedTail(run.output, call.limits.commandOutputKilobytes * 1_024);
+      const ended = {
+        status: run.status,
+        ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
+      };
       return {
-        result: {
-          status: run.status,
-          ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
-          output: bounded.text,
-          bounds: bounded.bounds,
-        },
+        result: { ...ended, ...commandOutput(run.output, call.limits, ended) },
         isError: run.status === "timed-out" || (run.exitCode !== undefined && run.exitCode !== 0),
       };
     }
@@ -1011,15 +1009,17 @@ async function checkGoalCriterion(
       observedAt: decodeUtcTimestamp(new Date().toISOString()),
     },
   });
-  const bounded = boundedTail(run.output, limits.commandOutputKilobytes * 1_024);
   if (changed.status !== "recorded") return refused(changed.reason, changed.message);
-  return ok({
+  const checked = {
     criterionId,
     outcome: met ? "met" : "unmet",
     ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
-    output: bounded.text,
-    bounds: bounded.bounds,
-    goal: nativeHarnessGoalSummary(changed.goal),
+  };
+  const current = { goal: nativeHarnessGoalSummary(changed.goal) };
+  return ok({
+    ...checked,
+    ...commandOutput(run.output, limits, { ...checked, ...current }),
+    ...current,
   });
 }
 
@@ -1140,31 +1140,65 @@ function intentFor(name: NativeHarnessToolName, args: unknown): string {
   return detail.length === 0 ? name : `${label}: ${detail}`;
 }
 
-function boundedTail(
-  text: string,
-  maxBytes: number,
+/**
+ * What a command's result leaves free, for what joins it after this: a note
+ * from the person, or Octant's remark that the same call keeps coming back.
+ */
+const COMMAND_RESULT_ROOM_BYTES = 8 * 1_024;
+
+/**
+ * The end of a command's output, which usually carries the answer: as much as
+ * the person lets the model read, and no more than the result can carry. A
+ * quote or a line break takes twice its size there, and a result that is too
+ * large is replaced, its end first.
+ */
+function commandOutput(
+  output: string,
+  limits: NativeHarnessCommandLimits,
+  rest: object,
 ): {
-  readonly text: string;
+  readonly output: string;
   readonly bounds: {
-    truncated: boolean;
-    returnedBytes: number;
-    omittedBytes?: number;
-    nextOffset?: number;
+    readonly truncated: boolean;
+    readonly returnedBytes: number;
+    readonly omittedBytes?: number;
+    readonly nextOffset?: number;
   };
 } {
-  const total = Buffer.byteLength(text, "utf8");
-  if (total <= maxBytes) return { text, bounds: { truncated: false, returnedBytes: total } };
-  // The end of a command's output is what usually carries the answer.
-  const buffer = Buffer.from(text, "utf8");
-  const tail = buffer.subarray(total - maxBytes).toString("utf8");
+  const bytes = Buffer.from(output, "utf8");
+  // Never from the middle of a character.
+  const startOfCharacter = (offset: number) => {
+    let start = offset;
+    while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
+    return start;
+  };
+  const fits = (start: number) =>
+    Buffer.byteLength(
+      JSON.stringify({ ...rest, output: bytes.subarray(startOfCharacter(start)).toString("utf8") }),
+      "utf8",
+    ) <=
+    MAX_PROVIDER_TOOL_RESULT_BYTES - COMMAND_RESULT_ROOM_BYTES;
+  let from = Math.max(0, bytes.length - limits.commandOutputKilobytes * 1_024);
+  if (!fits(from)) {
+    let fitting = bytes.length;
+    while (from < fitting) {
+      const middle = Math.floor((from + fitting) / 2);
+      if (fits(middle)) fitting = middle;
+      else from = middle + 1;
+    }
+  }
+  const start = startOfCharacter(from);
   return {
-    text: tail,
-    bounds: {
-      truncated: true,
-      returnedBytes: Buffer.byteLength(tail, "utf8"),
-      omittedBytes: total - maxBytes,
-      nextOffset: total - maxBytes,
-    },
+    output: start === 0 ? output : bytes.subarray(start).toString("utf8"),
+    bounds:
+      start === 0
+        ? { truncated: false, returnedBytes: bytes.length }
+        : {
+            truncated: true,
+            returnedBytes: bytes.length - start,
+            omittedBytes: start,
+            nextOffset: start,
+          },
   };
 }
 
