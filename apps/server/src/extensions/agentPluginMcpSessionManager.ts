@@ -1381,6 +1381,8 @@ export class AgentPluginMcpSessionManager {
       readonly windowId: WindowId;
       readonly name: string;
       readonly inputJson: string;
+      /** The thread as it stands once the person has answered. */
+      readonly currentThread?: () => ExtensionToolThread | undefined;
       readonly signal?: AbortSignal;
     },
   ): Promise<ConnectorAppToolCallOutcome> {
@@ -1427,6 +1429,12 @@ export class AgentPluginMcpSessionManager {
     const approved = await this.#whileAuthorizing(sessionKey, record, authorize, call);
     if (!this.#currentRecord(sessionKey, record)) return refused("connector-not-connected");
     if (!approved || signal?.aborted) return refused("declined");
+    // The thread may have moved to Plan while the card waited.
+    if (input.currentThread !== undefined) {
+      const current = input.currentThread();
+      if (current === undefined || planNeedsReadOnlyGoogle(current, record))
+        return refused("declined");
+    }
     if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
     const endInFlight = this.#beginInFlightCall(sessionKey, record);

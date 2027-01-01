@@ -569,7 +569,10 @@ with the call and draws it under the tool row
   a prompt. Every other app call needs **Allow once** or **Decline**, including at
   Full access. In Plan every app call asks, because the declaration is the
   server's own claim and Plan is read-only. A Google connection that can write is
-  refused in Plan, as it is for the agent. A script can initiate a call without a person's gesture. To check
+  refused in Plan, as it is for the agent, also when the thread moved to Plan
+  while the card waited. The level is the thread's own as it stands, not that of
+  a turn still running. A card holds at most 64 KiB of input, so a longer call
+  that has to ask is refused as `declined` with no card. A script can initiate a call without a person's gesture. To check
   authority on the host before any side effect, no thread or connector grant
   substitutes for the person's decision on this call.
 - **Stopping.** When the app's caller stops waiting (Stop, the view closing,

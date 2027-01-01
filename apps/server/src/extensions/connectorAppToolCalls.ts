@@ -96,6 +96,7 @@ export function createConnectorAppToolCalls(deps: {
             digest: packageDigest,
             name: request.name,
             inputJson: request.inputJson,
+            currentThread: () => deps.thread(request.mode, request.threadId),
             ...(signal === undefined ? {} : { signal }),
           });
           // A refusal before dispatch took no effect, but the record cannot

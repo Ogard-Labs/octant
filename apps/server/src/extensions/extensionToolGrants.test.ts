@@ -1241,6 +1241,32 @@ describe("selected Google tool references", () => {
     expect(outsidePlan.host.approvals.list(atWindow)).toEqual([]);
     expect(outsidePlan.host.server.calls).toEqual(["search_threads"]);
   });
+
+  it("an app's approved write never runs on a thread that moved to Plan while its card waited", async () => {
+    for (const planTurn of [true, false]) {
+      const host = googleHost("gmail");
+      host.server.tools = [{ ...tool, name: "send_message" }];
+      const installed = { version: "1.0.0", digest: installedDigest };
+      await host.manager.reconcile(effectiveSnapshot(threadOne, projectA, installed));
+      const thread = { id: threadOne, projectId: projectA };
+      const outcome = host.manager.callToolForApp({
+        mode: "work",
+        windowId,
+        thread: { ...thread, planTurn: false },
+        currentThread: () => ({ ...thread, planTurn }),
+        extensionId,
+        componentId: "mcp-notes",
+        ...installed,
+        name: "send_message",
+        inputJson: JSON.stringify({ q: "plan" }),
+      });
+      await host.answer(false);
+      expect(await outcome).toMatchObject(
+        planTurn ? { kind: "refused", reason: "declined" } : { kind: "result" },
+      );
+      expect(host.server.calls).toEqual(planTurn ? [] : ["send_message"]);
+    }
+  });
 });
 
 describe("a connector with a saved access choice", () => {
