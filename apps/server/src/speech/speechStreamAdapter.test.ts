@@ -312,49 +312,65 @@ describe("cloud streaming speech-to-text adapters", () => {
     });
   });
 
-  it("buffers Gemini live dictation until setupComplete and completes on turnComplete without requiring an undocumented finished flag", async () => {
-    const socket = new FakeSocket();
-    const started = await startCloudSpeechStream({
-      provider: "google-live-transcribe",
-      instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
-      modelId: ProviderModelId.make("gemini-transcribe-live-1"),
-      credentialResolver: { has: async () => true, resolve: async () => "goog-key" },
-      createWebSocket: () => {
-        queueMicrotask(() => socket.emit("open"));
-        return socket;
-      },
-    });
-    expect(started.status).toBe("ready");
-    if (started.status !== "ready") return;
+  it("buffers Gemini live dictation until setupComplete and waits for the post-finish settle window on late turnComplete and finished sentences", async () => {
+    vi.useFakeTimers();
+    try {
+      const socket = new FakeSocket();
+      const started = await startCloudSpeechStream({
+        provider: "google-live-transcribe",
+        instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+        modelId: ProviderModelId.make("gemini-transcribe-live-1"),
+        credentialResolver: { has: async () => true, resolve: async () => "goog-key" },
+        createWebSocket: () => {
+          queueMicrotask(() => socket.emit("open"));
+          return socket;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(started.status).toBe("ready");
+      if (started.status !== "ready") return;
 
-    // Audio frame sent BEFORE setupComplete is buffered rather than sent early.
-    expect(await started.session.sendFrame(new Uint8Array(320))).toEqual({ status: "accepted" });
-    expect(socket.sent).toHaveLength(1);
+      // Audio frame sent BEFORE setupComplete is buffered rather than sent early.
+      expect(await started.session.sendFrame(new Uint8Array(320))).toEqual({ status: "accepted" });
+      expect(socket.sent).toHaveLength(1);
 
-    // setupComplete flushes buffered audio in order.
-    socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
-    expect(socket.sent).toHaveLength(2);
+      // setupComplete flushes buffered audio in order.
+      socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+      expect(socket.sent).toHaveLength(2);
 
-    // Incremental inputTranscription chunks WITHOUT `finished: true` accumulate and
-    // finish cleanly when turnComplete arrives after finish().
-    socket.emit("message", {
-      data: new TextEncoder().encode(
-        JSON.stringify({ serverContent: { inputTranscription: { text: "Check " } } }),
-      ),
-    });
-    socket.emit("message", {
-      data: new TextEncoder().encode(
-        JSON.stringify({ serverContent: { inputTranscription: { text: "the build" } } }),
-      ),
-    });
-    const finishPromise = started.session.finish();
-    socket.emit("message", {
-      data: new TextEncoder().encode(JSON.stringify({ serverContent: { turnComplete: true } })),
-    });
-    expect(await finishPromise).toEqual({ status: "completed", text: "Check the build" });
+      // Incremental inputTranscription chunks WITHOUT `finished: true` accumulate, and a late
+      // turnComplete after finish() restarts the 1.5s settle window so trailing words 200ms later stay.
+      socket.emit("message", {
+        data: new TextEncoder().encode(
+          JSON.stringify({ serverContent: { inputTranscription: { text: "Check " } } }),
+        ),
+      });
+      socket.emit("message", {
+        data: new TextEncoder().encode(
+          JSON.stringify({ serverContent: { inputTranscription: { text: "the build" } } }),
+        ),
+      });
+      const finishPromise = started.session.finish();
+      socket.emit("message", {
+        data: new TextEncoder().encode(JSON.stringify({ serverContent: { turnComplete: true } })),
+      });
+      await vi.advanceTimersByTimeAsync(200);
+      socket.emit("message", {
+        data: new TextEncoder().encode(
+          JSON.stringify({ serverContent: { inputTranscription: { text: " right now" } } }),
+        ),
+      });
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(await finishPromise).toEqual({
+        status: "completed",
+        text: "Check the build right now",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("never duplicates multi-sentence Gemini finished transcripts and keeps late post-finish chunks past 500 ms", async () => {
+  it("never duplicates multi-sentence Gemini finished transcripts and keeps late post-finish finished:true and partial chunks", async () => {
     vi.useFakeTimers();
     try {
       const socket = new FakeSocket();
@@ -381,19 +397,20 @@ describe("cloud streaming speech-to-text adapters", () => {
           serverContent: { inputTranscription: { text: "First sentence.", finished: true } },
         }),
       });
+      const finishPromise = started.session.finish();
+      // A finished: true sentence right after finish() restarts the 1.5s settle window
+      // instead of closing early and dropping a sentence arriving 200ms later.
       socket.emit("message", {
         data: JSON.stringify({
           serverContent: { inputTranscription: { text: "Second sentence.", finished: true } },
         }),
       });
+      await vi.advanceTimersByTimeAsync(200);
       socket.emit("message", {
         data: JSON.stringify({
           serverContent: { inputTranscription: { text: "run the tests" } },
         }),
       });
-
-      const finishPromise = started.session.finish();
-      // A chunk arriving 500 ms after finish() must NOT be cut off prematurely.
       await vi.advanceTimersByTimeAsync(500);
       socket.emit("message", {
         data: JSON.stringify({

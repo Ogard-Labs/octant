@@ -1011,6 +1011,14 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
 
     if (action === "mode" && request.method === "POST") {
       bumpLiveSessionIdle(managed);
+      if (managed.session.backend === "gemini-live") {
+        return refuse(
+          "Gemini Live locks Hold to talk for the duration of a session; start a new call to switch.",
+          "unsupported",
+          409,
+          origin,
+        );
+      }
       const decoded = await readJson(request, 1_024);
       if (
         decoded.kind !== "ok" ||

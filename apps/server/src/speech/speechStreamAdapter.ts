@@ -174,7 +174,6 @@ export async function startCloudSpeechStream(
   let committedItemId: string | undefined;
   let geminiSetupReady = options.provider !== "google-live-transcribe";
   let geminiAudioStreamEnded = false;
-  let geminiAudioSentSinceLastTurn = false;
   const pendingBeforeSetup: Array<string> = [];
   let pendingBeforeSetupBytes = 0;
   let geminiSettleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -312,6 +311,18 @@ export async function startCloudSpeechStream(
   }
   bumpIdle();
 
+  const scheduleGeminiSettle = () => {
+    if (options.provider !== "google-live-transcribe" || !finishing || closed) return;
+    if (geminiSettleTimer !== undefined) clearTimeout(geminiSettleTimer);
+    geminiSettleTimer = setTimeout(() => {
+      geminiSettleTimer = undefined;
+      if (!closed && finishing) {
+        const text = confirmedTextNow();
+        closeSession({ kind: "completed", text }, { status: "completed", text });
+      }
+    }, 1_500);
+  };
+
   const handleProviderMessageText = (raw: string) => {
     if (closed || raw.length === 0) return;
     bumpIdle();
@@ -364,13 +375,10 @@ export async function startCloudSpeechStream(
           | { readonly turnComplete?: unknown; readonly generationComplete?: unknown }
           | undefined;
         if (sc?.turnComplete === true || sc?.generationComplete === true) {
-          const hadFreshAudio = geminiAudioSentSinceLastTurn;
-          geminiAudioSentSinceLastTurn = false;
-          // Ignore stale turnComplete events from earlier turns before audioStreamEnd;
-          // only complete when finishing after audioStreamEnd was actually sent.
-          if (finishing && geminiAudioStreamEnded && hadFreshAudio) {
-            const text = confirmedTextNow();
-            closeSession({ kind: "completed", text }, { status: "completed", text });
+          // Restart the settle window instead of closing immediately on a late
+          // turnComplete so trailing sentences arriving within 1.5s are kept.
+          if (finishing && geminiAudioStreamEnded && confirmedTextNow().length > 0) {
+            scheduleGeminiSettle();
           }
         }
       }
@@ -381,13 +389,16 @@ export async function startCloudSpeechStream(
         confirmedBySegment.set(translated.segmentId, translated.text.trim());
       }
       emit(translated);
+      if (options.provider === "google-live-transcribe") {
+        if (finishing) scheduleGeminiSettle();
+        return;
+      }
       const completesAfterCommit =
         finishing &&
         ((options.provider === "openai-live-transcribe" &&
           committedItemId !== undefined &&
           translated.segmentId === committedItemId) ||
-          options.provider === "elevenlabs-scribe-live" ||
-          (options.provider === "google-live-transcribe" && geminiAudioStreamEnded));
+          options.provider === "elevenlabs-scribe-live");
       if (completesAfterCommit) {
         const text = confirmedTextNow();
         closeSession({ kind: "completed", text }, { status: "completed", text });
@@ -397,14 +408,7 @@ export async function startCloudSpeechStream(
     if (translated.kind === "partial") {
       emit(translated);
       if (options.provider === "google-live-transcribe" && finishing) {
-        if (geminiSettleTimer !== undefined) clearTimeout(geminiSettleTimer);
-        geminiSettleTimer = setTimeout(() => {
-          geminiSettleTimer = undefined;
-          if (!closed && finishing) {
-            const text = confirmedTextNow();
-            closeSession({ kind: "completed", text }, { status: "completed", text });
-          }
-        }, 1_500);
+        scheduleGeminiSettle();
       }
       return;
     }
@@ -554,7 +558,6 @@ export async function startCloudSpeechStream(
       bumpIdle();
       try {
         const frame = audioFramePayloadFor(options.provider, pcm);
-        geminiAudioSentSinceLastTurn = true;
         if (!geminiSetupReady) {
           if (pendingBeforeSetupBytes + frame.length > MAX_PENDING_BYTES) {
             return {
@@ -619,13 +622,7 @@ export async function startCloudSpeechStream(
           if (options.provider === "google-live-transcribe") {
             geminiAudioStreamEnded = true;
             if (confirmedTextNow().length > 0) {
-              geminiSettleTimer = setTimeout(() => {
-                geminiSettleTimer = undefined;
-                if (!closed && finishing) {
-                  const text = confirmedTextNow();
-                  closeSession({ kind: "completed", text }, { status: "completed", text });
-                }
-              }, 1_500);
+              scheduleGeminiSettle();
             }
           }
         } catch {

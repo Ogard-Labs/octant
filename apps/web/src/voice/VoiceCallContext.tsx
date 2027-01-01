@@ -1021,6 +1021,13 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   const toggleHoldToTalk = useCallback(() => {
     setActiveCall((current) => {
       if (current === undefined) return undefined;
+      if (!current.consentPending && current.backend === "gemini-live") {
+        return {
+          ...current,
+          statusNote:
+            "Gemini Live locks Hold to talk for the active call — end and restart to switch.",
+        };
+      }
       const nextHold = !current.holdToTalk;
       driverRef.current?.setHoldToTalk(nextHold);
       return {

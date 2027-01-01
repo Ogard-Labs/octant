@@ -220,6 +220,7 @@ export async function startLiveVoiceSession(
   let lastSpokenCaption = "";
   let mediaUsageKnown = false;
   let holdToTalkMode = options.holdToTalk === true;
+  const geminiManualActivity = options.backend === "gemini-live" && options.holdToTalk === true;
   let activeResponseInFlight = false;
   let pendingResponseCreate = false;
   let hasBufferedAudioForCommit = false;
@@ -368,6 +369,9 @@ export async function startLiveVoiceSession(
         if (committedId !== undefined) {
           if (currentOpenAiUserItemId !== undefined && currentOpenAiUserItemId !== committedId) {
             staleOpenAiUserItemIds.add(currentOpenAiUserItemId);
+            // Clear the previous item's spoken caption too so Hold-to-Talk turns
+            // (where server VAD speech_started is off) cannot carry turn A's words to turn B.
+            lastSpokenCaption = "";
           }
           currentOpenAiUserItemId = committedId;
         }
@@ -524,13 +528,13 @@ export async function startLiveVoiceSession(
                 reason: "Audio buffer filled before Gemini Live setup completed.",
               };
             }
-            if (holdToTalkMode && !geminiActivityOpen) {
+            if (geminiManualActivity && !geminiActivityOpen) {
               geminiActivityOpen = true;
               pendingBeforeSetup.push(JSON.stringify({ realtimeInput: { activityStart: {} } }));
             }
             pendingBeforeSetup.push(encodedAudio);
           } else {
-            if (holdToTalkMode && !geminiActivityOpen) {
+            if (geminiManualActivity && !geminiActivityOpen) {
               geminiActivityOpen = true;
               socket.send(JSON.stringify({ realtimeInput: { activityStart: {} } }));
             }
@@ -544,26 +548,29 @@ export async function startLiveVoiceSession(
       }
     },
     setHoldToTalk(enabled) {
+      if (options.backend === "gemini-live") {
+        // Gemini Live locks automaticActivityDetection in its initial setup message;
+        // do not mutate local activityStart/activityEnd framing mid-session.
+        return;
+      }
       holdToTalkMode = enabled;
       if (closed || socket.readyState !== WS_OPEN) return;
-      if (options.backend === "gpt-live") {
-        try {
-          socket.send(
-            JSON.stringify({
-              type: "session.update",
-              session: {
-                type: "realtime",
-                audio: {
-                  input: {
-                    turn_detection: enabled ? null : { type: "server_vad" },
-                  },
+      try {
+        socket.send(
+          JSON.stringify({
+            type: "session.update",
+            session: {
+              type: "realtime",
+              audio: {
+                input: {
+                  turn_detection: enabled ? null : { type: "server_vad" },
                 },
               },
-            }),
-          );
-        } catch {
-          // Best-effort mode update.
-        }
+            },
+          }),
+        );
+      } catch {
+        // Best-effort mode update.
       }
     },
     commitTurn() {
@@ -576,8 +583,10 @@ export async function startLiveVoiceSession(
           awaitingCommitBeforeResponse = true;
           socket.send(JSON.stringify({ type: "input_audio_buffer.commit" }));
         } else {
+          // Never send an empty audioStreamEnd / activityEnd when no fresh audio was buffered.
+          if (!hasBufferedAudioForCommit) return;
           const commitKind =
-            holdToTalkMode && geminiActivityOpen ? "activityEnd" : "audioStreamEnd";
+            geminiManualActivity && geminiActivityOpen ? "activityEnd" : "audioStreamEnd";
           geminiActivityOpen = false;
           hasBufferedAudioForCommit = false;
           if (!geminiSetupReady) {

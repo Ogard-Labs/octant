@@ -361,18 +361,17 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
     started.session.setHoldToTalk(false);
     expect(socket.sent.at(-1)).toContain("server_vad");
 
-    // 5. Turn B starts and commits item-b; a delayed transcript for item-a MUST be ignored so
-    //    Turn B's tool call cannot bypass mandatory review!
-    socket.emit("message", { data: JSON.stringify({ type: "input_audio_buffer.speech_started" }) });
-    socket.emit("message", {
-      data: JSON.stringify({ type: "input_audio_buffer.committed", item_id: "item-b" }),
-    });
+    // 5. Hold-to-Talk turn A transcript arrives, then turn B commits item-b WITHOUT
+    //    speech_started: committing item-b MUST clear turn A's caption AND mark item-a stale!
     socket.emit("message", {
       data: JSON.stringify({
         type: "conversation.item.input_audio_transcription.completed",
         item_id: "item-a",
         transcript: "Run the unit tests",
       }),
+    });
+    socket.emit("message", {
+      data: JSON.stringify({ type: "input_audio_buffer.committed", item_id: "item-b" }),
     });
     socket.emit("message", {
       data: JSON.stringify({
@@ -389,6 +388,34 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
     if (turnB?.kind === "delegated-request") {
       expect(turnB.request.spokenText).toBe("");
       expect(turnB.request.requiresReview).toBe(true);
+    }
+
+    // 6. Delayed item-a transcription arriving AFTER item-b was committed is also ignored.
+    socket.emit("message", {
+      data: JSON.stringify({ type: "input_audio_buffer.committed", item_id: "item-c" }),
+    });
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: "item-a",
+        transcript: "Stale item A words",
+      }),
+    });
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "response.function_call_arguments.done",
+        name: "delegate_to_octant_agent",
+        call_id: "fn-late-c",
+        arguments: JSON.stringify({ instruction: "Stale item A words" }),
+      }),
+    });
+    const turnC = events.find(
+      (e) => e.kind === "delegated-request" && e.request.utteranceId === "fn-late-c",
+    );
+    expect(turnC?.kind).toBe("delegated-request");
+    if (turnC?.kind === "delegated-request") {
+      expect(turnC.request.spokenText).toBe("");
+      expect(turnC.request.requiresReview).toBe(true);
     }
     started.session.end();
   });
@@ -439,6 +466,19 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
     // commitTurn before setupComplete MUST still be delivered after setupComplete flushes frames.
     started.session.commitTurn();
     socket.emit("message", { data: JSON.stringify({ setupComplete: {} }) });
+    expect(socket.sent.at(-1)).toContain("activityEnd");
+
+    // Empty commitTurn (with no new audio buffered) MUST NOT send audioStreamEnd or activityEnd.
+    const sentBeforeEmptyCommit = socket.sent.length;
+    started.session.commitTurn();
+    expect(socket.sent.length).toBe(sentBeforeEmptyCommit);
+
+    // Mid-session setHoldToTalk(false) on Gemini leaves manual activity framing intact
+    // (does not break activityStart/activityEnd protocol consistency).
+    started.session.setHoldToTalk(false);
+    expect(started.session.sendAudioPcm(new Uint8Array(320))).toEqual({ accepted: true });
+    expect(socket.sent.at(-2)).toContain("activityStart");
+    started.session.commitTurn();
     expect(socket.sent.at(-1)).toContain("activityEnd");
 
     // Incremental chunks "Run " + "tests" preserve the space -> "Run tests", matching tool call cleanly.

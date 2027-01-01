@@ -470,5 +470,20 @@ describe("MobileVoiceCall eligibility, budgets, and foreground capture lifecycle
       await Promise.resolve();
       expect(fx.synthesize).toHaveBeenCalledTimes(1);
     }
+
+    // 4. Reply deferred during recording drains immediately when the user mutes.
+    {
+      const fx = makeFixture();
+      await fx.call.startCall();
+      await fx.call.startTurn();
+      await fx.call.speakReply("Deferred while recording.");
+      expect(fx.synthesize).not.toHaveBeenCalled();
+
+      fx.call.toggleMute();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(fx.isRecorderActive()).toBe(false);
+      expect(fx.synthesize).toHaveBeenCalledTimes(1);
+    }
   });
 });
