@@ -360,9 +360,9 @@ A to-do may be started again; each start adds a link.
   left. It waits for a first save still on its way, which would bring the note
   back, and is sent again when another window's comes later. If the list host does
   not take it, the note is back with what was being written in it, and that is
-  saved. It is opened again only while the focus is where the deletion left it.
-  Otherwise a line over the list names it and says why, and the person writes on
-  where they are.
+  saved. It is opened again, and says "Not deleted" and why, only while the focus
+  is where the deletion left it. Otherwise a line over the list names it and says
+  why, and the person writes on where they are.
 - **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
   new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
   and text, in the message box. The draft has no source and the thread no link

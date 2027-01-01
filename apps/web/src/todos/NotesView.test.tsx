@@ -155,7 +155,7 @@ describe("the list beside the open one", () => {
     act(() => first.focus());
     await user.keyboard("{Delete}");
     await user.click(await screen.findByRole("button", { name: "Delete note" }));
-    expect(await screen.findByText("The connection was lost.")).toBeVisible();
+    expect(await screen.findByText("Not deleted. The connection was lost.")).toBeVisible();
     expect(rows()).toHaveLength(2);
     expect(text()).toHaveValue("The words of 1 mine");
     expect(await row(/^Note 1/)).toHaveFocus();
@@ -179,7 +179,7 @@ describe("the list beside the open one", () => {
     expect(text()).toHaveFocus();
     expect(screen.getByText("“Note 1” was not deleted. The connection was lost.")).toBeVisible();
     await user.click(await row(/^Note 1/));
-    expect(screen.getByText("The connection was lost.")).toBeVisible();
+    expect(screen.getByText("Not deleted. The connection was lost.")).toBeVisible();
     expect(screen.queryByText(/was not deleted/)).toBeNull();
   });
 

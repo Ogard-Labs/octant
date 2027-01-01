@@ -517,7 +517,11 @@ export function NotesView(
               onStart={props.onStart}
               otherProjects={props.otherProjects}
               pageRef={page}
-              problem={problem?.id === open.id ? problem.message : undefined}
+              problem={
+                problem?.id === open.id
+                  ? `${problem.asked === "deleted" ? "Not deleted. " : ""}${problem.message}`
+                  : undefined
+              }
               projects={props.projects}
               row={open}
               send={send}
