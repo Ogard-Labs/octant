@@ -378,6 +378,7 @@ describe.skipIf(process.platform === "darwin" && verifier === undefined)(
       expect(JSON.parse(r3.stdout)).toMatchObject({ version: "0.9.5", outcome: "installed" });
     });
 
+    // Eight sequential installer processes share one test deadline.
     it("rejects untrusted signatures, wrong ring, wrong target, digest mismatch, symlinks and external owners before executing anything", async () => {
       const home = join(workRoot, "h-neg");
       mkdirSync(home, { recursive: true });
@@ -539,7 +540,7 @@ describe.skipIf(process.platform === "darwin" && verifier === undefined)(
       ).toBe("invalid-url");
 
       expect(existsSync(marker)).toBe(false);
-    });
+    }, 15_000);
 
     it("refuses unsafe archives using path traversal or wrong top-level prefix", async () => {
       const home = join(workRoot, "h-trav");

@@ -197,6 +197,7 @@ import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
 import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
+import { ProviderRequestWait } from "./providerRequestWait";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
 import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
 import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
@@ -4778,6 +4779,8 @@ interface ActiveTurn {
    * stays pending under the current one.
    */
   readonly approvalPostures: Map<string, string | undefined>;
+  /** The provider's approvals and questions still open, for the turn's silence clock. */
+  readonly requestWait: ProviderRequestWait;
   /** The pending provider approvals that offered Allow for this session, by approval id. */
   readonly sessionOffers: Set<string>;
   /**
@@ -6254,6 +6257,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       approvals: new Map(),
       levelChanges: new Map(),
       approvalPostures: new Map(),
+      requestWait: new ProviderRequestWait(),
       sessionOffers: new Set(),
       toolApprovals: new Map(),
       turnTiming: createTurnActivityTiming(),
@@ -6907,6 +6911,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       };
     }
     active.questions.delete(input.requestId);
+    active.requestWait.settle(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
     const prompt = active.questionPrompts.get(input.requestId);
@@ -8267,6 +8272,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const reason = input.decision === "denied" ? input.reason : undefined;
     active.approvals.delete(input.approvalId);
     active.approvalPostures.delete(input.approvalId);
+    const reopenRequest = active.requestWait.settle(providerRequestId);
     const delivery = Effect.runPromise(
       Effect.suspend(() => {
         // The person's wait ends at the accepted answer, not whenever the
@@ -8314,6 +8320,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // waits, so the ask stays open for a denial and nothing is journaled.
     if (refused !== undefined) {
       active.approvals.set(input.approvalId, providerRequestId);
+      reopenRequest();
       if (askedUnder !== undefined) active.approvalPostures.set(input.approvalId, askedUnder);
       // The person is waiting again, so the time from their refused answer
       // until their next one is their wait, not the call's run time.
@@ -8442,6 +8449,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       if (connection === undefined || providerRequestId === undefined) {
         return Promise.resolve({ reasonDelivered: false });
       }
+      active.requestWait.settle(providerRequestId);
       return Effect.runPromise(
         connection
           .answerApproval({
@@ -10111,6 +10119,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           onHostAsk: () => {
             active.hostAsked = true;
           },
+          requestWait: active.requestWait,
           onTurnEnded: (ended) => {
             endedTurn = ended;
           },
@@ -11932,6 +11941,7 @@ function normalizedOperationEvent(
   if (event.category === "approval" && event.requestId !== undefined) {
     const approvalId = CodeApprovalId.make(uuid());
     active.approvals.set(String(approvalId), event.requestId);
+    active.requestWait.open(event.requestId, event.toolCallId);
     if (event.levelChange !== undefined) {
       const change = levelChangeTarget(active.thread, event.levelChange.kind);
       active.levelChanges.set(String(approvalId), {
@@ -12003,6 +12013,7 @@ function normalizedOperationEvent(
   }
   if (event.category === "question" && event.requestId !== undefined) {
     active.questions.add(event.requestId);
+    active.requestWait.open(event.requestId);
     if (event.secret === true) active.secretQuestions.add(event.requestId);
     else active.questionPrompts.set(event.requestId, event.text ?? "");
     if (event.questionnaire !== undefined)
