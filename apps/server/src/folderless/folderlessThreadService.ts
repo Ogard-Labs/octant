@@ -15,7 +15,11 @@ import {
 } from "@octant/contracts/conversation-inputs";
 import type { TurnAcceptance } from "../hostDrain";
 import { TurnOwnership } from "../turnOwnership";
-import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import {
+  octantInstructionsCategory,
+  type OctantInstructionsBlock,
+  type OctantInstructionsCategory,
+} from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
@@ -9076,7 +9080,7 @@ export class FolderlessThreadService {
         contextEntry(
           this.#contextEntry(
             thread,
-            block.kind,
+            octantInstructionsCategory(block),
             block.text,
             Math.max(16, Math.ceil(block.text.length / 4)),
             "required",
@@ -10081,7 +10085,7 @@ export class FolderlessThreadService {
     category:
       | "octant-policy"
       | "user-instructions"
-      | OctantInstructionsBlock["kind"]
+      | OctantInstructionsCategory
       | "current-request"
       | "conversation"
       | "workspace-context"

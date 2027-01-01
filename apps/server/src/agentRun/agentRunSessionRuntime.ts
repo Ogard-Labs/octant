@@ -1679,7 +1679,7 @@ function reserveCapacity(input: {
 
 interface ManagedSessionInput {
   /** The instruction files of the child's repository, where Octant is the one to send them. */
-  readonly repositoryInstructions: () => Promise<ProviderContextBlock | undefined>;
+  readonly repositoryInstructions: () => Promise<ReadonlyArray<ProviderContextBlock> | undefined>;
   /** The child's runtime scratch, asked for as the session is about to start. */
   readonly runtimeScratch: () => Promise<ProviderRuntimeScratch | undefined>;
   readonly recordWorkingTime: (fact: AgentRunWorkingTime) => void;
@@ -2218,7 +2218,7 @@ function runSessionTurn(
           prompt: sandboxTurn?.summary ? `${sandboxTurn.summary}\n\n${input.prompt}` : input.prompt,
           context: [
             ...input.context,
-            ...(repositoryInstructions === undefined ? [] : [repositoryInstructions]),
+            ...(repositoryInstructions ?? []),
             ...(input.inputManifest === undefined
               ? []
               : [conversationInputReceiptBlock(input.inputManifest)]),

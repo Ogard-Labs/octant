@@ -12,7 +12,7 @@ import {
   type ProviderModelId,
   type ThreadId,
 } from "@octant/contracts";
-import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import type { OctantInstructionsCategory } from "../octantInstructions/octantInstructionsStore";
 import { reduceContextToBudget } from "@octant/domain/context-policy";
 import { CANVAS_TOOL_NAME } from "../canvas/canvasAgentTools";
 import {
@@ -55,11 +55,17 @@ export interface FolderTurnContextContribution {
     | "current-request"
     | "workspace-context"
     | "octant-policy"
-    | OctantInstructionsBlock["kind"]
-    | "user-instructions"
+    | OctantInstructionsCategory
     | "person-memory"
     | "project-memory";
-  readonly posture: "required" | "compressible";
+  /** What the inspector calls this entry, where its category does not say it. */
+  readonly label?: string;
+  /**
+   * Whether the turn can do without this text. Over budget, `compressible`
+   * text is left out first, the earliest first, and the earlier conversation
+   * with it; `compressible-last` text only once none of that is left.
+   */
+  readonly posture: "required" | "compressible" | "compressible-last";
   readonly block: ProviderContextBlock;
   /**
    * The journaled summary that already stands for this message. The entry
@@ -111,27 +117,27 @@ export function planFolderTurnContext(input: {
       id: input.uuid(),
       source: { kind: contribution.sourceKind, referenceId: contribution.referenceId },
       category: contribution.category,
-      label: {
-        conversation: "Earlier conversation",
-        "current-request": "Current request",
-        "workspace-context": "Workspace context",
-        "octant-policy": "Thread instructions",
-        "person-instructions": "Your instructions",
-        "project-instructions": "Project instructions",
-        "orchestration-instructions": "Orchestration",
-        "harness-instructions": "Octant Harness instructions",
-        "user-instructions": "Repository instructions",
-        "person-memory": "Person memory",
-        "project-memory": "Project memory",
-      }[contribution.category],
+      label:
+        contribution.label ??
+        {
+          conversation: "Earlier conversation",
+          "current-request": "Current request",
+          "workspace-context": "Workspace context",
+          "octant-policy": "Thread instructions",
+          "person-instructions": "Your instructions",
+          "project-instructions": "Project instructions",
+          "orchestration-instructions": "Orchestration",
+          "person-memory": "Person memory",
+          "project-memory": "Project memory",
+        }[contribution.category],
       eligibility: {
         providerInstanceId,
         status: "eligible",
         reason: "selected-provider",
       },
-      posture: contribution.posture,
+      posture: contribution.posture === "required" ? "required" : "compressible",
       retention: "active",
-      priority: contribution.posture === "required" ? 100 : 20,
+      priority: { required: 100, "compressible-last": 60, compressible: 20 }[contribution.posture],
       originalSize: tokens,
       includedSize: summarized ? 0 : tokens,
       tokens: {

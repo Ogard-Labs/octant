@@ -23701,11 +23701,14 @@ it("gives a Code session your and its Project's instructions after Octant's own,
 });
 
 describe("the repository's own instruction files in a checkout turn", () => {
-  const block = {
-    kind: "repository-instructions",
-    key: "repository-instructions",
-    text: "Contents of AGENTS.md:\n\nRun the checks.",
-  } as const;
+  const blocks = [
+    { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+    {
+      kind: "repository-instructions",
+      key: "text",
+      text: "Contents of AGENTS.md: Run the checks.",
+    },
+  ] as const;
   const startTurn = async (
     options: Parameters<typeof runtimeFixture>[0],
     driverKind: "openai-compatible" | "codex",
@@ -23713,7 +23716,7 @@ describe("the repository's own instruction files in a checkout turn", () => {
   ) => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
-    const repositoryInstructions = vi.fn(async () => block);
+    const repositoryInstructions = vi.fn(async () => blocks);
     const fixture = runtimeFixture({
       ...options,
       provider: { ...providerDriver(connection), kind: driverKind },
@@ -23743,9 +23746,8 @@ describe("the repository's own instruction files in a checkout turn", () => {
 
   it("reach Octant Harness after the person's own instructions, read from the folder the turn works in", async () => {
     const { context, repositoryInstructions } = await startTurn({}, "openai-compatible");
-    const kinds = context.map((sent) => sent.kind);
-    expect(context).toContainEqual(block);
-    expect(kinds.indexOf("repository-instructions")).toBe(kinds.indexOf("person-instructions") + 1);
+    const yours = context.findIndex((sent) => sent.kind === "person-instructions");
+    expect(context.slice(yours + 1, yours + 3)).toEqual(blocks);
     expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith({
       providerInstanceId: thread().providerInstanceId,
       modelId: thread().modelId,
@@ -23772,7 +23774,7 @@ describe("the repository's own instruction files in a checkout turn", () => {
       "openai-compatible",
       true,
     );
-    expect(bound.context).toContainEqual(block);
+    expect(bound.context).toEqual(expect.arrayContaining([...blocks]));
     expect(bound.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ from: { kind: "server", files: instructionFiles } }),
     );

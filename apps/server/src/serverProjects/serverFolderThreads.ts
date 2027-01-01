@@ -3,7 +3,10 @@ import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contrac
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
-import type { ServerInstructionFiles } from "../harness/repositoryInstructionFiles";
+import {
+  SERVER_INSTRUCTION_READ_TIMEOUT_MS,
+  type ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ServerConnection } from "./serverConnection";
 import {
@@ -11,7 +14,7 @@ import {
   type ServerAttachmentTransfer,
   type ServerAttachmentTransferGuard,
 } from "./serverAttachments";
-import { ServerFileSystem } from "./serverFiles";
+import { ServerFileSystem, type ServerFileSystemOptions } from "./serverFiles";
 import type { ServerProjectStore } from "./serverProjectStore";
 import { createServerShell, type ServerShellOptions } from "./serverShell";
 import { SERVER_WORK_RUNTIME_NOT_HARNESS } from "./serverProjectThreads";
@@ -114,7 +117,7 @@ export function bindServerFolderTurn(
     const now = options.store.addressOf(projectId);
     return now.kind === "address" ? now.server : undefined;
   };
-  const filesAt = (access: { readonly fullAccess?: () => boolean }) =>
+  const filesAt = (access: Pick<ServerFileSystemOptions, "fullAccess" | "callTimeoutMs">) =>
     new ServerFileSystem({
       connection: options.connection,
       server: address,
@@ -142,7 +145,7 @@ export function bindServerFolderTurn(
         status: "bound",
         folder: project.folder,
         tools,
-        instructionFiles: filesAt({}),
+        instructionFiles: filesAt({ callTimeoutMs: SERVER_INSTRUCTION_READ_TIMEOUT_MS }),
         transferAttachments: (files, signal) =>
           transferServerAttachments({
             connection: options.connection,

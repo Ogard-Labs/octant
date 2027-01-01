@@ -38,11 +38,6 @@ export interface ComposedCodeProfileContext {
 export interface CheckoutTurnSentContext {
   readonly instructions: ReadonlyArray<ProviderContextBlock>;
   readonly skills: ReadonlyArray<ProviderContextBlock>;
-  /**
-   * The repository's own instruction files, where Octant sent them. Counted
-   * under the name a runtime that reads them itself reports them by.
-   */
-  readonly instructionFiles?: ReadonlyArray<ProviderContextBlock>;
 }
 
 /**
@@ -160,7 +155,7 @@ export function estimateOctantToolsPart(
  * are inside the prompt, so a runtime that keeps its prompts holds one copy per
  * turn.
  */
-const SENT_KINDS = ["octant-instructions", "memory-files", "skills", "attachments"] as const;
+const SENT_KINDS = ["octant-instructions", "skills", "attachments"] as const;
 type SentKind = (typeof SENT_KINDS)[number];
 
 /**
@@ -178,6 +173,20 @@ export type CarriedSentContext =
 export interface CheckoutTurnContextAccount {
   readonly turn: ReadonlyArray<ProviderContextPart>;
   readonly carried: CarriedSentContext;
+  /**
+   * The repository's own instruction files, where Octant sent them: to Octant
+   * Harness, which writes its system prompt anew for every request. Like a tool
+   * definition they are one copy in the window however long the session runs.
+   */
+  readonly instructionFiles?: ReadonlyArray<ProviderContextBlock>;
+}
+
+/** The size of a set of blocks: each one's JSON at four characters to a token, with a floor. */
+function blockTokens(blocks: ReadonlyArray<ProviderContextBlock>): number {
+  return blocks.reduce(
+    (sum, block) => sum + Math.max(16, Math.ceil(JSON.stringify(block).length / 4)),
+    0,
+  );
 }
 
 /**
@@ -193,17 +202,11 @@ export function estimateSentContextParts(input: {
   readonly sent?: CheckoutTurnSentContext | undefined;
   readonly attachments?: ReadonlyArray<ProviderAttachmentInput> | undefined;
 }): ReadonlyArray<ProviderContextPart> {
-  const blockTokens = (blocks: ReadonlyArray<ProviderContextBlock>) =>
-    blocks.reduce(
-      (sum, block) => sum + Math.max(16, Math.ceil(JSON.stringify(block).length / 4)),
-      0,
-    );
   const parts: ProviderContextPart[] = [];
   const push = (kind: SentKind, tokens: number) => {
     if (tokens > 0) parts.push({ kind, tokens, accuracy: "conservative-heuristic" });
   };
   push("octant-instructions", blockTokens(input.sent?.instructions ?? []));
-  push("memory-files", blockTokens(input.sent?.instructionFiles ?? []));
   push("skills", blockTokens(input.sent?.skills ?? []));
   push(
     "attachments",
@@ -321,7 +324,8 @@ export function carriedSentContext(input: {
 /**
  * The parts Octant counts in the window of a runtime that reported none.
  *
- * Tool definitions are one copy whatever the session's length. What Octant
+ * Tool definitions and the repository's instruction files are one copy
+ * whatever the session's length. What Octant
  * sends inside the prompt is one copy per turn while the runtime keeps its
  * prompts, so it is counted only while every copy is accounted for: the
  * runtime says it keeps them, has not compacted the window, and no earlier
@@ -339,7 +343,18 @@ export function octantWindowBreakdown(input: {
   const tools = estimateOctantToolsPart(input.tools)?.parts ?? [];
   const { account } = input;
   if (account === undefined) return tools.length === 0 ? undefined : { parts: tools };
-  const { carried, turn } = account;
+  const { carried, turn, instructionFiles = [] } = account;
+  // Named as a runtime that reads such files itself reports them.
+  const files: ReadonlyArray<ProviderContextPart> =
+    instructionFiles.length === 0
+      ? []
+      : [
+          {
+            kind: "memory-files",
+            tokens: blockTokens(instructionFiles),
+            accuracy: "conservative-heuristic",
+          },
+        ];
   const sentContext = (): ProviderSentContextAccounting => {
     if (carried.status === "uncounted") return carried;
     if (carried.parts.length === 0 && turn.length === 0) return { status: "counted" };
@@ -358,5 +373,5 @@ export function octantWindowBreakdown(input: {
       if (tokens > 0) sent.push({ kind, tokens, accuracy: "conservative-heuristic" });
     }
   }
-  return { parts: [...tools, ...sent], sentContext: accounting };
+  return { parts: [...tools, ...files, ...sent], sentContext: accounting };
 }

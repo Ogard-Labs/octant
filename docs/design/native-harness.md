@@ -130,13 +130,22 @@ folder has none.
   are passed over. An `@path` line in a file is sent as it stands and is not
   opened.
 - **How much.** At most 32 KB of one file and 64 KB in all, and no more than
-  about a quarter of a small context window. What is cut or left out is named,
-  so the model can read the file itself.
-- **Standing.** They are one `repository-instructions` block, last in the system
-  prompt, marked as written by whoever keeps the files and not by the person or
-  Octant. The person's own instructions and Octant's come first where they
-  differ, a file nearer the working folder comes before one further out, and
-  none of them allows a file, a command or an approval.
+  about a quarter of what the turn can carry: a small context window, or the
+  24,000 tokens a Work turn is planned to. In a long Work thread the earlier
+  conversation gives way before they do. The turn always names every file there
+  is, so the model can read one whose text was cut or left out.
+- **From a server.** The message waits for this read, so a server gets 10
+  seconds to answer. One that does not is asked once, and the model is told to
+  look for the files itself.
+- **Standing.** They are two `repository-instructions` blocks, last in the
+  system prompt: one that names the files and marks them as written by whoever
+  keeps them and not by the person or Octant, then their text. The person's own
+  instructions and Octant's come first where they differ, a file nearer the
+  working folder comes before one further out, and none of them allows a file, a
+  command or an approval.
+- **Counted.** The context inspector lists them as Repository instructions, part
+  of the workspace context, in Work. Code counts one copy of them, as memory
+  files.
 
 ### Prices
 

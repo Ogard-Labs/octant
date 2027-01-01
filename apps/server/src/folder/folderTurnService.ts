@@ -17,7 +17,10 @@ import {
 import type { TurnAcceptance } from "../hostDrain";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import { TurnOwnership } from "../turnOwnership";
-import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import {
+  octantInstructionsCategory,
+  type OctantInstructionsBlock,
+} from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
@@ -5033,27 +5036,32 @@ export class FolderTurnService {
     return contributions;
   }
 
-  /** The repository's own instruction files. They give way first when a turn is over its budget. */
+  /**
+   * The repository's own instruction files. Their text outlasts the earlier
+   * conversation in a turn that is over its budget, and the block that names
+   * them always goes, so the model can read a file whose text did not fit.
+   */
   async #repositoryInstructionsContributions(
-    request: Omit<RepositoryInstructionsRequest, "from"> & {
+    request: Pick<RepositoryInstructionsRequest, "providerInstanceId" | "modelId"> & {
       readonly from: RepositoryInstructionsRequest["from"] | undefined;
     },
   ): Promise<ReadonlyArray<FolderTurnContextContribution>> {
     const { from } = request;
     if (from === undefined) return [];
-    const block = await this.#repositoryInstructions?.({ ...request, from }).catch(() => undefined);
-    return block === undefined
-      ? []
-      : [
-          {
-            text: block.text,
-            sourceKind: "file",
-            referenceId: "repository-instructions",
-            category: "user-instructions",
-            posture: "compressible",
-            block,
-          },
-        ];
+    const blocks = await this.#repositoryInstructions?.({
+      ...request,
+      inputBudgetTokens: this.#safeInputBudgetTokens,
+      from,
+    }).catch(() => undefined);
+    return (blocks ?? []).map((block, index) => ({
+      text: block.text,
+      sourceKind: "file",
+      referenceId: block.key ?? `repository-instructions:${index}`,
+      category: "workspace-context",
+      label: "Repository instructions",
+      posture: index === 0 ? "required" : "compressible-last",
+      block,
+    }));
   }
 
   /**
@@ -5917,7 +5925,8 @@ function octantInstructionsContributions(
     text: block.text,
     sourceKind: "instruction",
     referenceId: block.key,
-    category: block.kind,
+    category: octantInstructionsCategory(block),
+    ...(block.kind === "harness-instructions" ? { label: "Octant Harness instructions" } : {}),
     posture: "required",
     block,
   }));

@@ -33,6 +33,7 @@ import { productFeedbackPersistenceFixture } from "../browser/productFeedback.te
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createGoalLoopWorkRoundRunner } from "../goal/goalLoopWorkRoundRunner";
+import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "./folderTurnContext";
 import { FolderTurnUsageStore } from "./folderTurnUsageStore";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -4169,14 +4170,13 @@ describe("FolderTurnService", () => {
   });
 
   it("sends Octant Harness the folder's own instruction files, and leaves them to a runtime that reads them itself", async () => {
-    const block = {
-      kind: "repository-instructions",
-      key: "repository-instructions",
-      text: "Contents of AGENTS.md:\n\nKeep the tables short.",
-    } as const;
+    const blocks = [
+      { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+      { kind: "repository-instructions", key: "text", text: "Contents of AGENTS.md: Be short." },
+    ] as const;
     const turn = async (kind: "openai-compatible" | "codex") => {
       const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
-      const repositoryInstructions = vi.fn(async () => block);
+      const repositoryInstructions = vi.fn(async () => blocks);
       const fixture = serviceFixture({
         repositoryInstructions,
         octantInstructionBlocks: () => [
@@ -4198,13 +4198,16 @@ describe("FolderTurnService", () => {
     };
 
     const harness = await turn("openai-compatible");
-    expect(harness.sent).toContainEqual(block);
     const kinds = harness.sent.map((sent) => sent.kind);
-    expect(kinds.indexOf("repository-instructions")).toBeGreaterThan(
-      kinds.indexOf("person-instructions"),
-    );
+    const first = kinds.indexOf("repository-instructions");
+    expect(harness.sent.slice(first, first + 2)).toEqual(blocks);
+    expect(first).toBeGreaterThan(kinds.indexOf("person-instructions"));
+    // Sized to what a Work turn is planned to, which is less than most windows.
     expect(harness.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ from: { kind: "host", workingFolder: expect.any(String) } }),
+      expect.objectContaining({
+        from: { kind: "host", workingFolder: expect.any(String) },
+        inputBudgetTokens: FOLDER_TURN_SAFE_INPUT_TOKENS,
+      }),
     );
 
     const codex = await turn("codex");
@@ -8728,7 +8731,7 @@ describe("a folder turn in a Project on a server", () => {
   });
 
   it("reads the instruction file in the server's folder there, and none from this computer", async () => {
-    const repositoryInstructions = vi.fn(async () => undefined);
+    const repositoryInstructions = vi.fn(async () => []);
     const bound = {
       status: "bound",
       folder: "/srv/notes",

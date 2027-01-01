@@ -4764,7 +4764,7 @@ interface ActiveTurn {
   /** Read once as the turn starts, so `#launch` stays synchronous. */
   readonly designSystem?: DesignSystemTurnContext;
   /** Read once as the turn starts, as the design system is. */
-  readonly repositoryInstructions?: ProviderContextBlock;
+  readonly repositoryInstructions?: ReadonlyArray<ProviderContextBlock>;
   readonly rootIdentity?: { readonly device: string; readonly inode: string };
   /** The Project's extra folders, granted what the checkout is granted. */
   readonly extraFolders: ReadonlyArray<string>;
@@ -9960,8 +9960,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             },
           ]),
     ];
-    const repositoryInstructions =
-      active.repositoryInstructions === undefined ? [] : [active.repositoryInstructions];
+    const repositoryInstructions = active.repositoryInstructions ?? [];
     const fullContext = [
       ...harnessContext,
       ...hostGuidance,
@@ -10017,13 +10016,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     const contextAccount: CheckoutTurnContextAccount = {
       carried: active.carriedSentContext,
+      instructionFiles: repositoryInstructions,
       // A turn the runtime started sends nothing, so it counts no copy.
       turn: estimateSentContextParts({
         sent:
           active.runtimeTurn === true
             ? { instructions: [], skills: [] }
             : {
-                instructionFiles: sentNow(repositoryInstructions),
                 instructions: [
                   ...(delivery.kind === "restated"
                     ? [{ kind: "instructions" as const, text: PROVIDER_CONTEXT_RESTATED }]

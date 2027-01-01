@@ -10,7 +10,10 @@ import type {
 import type { ServerProject } from "@octant/contracts/server-projects";
 import { decodeWindowId } from "@octant/contracts";
 import { createNativeHarnessComposition } from "../harness/nativeHarnessComposition";
-import { serverRepositoryInstructions } from "../harness/repositoryInstructionFiles";
+import {
+  SERVER_INSTRUCTION_READ_TIMEOUT_MS,
+  serverRepositoryInstructions,
+} from "../harness/repositoryInstructionFiles";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { ServerConnection } from "./serverConnection";
 import {
@@ -154,6 +157,8 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
       clock: () => "2026-11-01T12:00:00.000Z",
     });
     const recorded: Array<{ command: string; status: string; exitCode?: number }> = [];
+    /** How long each call to the server was given. */
+    const waits: number[] = [];
     const bound = bindServerCheckoutTurn(
       {
         store: {
@@ -166,7 +171,10 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
           serverOf: () => undefined,
         },
         connection: {
-          run: (server, input) => connection.run(server, input),
+          run: (server, input) => {
+            waits.push(input.timeoutMs);
+            return connection.run(server, input);
+          },
           refusal: () => options.refusal,
         },
         composition,
@@ -190,7 +198,7 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
         signal: new AbortController().signal,
       });
     };
-    return { bound, call, asked, recorded, ingested };
+    return { bound, call, asked, recorded, ingested, waits };
   }
 
   it("reads, edits, and runs commands on the server, asking for every command", async () => {
@@ -236,13 +244,17 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's turn", () => {
     writeFileSync(join(folder, "AGENTS.md"), "Run the checks.\n");
     mkdirSync(join(folder, ".aws"), { recursive: true });
     writeFileSync(join(folder, ".aws", "config"), "[default]\n");
-    const { bound, asked } = turn({ level: () => "full-access" });
+    const { bound, asked, waits } = turn({ level: () => "full-access" });
     if (bound.status !== "bound") throw new Error("The harness tools were not bound.");
     const sent = await serverRepositoryInstructions({
       files: bound.instructionFiles,
       maximumBytes: 1_000,
     });
-    expect(sent?.text).toContain("Contents of AGENTS.md:\n\nRun the checks.");
+    expect(sent.map((block) => block.text).join("\n")).toContain(
+      "Contents of AGENTS.md:\n\nRun the checks.",
+    );
+    // The person's message waits for this read, so a server that is down ends it soon.
+    expect(waits).toEqual([SERVER_INSTRUCTION_READ_TIMEOUT_MS]);
     expect(
       await bound.instructionFiles.read({ path: ".aws/config", marksRead: false }),
     ).toMatchObject({ kind: "refused" });

@@ -69,10 +69,7 @@ export function projectInstructionsContextKey(projectId: string): string {
 
 type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
 
-/**
- * One of the person's texts as a turn receives it. Its kind is also its
- * context category, so the inspector names it the same way in every mode.
- */
+/** One of the person's texts as a turn receives it. */
 export interface OctantInstructionsBlock {
   readonly kind:
     | "person-instructions"
@@ -81,6 +78,23 @@ export interface OctantInstructionsBlock {
     | "orchestration-instructions";
   readonly key: string;
   readonly text: string;
+}
+
+export type OctantInstructionsCategory = Exclude<
+  OctantInstructionsBlock["kind"],
+  "harness-instructions"
+>;
+
+/**
+ * What a text is counted as in the context inspector and in Usage: its own
+ * kind, so both name it the same way in every mode. Octant Harness's own text
+ * is the person's too and counts with theirs. A category only newer clients
+ * know would fail the whole answer in an older one.
+ */
+export function octantInstructionsCategory(
+  block: Pick<OctantInstructionsBlock, "kind">,
+): OctantInstructionsCategory {
+  return block.kind === "harness-instructions" ? "person-instructions" : block.kind;
 }
 
 export function registerOctantInstructionsEvents(registry: EventRegistry): EventRegistry {

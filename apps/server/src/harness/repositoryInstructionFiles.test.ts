@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import {
   decodeProviderInstanceId,
   decodeProviderModelId,
+  type ProviderContextBlock,
   type ProviderModel,
 } from "@octant/contracts";
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
@@ -40,10 +41,14 @@ function folderWith(files: Readonly<Record<string, string | Uint8Array>>, reposi
   return top;
 }
 
-const read = async (workingFolder: string, maximumBytes = MAX_REPOSITORY_INSTRUCTION_TOTAL_BYTES) =>
-  (await localRepositoryInstructions({ workingFolder, maximumBytes }))?.text;
+/** The text of what a turn is sent, or nothing where it is sent nothing. */
+const sentText = (blocks: ReadonlyArray<ProviderContextBlock>) =>
+  blocks.length === 0 ? undefined : blocks.map((block) => block.text).join("\n\n");
 
-/** The files a text names as read, in the order it gives them. */
+const read = async (workingFolder: string, maximumBytes = MAX_REPOSITORY_INSTRUCTION_TOTAL_BYTES) =>
+  sentText(await localRepositoryInstructions({ workingFolder, maximumBytes }));
+
+/** The files whose text was sent, in the order it gives them. */
 const named = (text: string | undefined) =>
   [...(text ?? "").matchAll(/^Contents of (.+):$/gmu)].map((match) => match[1]);
 
@@ -73,8 +78,9 @@ describe("the instruction files a repository keeps", () => {
     );
     writeFileSync(join(top, "AGENTS.md"), "Second.");
     const second = await localRepositoryInstructions({ workingFolder: top, maximumBytes: 1_000 });
-    expect(second?.text).toContain("Second.");
-    expect(second?.key).toBe(first?.key);
+    expect(sentText(second)).toContain("Second.");
+    expect(second.map((block) => block.key)).toEqual(first.map((block) => block.key));
+    expect(new Set(first.map((block) => block.key)).size).toBe(2);
   });
 
   it("says whose words they are and that the person's own come first", async () => {
@@ -139,23 +145,32 @@ describe("the instruction files a repository keeps", () => {
     );
   });
 
-  it("stops at the size for all files together and names each one left out", async () => {
+  it("names every file ahead of their text, and stops at the size for all of them together", async () => {
     const top = folderWith({
       "AGENTS.md": "a".repeat(600),
       "one/AGENTS.md": "b".repeat(600),
       "one/two/AGENTS.md": "Left out.",
     });
-    const text = await read(join(top, "one", "two"), 1_000);
-    expect(named(text)).toEqual(["AGENTS.md", "one/AGENTS.md"]);
-    expect(text).toContain(`${"b".repeat(400)}\n\n[Cut here: one/AGENTS.md`);
-    expect(text).toContain("[one/two/AGENTS.md is not included:");
-    expect(text).not.toContain("Left out.");
+    const [introduction, contents, ...more] = await localRepositoryInstructions({
+      workingFolder: join(top, "one", "two"),
+      maximumBytes: 1_000,
+    });
+    expect(more).toEqual([]);
+    // Named here, so a turn that cannot carry the text still says what to read.
+    expect(introduction?.text).toContain(
+      "The files: AGENTS.md, one/AGENTS.md, one/two/AGENTS.md. Where the text of one does not follow",
+    );
+    expect(named(contents?.text)).toEqual(["AGENTS.md", "one/AGENTS.md"]);
+    expect(contents?.text).toContain(`${"b".repeat(400)}\n\n[Cut here: one/AGENTS.md`);
+    expect(contents?.text).not.toContain("Left out.");
   });
 
   it("leaves most of a small model's window to the conversation", async () => {
     expect(repositoryInstructionBudget(undefined)).toBe(MAX_REPOSITORY_INSTRUCTION_TOTAL_BYTES);
     expect(repositoryInstructionBudget(1_000_000)).toBe(MAX_REPOSITORY_INSTRUCTION_TOTAL_BYTES);
     expect(repositoryInstructionBudget(8_192)).toBe(8_192);
+    expect(repositoryInstructionBudget(200_000, 24_000)).toBe(24_000);
+    expect(repositoryInstructionBudget(8_192, 24_000)).toBe(8_192);
     const modelId = decodeProviderModelId("small");
     const model: ProviderModel = {
       id: modelId,
@@ -168,15 +183,19 @@ describe("the instruction files a repository keeps", () => {
       source: "discovered",
     };
     const reader = createRepositoryInstructionsReader({ modelsOf: () => [model] });
-    const block = await reader({
+    const request = {
       providerInstanceId: decodeProviderInstanceId("80000000-0000-4000-8000-000000000901"),
       modelId,
       from: {
         kind: "host",
         workingFolder: folderWith({ "AGENTS.md": "z".repeat(20_000) }),
       },
-    });
-    expect(block?.text.match(/z+/u)?.[0]).toHaveLength(4_096);
+    } as const;
+    const longest = async (sent: Promise<ReadonlyArray<ProviderContextBlock>>) =>
+      sentText(await sent)?.match(/z{9,}/u)?.[0].length;
+    expect(await longest(reader(request))).toBe(4_096);
+    // A turn its host plans to less than the window carries less of them.
+    expect(await longest(reader({ ...request, inputBudgetTokens: 1_000 }))).toBe(1_000);
   });
 });
 
@@ -200,13 +219,24 @@ describe("the instruction file of a folder on a server", () => {
       files: { read: both },
       maximumBytes: 1_000,
     });
-    expect(named(first?.text)).toEqual(["AGENTS.md"]);
+    expect(named(sentText(first))).toEqual(["AGENTS.md"]);
     expect(both).toHaveBeenCalledExactlyOnceWith({ path: "AGENTS.md", marksRead: false });
     const second = await serverRepositoryInstructions({
       files: { read: async ({ path }) => (path === "CLAUDE.md" ? file("Theirs.") : refused) },
       maximumBytes: 1_000,
     });
-    expect(named(second?.text)).toEqual(["CLAUDE.md"]);
+    expect(named(sentText(second))).toEqual(["CLAUDE.md"]);
+  });
+
+  it("asks a server that does not answer once, and tells the model to look itself", async () => {
+    const away = vi.fn(async () => ({ kind: "refused", reason: "target-unavailable" }) as const);
+    const sent = await serverRepositoryInstructions({
+      files: { read: away },
+      maximumBytes: 1_000,
+    });
+    expect(away).toHaveBeenCalledOnce();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain("Octant could not read them from the server in time.");
   });
 
   it("gives nothing when the server refuses, and says when it held more than was read", async () => {
@@ -215,11 +245,11 @@ describe("the instruction file of a folder on a server", () => {
         files: { read: async () => refused },
         maximumBytes: 1_000,
       }),
-    ).toBeUndefined();
+    ).toEqual([]);
     const cut = await serverRepositoryInstructions({
       files: { read: async () => file("Start.", true) },
       maximumBytes: 1_000,
     });
-    expect(cut?.text).toContain("[Cut here: AGENTS.md");
+    expect(sentText(cut)).toContain("[Cut here: AGENTS.md");
   });
 });

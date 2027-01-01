@@ -3646,11 +3646,14 @@ it("includes the lead thread's person-memory block once on start and does not se
 });
 
 describe("the repository's own instruction files for a child agent", () => {
-  const block = {
-    kind: "repository-instructions",
-    key: "repository-instructions",
-    text: "Contents of AGENTS.md:\n\nRun the checks.",
-  } as const;
+  const blocks = [
+    { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+    {
+      kind: "repository-instructions",
+      key: "text",
+      text: "Contents of AGENTS.md: Run the checks.",
+    },
+  ] as const;
   const worktree = {
     kind: "code-worktree",
     mode: "code",
@@ -3664,7 +3667,7 @@ describe("the repository's own instruction files for a child agent", () => {
     overrides: Partial<AgentRunSessionRuntimeOptions> = {},
   ) => {
     const provider = fakeProvider({ resumable: true, driverKind });
-    const repositoryInstructions = vi.fn(async () => block);
+    const repositoryInstructions = vi.fn(async () => blocks);
     const runtime = createAgentRunSessionRuntime(
       runtimeOptions(provider, {
         verifyCodeWorkspace: async () => ({ status: "verified", identity: "child" }),
@@ -3691,7 +3694,7 @@ describe("the repository's own instruction files for a child agent", () => {
     });
     const first = settled(runtime.start(run));
     await vi.waitFor(() => expect(provider.turns).toHaveLength(1));
-    expect(provider.turns[0]?.context).toContainEqual(block);
+    expect(provider.turns[0]?.context).toEqual(expect.arrayContaining([...blocks]));
     expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith({
       providerInstanceId,
       modelId: "gpt-4o",
@@ -3705,7 +3708,7 @@ describe("the repository's own instruction files for a child agent", () => {
     );
     if (continued === undefined) throw new Error("Missing resumed session");
     await vi.waitFor(() => expect(provider.turns).toHaveLength(2));
-    expect(provider.turns[1]?.context).toEqual([block]);
+    expect(provider.turns[1]?.context).toEqual(blocks);
     await finish(provider, settled(continued));
     connection.close();
   });
