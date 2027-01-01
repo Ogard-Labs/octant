@@ -161,13 +161,26 @@ export interface ChangeFolderlessProviderInput {
   readonly modelOptionValues?: ProviderModelOptionValues;
 }
 
+const REASONING_OPTION_ALIASES: Readonly<Record<string, string>> = {
+  thinking: "reasoning_effort",
+  reasoning_effort: "thinking",
+};
+
 function declaresModelOptionValue(
   options: ReadonlyArray<ProviderModelOption>,
   optionId: string,
   value: string,
 ): boolean {
-  const option = options.find((candidate) => candidate.id === optionId);
-  return option?.kind === "selection" && option.values.includes(value);
+  const direct = options.find((candidate) => candidate.id === optionId);
+  if (direct !== undefined) {
+    return direct.kind === "selection" && direct.values.includes(value);
+  }
+  // Allow saved legacy reasoning keys (such as Grok Build 1.x `thinking` when
+  // upgraded to 2.0 `reasoning_effort`) so existing threads continue smoothly.
+  const aliasId = REASONING_OPTION_ALIASES[optionId];
+  if (aliasId === undefined) return false;
+  const alias = options.find((candidate) => candidate.id === aliasId);
+  return alias?.kind === "selection" && alias.values.includes(value);
 }
 
 /** One persisted option value the model in hand no longer declares. */

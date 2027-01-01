@@ -693,7 +693,11 @@ describe.each(profiles)("ACP process boundary ($displayName)", (profile) => {
     expect(spawn).toMatchObject({ args: [], cwd: target.canonicalRoot });
     expect(spawn?.environment).toMatchObject(profile.process.guards);
     expect(spawn?.environment).toMatchObject(
-      profile.process.environment({ managedHome: target.root, executionPolicy: "approval-gated" }),
+      profile.process.environment({
+        managedHome: target.root,
+        executionPolicy: "approval-gated",
+        version: profile.process.minimumVersion.join("."),
+      }),
     );
     for (const key of Object.keys(spawn?.environment ?? {})) {
       expect(key.startsWith("OCTANT_")).toBe(false);
@@ -1667,13 +1671,10 @@ describe.each(denyDefaultProfiles)("ACP deny-default confinement ($displayName)"
     );
     expect(plan.args[1]).not.toContain(`(allow file-write* (subpath "${target.canonicalRoot}"))`);
     expect(plan.args[1]).not.toContain("(allow process-exec)");
-    // A keychain sign-in read forks `/usr/bin/security` and Grok Build's
-    // bundled daemon forks its runtime Node binary; no other profile forks in
-    // Plan, and none opens general `process-exec`.
-    if (
-      profile.process.readsLoginKeychain === true ||
-      profile.process.spawnsBundledNodeDaemon === true
-    ) {
+    // A keychain sign-in read forks `/usr/bin/security`; no other profile
+    // without a detected 2.0+ bundled daemon forks in Plan, and none opens
+    // general `process-exec`.
+    if (profile.process.readsLoginKeychain === true) {
       expect(plan.args[1]).toContain("(allow process-fork)");
     } else {
       expect(plan.args[1]).not.toContain("(allow process-fork)");
@@ -4489,8 +4490,23 @@ describe("Grok Build 2.0 unified profile", () => {
     expect(strictEnv.GROK_CURSOR_MCPS_ENABLED).toBe("0");
     expect(strictEnv.GROK_CURSOR_HOOKS_ENABLED).toBe("0");
     expect(strictEnv.GROK_CURSOR_AGENTS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_PROJECT_POLICY).toBe("0");
+    expect(strictEnv.GROK_CAMPAIGNS).toBe("0");
+    expect(strictEnv.GROK_SHARED_DAEMON).toBe("0");
     // GROK_CLAUDE_AGENTS_ENABLED scans CLAUDE.md project instructions and must never be blocked.
     expect(strictEnv.GROK_CLAUDE_AGENTS_ENABLED).toBeUndefined();
+
+    // Legacy 1.x keeps remote_fetch suppressed; 2.0+ leaves it enabled for hosted catalog discovery.
+    const legacyOverlay = JSON.parse(
+      sanitizeAcpEnvironment(grok, {}, { managedHome: "/x", version: "1.0.104" }).GROK_CONFIG ??
+        "{}",
+    ) as { readonly features?: Record<string, unknown> };
+    expect(legacyOverlay.features?.remote_fetch).toBe(false);
+    const unifiedOverlay = JSON.parse(
+      sanitizeAcpEnvironment(grok, {}, { managedHome: "/x", version: "2.0.31" }).GROK_CONFIG ??
+        "{}",
+    ) as { readonly features?: Record<string, unknown> };
+    expect(unifiedOverlay.features?.remote_fetch).toBeUndefined();
 
     const setupEnv = sanitizeAcpEnvironment(
       grok,
@@ -4516,6 +4532,172 @@ describe("Grok Build 2.0 unified profile", () => {
     expect(setupEnv.GROK_CLAUDE_HOOKS_ENABLED).toBeUndefined();
     expect(setupEnv.GROK_CURSOR_HOOKS_ENABLED).toBeUndefined();
     expect(setupEnv.GROK_CURSOR_AGENTS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_PROJECT_POLICY).toBeUndefined();
     expect(setupEnv.GROK_SUBAGENTS).toBeUndefined();
+    expect(setupEnv.GROK_CAMPAIGNS).toBe("0");
+    expect(setupEnv.GROK_SHARED_DAEMON).toBe("0");
   });
+
+  it("strips Grok and Cursor credential variables from isolated Grok Build launches even outside Strict", () => {
+    const isolated = accountAcpProfile("grok", "isolated-account");
+    const env = sanitizeAcpEnvironment(
+      isolated,
+      {
+        PATH: "/usr/bin:/bin",
+        XAI_API_KEY: "xai-key",
+        GROK_API_KEY: "grok-key",
+        GROK_CODE_XAI_API_KEY: "legacy-xai-key",
+        CURSOR_API_KEY: "cursor-key",
+        CURSOR_AUTH_TOKEN: "cursor-token",
+        GROK_AUTH: "grok-auth",
+        GROK_AUTH_PATH: "/other/auth.json",
+        GROK_HOME: "/other/.grok",
+      },
+      { managedHome: "/accounts/grok-isolated", strict: false },
+    );
+    expect(env.GROK_HOME).toBe("/accounts/grok-isolated/.grok");
+    expect(env.XAI_API_KEY).toBeUndefined();
+    expect(env.GROK_API_KEY).toBeUndefined();
+    expect(env.GROK_CODE_XAI_API_KEY).toBeUndefined();
+    expect(env.CURSOR_API_KEY).toBeUndefined();
+    expect(env.CURSOR_AUTH_TOKEN).toBeUndefined();
+    expect(env.GROK_AUTH).toBeUndefined();
+    expect(env.GROK_AUTH_PATH).toBeUndefined();
+  });
+
+  it("gates bundled daemon Seatbelt rules to 2.0+, locks runtime read-only, pins literal node paths, and denies peer sockets", async () => {
+    const target = fixture(grok);
+    const grokHome = join(target.canonicalRoot, 'grok home (a "b" [c] $1)');
+    const validHash = "74a33910499885a4a4f4cc61a51a9c525be1cf18bf62b0626b84cffd78925383";
+    const validNode = join(grokHome, "runtime", validHash, "node", "bin", "node");
+    mkdirSync(dirname(validNode), { recursive: true });
+    writeFileSync(validNode, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+    // A symlinked runtime binary must never be admitted into the exec allowlist.
+    const outsideBinary = join(target.canonicalRoot, "outside-binary");
+    writeFileSync(outsideBinary, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const symlinkHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const symlinkNode = join(grokHome, "runtime", symlinkHash, "node", "bin", "node");
+    mkdirSync(dirname(symlinkNode), { recursive: true });
+    symlinkSync(outsideBinary, symlinkNode);
+
+    // Pre-existing peer daemon and leader sockets must be explicitly denied.
+    const agentHost = join(grokHome, "agent-host");
+    mkdirSync(agentHost, { recursive: true });
+    const peerDaemonSock = join(agentHost, "daemon-140.sock");
+    const peerLeaderSock = join(grokHome, "leader.sock");
+    writeFileSync(peerDaemonSock, "");
+    writeFileSync(peerLeaderSock, "");
+
+    const managedHome = join(target.canonicalRoot, "managed-home");
+    const prepareWith = (version: string, proxied: boolean) =>
+      Effect.runPromise(
+        makeAcpConfinementLive({
+          platform: "darwin",
+          sandboxPath: target.sandboxPath,
+          temporaryDirectory: join(target.canonicalRoot, "tmp"),
+          hostAuthenticationPath: grokHome,
+        }).prepare({
+          profile: grok,
+          binaryPath: target.binaryPath,
+          root: target.canonicalRoot,
+          managedHome,
+          mode: "code",
+          executionPolicy: "plan",
+          version,
+          environment: {},
+          ...(proxied
+            ? {
+                network: {
+                  endpoint: { kind: "loopback" as const, port: 47001 },
+                  environment: { HTTPS_PROXY: "http://127.0.0.1:47001" },
+                },
+              }
+            : {}),
+        }),
+      );
+
+    // Legacy 1.x receives zero fork/exec bundled-daemon exceptions (the fixture
+    // binary itself is a #!/bin/sh script, so /bin/sh appears as its shebang
+    // interpreter, while /bin/bash, /bin/dash, fork, and runtime node stay off).
+    const legacy = await prepareWith("1.0.104", false);
+    const legacyProfile = seatbeltProfile(legacy);
+    expect(legacyProfile).not.toContain("(allow process-fork)");
+    expect(legacyProfile).not.toContain('"/bin/bash"');
+    expect(legacyProfile).not.toContain('"/bin/dash"');
+    expect(legacyProfile).not.toContain(validHash);
+
+    // Grok 2.0.31 gets exact literal node path, read-only runtime, peer socket denials, and scoped proxied unix sockets.
+    const unified = await prepareWith("2.0.31", true);
+    const unifiedProfile = seatbeltProfile(unified);
+    expect(unifiedProfile).toContain("(allow process-fork)");
+    expect(unifiedProfile).not.toContain("(allow process-exec)");
+    expect(unifiedProfile).not.toContain("(allow process-exec (regex");
+    expect(unifiedProfile).toContain(validHash);
+    expect(unifiedProfile).not.toContain(symlinkHash);
+    expect(unifiedProfile).not.toContain("outside-binary");
+    expect(unifiedProfile).toContain('(deny file-write* (subpath "');
+    expect(unifiedProfile).toContain('/runtime"))');
+    expect(unifiedProfile).toContain("daemon-140.sock");
+    expect(unifiedProfile).toContain("leader.sock");
+    expect(unifiedProfile).toContain('(allow network-bind (local unix-socket (subpath "');
+    expect(unifiedProfile).toContain('/agent-host")))');
+  });
+
+  it.skipIf(process.platform !== "darwin")(
+    "enforces read-only runtime and blocks planted executables under real macOS sandbox-exec",
+    async () => {
+      const target = fixture(grok);
+      const grokHome = join(target.canonicalRoot, "grok-home");
+      const validHash = "74a33910499885a4a4f4cc61a51a9c525be1cf18bf62b0626b84cffd78925383";
+      const validNode = join(grokHome, "runtime", validHash, "node", "bin", "node");
+      mkdirSync(dirname(validNode), { recursive: true });
+      writeFileSync(validNode, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+      const managedHome = join(target.canonicalRoot, "managed-home");
+      const launch = await Effect.runPromise(
+        makeAcpConfinementLive({
+          platform: "darwin",
+          sandboxPath: "/usr/bin/sandbox-exec",
+          temporaryDirectory: join(target.canonicalRoot, "tmp"),
+          hostAuthenticationPath: grokHome,
+        }).prepare({
+          profile: grok,
+          binaryPath: target.binaryPath,
+          root: target.canonicalRoot,
+          managedHome,
+          mode: "code",
+          executionPolicy: "plan",
+          version: "2.0.31",
+          environment: {},
+        }),
+      );
+
+      // 1) Attempting to plant a binary inside `<GROK_HOME>/runtime` is hard-denied.
+      const plantTarget = join(grokHome, "runtime", "deadbeefdeadbeef", "node", "bin", "node");
+      const profile = seatbeltProfile(launch);
+      const plantAttempt = spawnSync(
+        "/usr/bin/sandbox-exec",
+        [
+          "-p",
+          profile,
+          "--",
+          "/bin/sh",
+          "-c",
+          `mkdir -p "${dirname(plantTarget)}" && echo x > "${plantTarget}"`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(plantAttempt.status).not.toBe(0);
+      expect(existsSync(plantTarget)).toBe(false);
+
+      // 2) Attempting to execute an arbitrary host binary outside the allowlist is hard-denied.
+      const execAttempt = spawnSync(
+        "/usr/bin/sandbox-exec",
+        ["-p", profile, "--", "/bin/sh", "-c", "/usr/bin/true"],
+        { encoding: "utf8" },
+      );
+      expect(execAttempt.status).not.toBe(0);
+    },
+  );
 });

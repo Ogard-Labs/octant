@@ -1,5 +1,6 @@
 import { acpAccountHome } from "./acpAccountHome";
 import { stopAccountSignInForInstance } from "./accountSignIn";
+import { invalidateAccountUsageReadings, sharedAccountUsageReadings } from "./accountUsageEndpoint";
 import {
   ActorId,
   CorrelationId,
@@ -1320,6 +1321,7 @@ export class ProviderService implements ProviderServiceApi {
               await this.#acpAgentInstall?.remove(current.id).catch(() => undefined);
             }
             this.#invalidateCatalog(current.id, { kind: "all" }, "provider removed", updatedAt);
+            invalidateAccountUsageReadings(sharedAccountUsageReadings, current.id);
             this.#clearRuntimeUsageLimits?.(current.id);
             return decodeProviderRegistryCommandResult({
               kind: "provider-removed",
@@ -1819,6 +1821,7 @@ export class ProviderService implements ProviderServiceApi {
               "provider configuration changed",
               updatedAt,
             );
+            invalidateAccountUsageReadings(sharedAccountUsageReadings, instance.id);
             this.#clearRuntimeUsageLimits?.(instance.id);
           }
           if (
@@ -2568,6 +2571,7 @@ export class ProviderService implements ProviderServiceApi {
 
   #invalidateAuthentication(id: ProviderInstanceId, actor?: EventActor): void {
     this.#runtime.clearObservedState(id);
+    invalidateAccountUsageReadings(sharedAccountUsageReadings, id);
     this.#clearRuntimeUsageLimits?.(id);
     this.#invalidateCatalog(
       id,
@@ -2579,8 +2583,10 @@ export class ProviderService implements ProviderServiceApi {
   }
 
   #sharingCliLogin(instance: ProviderInstance): ReadonlyArray<ProviderInstanceId> {
-    // Every personal Google profile or shared Grok Build subscription on the
-    // computer follows the same CLI login.
+    // Every personal Google profile or shared Grok Build account backed by
+    // `~/.grok` follows the same CLI login (a saved login can supersede
+    // `XAI_API_KEY`, so API-key rows on `~/.grok` refresh too; isolated
+    // accounts stay separate).
     const personalGoogle = (account: ProviderInstance) =>
       account.driverKind === "antigravity" &&
       (account.configuration.authentication === undefined ||
@@ -2591,14 +2597,18 @@ export class ProviderService implements ProviderServiceApi {
         .filter(personalGoogle)
         .map((peer) => peer.id);
     }
-    const sharedGrok = (account: ProviderInstance) =>
-      account.driverKind === "grok" &&
-      (account.configuration.authentication === undefined ||
-        account.configuration.authentication === "subscription");
-    if (sharedGrok(instance)) {
+    const sharedGrokLogin =
+      instance.driverKind === "grok" &&
+      (instance.configuration.authentication === undefined ||
+        instance.configuration.authentication === "subscription");
+    if (sharedGrokLogin) {
       return this.#persistence
         .readProviderInstances()
-        .filter(sharedGrok)
+        .filter(
+          (account) =>
+            account.driverKind === "grok" &&
+            account.configuration.authentication !== "isolated-account",
+        )
         .map((peer) => peer.id);
     }
     return [instance.id];

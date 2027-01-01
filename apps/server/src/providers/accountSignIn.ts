@@ -157,11 +157,20 @@ function acpDevicePrompt(kind: keyof typeof ACP_DEVICE_PAGES, text: string) {
 
 const GROK_BROWSER_SIGN_IN_PAGE = "https://cursor.com/api/auth/login";
 
+function singleQueryValue(params: URLSearchParams, name: string): string | undefined {
+  const values = params.getAll(name);
+  if (values.length !== 1) return undefined;
+  const value = values[0];
+  return value !== undefined && value.length > 0 ? value : undefined;
+}
+
 function grokBrowserSignInPrompt(text: string): { readonly signInUrl: string } | undefined {
   // Grok Build 2.0 `grok login --device-auth` prints a direct browser sign-in
   // URL with a one-time deep-control challenge and no 8-character device code.
-  // Require a complete line and verify the exact auth host, path, and Grok
-  // Build CLI redirect parameters so arbitrary links are never relayed.
+  // Require a complete line and verify the exact auth host, path, canonical
+  // structure (no credentials, fragment, or duplicate security-sensitive
+  // parameters), and Grok Build CLI redirect parameters so arbitrary links are
+  // never relayed.
   const lines = text
     .split(/\r?\n/)
     .slice(0, -1)
@@ -175,9 +184,10 @@ function grokBrowserSignInPrompt(text: string): { readonly signInUrl: string } |
     } catch {
       continue;
     }
+    if (parsed.username !== "" || parsed.password !== "" || parsed.hash !== "") continue;
     if (`${parsed.origin}${parsed.pathname}` !== GROK_BROWSER_SIGN_IN_PAGE) continue;
-    const redirectUri = parsed.searchParams.get("redirect_uri");
-    if (redirectUri === null || !redirectUri.startsWith("/loginDeepControl?")) continue;
+    const redirectUri = singleQueryValue(parsed.searchParams, "redirect_uri");
+    if (redirectUri === undefined || !redirectUri.startsWith("/loginDeepControl?")) continue;
     let redirect: URL;
     try {
       redirect = new URL(redirectUri, parsed.origin);
@@ -185,13 +195,17 @@ function grokBrowserSignInPrompt(text: string): { readonly signInUrl: string } |
       continue;
     }
     if (
+      redirect.origin === parsed.origin &&
+      redirect.username === "" &&
+      redirect.password === "" &&
+      redirect.hash === "" &&
       redirect.pathname === "/loginDeepControl" &&
-      redirect.searchParams.get("redirectTarget") === "cli" &&
-      redirect.searchParams.get("surface") === "grok-build" &&
-      Boolean(redirect.searchParams.get("challenge")) &&
-      Boolean(redirect.searchParams.get("uuid"))
+      singleQueryValue(redirect.searchParams, "redirectTarget") === "cli" &&
+      singleQueryValue(redirect.searchParams, "surface") === "grok-build" &&
+      singleQueryValue(redirect.searchParams, "challenge") !== undefined &&
+      singleQueryValue(redirect.searchParams, "uuid") !== undefined
     ) {
-      return { signInUrl: candidate };
+      return { signInUrl: parsed.toString() };
     }
   }
   return undefined;

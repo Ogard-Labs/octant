@@ -771,35 +771,48 @@ Octant's shared ACP stack, supporting both legacy 1.x npm releases and unified
   switching uses `session/set_config_option` (`modelSwitchVersions: ["2.0.31"]`)
   while 1.x keeps `session/set_model`.
 - **Sessions, usage, and plan limits.** On 2.0.31+, warm sessions stay open
-  between turns (`retainedSessionVersions: ["2.0.31"]`), reattach without
-  replay via `session/resume`, support importing existing sessions via
-  `session/list` + `session/load` (`importsSessions`), and lead slash commands
-  as their own first prompt block (`commandLeadsPrompt`). Turn usage in
-  `session/prompt` arrives under `result._meta.usage` (with `reasoningTokens`
-  and `cacheCreationTokens`) and is read by `acpTurnUsage`. Account plan limits
-  come from running the unmodified `grok usage --json` command (zero prompts,
-  zero tokens; `usedPercent` on the 0–100 scale) for both subscription and
-  isolated accounts, cached in memory and refreshed on demand. Standard
-  `session/fork` is unsupported on 2.0.31 and `/compact` does not emit standard
-  ACP reduction receipts, so neither rollback nor compaction is claimed.
-- **Sign-in, terminal, and updates.** Both shared subscription accounts
-  (`~/.grok`) and separate `isolated-account` instances support Settings
-  sign-in via `grok login --device-auth` (handling both 1.x device-code pages
-  and 2.0 direct browser sign-in URLs on `cursor.com/api/auth/login` with
-  `surface=grok-build`) and interactive Provider Terminal (`interactiveArgs: []`);
-  shared subscription accounts also support Settings sign-out (`grok logout`).
-  Strict runtime network rules allow `x.ai`, `grok.com`, `cursor.com`, and
-  `cursor.sh`. `GROK_CONFIG` leaves `remote_fetch` enabled so 2.0 fetches the
-  hosted model catalog, while `GROK_DISABLE_EXPERIMENTS=1`,
-  `GROK_MODEL_LIST_REFRESH=0`, telemetry, feedback, and auto-updater guards
-  remain closed. Because 2.0's Rust entrypoint spawns its bundled Node service
-  (`<GROK_HOME>/runtime/<hash>/node/bin/node`) through `/bin/sh`, macOS
-  Seatbelt grants `process-fork` and narrow `process-exec` rules for only the
-  POSIX shell shim and that bundled `node` path in probes, Chat, and Plan
-  while keeping general `process-exec` and bound-root writes denied.
-  Subscription OAuth tokens are never extracted for Octant
-  Harness; direct xAI API use in Octant Harness goes through the `xAI API`
-  API-key preset (`https://api.x.ai/v1`).
+  between turns (`retainedSessionVersions: ["2.0.31"]`), tolerate delayed
+  `usage_update` and `session_info_update` notifications while parked,
+  reattach without replay via `session/resume` (with legacy `thinking` saved
+  settings normalized to `reasoning_effort`, and `autoMode: false` verified to
+  re-enable approval prompts when moving from Reviewed back to Guarded),
+  support importing existing sessions via `session/list` + `session/load`
+  (`importsSessions`), and lead slash commands as their own first prompt block
+  (`commandLeadsPrompt`). Turn usage in `session/prompt` arrives under
+  `result._meta.usage` (with `reasoningTokens` and `cacheCreationTokens`) and
+  is read by `acpTurnUsage` for Grok only. Account plan limits come from
+  running the unmodified `grok usage --json` command through a confined,
+  sanitized launch pinned to the chosen account (`~/.grok` or the isolated
+  account's `.grok`, stripping ambient Grok/Cursor credential variables and
+  terminating the process group on timeout/cancel; zero prompts, zero tokens;
+  `usedPercent` on the 0–100 scale; `payAsYouGo` modes `unlimited`,
+  `noPersonalLimit`, and `limited`), cached in memory and invalidated
+  immediately on authentication change. Standard `session/fork` is unsupported
+  on 2.0.31 and `/compact` does not emit standard ACP reduction receipts, so
+  neither rollback nor compaction is claimed.
+- **Sign-in, terminal, confinement, and updates.** Both shared subscription
+  accounts (`~/.grok`) and separate `isolated-account` instances support
+  Settings sign-in via `grok login --device-auth` (handling both 1.x
+  device-code pages and 2.0 direct canonical browser sign-in URLs on
+  `cursor.com/api/auth/login` with `surface=grok-build`) and interactive
+  Provider Terminal (`interactiveArgs: []`); shared subscription accounts also
+  support Settings sign-out (`grok logout`). Strict runtime network rules allow
+  `x.ai`, `grok.com`, `cursor.com`, and `cursor.sh`. `GROK_CONFIG` keeps
+  `remote_fetch: false` on legacy 1.x and leaves `remote_fetch` enabled on 2.0+
+  so the hosted model catalog loads, while `GROK_DISABLE_EXPERIMENTS=1`,
+  `GROK_CAMPAIGNS=0`, `GROK_SHARED_DAEMON=0`, `GROK_MODEL_LIST_REFRESH=0`,
+  `GROK_CURSOR_PROJECT_POLICY=0`, telemetry, feedback, and auto-updater guards
+  remain closed. On macOS for Grok 2.0+, Octant unpacks any missing runtime in
+  an offline, fork-free, exec-free Seatbelt step, locks `<GROK_HOME>/runtime`
+  read-only, denies pre-existing peer `agent-host/daemon-*.sock*` and
+  `leader*.sock*` sockets, scopes proxied Unix sockets to
+  `<GROK_HOME>/agent-host`, and in probes, folderless threads, and Plan narrows
+  `process-exec` to `/bin/sh`, `/bin/bash`, `/bin/dash`, and exact verified
+  literal `<GROK_HOME>/runtime/<sha256>/node/bin/node` paths (legacy 1.x keeps
+  fork and exec denied; Linux Bubblewrap keeps fork and exec denied and is not
+  yet live-verified on unified 2.0). Subscription OAuth tokens are never
+  extracted for Octant Harness; direct xAI API use in Octant Harness goes
+  through the `xAI API` API-key preset (`https://api.x.ai/v1`).
 
 ## Google Antigravity
 

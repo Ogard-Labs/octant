@@ -139,12 +139,14 @@ export interface AcpProcessProfile {
    */
   readonly readsLoginKeychain?: boolean;
   /**
-   * The CLI's Rust entrypoint spawns a bundled Node background daemon under
-   * its profile directory (`<GROK_HOME>/runtime/<hash>/node/bin/node`) via
-   * `/bin/sh` on every session, including probes, Chat, and Plan. On macOS a
-   * confined launch below Work/Code keeps open `process-exec` off and opens
-   * only `process-fork`, the POSIX shell shim (`/bin/sh`, `/bin/bash`,
-   * `/bin/dash`), and that bundled `node` path.
+   * The CLI's Rust entrypoint (2.0+) spawns a bundled Node background service
+   * under `<GROK_HOME>/runtime/<sha256>/node/bin/node` via `/bin/sh` on every
+   * session, including probes, folderless threads, and Plan. On macOS, a
+   * confined 2.0+ launch below Work/Code keeps general `process-exec` off and
+   * opens only `process-fork`, the POSIX shell shim (`/bin/sh`, `/bin/bash`,
+   * `/bin/dash`), and exact verified literal `node` paths while locking
+   * `<GROK_HOME>/runtime` read-only and denying pre-existing peer daemon and
+   * leader sockets. Legacy 1.x releases keep fork and exec fully denied.
    */
   readonly spawnsBundledNodeDaemon?: boolean;
   /**
@@ -178,6 +180,11 @@ export interface AcpProcessProfile {
      * settings too, so no guard name can stand for it.
      */
     readonly ownChannels?: ProviderOwnChannels;
+    /**
+     * The release read from the binary, when available, so per-version config
+     * overlays can preserve legacy behavior on older release lines.
+     */
+    readonly version?: string;
   }) => Readonly<Record<string, string>>;
   readonly args: (input: {
     readonly root: string;
@@ -1204,11 +1211,12 @@ const vibeProfile: AcpProviderProfile = {
  * Allowlisted `GROK_CONFIG` overlay. `grok inspect --json` accepts a
  * `features` section and ignores `cli` / `session` overlays. Auto-update is
  * suppressed with `GROK_DISABLE_AUTOUPDATER`, experiments with
- * `GROK_DISABLE_EXPERIMENTS`, and background catalog polling with
- * `GROK_MODEL_LIST_REFRESH`. `remote_fetch` is intentionally left enabled
- * because Grok Build 2.0 skips fetching its hosted model catalog (leaving a
- * single fallback model with no reasoning or context metadata) when
- * `remote_fetch` is false.
+ * `GROK_DISABLE_EXPERIMENTS`, remote campaign patches with `GROK_CAMPAIGNS`,
+ * shared leader daemons with `GROK_SHARED_DAEMON`, and background catalog
+ * polling with `GROK_MODEL_LIST_REFRESH`. `remote_fetch` stays false on legacy
+ * 1.x releases, and is left enabled on Grok Build 2.0+ because 2.0 skips
+ * fetching its hosted model catalog (leaving a single fallback model with no
+ * reasoning or context metadata) when `remote_fetch` is false.
  *
  * The overlay outranks the person's `config.toml` (Grok's bundled
  * configuration guide, 1.0.92: environment variables, then the overlay, then
@@ -1218,11 +1226,14 @@ const vibeProfile: AcpProviderProfile = {
  * opened nothing. A launch that opens the telemetry channel therefore leaves
  * both keys out of the overlay as well, and the person's own settings decide.
  */
-function grokFeatureOverlay(ownChannels: ProviderOwnChannels | undefined) {
+function grokFeatureOverlay(ownChannels: ProviderOwnChannels | undefined, version?: string) {
+  const suppressRemoteFetch =
+    version !== undefined && !releaseAtLeast(version, GROK_UNIFIED_RELEASE);
   return {
     features: {
       ...(ownChannels?.telemetry === true ? {} : { telemetry: false, feedback: false }),
       codebase_indexing: false,
+      ...(suppressRemoteFetch ? { remote_fetch: false } : {}),
     },
   } as const;
 }
@@ -1355,15 +1366,17 @@ const grokProfile: AcpProviderProfile = {
       GROK_FEEDBACK_ENABLED: "0",
       GROK_DISABLE_AUTOUPDATER: "1",
       GROK_DISABLE_EXPERIMENTS: "1",
+      GROK_CAMPAIGNS: "0",
+      GROK_SHARED_DAEMON: "0",
       GROK_MODEL_LIST_REFRESH: "0",
       GROK_MEMORY: "0",
       GROK_SUBAGENTS: "0",
       GROK_WORKFLOWS: "0",
       GROK_SANDBOX: "off",
       // Grok Build 2.0 compatibility loaders for external skill, MCP, hook,
-      // and agent directories. Keep them off until the person's setup enables
-      // each category; `GROK_CLAUDE_AGENTS_ENABLED` scans `CLAUDE.md` project
-      // instructions, so it is deliberately left untouched.
+      // policy, and agent directories. Keep them off until the person's setup
+      // enables each category; `GROK_CLAUDE_AGENTS_ENABLED` scans `CLAUDE.md`
+      // project instructions, so it is deliberately left untouched.
       GROK_CLAUDE_SKILLS_ENABLED: "0",
       GROK_CLAUDE_MCPS_ENABLED: "0",
       GROK_CLAUDE_HOOKS_ENABLED: "0",
@@ -1371,6 +1384,7 @@ const grokProfile: AcpProviderProfile = {
       GROK_CURSOR_MCPS_ENABLED: "0",
       GROK_CURSOR_HOOKS_ENABLED: "0",
       GROK_CURSOR_AGENTS_ENABLED: "0",
+      GROK_CURSOR_PROJECT_POLICY: "0",
       // Folder trust is what keeps a Project's hooks, MCP and the rest out
       // (see hostDeniedEntries below), and `[folder_trust] enabled = false` in
       // the person's config.toml, or GROK_FOLDER_TRUST=0, switches it off:
@@ -1383,8 +1397,8 @@ const grokProfile: AcpProviderProfile = {
     },
     // GROK_HOME is the native profile via hostAuthentication. A managed
     // config.toml is not read once GROK_HOME points at ~/.grok.
-    environment: ({ apiKey, ownChannels }) => ({
-      GROK_CONFIG: JSON.stringify(grokFeatureOverlay(ownChannels)),
+    environment: ({ apiKey, ownChannels, version }) => ({
+      GROK_CONFIG: JSON.stringify(grokFeatureOverlay(ownChannels, version)),
       ...(apiKey === undefined ? {} : { XAI_API_KEY: apiKey }),
     }),
     // `[cli] use_leader` in config.toml makes `grok agent stdio` hand the
@@ -1416,6 +1430,7 @@ const grokProfile: AcpProviderProfile = {
           ...(setup.skills ? ["GROK_CLAUDE_SKILLS_ENABLED", "GROK_CURSOR_SKILLS_ENABLED"] : []),
           ...(setup.toolServers ? ["GROK_CLAUDE_MCPS_ENABLED", "GROK_CURSOR_MCPS_ENABLED"] : []),
           ...(setup.hooks ? ["GROK_CLAUDE_HOOKS_ENABLED", "GROK_CURSOR_HOOKS_ENABLED"] : []),
+          ...(setup.projectCode ? ["GROK_CURSOR_PROJECT_POLICY"] : []),
           ...(subagents ? ["GROK_SUBAGENTS", "GROK_CURSOR_AGENTS_ENABLED"] : []),
         ],
         releasedRootEntries: [],
@@ -2210,7 +2225,7 @@ const ISOLATED_ACP_ACCOUNT_VARIABLE_PATTERNS: Readonly<Record<AcpAgentKind, RegE
   "mistral-vibe": /^(?:VIBE_HOME|MISTRAL_API_KEY)$/iu,
   "kimi-code":
     /^(?:KIMI_CODE_HOME|KIMI_SHARE_DIR|KIMI_CODE_OAUTH_HOST|KIMI_OAUTH_HOST|KIMI_MODEL_NAME|KIMI_MODEL_API_KEY|KIMI_CODE_BASE_URL|KIMI_API_KEY|MOONSHOT_API_KEY)$/iu,
-  grok: /^(?:GROK_HOME|GROK_AUTH_PROVIDER_COMMAND|GROK_OIDC_ISSUER|GROK_OIDC_CLIENT_ID|XAI_API_KEY|GROK_API_KEY)$/iu,
+  grok: /^(?:GROK_HOME|GROK_AUTH|GROK_AUTH_PATH|GROK_AUTH_PROVIDER_COMMAND|GROK_OIDC_ISSUER|GROK_OIDC_CLIENT_ID|XAI_API_KEY|GROK_API_KEY|GROK_CODE_XAI_API_KEY|CURSOR_API_KEY|CURSOR_AUTH_TOKEN)$/iu,
   goose: /^(?:GOOSE_PATH_ROOT)$/iu,
   glm: /^(?:ACP_GLM_SESSION_DIR|Z_AI_API_KEY|ZAI_API_KEY|GLM_API_KEY)$/iu,
   gemini:
@@ -2221,6 +2236,9 @@ const ISOLATED_ACP_ACCOUNT_VARIABLE_PATTERNS: Readonly<Record<AcpAgentKind, RegE
   fx: /^(?:AI_GATEWAY_API_KEY)$/iu,
   antigravity: /^(?:AGY_|GEMINI_|GOOGLE_|CLOUDSDK_|GCLOUD_|GCP_)/iu,
 };
+
+/** Shared Grok Build account-selection and credential variable pattern. */
+export const GROK_ACCOUNT_VARIABLE_PATTERN = ISOLATED_ACP_ACCOUNT_VARIABLE_PATTERNS.grok;
 
 /** The same sign-in, settings and conversation store for the terminal,
  * discovery, session imports, forks and turns. No host keychain grant. */

@@ -2104,7 +2104,8 @@ function ProviderRow(props: ProviderRowProps) {
               (isClaude ||
                 isCodex ||
                 props.instance.driverKind === "antigravity" ||
-                props.instance.driverKind === "grok") ? (
+                (props.instance.driverKind === "grok" &&
+                  props.instance.configuration.authentication !== "api-key")) ? (
                 <ProviderUsageLimitsPanel
                   client={props.usageLimitsClient}
                   compact

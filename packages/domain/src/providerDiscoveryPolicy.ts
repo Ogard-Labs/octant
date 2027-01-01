@@ -81,25 +81,33 @@ function isReleasedOpenCodeBinaryPath(binaryPath: string): boolean {
   return name === "opencode" || name === "opencode.exe";
 }
 
-function grokCandidateVersion(
-  version: string | undefined,
-): readonly [number, number, number] | undefined {
-  if (version === undefined) return undefined;
-  const match = /^(?:grok\s+)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+\s]|$)/.exec(
-    version.trim(),
-  );
-  return match === null ? undefined : [Number(match[1]), Number(match[2]), Number(match[3])];
+interface GrokCandidateSemver {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+  readonly stable: boolean;
 }
 
-function compareSemverCore(
-  left: readonly [number, number, number],
-  right: readonly [number, number, number],
-): number {
-  for (let index = 0; index < 3; index += 1) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
+function grokCandidateVersion(version: string | undefined): GrokCandidateSemver | undefined {
+  if (version === undefined) return undefined;
+  const match =
+    /^(?:grok\s+)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?(?:\s|$)/.exec(
+      version.trim(),
+    );
+  if (match === null) return undefined;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    stable: match[4] === undefined,
+  };
+}
+
+function compareGrokSemver(left: GrokCandidateSemver, right: GrokCandidateSemver): number {
+  if (left.major !== right.major) return left.major - right.major;
+  if (left.minor !== right.minor) return left.minor - right.minor;
+  if (left.patch !== right.patch) return left.patch - right.patch;
+  return Number(left.stable) - Number(right.stable);
 }
 
 export function selectPreferredCandidate(
@@ -122,11 +130,12 @@ export function selectPreferredCandidate(
 
   // Grok Build 2.x installs into `~/.local/bin/grok` (and `~/.grok/bin/grok`),
   // while older 1.x npm builds often remain earlier on PATH (for example
-  // `/opt/homebrew/bin/grok`). Prefer the newest reported release so the
-  // unified 2.x binary wins over a stale 1.x install.
+  // `/opt/homebrew/bin/grok`). Prefer the newest reported release (and stable
+  // over prerelease when cores tie) so the unified 2.x binary wins over a
+  // stale 1.x or prerelease install.
   if (candidates.some((candidate) => candidate.driverKind === "grok")) {
     let best: DiscoveryCandidate | undefined;
-    let bestVersion: readonly [number, number, number] | undefined;
+    let bestVersion: GrokCandidateSemver | undefined;
     for (const candidate of candidates) {
       if (candidate.driverKind !== "grok") continue;
       const version = grokCandidateVersion(candidate.version);
@@ -137,7 +146,7 @@ export function selectPreferredCandidate(
       }
       if (
         version !== undefined &&
-        (bestVersion === undefined || compareSemverCore(version, bestVersion) > 0)
+        (bestVersion === undefined || compareGrokSemver(version, bestVersion) > 0)
       ) {
         best = candidate;
         bestVersion = version;

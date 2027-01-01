@@ -233,25 +233,37 @@ export function makeProviderDriver(
     if (
       (instance.driverKind === "antigravity" &&
         configuration.authentication === "isolated-google") ||
-      (configuration.authentication === "isolated-account" &&
-        supportsIsolatedAcpSignIn(instance.driverKind, process.platform))
+      configuration.authentication === "isolated-account"
     ) {
-      // A separate account never uses the shared login, logout or usage reader.
-      const prepare = options.acpProcess.prepareAccountSignIn;
+      // A separate account never uses the shared login, logout or usage reader,
+      // even on platforms (such as Windows) where browser sign-in is unavailable.
+      const signInKind =
+        instance.driverKind === "antigravity"
+          ? "antigravity"
+          : supportsIsolatedAcpSignIn(instance.driverKind, process.platform)
+            ? instance.driverKind
+            : undefined;
+      const prepare =
+        signInKind === undefined ? undefined : options.acpProcess.prepareAccountSignIn;
       const isolated =
-        prepare === undefined
+        prepare === undefined || signInKind === undefined
           ? driver
           : withAccountSignIn(driver, {
               instanceId: instance.id,
               version: instance.version,
-              kind: instance.driverKind,
+              kind: signInKind,
               prepare: prepare({
-                kind: instance.driverKind,
+                kind: signInKind,
                 binaryPath: configuration.binaryPath,
                 managedHome,
               }),
             });
       if (instance.driverKind === "grok") {
+        const prepareLaunch = options.acpProcess.prepareGrokPlanUsage?.({
+          binaryPath: configuration.binaryPath,
+          managedHome,
+          isolated: true,
+        });
         return {
           ...isolated,
           contextFacts: makeGrokPlanUsageFacts({
@@ -259,6 +271,7 @@ export function makeProviderDriver(
             binaryPath: configuration.binaryPath,
             authentication: configuration.authentication,
             grokHome: join(managedHome, ".grok"),
+            ...(prepareLaunch === undefined ? {} : { prepareLaunch }),
           }),
         };
       }
@@ -280,6 +293,11 @@ export function makeProviderDriver(
             codeEntry: false,
           })
         : driver;
+      const prepareLaunch = options.acpProcess.prepareGrokPlanUsage?.({
+        binaryPath: configuration.binaryPath,
+        managedHome,
+        isolated: false,
+      });
       return {
         ...account,
         contextFacts: makeGrokPlanUsageFacts({
@@ -288,6 +306,7 @@ export function makeProviderDriver(
           ...(configuration.authentication === undefined
             ? {}
             : { authentication: configuration.authentication }),
+          ...(prepareLaunch === undefined ? {} : { prepareLaunch }),
         }),
       };
     }

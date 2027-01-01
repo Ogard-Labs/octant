@@ -654,7 +654,15 @@ it("relays Grok Build 2.0 direct browser sign-in URLs and rejects tampered links
   if (!badDriver.beginAuthentication) throw new Error("Expected Grok sign-in controls");
   const badStart = Effect.runPromise(Effect.scoped(badDriver.beginAuthentication({ instanceId })));
   tampered.print(
-    "https://cursor.com/api/auth/login?redirect_uri=https://evil.example/steal\nhttps://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dother%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db\n",
+    [
+      "https://cursor.com/api/auth/login?redirect_uri=https://evil.example/steal",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dother%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db",
+      "https://user:pass@cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db#frag",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db&redirect_uri=%2Fother",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26surface%3Dother%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db",
+      "",
+    ].join("\n"),
   );
   tampered.exit(1);
   await expect(badStart).rejects.toMatchObject({ category: "unauthenticated" });

@@ -2687,11 +2687,25 @@ function makeConnection(
             }
             // Turns carry only the prompt. Restore model settings against the
             // selected session's fresh choices before it can send; apply effort
-            // first because dependent controls can change with it.
+            // first because dependent controls can change with it. Translate
+            // legacy `thinking` <-> `reasoning_effort` keys when resuming a
+            // thread across Grok Build 1.x -> 2.0 upgrades.
             const reasoningId = resolveReasoningOption(profile, configOptions)?.id;
             const confirmSettings =
               profile.discoverModelOptions === true || (canSwitch && sourceSessionId !== undefined);
-            const requestedSettings = Object.entries(input.modelOptionValues ?? {}).sort(
+            const rawSettings = input.modelOptionValues ?? {};
+            const normalizedSettings = new Map<string, string>();
+            for (const [id, value] of Object.entries(rawSettings)) {
+              const isReasoningAlias =
+                reasoningId !== undefined &&
+                id !== reasoningId &&
+                (id === profile.reasoningOptionId ||
+                  id === "thinking" ||
+                  id === "reasoning_effort") &&
+                !(reasoningId in rawSettings);
+              normalizedSettings.set(isReasoningAlias ? reasoningId : id, value);
+            }
+            const requestedSettings = [...normalizedSettings.entries()].sort(
               ([left], [right]) => Number(right === reasoningId) - Number(left === reasoningId),
             );
             for (const [id, value] of requestedSettings) {
@@ -2832,7 +2846,7 @@ function makeConnection(
                 // A request still closes it because no turn can answer.
                 const removeNotification = client.onNotification((message) => {
                   if (
-                    profile.kind === "antigravity" &&
+                    (profile.kind === "antigravity" || profile.kind === "grok") &&
                     runtime?.reported &&
                     message.params.sessionId === source.sessionId &&
                     message.params.update.sessionUpdate === "usage_update"
@@ -2840,10 +2854,10 @@ function makeConnection(
                     observeAcpContext(runtime.reported, message.params.update);
                     return;
                   }
-                  // Vibe finishes title generation after the turn. It may deliver
-                  // the title while the checkpoint is on screen.
+                  // Vibe and Grok Build finish title/session metadata updates
+                  // after the turn. Keep the parked process warm across them.
                   if (
-                    profile.kind === "mistral-vibe" &&
+                    (profile.kind === "mistral-vibe" || profile.kind === "grok") &&
                     message.params.sessionId === source.sessionId &&
                     message.params.update.sessionUpdate === "session_info_update"
                   )
@@ -2945,7 +2959,8 @@ function makeConnection(
         // when the turn already failed, so the next turn is
         // charged only its own share. Grok Build 2.0 carries turn usage in
         // `result._meta.usage` rather than top-level `result.usage`.
-        const usageReceipt = result.usage ?? result._meta?.["usage"];
+        const usageReceipt =
+          result.usage ?? (profile.kind === "grok" ? result._meta?.["usage"] : undefined);
         const reported =
           state.runtime.reported === undefined
             ? undefined

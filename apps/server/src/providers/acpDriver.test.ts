@@ -7391,4 +7391,97 @@ describe("Grok Build 2.0 unified driver behavior", () => {
       modeId: "ask",
     });
   });
+
+  it("normalizes legacy thinking option to reasoning_effort when resuming on Grok Build 2.0.31", async () => {
+    const { driver, client } = fixture(grok, { runtimeVersion: "2.0.31", nativeResume: true });
+    const grok2Options = [
+      {
+        type: "select" as const,
+        id: "model",
+        name: "Model",
+        category: "model",
+        currentValue: modelId,
+        options: [{ value: modelId, name: "Grok" }],
+      },
+      {
+        type: "select" as const,
+        id: "reasoning_effort",
+        name: "Reasoning Effort",
+        category: "thought_level",
+        currentValue: "medium",
+        options: [
+          { value: "low", name: "Low" },
+          { value: "medium", name: "Medium" },
+          { value: "high", name: "High" },
+        ],
+      },
+    ];
+    client.resumeSession.mockImplementationOnce(async (id) => ({
+      sessionId: id,
+      configOptions: grok2Options,
+      models: { currentModelId: modelId, availableModels: [{ modelId, name: "Grok" }] },
+    }));
+    client.setConfigOption.mockImplementation(async (_id, configId, value) => ({
+      configOptions: grok2Options.map((opt) =>
+        opt.id === configId ? { ...opt, currentValue: value } : opt,
+      ),
+    }));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.resume({
+            sessionId,
+            resumeCursor: {
+              driverKind: "grok",
+              value: "legacy-grok-session",
+              binding: { instanceId, sessionId, projectRoot, mode: "code", modelId },
+            },
+            modelId,
+            executionPolicy: "approval-gated",
+            modelOptionValues: { thinking: "high" },
+          });
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+
+    expect(client.setConfigOption).toHaveBeenCalledWith(
+      "legacy-grok-session",
+      "reasoning_effort",
+      "high",
+    );
+  });
+
+  it("reads result._meta.usage only for Grok Build and not for unrelated ACP profiles", async () => {
+    const vibe = acpProviderProfiles["mistral-vibe"];
+    const { driver, client } = fixture(vibe, { runtimeVersion: "3.2.0" });
+    client.prompt.mockImplementationOnce(async () => ({
+      stopReason: "end_turn",
+      _meta: {
+        usage: {
+          inputTokens: 999,
+          outputTokens: 111,
+          totalTokens: 1110,
+        },
+      },
+    }));
+
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          const collectedEvents = yield* Fiber.join(collected);
+          yield* connection.stop(sessionId);
+          return collectedEvents;
+        }),
+      ),
+    );
+    expect(events.some((event) => event.kind === "usage")).toBe(false);
+  });
 });

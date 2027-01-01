@@ -184,6 +184,56 @@ describe("selectPreferredCandidate", () => {
 
     expect(preferred?.binaryPath).toBe("/Users/test/.local/bin/grok");
   });
+
+  it("prefers stable Grok Build releases over prereleases with the same core and ignores malformed versions", () => {
+    const stableOverPrerelease = selectPreferredCandidate([
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/opt/beta/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 2.0.31-alpha.1 (abc123)",
+      }),
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/Users/test/.local/bin/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 2.0.31 (6601fc1d2a9d)",
+      }),
+    ]);
+    expect(stableOverPrerelease?.binaryPath).toBe("/Users/test/.local/bin/grok");
+
+    const validOverMalformed = selectPreferredCandidate([
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/opt/broken/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok dev-snapshot",
+      }),
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/Users/test/.local/bin/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 2.0.31+build.4 (6601fc1d2a9d)",
+      }),
+    ]);
+    expect(validOverMalformed?.binaryPath).toBe("/Users/test/.local/bin/grok");
+
+    const equalVersionsKeepOrder = selectPreferredCandidate([
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/first/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 2.0.31 (aaa)",
+      }),
+      makeCandidate({
+        driverKind: "grok",
+        displayName: "Grok Build",
+        binaryPath: "/second/grok" as DiscoveryCandidate["binaryPath"],
+        version: "grok 2.0.31 (bbb)",
+      }),
+    ]);
+    expect(equalVersionsKeepOrder?.binaryPath).toBe("/first/grok");
+  });
 });
 
 describe("first-run discovery enablement", () => {

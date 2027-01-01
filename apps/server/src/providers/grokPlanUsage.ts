@@ -1,15 +1,20 @@
-import { spawn } from "node:child_process";
-import { tmpdir } from "node:os";
-import { dirname } from "node:path";
+import { spawn, type ChildProcess } from "node:child_process";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type {
   AcpAgentAuthentication,
+  ProviderFailure,
   ProviderInstanceId,
   ProviderRateLimitOverage,
   ProviderRateLimitWindow,
   UtcTimestamp,
 } from "@octant/contracts";
 import type { ProviderContextFactsSource } from "@octant/provider-sdk/context-facts";
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
+import { nothingLeftToSignal } from "../process/processGroupRunningMember";
+import { stopWindowsProcessTree } from "../process/windowsProcessTree";
+import { sanitizeAcpEnvironment, type AcpLaunchSpec } from "./acpProcess";
+import { GROK_ACCOUNT_VARIABLE_PATTERN, accountAcpProfile } from "./acpProfiles";
 import {
   accountUsageFailure,
   accountWindowLimits,
@@ -40,12 +45,13 @@ const GROK_PERIOD_WINDOW: Readonly<Record<string, string>> = {
   "1h": "one_hour",
 };
 
-const ISOLATED_ENV_STRIP =
-  /^(?:GROK_HOME|GROK_AUTH_PROVIDER_COMMAND|GROK_OIDC_ISSUER|GROK_OIDC_CLIENT_ID|XAI_API_KEY|GROK_API_KEY)$/iu;
-
 export interface GrokUsageCommandRunnerInput {
   readonly binaryPath: string;
   readonly grokHome?: string;
+  /** Confined launch specification prepared by `AcpProcessPort.prepareGrokPlanUsage`. */
+  readonly launch?: AcpLaunchSpec;
+  /** Inherited host environment override (tests). */
+  readonly inheritedEnvironment?: NodeJS.ProcessEnv;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
 }
@@ -58,6 +64,8 @@ export interface GrokPlanUsageOptions {
   readonly authentication?: AcpAgentAuthentication;
   /** Isolated account's `.grok` home; omitted for the computer's shared `~/.grok`. */
   readonly grokHome?: string;
+  /** Confined launch builder using the selected account profile and runtime network. */
+  readonly prepareLaunch?: Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
   readonly runUsageCommand?: GrokUsageCommandRunner;
   readonly clock?: () => string;
   /** Where the last reading of each account is kept; shared across drivers by default. */
@@ -67,13 +75,33 @@ export interface GrokPlanUsageOptions {
 function grokOverage(value: unknown): ProviderRateLimitOverage | undefined {
   if (!isRecord(value) || typeof value.mode !== "string") return undefined;
   const mode = value.mode.trim().toLowerCase();
-  if (mode !== "unlimited") return undefined;
   const usedCents = value.usedCents;
-  const inUse = typeof usedCents === "number" && Number.isFinite(usedCents) && usedCents > 0;
-  return {
-    status: "allowed",
-    ...(inUse ? { inUse: true } : {}),
-  };
+  const hasValidUsed =
+    typeof usedCents === "number" && Number.isFinite(usedCents) && usedCents >= 0;
+  const inUse = hasValidUsed && usedCents > 0;
+  if (mode === "unlimited" || mode === "nopersonallimit") {
+    return {
+      status: "allowed",
+      ...(inUse ? { inUse: true } : {}),
+    };
+  }
+  if (mode === "limited") {
+    const limitCents = value.limitCents;
+    if (
+      !hasValidUsed ||
+      typeof limitCents !== "number" ||
+      !Number.isFinite(limitCents) ||
+      limitCents <= 0
+    ) {
+      return undefined;
+    }
+    const ratio = usedCents / limitCents;
+    return {
+      status: usedCents >= limitCents ? "exhausted" : ratio >= 0.8 ? "warning" : "allowed",
+      ...(inUse ? { inUse: true } : {}),
+    };
+  }
+  return undefined;
 }
 
 /**
@@ -105,34 +133,65 @@ export function parseGrokUsageCommandPayload(
   return [{ ...base, ...(overage === undefined ? {} : { overage }) }];
 }
 
-function usageCommandEnvironment(grokHome: string | undefined): NodeJS.ProcessEnv {
-  const base: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (grokHome !== undefined && ISOLATED_ENV_STRIP.test(key)) continue;
-    base[key] = value;
+/**
+ * Builds a minimal, sanitized environment for `grok usage --json`. Uses the
+ * Grok ACP Strict allowlist, strips every Grok/Cursor credential or home
+ * override so ambient host keys never supersede the chosen account, and pins
+ * `GROK_HOME` to either the isolated account or `~/.grok`.
+ */
+export function grokUsageCommandEnvironment(
+  grokHome: string | undefined,
+  inherited: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const isolated = grokHome !== undefined;
+  const managedHome = isolated ? dirname(grokHome) : homedir();
+  const profile = accountAcpProfile("grok", isolated ? "isolated-account" : "subscription");
+  const sanitized = sanitizeAcpEnvironment(profile, inherited, {
+    managedHome,
+    executionPolicy: "plan",
+  });
+  for (const key of Object.keys(sanitized)) {
+    if (GROK_ACCOUNT_VARIABLE_PATTERN.test(key)) delete sanitized[key];
   }
+  const pinnedHome =
+    grokHome ??
+    (profile.process.hostAuthentication?.kind === "directory"
+      ? profile.process.hostAuthentication.defaultPath
+      : join(homedir(), ".grok"));
   return {
-    ...base,
+    ...sanitized,
     NO_COLOR: "1",
     TERM: "dumb",
-    GROK_DISABLE_AUTOUPDATER: "1",
-    GROK_TELEMETRY_ENABLED: "0",
-    GROK_TELEMETRY_TRACE_UPLOAD: "0",
-    GROK_TELEMETRY_MIXPANEL_ENABLED: "0",
-    GROK_FEEDBACK_ENABLED: "0",
-    ...(grokHome === undefined
-      ? {}
-      : {
-          HOME: dirname(grokHome),
-          USERPROFILE: dirname(grokHome),
-          GROK_HOME: grokHome,
-        }),
+    GROK_HOME: pinnedHome,
+    ...(isolated
+      ? {
+          HOME: managedHome,
+          USERPROFILE: managedHome,
+        }
+      : {}),
   };
 }
 
+function signalUsageProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid === undefined) return;
+  try {
+    if (process.platform === "win32") void stopWindowsProcessTree(child.pid);
+    else process.kill(-child.pid, signal);
+  } catch (error) {
+    if (!nothingLeftToSignal(error, child.pid)) {
+      try {
+        child.kill(signal);
+      } catch {
+        // Ignore already-exited child.
+      }
+    }
+  }
+}
+
 /**
- * Runs the unmodified `grok usage --json` command to read the signed-in
- * account's plan allowance without sending a prompt or spending tokens.
+ * Runs the unmodified `grok usage --json` command (confined when `launch` is
+ * provided) to read the signed-in account's plan allowance without sending a
+ * prompt or spending tokens.
  */
 export function runGrokUsageCommand(options: GrokUsageCommandRunnerInput): Promise<string> {
   const timeoutMs = options.timeoutMs ?? USAGE_COMMAND_TIMEOUT_MS;
@@ -142,10 +201,18 @@ export function runGrokUsageCommand(options: GrokUsageCommandRunnerInput): Promi
       return;
     }
 
-    const child = spawn(options.binaryPath, ["usage", "--json"], {
-      cwd: tmpdir(),
+    const command = options.launch?.command ?? options.binaryPath;
+    const args = options.launch ? [...options.launch.args] : ["usage", "--json"];
+    const cwd = options.launch?.cwd ?? tmpdir();
+    const env =
+      options.launch?.environment ??
+      grokUsageCommandEnvironment(options.grokHome, options.inheritedEnvironment);
+
+    const child = spawn(command, args, {
+      cwd,
+      detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
-      env: usageCommandEnvironment(options.grokHome),
+      env,
     });
 
     const chunks: Buffer[] = [];
@@ -169,20 +236,12 @@ export function runGrokUsageCommand(options: GrokUsageCommandRunnerInput): Promi
 
     const terminateChild = () => {
       if (exited) return;
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // Ignore already-exited child.
-      }
+      signalUsageProcessGroup(child, "SIGTERM");
       if (killTimer !== undefined) return;
       killTimer = setTimeout(() => {
         killTimer = undefined;
         if (exited) return;
-        try {
-          child.kill("SIGKILL");
-        } catch {
-          // Ignore already-exited child.
-        }
+        signalUsageProcessGroup(child, "SIGKILL");
       }, 500);
       killTimer.unref?.();
     };
@@ -244,29 +303,45 @@ export function makeGrokPlanUsageFacts(options: GrokPlanUsageOptions): ProviderC
   const runUsageCommand = options.runUsageCommand ?? runGrokUsageCommand;
   const clock = options.clock ?? (() => new Date().toISOString());
   const readings = options.readings ?? sharedAccountUsageReadings;
-  const readUsage = Effect.gen(function* () {
-    const stdout = yield* Effect.tryPromise({
-      try: (signal) =>
-        runUsageCommand({
-          binaryPath: options.binaryPath,
-          ...(options.grokHome === undefined ? {} : { grokHome: options.grokHome }),
-          signal,
-        }),
-      catch: () =>
-        accountUsageFailure(
-          "unavailable",
-          "Grok Build plan usage is unavailable. Sign in and update to Grok Build 2.0 or newer.",
-        ),
-    });
-    const observedAt = new Date(clock()).toISOString() as UtcTimestamp;
-    const windows = parseGrokUsageCommandPayload(stdout, observedAt);
-    if (windows === undefined || windows.length === 0) {
-      return yield* Effect.fail(
-        accountUsageFailure("protocol", "Grok Build returned usage Octant cannot read."),
-      );
-    }
-    return accountWindowLimits(options.instanceId, windows, observedAt);
-  });
+  const readUsage = Effect.scoped(
+    Effect.gen(function* () {
+      const launch =
+        options.prepareLaunch === undefined
+          ? undefined
+          : yield* options.prepareLaunch.pipe(
+              Effect.mapError((error) =>
+                error.category === "unauthenticated"
+                  ? error
+                  : accountUsageFailure(
+                      "unavailable",
+                      "Grok Build plan usage is unavailable. Sign in and update to Grok Build 2.0 or newer.",
+                    ),
+              ),
+            );
+      const stdout = yield* Effect.tryPromise({
+        try: (signal) =>
+          runUsageCommand({
+            binaryPath: options.binaryPath,
+            ...(options.grokHome === undefined ? {} : { grokHome: options.grokHome }),
+            ...(launch === undefined ? {} : { launch }),
+            signal,
+          }),
+        catch: () =>
+          accountUsageFailure(
+            "unavailable",
+            "Grok Build plan usage is unavailable. Sign in and update to Grok Build 2.0 or newer.",
+          ),
+      });
+      const observedAt = new Date(clock()).toISOString() as UtcTimestamp;
+      const windows = parseGrokUsageCommandPayload(stdout, observedAt);
+      if (windows === undefined || windows.length === 0) {
+        return yield* Effect.fail(
+          accountUsageFailure("protocol", "Grok Build returned usage Octant cannot read."),
+        );
+      }
+      return accountWindowLimits(options.instanceId, windows, observedAt);
+    }),
+  );
   return {
     observeModelLimits: () => Effect.succeed([]),
     observeServiceLimits: ({ instanceId, onDemand }) => {

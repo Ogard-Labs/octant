@@ -516,27 +516,56 @@ describe("makeProviderDriver", () => {
     const prepare = vi.fn(() =>
       Effect.fail({ category: "unavailable" as const, message: "No isolated login." }),
     );
+    const prepareUsage = vi.fn(() =>
+      Effect.fail({ category: "unavailable" as const, message: "No usage." }),
+    );
     const options = {
       ...f.options,
-      acpProcess: { start: f.acpStart as AcpProcessPort["start"], prepareAccountSignIn: prepare },
+      acpProcess: {
+        start: f.acpStart as AcpProcessPort["start"],
+        prepareAccountSignIn: prepare,
+        prepareGrokPlanUsage: prepareUsage,
+      },
     };
 
     const subscriptionDriver = makeProviderDriver(build("subscription"), options);
     expect(subscriptionDriver.beginAuthentication).toBeDefined();
     expect(subscriptionDriver.signOutCli).toBeDefined();
     expect(subscriptionDriver.contextFacts).toBeDefined();
+    expect(prepareUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ binaryPath: "/opt/tools/grok", isolated: false }),
+    );
 
     const apiKeyDriver = makeProviderDriver(build("api-key"), options);
     expect(apiKeyDriver.beginAuthentication).toBeUndefined();
     expect(apiKeyDriver.signOutCli).toBeUndefined();
     expect(apiKeyDriver.contextFacts).toBeDefined();
 
+    prepareUsage.mockClear();
     const separate = build("isolated-account");
     const separateDriver = makeProviderDriver(separate, options);
     expect(makeProviderDriver(separate, f.options).beginAuthentication).toBeUndefined();
     expect(makeProviderDriver(separate, f.options).contextFacts).toBeDefined();
     expect(separateDriver.signOutCli).toBeUndefined();
     expect(separateDriver.contextFacts).toBeDefined();
+    expect(prepareUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ binaryPath: "/opt/tools/grok", isolated: true }),
+    );
+    // Even without browser sign-in preparation (such as on Windows), isolated
+    // accounts stay isolated and never fall through to shared login or usage.
+    prepareUsage.mockClear();
+    const noSignInIsolated = makeProviderDriver(separate, {
+      ...f.options,
+      acpProcess: {
+        start: f.acpStart as AcpProcessPort["start"],
+        prepareGrokPlanUsage: prepareUsage,
+      },
+    });
+    expect(noSignInIsolated.beginAuthentication).toBeUndefined();
+    expect(noSignInIsolated.signOutCli).toBeUndefined();
+    expect(prepareUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ binaryPath: "/opt/tools/grok", isolated: true }),
+    );
     const allowed = process.platform === "linux" || process.platform === "darwin";
     expect(Boolean(separateDriver.beginAuthentication)).toBe(allowed);
     if (allowed) {

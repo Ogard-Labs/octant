@@ -458,10 +458,6 @@ export function seatbeltExecRule(path: string): string {
   return `(allow process-exec (literal "${escapeSeatbeltPath(path)}"))`;
 }
 
-export function seatbeltExecRegexRule(pattern: string): string {
-  return `(allow process-exec (regex #"${pattern}"))`;
-}
-
 const TERMINAL_TTY_RULES: ReadonlyArray<string> = [
   '(allow file-ioctl (regex #"^/dev/ttys[0-9]+$"))',
   "(allow pseudo-tty)",

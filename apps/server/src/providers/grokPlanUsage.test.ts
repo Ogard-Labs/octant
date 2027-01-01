@@ -1,7 +1,15 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { decodeProviderInstanceId, type UtcTimestamp } from "@octant/contracts";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { makeGrokPlanUsageFacts, parseGrokUsageCommandPayload } from "./grokPlanUsage";
+import { invalidateAccountUsageReadings, type AccountUsageReadings } from "./accountUsageEndpoint";
+import {
+  grokUsageCommandEnvironment,
+  makeGrokPlanUsageFacts,
+  parseGrokUsageCommandPayload,
+  runGrokUsageCommand,
+} from "./grokPlanUsage";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000390");
 const otherId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000391");
@@ -225,5 +233,194 @@ describe("Grok Build plan usage", () => {
         Effect.scoped(malformed.observeServiceLimits({ instanceId, onDemand: true })),
       ),
     ).rejects.toMatchObject({ category: "protocol" });
+  });
+
+  it("supports noPersonalLimit and limited PAYG modes with remaining vs exhausted caps", () => {
+    const noPersonalLimit = parseGrokUsageCommandPayload(
+      JSON.stringify({
+        status: "ok",
+        period: "weekly",
+        usedPercent: 100,
+        payAsYouGo: { mode: "noPersonalLimit", usedCents: 150 },
+      }),
+      observedAt,
+    );
+    expect(noPersonalLimit?.[0]?.overage).toEqual({ status: "allowed", inUse: true });
+
+    const limitedAllowed = parseGrokUsageCommandPayload(
+      JSON.stringify({
+        status: "ok",
+        period: "weekly",
+        usedPercent: 100,
+        payAsYouGo: { mode: "limited", usedCents: 200, limitCents: 1000 },
+      }),
+      observedAt,
+    );
+    expect(limitedAllowed?.[0]?.overage).toEqual({ status: "allowed", inUse: true });
+
+    const limitedWarning = parseGrokUsageCommandPayload(
+      JSON.stringify({
+        status: "ok",
+        period: "weekly",
+        usedPercent: 100,
+        payAsYouGo: { mode: "limited", usedCents: 850, limitCents: 1000 },
+      }),
+      observedAt,
+    );
+    expect(limitedWarning?.[0]?.overage).toEqual({ status: "warning", inUse: true });
+
+    const limitedExhausted = parseGrokUsageCommandPayload(
+      JSON.stringify({
+        status: "ok",
+        period: "weekly",
+        usedPercent: 100,
+        payAsYouGo: { mode: "limited", usedCents: 1000, limitCents: 1000 },
+      }),
+      observedAt,
+    );
+    expect(limitedExhausted?.[0]?.overage).toEqual({ status: "exhausted", inUse: true });
+
+    const disabled = parseGrokUsageCommandPayload(
+      JSON.stringify({
+        status: "ok",
+        period: "weekly",
+        usedPercent: 100,
+        payAsYouGo: { mode: "disabled", usedCents: 0 },
+      }),
+      observedAt,
+    );
+    expect(disabled?.[0]?.overage).toBeUndefined();
+  });
+
+  it("sanitizes host secrets and pins GROK_HOME for both shared and isolated usage commands", () => {
+    const hostileEnv: NodeJS.ProcessEnv = {
+      PATH: "/usr/bin:/bin",
+      AWS_SECRET_ACCESS_KEY: "aws-secret",
+      OCTANT_INTERNAL_SECRET: "octant-secret",
+      XAI_API_KEY: "xai-host-key",
+      GROK_API_KEY: "grok-host-key",
+      GROK_CODE_XAI_API_KEY: "legacy-xai-key",
+      CURSOR_API_KEY: "cursor-key",
+      CURSOR_AUTH_TOKEN: "cursor-token",
+      GROK_AUTH: "grok-auth",
+      GROK_AUTH_PATH: "/other/auth.json",
+      GROK_HOME: "/hijacked/grok-home",
+      XDG_CONFIG_HOME: "/hijacked/xdg",
+    };
+
+    const shared = grokUsageCommandEnvironment(undefined, hostileEnv);
+    expect(shared.GROK_HOME).toBe(join(homedir(), ".grok"));
+    expect(shared.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+    expect(shared.OCTANT_INTERNAL_SECRET).toBeUndefined();
+    expect(shared.XAI_API_KEY).toBeUndefined();
+    expect(shared.GROK_API_KEY).toBeUndefined();
+    expect(shared.GROK_CODE_XAI_API_KEY).toBeUndefined();
+    expect(shared.CURSOR_API_KEY).toBeUndefined();
+    expect(shared.CURSOR_AUTH_TOKEN).toBeUndefined();
+    expect(shared.GROK_AUTH).toBeUndefined();
+    expect(shared.GROK_AUTH_PATH).toBeUndefined();
+    expect(shared.XDG_CONFIG_HOME).toBeUndefined();
+
+    const isolated = grokUsageCommandEnvironment("/accounts/grok-2/.grok", hostileEnv);
+    expect(isolated.GROK_HOME).toBe("/accounts/grok-2/.grok");
+    expect(isolated.HOME).toBe("/accounts/grok-2");
+    expect(isolated.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+    expect(isolated.XAI_API_KEY).toBeUndefined();
+    expect(isolated.CURSOR_API_KEY).toBeUndefined();
+    expect(isolated.CURSOR_AUTH_TOKEN).toBeUndefined();
+    expect(isolated.GROK_CODE_XAI_API_KEY).toBeUndefined();
+    expect(isolated.XDG_CONFIG_HOME).toBe("/accounts/grok-2/.config");
+  });
+
+  it("spawns prepared confined usage commands with sanitized env and terminates on timeout", async () => {
+    const stdout = await runGrokUsageCommand({
+      binaryPath: process.execPath,
+      launch: {
+        command: process.execPath,
+        args: [
+          "-e",
+          "process.stdout.write(JSON.stringify({ home: process.env.GROK_HOME, leaked: process.env.XAI_API_KEY ?? null }))",
+        ],
+        cwd: process.cwd(),
+        environment: grokUsageCommandEnvironment("/accounts/grok-3/.grok", {
+          PATH: process.env.PATH,
+          XAI_API_KEY: "should-not-leak",
+        }),
+      },
+    });
+    expect(JSON.parse(stdout)).toEqual({ home: "/accounts/grok-3/.grok", leaked: null });
+
+    await expect(
+      runGrokUsageCommand({
+        binaryPath: process.execPath,
+        launch: {
+          command: process.execPath,
+          args: ["-e", "setTimeout(() => {}, 10_000)"],
+          cwd: process.cwd(),
+          environment: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
+        },
+        timeoutMs: 120,
+      }),
+    ).rejects.toThrow(/timed out/i);
+  });
+
+  it("discards cached and in-flight usage readings when authentication is invalidated", async () => {
+    const readings: AccountUsageReadings = new Map();
+    let resolveFirst!: (value: string) => void;
+    let callCount = 0;
+    const runUsageCommand = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          callCount += 1;
+          if (callCount === 1) {
+            resolveFirst = resolve;
+            return;
+          }
+          resolve(
+            JSON.stringify({
+              status: "ok",
+              period: "weekly",
+              usedPercent: 12,
+              resetsAt: "2027-01-08T00:00:00Z",
+            }),
+          );
+        }),
+    );
+
+    const facts = makeGrokPlanUsageFacts({
+      instanceId,
+      binaryPath: "/usr/local/bin/grok",
+      authentication: "subscription",
+      runUsageCommand,
+      clock: () => observedAt,
+      readings,
+    });
+
+    // Kick off a background refresh for account A (returns unavailable while in-flight).
+    await expect(
+      Effect.runPromise(Effect.scoped(facts.observeServiceLimits({ instanceId }))),
+    ).rejects.toMatchObject({ category: "unavailable" });
+    expect(runUsageCommand).toHaveBeenCalledTimes(1);
+
+    // Account changes while account A's request is still in-flight.
+    invalidateAccountUsageReadings(readings, instanceId);
+
+    // Account A's stale response arrives late and must be discarded.
+    resolveFirst(
+      JSON.stringify({
+        status: "ok",
+        period: "weekly",
+        usedPercent: 99,
+        resetsAt: "2027-01-06T00:00:00Z",
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // A non-on-demand read starts a fresh refresh rather than returning account A's 99%.
+    const fresh = await Effect.runPromise(
+      Effect.scoped(facts.observeServiceLimits({ instanceId, onDemand: true })),
+    );
+    expect(fresh.rateLimitWindows?.[0]?.utilization).toBe(0.12);
+    expect(runUsageCommand).toHaveBeenCalledTimes(2);
   });
 });

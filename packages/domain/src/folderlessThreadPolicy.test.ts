@@ -42,6 +42,7 @@ import {
   retryFolderlessTurn,
   standingAttemptOutcome,
   transitionFolderlessAttempt,
+  unsupportedModelOptionValues,
 } from "./folderlessThreadPolicy";
 
 const ids = {
@@ -975,5 +976,25 @@ describe("folderlessTurnRunning", () => {
     const turns = [turn("a", ["completed"]), turn("b", ["failed"]), turn("c", ["completed"], "b")];
     expect(folderlessTurnRunning(turns)?.id).toBe("c");
     expect(folderlessTurnRunning([])).toBeUndefined();
+  });
+});
+
+describe("unsupportedModelOptionValues", () => {
+  it("accepts legacy thinking values against a reasoning_effort option while still rejecting invalid levels", () => {
+    const options = [
+      {
+        id: "reasoning_effort",
+        displayName: "Reasoning Effort",
+        kind: "selection" as const,
+        values: ["low", "medium", "high"] as [string, ...string[]],
+      },
+    ];
+    expect(unsupportedModelOptionValues({ thinking: "high" }, options)).toEqual([]);
+    expect(unsupportedModelOptionValues({ thinking: "ultra" }, options)).toEqual([
+      { optionId: "thinking", value: "ultra" },
+    ]);
+    expect(unsupportedModelOptionValues({ thinking: "high" }, [])).toEqual([
+      { optionId: "thinking", value: "high" },
+    ]);
   });
 });
