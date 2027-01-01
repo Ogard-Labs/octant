@@ -230,6 +230,7 @@ export * from "./speechPolicy";
 export * from "./readAloudPolicy";
 export * from "./streamingDictationPolicy";
 export * from "./voiceSetupPolicy";
+export * from "./voiceCallPolicy";
 export * from "./imageSourcePolicy";
 export * from "./themePolicy";
 export * from "./toolActionPolicy";

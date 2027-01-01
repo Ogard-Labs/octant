@@ -1,0 +1,202 @@
+import {
+  ProviderInstanceId,
+  ProviderModelId,
+  type OpenAiCompatibleProviderInstance,
+} from "@octant/contracts";
+import { describe, expect, it, vi } from "vitest";
+import { startLiveVoiceSession, type LiveVoiceSessionEvent } from "./liveVoiceSessionAdapter";
+import type { SpeechWebSocket, SpeechWebSocketFactory } from "./speechStreamAdapter";
+
+class FakeLiveSocket implements SpeechWebSocket {
+  readyState = 0;
+  readonly sent: Array<string> = [];
+  closed = false;
+  readonly listeners = new Map<string, Array<(event: { readonly data?: unknown }) => void>>();
+
+  addEventListener(event: string, listener: (event: { readonly data?: unknown }) => void): void {
+    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
+  }
+  send(data: string | Uint8Array): void {
+    this.sent.push(typeof data === "string" ? data : Buffer.from(data).toString("utf8"));
+  }
+  close(): void {
+    this.closed = true;
+    this.readyState = 3;
+  }
+  emit(event: string, arg: { readonly data?: unknown } = {}): void {
+    if (event === "open") this.readyState = 1;
+    for (const listener of this.listeners.get(event) ?? []) listener(arg);
+  }
+}
+
+function makeInstance(baseUrl: string, displayName: string): OpenAiCompatibleProviderInstance {
+  return {
+    id: ProviderInstanceId.make("44444444-4444-4444-8444-444444444444"),
+    driverKind: "openai-compatible",
+    displayName,
+    enabled: true,
+    createdAt: "2026-12-30T00:00:00.000Z",
+    updatedAt: "2026-12-30T00:00:00.000Z",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl,
+      authentication: "bearer",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+  } as unknown as OpenAiCompatibleProviderInstance;
+}
+
+describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
+  it("delegates GPT-Live tasks to Octant's chosen agent without direct tool execution, deduplicates calls, and stops cleanly on barge-in and end", async () => {
+    const socket = new FakeLiveSocket();
+    const factory: SpeechWebSocketFactory = (url, headers) => {
+      expect(url).toContain("wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini");
+      expect(headers.Authorization).toBe("Bearer sk-live-secret");
+      queueMicrotask(() => socket.emit("open"));
+      return socket;
+    };
+
+    const started = await startLiveVoiceSession({
+      callId: "call-gpt-1",
+      backend: "gpt-live",
+      instance: makeInstance("https://api.openai.com/v1", "OpenAI API"),
+      modelId: ProviderModelId.make("gpt-realtime-2.1-mini"),
+      target: {
+        mode: "checkout" as never,
+        threadId: "code-9",
+        title: "Refactor voice pipeline",
+        agentLabel: "Claude Code",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+      recentCommittedSummaries: [
+        "Previous step finished. Secret sk-proj-abcdef12345678901234567890",
+      ],
+      credentialResolver: { has: async () => true, resolve: async () => "sk-live-secret" },
+      createWebSocket: factory,
+    });
+
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    // Context sent to voice model exposes ONLY delegate_to_octant_agent and redacts secrets.
+    expect(socket.sent[0]).toContain("delegate_to_octant_agent");
+    expect(socket.sent[0]).not.toContain("sk-proj-abcdef");
+
+    const events: Array<LiveVoiceSessionEvent> = [];
+    started.session.subscribe((event) => events.push(event));
+
+    // Malformed odd-length PCM is rejected cleanly.
+    expect(started.session.sendAudioPcm(new Uint8Array(5)).accepted).toBe(false);
+    expect(started.session.sendAudioPcm(new Uint8Array(640)).accepted).toBe(true);
+
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "conversation.item.input_audio_transcription.completed",
+        transcript: "Run the failing tests.",
+      }),
+    });
+    // Duplicate function calls with the same call_id emit only ONE delegated request.
+    const fnCall = JSON.stringify({
+      type: "response.function_call_arguments.done",
+      name: "delegate_to_octant_agent",
+      call_id: "fn-1",
+      arguments: JSON.stringify({ instruction: "Run the failing tests." }),
+    });
+    socket.emit("message", { data: fnCall });
+    socket.emit("message", { data: fnCall });
+
+    const delegated = events.filter((e) => e.kind === "delegated-request");
+    expect(delegated).toHaveLength(1);
+
+    started.session.reportAgentProgress("fn-1", "All 27 tests passed.");
+    expect(socket.sent.some((frame) => frame.includes("function_call_output"))).toBe(true);
+
+    started.session.bargeIn();
+    expect(socket.sent.some((frame) => frame.includes("response.cancel"))).toBe(true);
+
+    started.session.end("User hung up");
+    expect(socket.closed).toBe(true);
+    expect(events.at(-1)).toMatchObject({ kind: "ended", mediaUsageKnown: false });
+  });
+
+  it("runs Gemini Live behind the same contract, refuses without billing consent, and enforces expiry", async () => {
+    const refused = await startLiveVoiceSession({
+      callId: "call-gem-0",
+      backend: "gemini-live",
+      instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+      modelId: ProviderModelId.make("gemini-2.5-flash-native-audio"),
+      target: {
+        mode: "folder" as never,
+        threadId: "work-2",
+        title: "Draft roadmap",
+        agentLabel: "Codex",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: false,
+      credentialResolver: { has: async () => true, resolve: async () => "goog-secret" },
+    });
+    expect(refused).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unauthorized" },
+    });
+
+    vi.useFakeTimers();
+    try {
+      const socket = new FakeLiveSocket();
+      const started = await startLiveVoiceSession({
+        callId: "call-gem-1",
+        backend: "gemini-live",
+        instance: makeInstance("https://generativelanguage.googleapis.com/v1beta", "Google AI"),
+        modelId: ProviderModelId.make("gemini-2.5-flash-native-audio"),
+        target: {
+          mode: "folder" as never,
+          threadId: "work-2",
+          title: "Draft roadmap",
+          agentLabel: "Codex",
+          hostLabel: "This Mac",
+        },
+        billingConsentAccepted: true,
+        maxDurationMs: 10_000,
+        credentialResolver: { has: async () => true, resolve: async () => "goog-secret" },
+        createWebSocket: (_url, headers) => {
+          expect(headers["x-goog-api-key"]).toBe("goog-secret");
+          queueMicrotask(() => socket.emit("open"));
+          return socket;
+        },
+      });
+      expect(started.status).toBe("ready");
+      if (started.status !== "ready") return;
+
+      const events: Array<LiveVoiceSessionEvent> = [];
+      started.session.subscribe((ev) => events.push(ev));
+
+      socket.emit("message", {
+        data: JSON.stringify({
+          toolCall: {
+            functionCalls: [
+              {
+                id: "gem-fn-1",
+                name: "delegate_to_octant_agent",
+                args: { instruction: "Summarize milestone 2", scope_changed: true },
+              },
+            ],
+          },
+        }),
+      });
+      const delegated = events.find((e) => e.kind === "delegated-request");
+      expect(delegated?.kind).toBe("delegated-request");
+      if (delegated?.kind === "delegated-request") {
+        expect(delegated.request.requiresReview).toBe(true);
+      }
+
+      // Expiry closes socket cleanly with zero background audio or second session.
+      vi.advanceTimersByTime(10_000);
+      expect(socket.closed).toBe(true);
+      expect(events.some((e) => e.kind === "ended")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

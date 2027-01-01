@@ -269,7 +269,8 @@
     "./thread-wakeups": "./src/threadWakeups.ts",
     "./thread-waits": "./src/threadWaits.ts",
     "./code-sessions": "./src/codeSessions.ts",
-    "./work-sessions": "./src/workSessions.ts"
+    "./work-sessions": "./src/workSessions.ts",
+    "./voice-call": "./src/voiceCall.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

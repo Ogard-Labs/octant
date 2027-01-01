@@ -1,6 +1,8 @@
 import {
   type SettingsDeepLink,
   type SpeechFailureCategory,
+  type LiveVoiceSessionStartRequest,
+  LiveVoiceSessionStartResponse,
   SPEECH_LOCAL_SAMPLE_RATE,
   SpeechLocalEngineStatus,
   SpeechStatusResponse,
@@ -56,6 +58,13 @@ export interface SpeechClient {
   localEngine(language?: string): Promise<SpeechLocalEngineStatus>;
   /** Asks the host to fetch the engine's model; only a person's press calls this. */
   downloadLocalModel(language?: string): Promise<SpeechLocalEngineStatus>;
+  /** Opens a host-brokered GPT-Live or Gemini Live session for an explicit call. */
+  startLiveVoiceSession?(input: {
+    readonly request: LiveVoiceSessionStartRequest;
+    readonly signal?: AbortSignal;
+  }): Promise<LiveVoiceSessionStartResponse>;
+  /** Ends a previously opened live voice session on the host. */
+  closeLiveVoiceSession?(sessionId: string): Promise<void>;
 }
 
 /**
@@ -206,6 +215,21 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
     async downloadLocalModel(language) {
       const response = await send(options, localEnginePath(language), { method: "POST", headers });
       return decodeOrFail(response, decodeHostAnswer(SpeechLocalEngineStatus), undefined);
+    },
+    async startLiveVoiceSession(input) {
+      const response = await send(options, "/api/speech/live-sessions", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(input.request),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      return decodeOrFail(response, decodeHostAnswer(LiveVoiceSessionStartResponse), input.signal);
+    },
+    async closeLiveVoiceSession(sessionId) {
+      await send(options, `/api/speech/live-sessions/${encodeURIComponent(sessionId)}`, {
+        method: "DELETE",
+        headers,
+      });
     },
     async synthesize(input) {
       const response = await send(options, "/api/speech/synthesis", {

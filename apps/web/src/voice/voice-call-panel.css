@@ -1,0 +1,131 @@
+/* Compact, collapsible foreground voice call panel rendered inside `.toast-stack`.
+   Never overlaps the composer or approval cards above it. */
+.voice-call-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-part-line);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  box-shadow: var(--oct-shadow-float);
+  pointer-events: auto;
+}
+
+.voice-call-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.voice-call-panel__identity {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 180px;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.voice-call-panel__title {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.voice-call-panel__return {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.voice-call-panel__thread-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-call-panel__meta,
+.voice-call-panel__status,
+.voice-call-panel__timer,
+.voice-call-panel__submeta {
+  color: var(--oct-muted);
+}
+
+.voice-call-panel__timer {
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-call-panel__submeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.voice-call-panel__consent-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg);
+}
+
+.voice-call-panel__consent-body p {
+  margin: 0;
+}
+
+.voice-call-panel__review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2);
+  border: 1px solid var(--oct-part-line);
+  border-radius: var(--oct-radius-sm);
+}
+
+.voice-call-panel__review p {
+  margin: 0;
+}
+
+.voice-call-panel__captions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.voice-call-panel__caption-row {
+  display: flex;
+  gap: var(--oct-space-2);
+}
+
+.voice-call-panel__caption-speaker {
+  flex: none;
+  font-weight: 500;
+  color: var(--oct-muted);
+}
+
+.voice-call-panel__controls,
+.voice-call-panel__footer {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-call-panel,
+  .voice-call-panel * {
+    transition: none;
+    animation: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"] .voice-call-panel,
+html[data-octant-reduced-motion="true"] .voice-call-panel * {
+  transition: none;
+  animation: none;
+}

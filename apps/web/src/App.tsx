@@ -106,6 +106,7 @@ import {
 } from "@octant/domain";
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { useActiveReadAloud } from "./voice/useReadAloud";
+import { useVoiceCall } from "./voice/VoiceCallContext";
 import { providerTerminalOffer } from "./checkout/providerTerminalOffer";
 import { threadAccessOf, folderAccessOf } from "@octant/domain/guardrail-policy";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
@@ -1081,6 +1082,9 @@ const PromoteScratchProjectDialog = lazy(() =>
 const LazyReadAloudBar = lazy(() =>
   import("./voice/ReadAloudBar").then((module) => ({ default: module.ReadAloudBar })),
 );
+const LazyVoiceCallPanel = lazy(() =>
+  import("./voice/VoiceCallPanel").then((module) => ({ default: module.VoiceCallPanel })),
+);
 
 function ReadAloudBarSlot() {
   const { snapshot } = useActiveReadAloud();
@@ -1088,6 +1092,16 @@ function ReadAloudBarSlot() {
   return (
     <Suspense fallback={null}>
       <LazyReadAloudBar />
+    </Suspense>
+  );
+}
+
+function VoiceCallPanelSlot() {
+  const call = useVoiceCall();
+  if (call?.activeCall === undefined) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyVoiceCallPanel />
     </Suspense>
   );
 }
@@ -14604,6 +14618,7 @@ function LaunchedShell(
           />
         )}
         <ReadAloudBarSlot />
+        <VoiceCallPanelSlot />
         <ComputerUseActivitySurface
           changeRevision={machineChanges.computerUse}
           client={computerUseClient}

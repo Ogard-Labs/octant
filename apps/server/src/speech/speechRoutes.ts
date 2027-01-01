@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
+  decodeLiveVoiceSessionStartRequest,
+  decodeLiveVoiceSessionStartResponse,
   decodeSpeechFailureResponse,
   decodeSpeechLocalEngineStatus,
   decodeSpeechStatusResponse,
@@ -55,6 +57,7 @@ import {
   transcriptionPreferencesOf,
   type SpeechAdapter,
 } from "./speechAdapter";
+import { startLiveVoiceSession, type LiveVoiceSession } from "./liveVoiceSessionAdapter";
 import {
   startCloudSpeechStream,
   type SpeechStreamSession,
@@ -68,6 +71,7 @@ const HEADERS = "content-type, x-octant-window-capability, x-octant-capture-revi
 const STATUS_PATH = "/api/speech/status";
 const TRANSCRIPTIONS_PATH = "/api/speech/transcriptions";
 const TRANSCRIPTION_STREAMS_PATH = "/api/speech/transcriptions/streams";
+const LIVE_SESSIONS_PATH = "/api/speech/live-sessions";
 const SYNTHESIS_PATH = "/api/speech/synthesis";
 const LOCAL_ENGINE_PATH = "/api/speech/local-engine";
 // Multipart framing around a maximal clip: boundaries, part headers, model
@@ -148,6 +152,10 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     closed: boolean;
   }
   const activeStreams = new Map<string, ManagedStream>();
+  const activeLiveSessions = new Map<
+    string,
+    { readonly ownerKey: string; readonly session: LiveVoiceSession }
+  >();
 
   function principalOwnerKey(principal: ClientPrincipal): string {
     if (principal.kind === "remote-device") return `device:${String(principal.deviceId)}`;
@@ -286,6 +294,24 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return handleTranscriptionStreamSubroute(url.pathname, request, origin, principal);
     }
 
+    if (url.pathname === LIVE_SESSIONS_PATH && request.method === "POST") {
+      return startLiveCallSessionRoute(request, origin, principal, pairedDeviceId);
+    }
+
+    if (url.pathname.startsWith(`${LIVE_SESSIONS_PATH}/`) && request.method === "DELETE") {
+      const sessionId = url.pathname.slice(`${LIVE_SESSIONS_PATH}/`.length);
+      const live = activeLiveSessions.get(sessionId);
+      if (live === undefined) {
+        return refuse("Live voice session was not found.", "invalid", 404, origin);
+      }
+      if (live.ownerKey !== principalOwnerKey(principal)) {
+        return refuse("Live voice session belongs to another owner.", "invalid", 403, origin);
+      }
+      activeLiveSessions.delete(sessionId);
+      live.session.end("Ended by client.");
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
     if (url.pathname === SYNTHESIS_PATH && request.method === "POST") {
       if (!mayReadAloud) {
         return refuse(PAIRED_READ_ALOUD_REASON, "unsupported", 403, origin);
@@ -295,6 +321,85 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
 
     return refuse("Speech request is invalid.", "invalid", 405, origin);
   };
+
+  async function startLiveCallSessionRoute(
+    request: Request,
+    origin: string | null,
+    principal: ClientPrincipal,
+    pairedDeviceId: string | undefined,
+  ): Promise<Response> {
+    if (pairedDeviceId !== undefined) {
+      return refuse(
+        "Paired devices use bounded turn-by-turn call clips rather than direct live sessions.",
+        "unsupported",
+        403,
+        origin,
+      );
+    }
+    const decoded = await readJson(request, 32_768);
+    if (decoded.kind === "too-large") {
+      return refuse("Live voice session request is too large.", "invalid", 413, origin);
+    }
+    if (decoded.kind === "invalid") {
+      return refuse("Live voice session request must be valid JSON.", "invalid", 400, origin);
+    }
+    let body;
+    try {
+      body = decodeLiveVoiceSessionStartRequest(decoded.value);
+    } catch {
+      return refuse("Live voice session request is invalid.", "invalid", 400, origin);
+    }
+
+    const instance = dependencies
+      .listInstances()
+      .find((candidate) => String(candidate.id) === String(body.providerInstanceId));
+    if (instance === undefined || instance.driverKind !== "openai-compatible") {
+      return refuse("The requested live voice endpoint was not found.", "unavailable", 412, origin);
+    }
+
+    const sessionId = randomUUID();
+    const started = await startLiveVoiceSession({
+      callId: sessionId,
+      backend: body.backend,
+      instance,
+      modelId: body.modelId,
+      target: body.target,
+      billingConsentAccepted: body.billingConsentAccepted,
+      ...(body.language === undefined ? {} : { language: body.language }),
+      ...(body.maxDurationMs === undefined ? {} : { maxDurationMs: body.maxDurationMs }),
+      ...(dependencies.credentialResolver === undefined
+        ? {}
+        : { credentialResolver: dependencies.credentialResolver }),
+      ...(dependencies.createWebSocket === undefined
+        ? {}
+        : { createWebSocket: dependencies.createWebSocket }),
+      now,
+    });
+
+    if (started.status !== "ready") {
+      return providerFailure(started.providerFailure, origin);
+    }
+
+    activeLiveSessions.set(sessionId, {
+      ownerKey: principalOwnerKey(principal),
+      session: started.session,
+    });
+    started.session.subscribe((event) => {
+      if (event.kind === "ended") activeLiveSessions.delete(sessionId);
+    });
+
+    return json(
+      decodeLiveVoiceSessionStartResponse({
+        sessionId,
+        backend: started.session.backend,
+        modelId: started.session.modelId,
+        expiresAtMs: started.session.expiresAtMs,
+        billingDisclosure: started.session.billingDisclosure,
+      }),
+      201,
+      origin,
+    );
+  }
 
   async function startTranscriptionStream(
     request: Request,

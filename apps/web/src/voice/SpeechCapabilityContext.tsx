@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { ReadAloudProvider } from "./ReadAloudContext";
+import { VoiceCallProvider } from "./VoiceCallContext";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -201,7 +202,9 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   ]);
   return (
     <SpeechCapabilityContext.Provider value={value}>
-      <ReadAloudProvider>{props.children}</ReadAloudProvider>
+      <ReadAloudProvider>
+        <VoiceCallProvider>{props.children}</VoiceCallProvider>
+      </ReadAloudProvider>
     </SpeechCapabilityContext.Provider>
   );
 }
