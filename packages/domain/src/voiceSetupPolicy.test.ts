@@ -197,4 +197,59 @@ describe("voiceSetupPolicy", () => {
     expect(meteredDisclosure.audioDestination).toContain("Mistral");
     expect(meteredDisclosure.billingAccount).toContain("Mistral");
   });
+
+  it("distinguishes ElevenLabs credits, Hugging Face OAuth availability and routing, and credit-funded OpenRouter", () => {
+    const eleven = makeInstance({
+      id: "66666666-6666-4666-8666-666666666666",
+      displayName: "ElevenLabs",
+      baseUrl: "https://api.elevenlabs.io/v1",
+    });
+    const hf = makeInstance({
+      id: "77777777-7777-4777-8777-777777777777",
+      displayName: "Hugging Face",
+      baseUrl: "https://router.huggingface.co/v1",
+      oauthDescriptorId: "huggingface",
+    });
+    const openRouter = makeInstance({
+      id: "88888888-8888-4888-8888-888888888888",
+      displayName: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+    });
+
+    const withoutRegistration = voiceSetupPathsOf({
+      instances: [eleven, hf, openRouter],
+      systemSpeechAvailable: true,
+    });
+    const elOpt = withoutRegistration.find((o) => o.id === `connected:${String(eleven.id)}`);
+    const hfOpt = withoutRegistration.find((o) => o.id === `connected:${String(hf.id)}`);
+    const orOpt = withoutRegistration.find((o) => o.id === `connected:${String(openRouter.id)}`);
+    const hfPreset = withoutRegistration.find((o) => o.id === "preset:huggingface");
+
+    expect(elOpt?.billingDisclosure).toContain("remaining balance is unknown");
+    expect(hfOpt?.billingDisclosure).toContain("external inference providers");
+    expect(orOpt?.billingDisclosure).toContain("credit-funded API");
+    expect(hfPreset?.subtitle).toContain("unavailable until OAuth client registration");
+
+    const withRegistration = voiceSetupPathsOf({
+      instances: [],
+      huggingFaceClientId: "hf-client-99",
+    });
+    expect(withRegistration.find((o) => o.id === "preset:huggingface")?.subtitle).toContain("PKCE");
+
+    // ElevenLabs file narration remains unavailable until separately verified.
+    const elMatrix = voiceCapabilityMatrixOf({
+      settings: {
+        synthesis: {
+          providerInstanceId: eleven.id,
+          modelId: ProviderModelId.make("eleven_multilingual_v2"),
+          voice: "voice_1" as never,
+        },
+      },
+      instances: [eleven],
+    });
+    expect(elMatrix.find((op) => op.operation === "read-aloud")?.availability).toBe("available");
+    expect(elMatrix.find((op) => op.operation === "file-narration")?.availability).toBe(
+      "unavailable",
+    );
+  });
 });

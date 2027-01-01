@@ -189,6 +189,31 @@ export const ENDPOINT_PRESETS: ReadonlyArray<EndpointPreset> = [
     protocol: "chat-completions",
     keyPage: { label: "the Requesty app", url: "https://app.requesty.ai" },
   },
+  {
+    id: "elevenlabs",
+    kind: "openai-compatible",
+    displayName: "ElevenLabs",
+    detail: "Scribe transcription and multilingual voices billed against your ElevenLabs credits.",
+    glyph: "model-endpoint",
+    baseUrl: "https://api.elevenlabs.io/v1",
+    protocol: "auto",
+    keyPage: { label: "ElevenLabs API keys", url: "https://elevenlabs.io/app/settings/api-keys" },
+    voice: { transcription: "scribe_v2", speech: "eleven_multilingual_v2" },
+  },
+  {
+    id: "huggingface",
+    kind: "openai-compatible",
+    displayName: "Hugging Face",
+    detail:
+      "Routed speech and models via router.huggingface.co (shared PRO credits or paid inference).",
+    glyph: "model-endpoint",
+    baseUrl: "https://router.huggingface.co/v1",
+    protocol: "chat-completions",
+    keyPage: {
+      label: "Hugging Face access tokens",
+      url: "https://huggingface.co/settings/tokens",
+    },
+  },
 ];
 
 /** The preset whose address an endpoint uses, so its page can offer what the preset knows. */

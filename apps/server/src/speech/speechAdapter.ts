@@ -13,6 +13,9 @@ import {
   type VoiceSettings,
 } from "@octant/contracts";
 import {
+  isElevenLabsApiBaseUrl,
+  isHuggingFaceOAuthGrantSufficientForSpeech,
+  isHuggingFaceRouterBaseUrl,
   isMistralApiSpeechEndpoint,
   isOpenAiApiSpeechEndpoint,
   isRetiredOpenAiTtsModelId,
@@ -22,8 +25,10 @@ import {
   OPENAI_TTS_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_DATE_LABEL,
   openAiSpeechAuthenticationProblem,
+  subscriptionDescriptorIdOf,
   transcriptionPromptOf,
 } from "@octant/domain";
+import { makeElevenLabsSpeechAdapter } from "./elevenLabsSpeechAdapter";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
 import {
   cancelResponseBody,
@@ -112,6 +117,8 @@ export interface SpeechAdapterOptions {
   readonly fetch?: CompatibleFetch;
   readonly limits?: Partial<CompatibleHttpLimits>;
   readonly now?: () => number;
+  /** Verified scopes held by an OAuth grant (e.g. Hugging Face `inference-api`). */
+  readonly grantedOAuthScopes?: ReadonlyArray<string>;
 }
 
 // A 10 MB clip can take a while to transcribe; the chat default of ten
@@ -154,7 +161,33 @@ const AUDIO_FILE_EXTENSIONS: Readonly<Record<SpeechAudioMediaType, string>> = {
  * transcription or bytes from synthesis.
  */
 export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions): SpeechAdapter {
+  if (isElevenLabsApiBaseUrl(options.instance.configuration.baseUrl)) {
+    return makeElevenLabsSpeechAdapter({
+      instance: options.instance,
+      transcriptionPreferences: options.transcriptionPreferences,
+      credentialResolver: options.credentialResolver,
+      fetch: options.fetch,
+    });
+  }
   const now = options.now ?? Date.now;
+  const huggingFaceGrantProblem = (): string | undefined => {
+    const descriptorId = subscriptionDescriptorIdOf(options.instance.configuration);
+    if (descriptorId === "huggingface") {
+      const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+        descriptorId,
+        baseUrl: options.instance.configuration.baseUrl,
+        grantedScopes: options.grantedOAuthScopes ?? [],
+      });
+      return check.ok ? undefined : check.reason;
+    }
+    if (
+      isHuggingFaceRouterBaseUrl(options.instance.configuration.baseUrl) &&
+      options.instance.configuration.authentication !== "bearer"
+    ) {
+      return "Hugging Face Inference Router speech requires Sign in with Hugging Face or a Hugging Face API token.";
+    }
+    return undefined;
+  };
   const endpoint = (limits: CompatibleHttpLimits) =>
     makeOpenAiCompatibleEndpoint({
       instanceId: String(options.instance.id),
@@ -168,7 +201,8 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
 
   return {
     transcribe: async (request) => {
-      const authProblem = openAiSpeechAuthenticationProblem(options.instance);
+      const authProblem =
+        openAiSpeechAuthenticationProblem(options.instance) ?? huggingFaceGrantProblem();
       if (authProblem !== undefined) {
         return {
           status: "failed",
@@ -241,7 +275,8 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
     },
 
     synthesize: async (request) => {
-      const authProblem = openAiSpeechAuthenticationProblem(options.instance);
+      const authProblem =
+        openAiSpeechAuthenticationProblem(options.instance) ?? huggingFaceGrantProblem();
       if (authProblem !== undefined) {
         return {
           status: "failed",

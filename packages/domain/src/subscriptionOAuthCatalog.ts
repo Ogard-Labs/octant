@@ -7,9 +7,96 @@ import type {
 /**
  * Descriptors that offer host-driven sign-in beside an API key.
  * The wire schema stays in contracts. This catalog is the product list.
+ * Hugging Face OAuth is included only when a sanctioned public native client
+ * registration ID is provided by the host; manual token entry always works
+ * independently without registration.
  */
-export function subscriptionOAuthOffers(): readonly SubscriptionOAuthOffer[] {
-  return [openRouterOffer, chatGptPlanOffer];
+export function subscriptionOAuthOffers(options?: {
+  readonly huggingFaceClientId?: string | undefined;
+}): readonly SubscriptionOAuthOffer[] {
+  const hf = huggingFaceSubscriptionOAuthOffer(options?.huggingFaceClientId);
+  return hf === undefined
+    ? [openRouterOffer, chatGptPlanOffer]
+    : [openRouterOffer, chatGptPlanOffer, hf];
+}
+
+export const HUGGING_FACE_ROUTER_ENDPOINT = "https://router.huggingface.co/v1";
+export const HUGGING_FACE_INFERENCE_SCOPE = "inference-api";
+
+/**
+ * Builds the sanctioned public PKCE sign-in offer for Hugging Face routed
+ * inference (`openid`, `profile`, `inference-api`), strictly bound to
+ * `https://router.huggingface.co/v1`. Returns `undefined` when no registered
+ * public client ID is configured on this host so Settings can show an honest
+ * unavailable-registration state alongside manual token entry.
+ */
+export function huggingFaceSubscriptionOAuthOffer(
+  clientId: string | undefined,
+): SubscriptionOAuthOffer | undefined {
+  const trimmed = clientId?.trim();
+  if (trimmed === undefined || trimmed.length === 0) return undefined;
+  return {
+    descriptor: {
+      descriptorId: "huggingface" as HostOAuthDescriptor["descriptorId"],
+      clientId: trimmed,
+      flow: "authorization-code-pkce",
+      authorizationEndpoint: "https://huggingface.co/oauth/authorize",
+      tokenEndpoint: "https://huggingface.co/oauth/token",
+      scopes: ["openid", "profile", HUGGING_FACE_INFERENCE_SCOPE],
+      termsId: "huggingface-inference-terms-1" as HostOAuthDescriptor["termsId"],
+    },
+    accountLabel: "Hugging Face account",
+    termsSummary:
+      "Octant signs you in with Hugging Face PKCE and stores the grant in the local credential broker. Speech requests route through router.huggingface.co to external inference providers and may draw from shared PRO credits or bill your account after credits are used.",
+    driverKinds: ["openai-compatible"],
+    allowedEndpoint: HUGGING_FACE_ROUTER_ENDPOINT,
+  };
+}
+
+/**
+ * Verifies that a Hugging Face OAuth grant is actually bound to the official
+ * Hugging Face router origin and holds the `inference-api` scope (refusing
+ * identity-only `openid`/`profile` logins, wrong origins, and unrelated OAuth
+ * descriptors).
+ */
+export function isHuggingFaceOAuthGrantSufficientForSpeech(input: {
+  readonly descriptorId: string | undefined;
+  readonly baseUrl: string;
+  readonly grantedScopes: ReadonlyArray<string>;
+}): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+  if (input.descriptorId !== "huggingface") {
+    return { ok: false, reason: "This sign-in is not a Hugging Face OAuth grant." };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(input.baseUrl);
+  } catch {
+    return {
+      ok: false,
+      reason: "Hugging Face speech requires a valid https://router.huggingface.co/v1 endpoint.",
+    };
+  }
+  const normalizedPath = parsed.pathname.replace(/\/+$/, "");
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname.toLowerCase() !== "router.huggingface.co" ||
+    (parsed.port !== "" && parsed.port !== "443") ||
+    normalizedPath !== "/v1"
+  ) {
+    return {
+      ok: false,
+      reason:
+        "Hugging Face OAuth speech grants are pinned strictly to https://router.huggingface.co/v1.",
+    };
+  }
+  if (!input.grantedScopes.includes(HUGGING_FACE_INFERENCE_SCOPE)) {
+    return {
+      ok: false,
+      reason:
+        "Your Hugging Face sign-in lacks the inference-api scope. Sign in again with inference permission or configure a token.",
+    };
+  }
+  return { ok: true };
 }
 
 /**

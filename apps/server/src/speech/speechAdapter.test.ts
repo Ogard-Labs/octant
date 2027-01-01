@@ -382,6 +382,97 @@ describe("OpenAI-compatible speech adapter", () => {
     ).toMatchObject({ status: "completed", mediaType: "audio/mpeg" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("enforces Hugging Face OAuth inference-api scope and router origin, and keeps OpenRouter distinct", async () => {
+    const fetch: FetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ text: "routed ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    // Identity-only Hugging Face grant (no inference-api scope) fails locally with zero network calls.
+    const identityOnly = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({
+        baseUrl: "https://router.huggingface.co/v1",
+        oauthDescriptorId: "huggingface" as never,
+      }),
+      credentialResolver,
+      grantedOAuthScopes: ["openid", "profile"],
+      fetch,
+    });
+    const refused = await identityOnly.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "openai/whisper-large-v3" as never,
+    });
+    expect(refused).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unsupported" },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Valid Hugging Face grant with inference-api scope routes strictly to router.huggingface.co/v1.
+    const validHf = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({
+        baseUrl: "https://router.huggingface.co/v1",
+        oauthDescriptorId: "huggingface" as never,
+      }),
+      credentialResolver,
+      grantedOAuthScopes: ["openid", "profile", "inference-api"],
+      fetch,
+    });
+    expect(
+      await validHf.transcribe({
+        audio: wav,
+        mediaType: "audio/wav",
+        modelId: "openai/whisper-large-v3" as never,
+      }),
+    ).toEqual({ status: "completed", text: "routed ok" });
+    expect(firstCall(fetch).url).toBe("https://router.huggingface.co/v1/audio/transcriptions");
+
+    // Credit exhaustion (402) fails cleanly with zero paid replay.
+    const depletedFetch: FetchMock = vi.fn(
+      async () => new Response("credits depleted", { status: 402 }),
+    );
+    const depletedHf = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "https://router.huggingface.co/v1" }),
+      credentialResolver,
+      fetch: depletedFetch,
+    });
+    expect(
+      await depletedHf.synthesize({
+        text: "Hello",
+        modelId: "hexgrad/Kokoro-82M" as never,
+        voice: "af_heart" as never,
+        format: "mp3",
+      }),
+    ).toMatchObject({ status: "failed" });
+    expect(depletedFetch).toHaveBeenCalledTimes(1);
+
+    // OpenRouter regression control: routes only to openrouter.ai/api/v1 under its own key.
+    const orFetch: FetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ text: "openrouter ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const openRouter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "https://openrouter.ai/api/v1" }),
+      credentialResolver,
+      fetch: orFetch,
+    });
+    expect(
+      await openRouter.transcribe({
+        audio: wav,
+        mediaType: "audio/wav",
+        modelId: "whisper-1" as never,
+      }),
+    ).toEqual({ status: "completed", text: "openrouter ok" });
+    expect(firstCall(orFetch).url).toBe("https://openrouter.ai/api/v1/audio/transcriptions");
+  });
 });
 
 describe("transcription request identity", () => {

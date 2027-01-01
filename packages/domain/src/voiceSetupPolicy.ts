@@ -11,14 +11,20 @@ import {
   type VoiceSettings,
 } from "@octant/contracts";
 import {
+  isElevenLabsApiBaseUrl,
+  isHuggingFaceRouterBaseUrl,
   isOpenAiApiBaseUrl,
+  isOpenRouterApiBaseUrl,
   isSpeechEligibleInstance,
   openAiSpeechAuthenticationProblem,
   resolveSpeechEndpoint,
   resolveTranscriptionEndpoint,
 } from "./speechPolicy";
 import { streamingTranscriptionRouteOf } from "./streamingDictationPolicy";
-import { subscriptionDescriptorIdOf } from "./subscriptionOAuthCatalog";
+import {
+  huggingFaceSubscriptionOAuthOffer,
+  subscriptionDescriptorIdOf,
+} from "./subscriptionOAuthCatalog";
 
 /** 2027-04-30T00:00:00.000Z — Mistral's announced retirement of Voxtral 2 models. */
 export const MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS = Date.UTC(2027, 3, 30, 0, 0, 0);
@@ -314,7 +320,7 @@ export function voiceCapabilityMatrixOf(input: {
             };
 
   const fileNarration: VoiceOperationCapability =
-    ttsRes.status === "ready"
+    ttsRes.status === "ready" && !isElevenLabsApiBaseUrl(ttsRes.instance.configuration.baseUrl)
       ? {
           operation: "file-narration",
           availability: "available",
@@ -327,11 +333,19 @@ export function voiceCapabilityMatrixOf(input: {
       : {
           operation: "file-narration",
           availability: "unavailable",
-          destination: "Requires a provider synthesis endpoint",
+          destination:
+            ttsRes.status === "ready" &&
+            isElevenLabsApiBaseUrl(ttsRes.instance.configuration.baseUrl)
+              ? "ElevenLabs (file narration disabled until verified)"
+              : "Requires a provider synthesis endpoint",
           billingPrincipal: "None",
           mayIncurCharges: false,
           billingConsentRequired: false,
-          reason: "File narration requires a working provider voice endpoint.",
+          reason:
+            ttsRes.status === "ready" &&
+            isElevenLabsApiBaseUrl(ttsRes.instance.configuration.baseUrl)
+              ? "ElevenLabs file narration stays disabled unless separately verified."
+              : "File narration requires a working provider voice endpoint.",
         };
 
   const liveCallReady =
@@ -368,6 +382,7 @@ export function voiceSetupPathsOf(input: {
   readonly localEngine?: SpeechLocalEngineStatus | undefined;
   readonly systemSpeechAvailable?: boolean | undefined;
   readonly codexSignedIn?: boolean | undefined;
+  readonly huggingFaceClientId?: string | undefined;
 }): ReadonlyArray<VoiceSetupPathOption> {
   const options: Array<VoiceSetupPathOption> = [];
 
@@ -499,6 +514,74 @@ export function voiceSetupPathsOf(input: {
       continue;
     }
 
+    if (
+      isElevenLabsApiBaseUrl(instance.configuration.baseUrl) &&
+      instance.configuration.authentication === "bearer"
+    ) {
+      options.push({
+        path: "connected-account",
+        id: `connected:${String(instance.id)}`,
+        title: `${instance.displayName} (Scribe & Voices)`,
+        subtitle:
+          "Multilingual Scribe STT + ElevenLabs voices (credits balance not queried automatically)",
+        availability: instance.enabled ? "available" : "unavailable",
+        audioDestination: "ElevenLabs API (api.elevenlabs.io)",
+        billingDisclosure:
+          "Uses ElevenLabs subscription credits via your stored API key; remaining balance is unknown here and paid overage follows your ElevenLabs plan. Sample previews require explicit confirmation.",
+        mayIncurCharges: true,
+        billingConsentRequired: true,
+        instanceId: instance.id,
+        suggestedTranscriptionModel: "scribe_v2",
+        suggestedLiveTranscriptionModel: "scribe_v3_live",
+        suggestedSynthesisModel: "eleven_multilingual_v2",
+        reason: instance.enabled
+          ? "Ready for direct ElevenLabs Scribe transcription and voice playback (file narration and paired routes stay off)."
+          : "Enable this ElevenLabs endpoint in Model endpoints to use it for voice.",
+      });
+      continue;
+    }
+
+    if (isHuggingFaceRouterBaseUrl(instance.configuration.baseUrl)) {
+      const signedIn = oauthId === "huggingface";
+      options.push({
+        path: "connected-account",
+        id: `connected:${String(instance.id)}`,
+        title: `${instance.displayName} (${signedIn ? "OAuth" : "Token"})`,
+        subtitle: "Routed speech via router.huggingface.co",
+        availability: instance.enabled ? "available" : "unavailable",
+        audioDestination:
+          "Hugging Face Inference Router (router.huggingface.co) -> external inference providers",
+        billingDisclosure:
+          "Draws from shared Hugging Face PRO compute credits (remaining balance is not guaranteed positive); usage beyond included credits bills your Hugging Face account and routes audio to external inference providers.",
+        mayIncurCharges: true,
+        billingConsentRequired: true,
+        instanceId: instance.id,
+        reason: instance.enabled
+          ? "Ready for tested /v1/audio/transcriptions and /v1/audio/speech routes on router.huggingface.co."
+          : "Enable this Hugging Face endpoint in Model endpoints to use it for voice.",
+      });
+      continue;
+    }
+
+    if (isOpenRouterApiBaseUrl(instance.configuration.baseUrl)) {
+      options.push({
+        path: "connected-account",
+        id: `connected:${String(instance.id)}`,
+        title: `${instance.displayName} (Credit-funded API)`,
+        subtitle: "Credit-funded API account (distinct from included subscriptions)",
+        availability: instance.enabled ? "available" : "unavailable",
+        audioDestination: instance.configuration.baseUrl,
+        billingDisclosure:
+          "OpenRouter is a credit-funded API account, not an included subscription. Audio requests bill your OpenRouter credit balance.",
+        mayIncurCharges: true,
+        billingConsentRequired: true,
+        instanceId: instance.id,
+        reason:
+          "OpenRouter stays credit-funded and separate from included subscription allowances.",
+      });
+      continue;
+    }
+
     if (instance.enabled) {
       const metered = instance.configuration.authentication === "bearer";
       options.push({
@@ -594,14 +677,20 @@ export function voiceSetupPathsOf(input: {
       path: "connect-provider",
       id: "preset:huggingface",
       title: "Hugging Face",
-      subtitle: "Sign in with Hugging Face OAuth or token for routed speech",
+      subtitle:
+        huggingFaceSubscriptionOAuthOffer(input.huggingFaceClientId) !== undefined
+          ? "Sign in with Hugging Face (PKCE) or paste a manual token"
+          : "Manual token ready (Sign in with Hugging Face unavailable until OAuth client registration is configured)",
       availability: "setup-needed",
       audioDestination: "Hugging Face Inference Router (router.huggingface.co)",
       billingDisclosure:
-        "Uses included PRO compute credits or paid inference routing; third-party inference providers may process audio.",
+        "Uses shared PRO compute credits or paid inference routing; remaining balance is not guaranteed positive and external inference providers may process audio.",
       mayIncurCharges: true,
       billingConsentRequired: true,
-      reason: "Sign in with Hugging Face or add a token in Model endpoints.",
+      reason:
+        huggingFaceSubscriptionOAuthOffer(input.huggingFaceClientId) !== undefined
+          ? "Sign in with Hugging Face (openid, profile, inference-api) or paste a token in Model endpoints."
+          : "OAuth registration is unavailable on this host; add a Hugging Face token in Model endpoints instead.",
     },
     {
       path: "connect-provider",
@@ -688,6 +777,15 @@ function billingLabelForInstance(instance: OpenAiCompatibleProviderInstance): st
     openAiSpeechAuthenticationProblem(instance) === undefined
   ) {
     return `${instance.displayName} (API key / activated credits)`;
+  }
+  if (isElevenLabsApiBaseUrl(instance.configuration.baseUrl)) {
+    return `${instance.displayName} (ElevenLabs credits / plan billing)`;
+  }
+  if (isHuggingFaceRouterBaseUrl(instance.configuration.baseUrl)) {
+    return `${instance.displayName} (shared PRO credits / routed inference billing)`;
+  }
+  if (isOpenRouterApiBaseUrl(instance.configuration.baseUrl)) {
+    return `${instance.displayName} (credit-funded API)`;
   }
   return `${instance.displayName} (API billing)`;
 }
