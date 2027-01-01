@@ -110,8 +110,8 @@ export function homeSectionLines(
   return lines;
 }
 
-/** The part of a section another one is held over. */
-export type HomeDropPart = "start" | "middle" | "end";
+/** The part of a section another one is held over, or the room its line leaves after it. */
+export type HomeDropPart = "start" | "middle" | "end" | "room";
 
 /**
  * Where a section lands once it is let go: in another one's place, by an edge
@@ -200,6 +200,10 @@ function narrower(left: HomeSectionWidth, right: HomeSectionWidth): HomeSectionW
  * 4. A section that cannot be shared gives up its place, at its own width, and
  *    the others close up, as on the middle.
  *
+ * In the room a line leaves it stands beside the last one there, and no other gives
+ * way for it: where the lines close up without it and fill that room, only the order
+ * changes, as on the middle.
+ *
  * The lines may close up so that a place taken is drawn elsewhere, so the mark is
  * read from the lines as they will be. `narrowest` is what the page draws then,
  * and `now` what it draws while the section is held: the side column leaves its
@@ -248,6 +252,8 @@ export function dropHomeSection(
     homeSectionLines(of, narrowest).find((line) => line.some((section) => section.id === on.id)) ??
     [];
   const shareLine = (of: HomeSections) => lineOf(of).some((section) => section.id === id);
+  const onTheMiddle = () =>
+    dropHomeSection(sections, id, { id: on.id, part: "middle" }, narrowest, now);
   const mark = { at: side, by: on.id } as const;
 
   if (shareLine(sections)) {
@@ -256,6 +262,7 @@ export function dropHomeSection(
     if (shareLine(next)) return { sections: next, mark };
   }
   const room = lineOf(rest).reduce((left, section) => left - tracksOf(section, narrowest), LINE);
+  if (on.part === "room" && room === 0) return onTheMiddle();
   const fits = room < TRACKS.half ? "quarter" : own === "full" ? "half" : own;
   const shares = SHARED[ontoWidth].filter(
     ({ moved: width, onto: other }) => Math.min(TRACKS[width], TRACKS[other]) >= TRACKS[narrowest],
@@ -269,9 +276,7 @@ export function dropHomeSection(
     .find(shareLine);
   if (beside !== undefined) return { sections: beside, mark };
   // Nothing stands beside a full line that could not be shared.
-  if (ontoWidth === "full") {
-    return dropHomeSection(sections, id, { id: on.id, part: "middle" }, narrowest, now);
-  }
+  if (ontoWidth === "full") return onTheMiddle();
   const fromAbove = sections.indexOf(moved) < sections.indexOf(onto);
   return inItsPlace(put(ofItsWidth.moved, ontoWidth, fromAbove ? "after" : "before"));
 }

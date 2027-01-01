@@ -477,8 +477,28 @@ describe("the Home page", () => {
     await waitFor(() => expect(said()).toBeEmptyDOMElement());
   });
 
-  it("says nothing of a board that fails with none of its rows on the page", async () => {
-    const quiet = homeSources();
+  it.each([
+    ["nothing is there", homeSources()],
+    [
+      "a pull request is there",
+      homeSources({
+        pullRequests: {
+          ...homeSources().pullRequests,
+          load: async () => pullRequestView([pullRequest(1)]),
+        },
+      }),
+    ],
+    [
+      "the sidebar lists the threads",
+      homeSources({
+        recentWork: {
+          ...homeSources().recentWork,
+          threads: [listedThread(1, {}, "chat")],
+          listedInSidebar: true,
+        },
+      }),
+    ],
+  ])("says nothing of a board that fails with no rows of it on the page: %s", async (_, quiet) => {
     const home = (status: "ready" | "failed") =>
       homePage({ sources: { ...quiet, board: { ...quiet.board, status } } });
     const { rerender } = render(home("ready"));
@@ -820,9 +840,20 @@ describe("arranging Home", () => {
     );
   });
 
-  it("makes nothing narrower for one held straight down over the room a line leaves", async () => {
+  it("takes the room a line leaves for a drag straight into it too", async () => {
+    const stored = await arrange("recent-work:quarter needs-you:full new-issues:half usage:half");
+    const up: Place = [gripX("usage"), over("recent-work")[1]];
+    expect(dragTo("usage", up)).toBe("recent-work after");
+    expect(stored()).toBe("recent-work:quarter usage:half needs-you:full new-issues:half");
+  });
+
+  it.each([
+    ["straight down by its grip", 0],
+    ["well into it", 400],
+  ])("makes nothing narrower for the room a line leaves, held %s", async (_, aside) => {
     const stored = await arrange("recent-work:half new-issues:half needs-you:half");
-    const place: Place = [gripX("new-issues"), over("needs-you")[1]];
+    // The line over it closes up, and then there is no room after the last one any more.
+    const place: Place = [gripX("new-issues") + aside, over("needs-you")[1]];
     expect(dragTo("new-issues", place)).toBe("needs-you place");
     expect(stored()).toBe("recent-work:half needs-you:half new-issues:half");
   });
@@ -831,8 +862,9 @@ describe("arranging Home", () => {
     const stored = await arrange(
       "recent-work:half new-issues:full needs-you:full activity:side usage:side",
     );
+    // The page's margins, the room a line leaves at its end, and the space over a line.
+    expect(pickUp("needs-you").hold([1685, 170])).toBe("new-issues after");
     const { hold, drop } = pickUp("activity");
-    // The page's margin, the room a line leaves at its end, and the space over a line.
     expect(hold([80, 50])).toBe("recent-work before");
     expect(hold([1500, 50])).toBe("recent-work after");
     expect(hold([900, 230])).toBe("needs-you place");

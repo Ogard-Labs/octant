@@ -103,7 +103,11 @@ export interface HomeArranging {
 const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] as const;
 
 /** The reads whose rows say something the host's board answered. */
-const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
+const BOARD_READS: ReadonlySet<HomeWidgetRead> = new Set([
+  "finished-threads",
+  "recent-threads",
+  "pinned-threads",
+]);
 
 /**
  * A Home with nothing on it: what it shows, in one line in the page's middle. The
@@ -323,6 +327,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         const said = new Set<string>();
         // A source to connect is no news, so it stands under all there is to read.
         const toConnect: Array<HomeMainPart> = [];
+        // Whether a section drawn here has rows the host's board answered.
+        let showsBoard = false;
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
           const partial = reading.status === "ready" ? reading.partial : undefined;
           const action = partial?.action ?? noteAction(reading);
@@ -352,6 +358,8 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             read === "recent-threads" &&
             (!settledEmpty || props.sources.recentWork.listedInSidebar);
           const reading = recentStandsAside ? NOTHING_RECENT : readingOf(read);
+          showsBoard ||=
+            BOARD_READS.has(read) && reading.status === "ready" && reading.rows.length > 0;
           const strip = octants && id === "activity";
           const { name, lead } = strip
             ? stripHeading(props.sources)
@@ -505,7 +513,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         const last = side.length === 0 ? main : side;
         // Said once every read has answered, so nothing arrives in its place.
         const answered = [...readings.values()].every(({ status }) => status !== "loading");
-        const kept = keptSince(readings, props.sources.board);
+        const kept = keptSince(readings, showsBoard ? props.sources.board : undefined);
         return (
           <>
             <AgeReport
@@ -580,6 +588,12 @@ interface SectionInHand {
  */
 const STRAIGHT = 24;
 
+/**
+ * How far past a section's right edge the room its line leaves begins. The page's
+ * margins and half the space between two sections are narrower.
+ */
+const LINE_ROOM = 24;
+
 /** The one the pointer is over or least outside of, by what `far` makes of its box. */
 function nearest(
   elements: ReadonlyArray<HTMLElement>,
@@ -612,14 +626,19 @@ function heldBy(event: DragEvent<HTMLElement>): HTMLElement | undefined {
   return nearest(line, along) ?? places.at(-1);
 }
 
-/** The part of a section the pointer is over: its two outer thirds are its sides, with the room beside them. */
+/**
+ * The part of a section the pointer is over: its two outer thirds are its sides,
+ * with the margin or the space beside them, and further past its right edge is the
+ * room its line leaves. A drag straight up or down means the section as a whole.
+ */
 function partUnder(
   { clientX }: DragEvent<HTMLElement>,
   section: HTMLElement,
   hand: SectionInHand,
 ): HomeDropPart {
+  const { left, right, width } = section.getBoundingClientRect();
+  if (clientX - right > LINE_ROOM) return "room";
   if (Math.abs(clientX - hand.from) < STRAIGHT) return "middle";
-  const { left, width } = section.getBoundingClientRect();
   const along = (clientX - left) / width;
   return along < 1 / 3 ? "start" : along > 2 / 3 ? "end" : "middle";
 }
@@ -758,21 +777,18 @@ function useSectionArrange(
 
 /**
  * When each answer came that a failed read has left standing, for the reads that
- * are no fetch of the page's: the period's counts, and the host's board, which is
- * read again as threads change. A board that never answered has filled nothing in.
+ * are no fetch of the page's: the period's counts, and the host's board where rows
+ * of it are drawn, which is read again as threads change. A board that never
+ * answered has filled nothing in.
  */
 function keptSince(
   readings: ReadonlyMap<HomeWidgetRead, HomeWidgetReading>,
-  board: HomeReadSources["board"],
+  board: HomeReadSources["board"] | undefined,
 ): ReadonlyArray<number> {
   const kept = [...readings.values()].flatMap((reading) =>
     reading.status === "ready" ? (reading.keptFrom ?? []) : [],
   );
-  const showsBoard = BOARD_READS.some((read) => {
-    const reading = readings.get(read);
-    return reading?.status === "ready" && reading.rows.length > 0;
-  });
-  return board.status === "failed" && showsBoard ? [...kept, board.readAt ?? Infinity] : kept;
+  return board?.status === "failed" ? [...kept, board.readAt ?? Infinity] : kept;
 }
 
 /**
