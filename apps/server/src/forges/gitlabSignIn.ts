@@ -635,7 +635,7 @@ export class GitlabSignIn {
     const glab: GitlabCliState =
       version.status === "ok"
         ? { status: "installed", version: version.version }
-        : version.version === undefined
+        : version.status === "timeout" || version.version === undefined
           ? { status: "missing" }
           : { status: "too-old", version: version.version };
     const byHost = new Map<string, string>();

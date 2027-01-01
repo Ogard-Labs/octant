@@ -163,6 +163,8 @@ interface Remembered {
   readonly atMs: number;
   readonly remotes: string;
   readonly resolution: Resolution;
+  /** Whether glab said so. Without its answer the next list drawn may ask again. */
+  readonly answered: boolean;
 }
 
 interface ListedProject {
@@ -692,18 +694,24 @@ export class GitlabProjectMergeRequests {
     if (
       remembered !== undefined &&
       remembered.remotes === remotes &&
-      (mode === "remembered" || nowMs - remembered.atMs < RESOLUTION_MAX_AGE_MS)
+      ((mode === "remembered" && remembered.answered) ||
+        nowMs - remembered.atMs < RESOLUTION_MAX_AGE_MS)
     ) {
       return remembered.resolution;
     }
     const answer = await this.#resolveRemotes(urls, signal);
     const held = this.#resolutions.get(key);
-    const known = held?.remotes === remotes ? held.resolution : undefined;
+    const known = held?.remotes === remotes && held.answered ? held.resolution : undefined;
     if (answer === undefined && (known !== undefined || signal.aborted)) {
       return (mode === "fresh" ? undefined : known) ?? { kind: "none" };
     }
     const resolution = answer ?? { kind: "none" };
-    this.#resolutions.set(key, { atMs: nowMs, remotes, resolution });
+    this.#resolutions.set(key, {
+      atMs: nowMs,
+      remotes,
+      resolution,
+      answered: answer !== undefined,
+    });
     return resolution;
   }
 
@@ -795,7 +803,11 @@ export class GitlabProjectMergeRequests {
       this.#listed.set(key, {
         repository,
         rows: signedOut ? [] : (kept?.rows ?? []),
-        freshness: staleFreshness(staleReasonOf(listed), kept?.freshness, retryAfter),
+        freshness: staleFreshness(
+          staleReasonOf(listed),
+          signedOut ? undefined : kept?.freshness,
+          retryAfter,
+        ),
         truncated: !signedOut && kept?.truncated === true,
         signedOut,
       });

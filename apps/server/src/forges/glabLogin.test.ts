@@ -32,7 +32,10 @@ function fakeGlab(body: string, version = "1.140.0"): string {
   return path;
 }
 
-function login(executable: string, options: { readonly deadlineMs?: number } = {}) {
+function login(
+  executable: string,
+  options: { readonly deadlineMs?: number; readonly now?: () => number } = {},
+) {
   return new GlabLogin({
     resolveExecutable: () => executable,
     workFolder: folder,
@@ -52,7 +55,7 @@ function login(executable: string, options: { readonly deadlineMs?: number } = {
       GLAB_CONFIG_DIR: join(folder, "config"),
     },
     platform: "darwin",
-    ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }),
+    ...options,
   });
 }
 
@@ -244,6 +247,29 @@ describe("glab login", () => {
         AbortSignal.timeout(5_000),
       ),
     ).toEqual({ status: "glab-missing" });
+  });
+
+  it("does not take a glab that is slow to say its version for a missing one", async () => {
+    const path = fakeGlab(`echo '{"type":"error","code":"not_authenticated"}'`);
+    writeFileSync(
+      path,
+      readFileSync(path, "utf8").replace(
+        'if [ "$1" = "--version" ]; then',
+        `if [ "$1" = "--version" ]; then if [ -f "${folder}/slow" ]; then exec sleep 600; fi;`,
+      ),
+    );
+    writeFileSync(join(folder, "slow"), "");
+    let nowMs = Date.now();
+    const reader = login(path, { deadlineMs: 1_000, now: () => nowMs });
+    const read = () => reader.readCredential("gitlab.com", "a/b", AbortSignal.timeout(5_000));
+    expect(await read()).toEqual({ status: "timeout" });
+    rmSync(join(folder, "slow"));
+    // Not every read in the next seconds waits for it again.
+    const before = runs();
+    expect(await read()).toEqual({ status: "timeout" });
+    expect(runs()).toBe(before);
+    nowMs += 10_000;
+    expect(await read()).toEqual({ status: "signed-out", code: "not_authenticated" });
   });
 
   it("runs at most four glab processes at once", async () => {

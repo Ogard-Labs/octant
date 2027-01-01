@@ -730,36 +730,41 @@ describe("GitLab merge requests on the Pull requests views", () => {
 
   const opened = { ...refreshAllWithGitlab, occasion: "opened" } as const;
 
-  it("asks at once for a Project pointed at another GitLab project, whatever limit the old one has", async () => {
-    let seconds = 0;
-    const remotes: Record<string, ReadonlyArray<FixtureRemote>> = {
-      "/repos/octant": remote("https://github.com/octant/octant.git"),
-      "/repos/app": remote("https://gitlab.com/acme/platform/app.git"),
-    };
-    const { service, gitlabList } = fixture({
-      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
-      remotes,
-      remoteRepository: async (url) =>
-        resolvedAt("gitlab.com", url.includes("moved") ? "acme/moved" : "acme/platform/app"),
-      gitlabList: async ({ name }) =>
-        name === "moved"
-          ? { status: "ok", rows: [listedRow()] }
-          : { status: "rate-limited", retryAfterSeconds: 600 },
-    });
-    for (const at of [0, 70]) {
-      seconds = at;
-      await service.refresh(windowId, opened, signal);
-    }
-    expect(gitlabList).toHaveBeenCalledOnce();
+  it.each([
+    { learnt: "by a list drawn in between", drawn: true },
+    { learnt: "only now", drawn: false },
+  ])(
+    "asks at once for a Project pointed at another GitLab project, learnt $learnt",
+    async ({ drawn }) => {
+      let seconds = 0;
+      const remotes: Record<string, ReadonlyArray<FixtureRemote>> = {
+        "/repos/octant": remote("https://github.com/octant/octant.git"),
+        "/repos/app": remote("https://gitlab.com/acme/platform/app.git"),
+      };
+      const { service, gitlabList } = fixture({
+        clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+        remotes,
+        remoteRepository: async (url) =>
+          resolvedAt("gitlab.com", url.includes("moved") ? "acme/moved" : "acme/platform/app"),
+        gitlabList: async ({ name }) =>
+          name === "moved"
+            ? { status: "ok", rows: [listedRow()] }
+            : { status: "rate-limited", retryAfterSeconds: 600 },
+      });
+      for (const at of [0, 70]) {
+        seconds = at;
+        await service.refresh(windowId, opened, signal);
+      }
+      expect(gitlabList).toHaveBeenCalledOnce();
 
-    remotes["/repos/app"] = remote("https://gitlab.com/acme/moved.git");
-    seconds = 140;
-    // A list drawn in between has already learnt the new address.
-    await service.query(windowId, withGitlab);
-    const view = await service.refresh(windowId, opened, signal);
-    expect(gitlabList).toHaveBeenCalledTimes(2);
-    expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
-  });
+      remotes["/repos/app"] = remote("https://gitlab.com/acme/moved.git");
+      seconds = 140;
+      if (drawn) await service.query(windowId, withGitlab);
+      const view = await service.refresh(windowId, opened, signal);
+      expect(gitlabList).toHaveBeenCalledTimes(2);
+      expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
+    },
+  );
 
   it("two lists opened at the same moment ask GitLab once, and one opened during a Refresh asks nothing more", async () => {
     const { service, gitlabList } = fixture();
@@ -803,6 +808,52 @@ describe("GitLab merge requests on the Pull requests views", () => {
     seconds = 1_000;
     const view = await service.refresh(windowId, opened, signal);
     expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
+  });
+
+  it("reads GitLab at once when its login is back, however lately the list was read", async () => {
+    let seconds = 0;
+    let signedIn = true;
+    const { service, gitlabList } = fixture({
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+      gitlabList: async () =>
+        signedIn
+          ? { status: "ok", rows: [listedRow()] }
+          : { status: "unauthorized", signedOut: true },
+    });
+    await service.refresh(windowId, opened, signal);
+    signedIn = false;
+    seconds = 5;
+    const signedOut = await service.refresh(windowId, refreshAllWithGitlab, signal);
+    expect(signedOut.rows.map((row) => row.number)).toEqual([7]);
+    signedIn = true;
+    seconds = 10;
+    const view = await service.refresh(windowId, opened, signal);
+    expect(gitlabList).toHaveBeenCalledTimes(3);
+    expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
+  });
+
+  it("finds a Project on GitLab once glab answers, though its first lookup got no answer", async () => {
+    let seconds = 0;
+    let answers = false;
+    const { service, remoteRepository } = fixture({
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+      remoteRepository: async () =>
+        answers ? resolvedAt("gitlab.com", "acme/platform/app") : { status: "unanswered" },
+    });
+    const connected = async (at: number) => {
+      seconds = at;
+      const { projects } = await service.query(windowId, withGitlab);
+      return projects.some(
+        (project) => project.kind === "connected" && project.projectId === gitlabProject,
+      );
+    };
+    expect(await connected(0)).toBe(false);
+    expect(await connected(31)).toBe(false);
+    answers = true;
+    // A list that is only drawn does not ask glab each time it is.
+    expect(await connected(60)).toBe(false);
+    expect(remoteRepository).toHaveBeenCalledTimes(2);
+    expect(await connected(61)).toBe(true);
   });
 
   it("a GitLab read its window gave up on marks nothing, and the next list opened asks at once", async () => {
