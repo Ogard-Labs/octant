@@ -1,4 +1,4 @@
-/** Where this device keeps the words the list host does not hold yet: one entry for each note. */
+/** Where this device keeps the words the list host does not hold yet: an entry for each note and window. */
 export const NOTE_DRAFTS_STORAGE = "octant.notes.unsaved.v1:";
 
 /** Whether any are kept here, for a window that loses its whole storage when it closes. */

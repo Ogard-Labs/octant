@@ -1,4 +1,4 @@
-import type { NotePlaces } from "./noteDrafts";
+import type { NotePlaces } from "./noteDraftModel";
 
 /** What is still to be answered once the host has answered for `places`. */
 function without(asked: Partial<NotePlaces>, places: Partial<NotePlaces>): Partial<NotePlaces> {

@@ -32,14 +32,8 @@ import { NoteEditor } from "./NoteEditor";
 import { NoteProjects, NoteTags } from "./NotePlaces";
 import { PlacesFilterMenu } from "./PlacesFilterMenu";
 import { mostRecentRow, noteRows, searchNotes, wordsToUse, type NoteRow } from "./savedNoteModel";
-import {
-  isEmpty,
-  mayBeOnHost,
-  noteDraftsFor,
-  type HeldNote,
-  type NoteDrafts,
-  type NotePlaces,
-} from "./noteDrafts";
+import { isEmpty, mayBeOnHost, type NotePlaces } from "./noteDraftModel";
+import { noteDraftsFor, type HeldNote, type NoteDrafts } from "./noteDrafts";
 import { useSavedNotes, type SavedNotes } from "./savedNotes";
 import { StartControl, type StartProject } from "./StartControl";
 import {
@@ -307,9 +301,10 @@ export function NotesView(
     const note = notes.find((each) => String(each.id) === row.id);
     const stayed = moveOff(row.id);
     drafts.drop(row.id);
-    // One whose first save is still out is on the host by the time this arrives.
     if (note === undefined && (now === undefined || !mayBeOnHost(now.draft))) return;
     setDeleted((ids) => new Set(ids).add(row.id));
+    // A first save still on its way would bring it back if the deletion overtook it.
+    if (note === undefined) await drafts.answered(row.id);
     const gone = await send(
       row.id,
       decodeSavedNoteCommand({ kind: "delete-saved-note", noteId: row.id }),

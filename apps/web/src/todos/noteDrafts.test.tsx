@@ -5,7 +5,7 @@ import {
   type SavedNote,
 } from "@octant/contracts/saved-notes";
 import { confirmFilesClose, filesClosePromptSnapshot } from "../checkout/filesCloseGuard";
-import { NoteDrafts, noteDraftsFor } from "./noteDrafts";
+import { NoteDrafts, noteDraftsFor, type HeldNote } from "./noteDrafts";
 import type { SavedNoteChangeOutcome } from "./savedNotes";
 import {
   fakeDevice,
@@ -69,6 +69,12 @@ function over(
     };
   };
   const elsewhere = (id = noteId(1)) => drafts.held().get(id)?.elsewhere;
+  /** Another device writes in one. */
+  const rewrite = (text: string, id = noteId(1)) => {
+    const now = host.view().notes.find((each) => String(each.id) === id) as SavedNote;
+    const { title, version: expectedVersion } = now;
+    host.apply({ kind: "edit-saved-note", noteId: id, expectedVersion, title, text });
+  };
   return {
     drafts,
     change,
@@ -78,6 +84,7 @@ function over(
     loseAnswer,
     holdAnswer,
     elsewhere,
+    rewrite,
     read,
     shown,
     type,
@@ -139,6 +146,19 @@ describe("saving by itself", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(change).toHaveBeenCalledTimes(2);
     expect(note().text).toBe("one two");
+  });
+
+  it("has nothing left to save once what was typed during a save is taken back", async () => {
+    const { drafts, type, change, holdAnswer } = over();
+    type("one");
+    const answer = holdAnswer();
+    void drafts.save(noteId(1));
+    type("one two");
+    type("one");
+    await answer();
+    expect(drafts.held().get(noteId(1))).toMatchObject({ kept: true, unsaved: false });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(change).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -228,18 +248,38 @@ describe("a save whose answer was lost", () => {
     expect(first.note().text).toBe("one two");
   });
 
-  it("is known again however many came to nothing before and after it", async () => {
+  it.each([
+    { tries: "short ones", length: 1, arrived: 1 },
+    { tries: "the longest there are", length: SAVED_NOTE_TEXT_MAX_CHARACTERS, arrived: 0 },
+  ])("is known again among many that came to nothing: $tries", async ({ length, arrived }) => {
     const { drafts, change, type, loseAnswer, read, elsewhere, note } = over();
-    for (const [at, text] of ["a", "ab", "abc", "abcd", "abcde", "abcdef", "abcdefg"].entries()) {
-      type(text);
-      if (at === 1) loseAnswer();
+    const text = (at: number) => String(at).padEnd(length, "x");
+    for (let at = 0; at < 7; at += 1) {
+      type(text(at));
+      if (at === arrived) loseAnswer();
       else change.mockResolvedValueOnce({ status: "failed", message: "Gone." });
       await drafts.save(noteId(1));
     }
     read();
     expect(elsewhere()).toBeUndefined();
     await drafts.save(noteId(1));
-    expect(note().text).toBe("abcdefg");
+    expect(note().text).toBe(text(6));
+  });
+
+  it("is not seen in the same words from another device, once the host has gone on", async () => {
+    const { drafts, change, type, read, elsewhere, rewrite } = over();
+    change.mockResolvedValue({ status: "failed", message: "Gone." });
+    for (const text of ["a", "ab"]) {
+      type(text);
+      await drafts.save(noteId(1));
+    }
+    rewrite("theirs");
+    read();
+    drafts.keepMine(noteId(1));
+    await settled();
+    rewrite("a");
+    read();
+    expect(elsewhere()).toBe("changed");
   });
 
   it("asks nothing when the words were taken back meanwhile", async () => {
@@ -333,7 +373,7 @@ describe("words the host does not have", () => {
   });
 
   it("are not the spaces a title ends in", async () => {
-    const { drafts, host, note, device, elsewhere } = over();
+    const { drafts, note, device, elsewhere, rewrite, read } = over();
     drafts.write(noteId(1), { title: "Shopping ", text: "Milk" }, note());
     await drafts.save(noteId(1));
     // Still there to go on from, and nothing a later window would find unsaved.
@@ -342,14 +382,8 @@ describe("words the host does not have", () => {
       unsaved: false,
     });
     expect(reopened(device).size).toBe(0);
-    host.apply({
-      kind: "edit-saved-note",
-      noteId: noteId(1),
-      expectedVersion: 2,
-      title: "Shopping",
-      text: "Milk and bread",
-    });
-    drafts.reconcile(host.view());
+    rewrite("Milk and bread");
+    read();
     expect(elsewhere(noteId(1))).toBeUndefined();
     expect(drafts.held().size).toBe(0);
   });
@@ -374,13 +408,7 @@ describe("a note changed on another device meanwhile", () => {
   async function conflicted() {
     const held = over();
     held.drafts.write(noteId(1), { title: "Note 1", text: "mine" }, held.note());
-    held.host.apply({
-      kind: "edit-saved-note",
-      noteId: noteId(1),
-      expectedVersion: 1,
-      title: "Note 1",
-      text: "theirs",
-    });
+    held.rewrite("theirs");
     held.drafts.leave(noteId(1));
     await settled();
     held.drafts.reconcile(held.host.view());
@@ -454,17 +482,83 @@ describe("a note changed on another device meanwhile", () => {
   });
 });
 
-describe("a new one the person threw away", () => {
-  it("goes from the host too when it was emptied while its first save was out", async () => {
-    const { drafts, host, holdAnswer, type } = over(fakeNoteHost());
+describe("a new one that was emptied after its first save was sent", () => {
+  it.each(["out", "lost"])("stays on the host, with that save's answer %s", async (answered) => {
+    const { drafts, host, holdAnswer, loseAnswer, rewrite, read, type } = over(fakeNoteHost());
     const id = drafts.begin("note");
     type("F", id);
-    const answer = holdAnswer();
-    void drafts.save(id);
+    let answer: (() => Promise<void>) | undefined;
+    if (answered === "out") answer = holdAnswer();
+    else loseAnswer();
+    const saving = drafts.save(id);
+    // The phone shows it by now, and is written in.
+    rewrite("From the phone", id);
     type("", id);
     drafts.leave(id);
+    await answer?.();
+    await saving;
+    read();
+    expect(host.view().notes).toMatchObject([{ text: "From the phone" }]);
+    expect(drafts.held().size).toBe(0);
+  });
+});
+
+describe("one that could not be deleted", () => {
+  const heldOf = (drafts: NoteDrafts) => drafts.held().get(noteId(1)) as HeldNote;
+
+  it.each(["being written", "being saved"])(
+    "has back what was %s, and that is saved",
+    async (at) => {
+      const { drafts, type, note, holdAnswer } = over();
+      type("half");
+      const answer = at === "being saved" ? holdAnswer("failed") : undefined;
+      if (answer !== undefined) void drafts.save(noteId(1));
+      const was = heldOf(drafts);
+      drafts.drop(noteId(1));
+      await answer?.();
+      drafts.putBack(was);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(note().text).toBe("half");
+    },
+  );
+
+  it("has it back as saved when that save arrived meanwhile", async () => {
+    const { drafts, type, read, holdAnswer } = over();
+    type("half");
+    const answer = holdAnswer();
+    void drafts.save(noteId(1));
+    const was = heldOf(drafts);
+    drafts.drop(noteId(1));
     await answer();
-    expect(host.view().notes).toHaveLength(0);
+    read();
+    drafts.putBack(was);
+    expect(drafts.held().size).toBe(0);
+  });
+
+  it("has it back when another window's copy of it came and went meanwhile", () => {
+    const { drafts, device, type } = over();
+    type("half");
+    const was = heldOf(drafts);
+    const other = device.open().localStorage;
+    const key = other.key(0) ?? "";
+    const copy = other.getItem(key) ?? "";
+    drafts.drop(noteId(1));
+    other.setItem(`${key}-other`, copy);
+    device.tell();
+    drafts.putBack(was);
+    other.removeItem(`${key}-other`);
+    device.tell();
+    expect(heldOf(drafts)).toMatchObject({ draft: { text: "half" }, unstored: false });
+  });
+
+  it("keeps what was written in it since, here", () => {
+    const { drafts, type, shown } = over();
+    type("before");
+    const was = heldOf(drafts);
+    drafts.drop(noteId(1));
+    type("since");
+    drafts.putBack(was);
+    expect(shown()?.text).toBe("since");
   });
 });
 
@@ -523,22 +617,36 @@ describe("two windows on this device", () => {
   });
 
   it("call what the other writes unsaved only once it is left there", async () => {
-    const { one, other, device } = two();
-    const unsaved = () => other.drafts.held().get(noteId(1))?.unsaved;
+    const { one, other, device, host } = two();
     one.type("half");
     device.tell();
     await vi.advanceTimersByTimeAsync(9_000);
-    expect(unsaved()).toBe(false);
     one.type("half and whole");
     device.tell();
-    // The window it was written in cannot reach the host.
+    // The window it was written in cannot reach the host, and one is opened in the middle of it.
     one.drafts.connect(one.change, false);
-    await vi.advanceTimersByTimeAsync(14_000);
-    expect(unsaved()).toBe(false);
+    const opened = over(host, device);
+    const unsaved = () =>
+      [other, opened].map(({ drafts }) => drafts.held().get(noteId(1))?.unsaved);
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(unsaved()).toEqual([false, false]);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(unsaved()).toBe(true);
+    expect(unsaved()).toEqual([true, true]);
     await other.drafts.save(noteId(1));
     expect(other.note().text).toBe("half and whole");
+  });
+
+  it("call what the other left unsaved after giving way to it with words taken back", async () => {
+    const { one, other, device } = two();
+    one.type("mine");
+    other.type("theirs");
+    device.tell();
+    one.drafts.connect(one.change, false);
+    other.type("The words of 1");
+    const held = () => other.drafts.held().get(noteId(1));
+    expect(held()).toMatchObject({ draft: { text: "mine" }, unsaved: false });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(held()).toMatchObject({ draft: { text: "mine" }, unsaved: true });
   });
 
   it("let go together of what one of them drops", () => {
@@ -549,6 +657,89 @@ describe("two windows on this device", () => {
     device.tell();
     for (const window of [one, other]) expect(window.drafts.held().size).toBe(0);
     expect(reopened(device).size).toBe(0);
+  });
+
+  it("do not bring back what one let go of before it heard of the other", async () => {
+    const { one, other, device } = two();
+    one.type("one");
+    const answer = one.holdAnswer("failed");
+    void one.drafts.save(noteId(1));
+    device.tell();
+    other.type("one and two");
+    device.tell();
+    // Now both have the same words in storage.
+    await answer();
+    other.drafts.drop(noteId(1));
+    device.tell();
+    for (const window of [one, other]) expect(window.drafts.held().size).toBe(0);
+    expect(reopened(device).size).toBe(0);
+  });
+
+  it.each(["one", "other"] as const)(
+    "ask about a save that arrives after the other let go of it and the %s began anew",
+    async (writer) => {
+      const windows = two();
+      const { one, other, device, host } = windows;
+      one.type("one");
+      const answer = one.holdAnswer();
+      void one.drafts.save(noteId(1));
+      device.tell();
+      other.drafts.drop(noteId(1));
+      device.tell();
+      windows[writer].type("two");
+      device.tell();
+      await answer();
+      expect(one.elsewhere()).toBe("changed");
+      await other.drafts.save(noteId(1));
+      expect(other.elsewhere()).toBe("changed");
+      expect(host.view().notes).toMatchObject([{ text: "one" }]);
+    },
+  );
+
+  it("ask when one began anew in a note the other could not delete", () => {
+    const { one, other, device } = two();
+    one.type("before");
+    device.tell();
+    const was = other.drafts.held().get(noteId(1)) as HeldNote;
+    other.drafts.drop(noteId(1));
+    device.tell();
+    one.type("anew");
+    device.tell();
+    other.drafts.putBack(was);
+    device.tell();
+    expect([one, other].map((each) => [each.shown()?.text, each.elsewhere()])).toEqual([
+      ["anew", "changed"],
+      ["before", "changed"],
+    ]);
+  });
+
+  it("keep what one wrote on in a note the other could not delete", () => {
+    const { one, other, device, agree } = two();
+    one.type("before");
+    device.tell();
+    const was = other.drafts.held().get(noteId(1)) as HeldNote;
+    other.drafts.drop(noteId(1));
+    // It has not heard of that yet.
+    one.type("before and after");
+    device.tell();
+    other.drafts.putBack(was);
+    agree("before and after");
+  });
+
+  it("put back what the other took out before it heard of the last of it", () => {
+    const { one, other, device, host } = two();
+    one.type("a");
+    device.tell();
+    one.type("a and b");
+    other.type("a and c");
+    device.tell();
+    for (const window of [one, other]) expect(window.elsewhere()).toBe("changed");
+    const later = over(host, device);
+    expect(later.elsewhere()).toBe("changed");
+    const found = [later.shown()?.text];
+    later.drafts.drop(noteId(1));
+    found.push(later.shown()?.text);
+    expect(found.sort()).toEqual(["a and b", "a and c"]);
   });
 
   it.each(["saved", "failed"] as const)(
@@ -579,13 +770,7 @@ describe("two windows on this device", () => {
   it("go on from the last words written, also while a choice waits", async () => {
     const { one, other, device, host } = two();
     one.type("mine");
-    host.apply({
-      kind: "edit-saved-note",
-      noteId: noteId(1),
-      expectedVersion: 1,
-      title: "Note 1",
-      text: "theirs",
-    });
+    one.rewrite("theirs");
     device.tell();
     one.read();
     other.read();
@@ -660,37 +845,57 @@ describe("two windows on this device", () => {
     expect(one.elsewhere()).toBeUndefined();
   });
 
-  describe("that both wrote before either heard", () => {
+  describe("that wrote before either heard", () => {
+    /** All of them ask, and all the words are in storage. */
     function apart() {
       const both = two();
-      both.one.type("start one");
-      both.other.type("start two");
+      const third = over(both.host, both.device);
+      const windows = [both.one, both.other, third];
+      for (const [at, window] of windows.entries()) window.type(`start ${String(at)}`);
       both.device.tell();
-      // One has its words in storage. The other has its own only in itself, and asks.
-      const [asks, stored] = both.one.elsewhere() ? [both.one, both.other] : [both.other, both.one];
-      expect(stored.elsewhere()).toBeUndefined();
-      expect(asks.drafts.held().get(noteId(1))).toMatchObject({
-        elsewhere: "changed",
-        unstored: true,
-      });
-      return { ...both, asks, stored };
+      for (const window of windows)
+        expect(window.drafts.held().get(noteId(1))).toMatchObject({
+          elsewhere: "changed",
+          unstored: false,
+        });
+      return { ...both, third, windows };
     }
 
-    it("show the other text when it is asked for", () => {
-      const { asks, stored, agree } = apart();
-      asks.drafts.drop(noteId(1));
-      agree(stored.shown()?.text ?? "");
+    it("show another text when it is asked for, and save the last one left", async () => {
+      const { one, other, third, device, host, agree } = apart();
+      one.drafts.drop(noteId(1));
+      device.tell();
+      expect(one.elsewhere()).toBe("changed");
+      third.drafts.drop(noteId(1));
+      agree("start 1");
+      expect(third.shown()?.text).toBe("start 1");
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(other.change).toHaveBeenCalledTimes(1);
+      expect(host.view().notes).toMatchObject([{ text: "start 1" }]);
     });
 
-    it("keep the one that is chosen, in both", async () => {
-      const { asks, device, host } = apart();
-      const text = asks.shown()?.text;
-      asks.drafts.keepMine(noteId(1));
+    it("keep the one that is chosen, in all", async () => {
+      const { third, windows, device, host } = apart();
+      third.drafts.keepMine(noteId(1));
       await settled();
       device.tell();
-      expect(host.view().notes).toMatchObject([{ text }]);
-      asks.read();
-      for (const held of [asks.drafts.held(), reopened(device)]) expect(held.size).toBe(0);
+      expect(host.view().notes).toMatchObject([{ text: "start 2" }]);
+      for (const window of windows) window.read();
+      for (const held of [...windows.map(({ drafts }) => drafts.held()), reopened(device)])
+        expect(held.size).toBe(0);
+    });
+
+    it("leave every text to a window opened later", () => {
+      const { device, host } = apart();
+      const later = over(host, device);
+      const found = [];
+      for (let left = 3; left > 0; left -= 1) {
+        expect(later.elsewhere()).toBe(left > 1 ? "changed" : undefined);
+        found.push(later.shown()?.text);
+        later.drafts.drop(noteId(1));
+      }
+      expect(found.sort()).toEqual(["start 0", "start 1", "start 2"]);
+      expect(later.drafts.held().size).toBe(0);
     });
   });
 

@@ -15,7 +15,7 @@ import {
   type SavedNoteRecord,
 } from "@octant/domain/saved-note-policy";
 import { vi } from "vitest";
-import type { NoteWindow } from "./noteDrafts";
+import type { NoteWindow } from "./storedNoteDrafts";
 
 export const NOTE_HOST = "11111111-1111-4111-8111-111111111111";
 

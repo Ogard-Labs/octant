@@ -333,31 +333,34 @@ A to-do may be started again; each start adds a link.
   leaves the view or the page or turns to another window, and ten seconds after
   the last key. One with no title goes by its first line, or by Note or Prompt
   where no line has words, and its text stays whole. A prompt waits for its text
-  and says so. An empty one is never saved. A new one is gone when it is left,
-  also from the list host if a first save was sent, and a saved one has the text
-  it was saved with again. After a save the page shows the words the list host
-  kept. "Not saved yet" with **Try again** shows only when a save failed or could
-  not be sent, or another window left the words unsaved, and nothing is sent again
-  on its own. What was sent is remembered until it is answered, so a save whose
-  answer was lost is known as this device's own, and what was written since goes
-  on top of it.
+  and says so. An empty one is never saved, and nothing is deleted for being
+  emptied: a new one is gone when it is left, and one that was saved, or sent to
+  be, has the text it was saved with again. After a save the page shows the words
+  the list host kept. "Not saved yet" with **Try again** shows only when a save
+  failed or could not be sent, or another window left the words unsaved for half a
+  minute, and nothing is sent again on its own. What was sent is remembered until
+  it is answered, so a save whose answer was lost is known as this device's own,
+  and what was written since goes on top of it.
 - **Until it is saved.** The words are kept on this device, for that list host,
-  from the first key. Every window here shows them as they are written, and takes
-  them in place of its own only where they were written on top of those, or its
-  own are saved. No window sends what another is in the middle of. Where the
-  device cannot store them, closing the window asks Save, Don't save or Cancel,
-  as for an unsaved file. A browser tab asks in the browser's own words.
+  from the first key, with a place for each window so none writes over another's.
+  Every window here shows them as they are written, and takes them in place of its
+  own only where they were written on top of those, or its own are saved. No
+  window sends what another is in the middle of. Where the device cannot store
+  them, closing the window asks Save, Don't save or Cancel, as for an unsaved
+  file. A browser tab asks in the browser's own words.
 - **Changed or deleted elsewhere.** When the same text was changed in another
   window or on another device, nothing is written over: **Show it** takes the
-  other text, **Keep mine** saves this one. Where it was deleted, Keep mine saves
-  it as a new one. Each choice puts the focus back in the text. When the open one
-  is deleted elsewhere, the page that takes its place has the focus as a whole,
-  so what is typed on lands in no other note.
+  other text, **Keep mine** saves this one. Two windows here that wrote before
+  either heard the other both ask, and the answer in one settles it in both. Where
+  it was deleted, Keep mine saves it as a new one. Each choice puts the focus back
+  in the text. When the open one is deleted elsewhere, the page that takes its
+  place has the focus as a whole, so what is typed on lands in no other note.
 - **Deleting one** puts the focus on the row beside it, or on New when none is
-  left. If the list host does not take it, the note is back with what was being
-  written in it. It is opened again only while the focus is where the deletion
-  left it. Otherwise a line over the list names it and says why, and the person
-  writes on where they are.
+  left. It waits for a first save still on its way, which would bring the note
+  back. If the list host does not take it, the note is back with what was being
+  written in it, and that is saved. It is opened again only while the focus is
+  where the deletion left it. Otherwise a line over the list names it and says
+  why, and the person writes on where they are.
 - **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
   new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
   and text, in the message box. The draft has no source and the thread no link

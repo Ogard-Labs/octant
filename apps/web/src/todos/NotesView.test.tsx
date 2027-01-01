@@ -202,6 +202,24 @@ describe("the list beside the open one", () => {
     expect(screen.getByText("No notes yet")).toBeVisible();
   });
 
+  it("deletes a new one only after its first save, which would bring it back", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost();
+    const answer = slow(host);
+    render(<Page host={host} />);
+    await user.click(await screen.findByRole("button", { name: "New note" }));
+    await writeOn(user, "Once");
+    fireEvent.blur(window);
+    act(() => rows()[0]?.focus());
+    await user.keyboard("{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    expect(screen.getByText("No notes yet")).toBeVisible();
+    expect(host.change).toHaveBeenCalledTimes(1);
+    await answer();
+    await waitFor(() => expect(host.change).toHaveBeenCalledTimes(2));
+    expect(host.view().notes).toHaveLength(0);
+  });
+
   it("is searched in titles, texts and tags, and says when nothing matches", async () => {
     const user = userEvent.setup();
     render(

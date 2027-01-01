@@ -2,7 +2,8 @@ import { shortAge } from "@octant/domain/short-age";
 import type { SavedNote, SavedNoteKind } from "@octant/contracts/saved-notes";
 import type { TodoProjectLink } from "@octant/contracts/todos";
 import { interfaceLocale } from "../theme/interfaceLocale";
-import type { HeldNote, NoteDraft, NoteWords } from "./noteDrafts";
+import type { NoteDraft, NoteWords } from "./noteDraftModel";
+import type { HeldNote } from "./noteDrafts";
 import { firstLineTitle, plainLine } from "./noteTitle";
 
 /** How much of a text a row can ever show. */

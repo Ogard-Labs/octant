@@ -9,7 +9,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { Ellipsis, Trash2 } from "../ui/icons";
-import type { HeldNote, NoteWords } from "./noteDrafts";
+import type { NoteWords } from "./noteDraftModel";
+import type { HeldNote } from "./noteDrafts";
 import { caretAfter, changedAgo, withText, wordsToUse, type NoteRow } from "./savedNoteModel";
 
 export const NOTE_NAMES: Record<SavedNoteKind, string> = { note: "note", prompt: "prompt" };
