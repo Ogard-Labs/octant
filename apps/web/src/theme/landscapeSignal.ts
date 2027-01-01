@@ -54,6 +54,8 @@ const lieDown = (u: number, v: number, fold: number): number => {
 const TURN = Float32Array.from({ length: 256 }, (_, at) => Math.sin((at / 128) * Math.PI));
 /** How far the light goes in a beat, in steps of its turn, and how much it lifts and lowers a cell: by day less, where the inks are further apart. */
 const PACE = 2;
+/** How far apart in that turn two bands of a picture may be: beyond it the edge between them is a line across the cloth. */
+const APART = 8;
 const DRIFT = { night: 0.22, day: 0.09 } as const;
 
 interface Cloth {
@@ -181,8 +183,11 @@ export function signal(grid: Grid, ribbon: Ribbon): Scene {
     clamp01((ribbon.right + (column - middle - aside * unit) / wide - 0.3) / 0.95),
   );
   const drift = day ? DRIFT.day : DRIFT.night;
-  // The light runs over the whole ribbon, so bands of it take turns.
+  // The light runs over the whole ribbon, so bands of it take turns. Where there
+  // are many, in a vast window, it runs slower, so the band that waits longest is
+  // not left behind.
   const turns = Math.max(2, Math.ceil((columns * rows) / 30_000));
+  const pace = Math.min(PACE, APART / (turns - 1));
   const tall = Math.ceil(rows / turns);
   const parts = Array.from({ length: turns }, (_, index): Part => {
     const box: Cells = {
@@ -195,14 +200,13 @@ export function signal(grid: Grid, ribbon: Ribbon): Scene {
       pose: (beat) => Math.max(0, beat - ((beat + index) % turns)),
       cells: () => box,
       draw: (pose, within, field) => {
+        const gone = Math.round(pose * pace);
         for (let row = within.top; row < within.bottom; row += 1) {
           const from = row * columns;
           for (let at = from + within.left; at < from + within.right; at += 1) {
             const cloth = light[at] ?? 0;
             if (cloth === 0) continue;
-            const lit = clamp01(
-              cloth * (1 + drift * (TURN[((turn[at] ?? 0) - pose * PACE) & 255] ?? 0)),
-            );
+            const lit = clamp01(cloth * (1 + drift * (TURN[((turn[at] ?? 0) - gone) & 255] ?? 0)));
             field.light[at] = day ? 1 - lit : lit;
           }
         }

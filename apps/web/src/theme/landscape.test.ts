@@ -300,6 +300,31 @@ describe("Signal", () => {
     }
   });
 
+  it("moves no more at once in a vast window than in one of most sizes, so no band of it shows", () => {
+    /** The most dots that change in a beat, as a share of those drawn anew in it. */
+    const change = (width: number, height: number) => {
+      const picture = openLandscape({ ...SIGNAL, width, height, composed: height });
+      let most = 0;
+      for (let beat = 1; beat <= 48; beat += 1) {
+        const before = new Uint32Array(picture.rgba.slice().buffer);
+        const after = new Uint32Array(picture.rgba.buffer);
+        let [drawn, changed] = [0, 0];
+        for (const { left, top, right, bottom } of picture.step(beat))
+          for (let row = top; row < bottom; row += 1)
+            for (let column = left; column < right; column += 1) {
+              const at = row * picture.columns + column;
+              drawn += 1;
+              if (before[at] !== after[at]) changed += 1;
+            }
+        most = Math.max(most, changed / Math.max(1, drawn));
+      }
+      return most;
+    };
+    const usual = change(1440, 900);
+    expect(usual).toBeGreaterThan(0.01);
+    expect(change(3008, 1692)).toBeLessThan(usual * 1.25);
+  });
+
   it("has nothing in it that lights up when something waits", () => {
     for (const dark of [true, false])
       expect(
