@@ -276,20 +276,19 @@ export class GitlabProjectMergeRequests {
   }
 
   /**
-   * Lists the open merge requests of every candidate, or of `projectId`
-   * alone, resolving each first, and answers the view's additions for all,
-   * and whether `projectId` resolved as GitLab's.
+   * Lists the open merge requests of the candidates `selects` picks, by what
+   * was last read of each, resolving them first, and answers the view's
+   * additions for all.
    */
   async refresh(
     candidates: ReadonlyArray<GitlabProjectCandidate>,
-    projectId: ProjectId | undefined,
+    selects: (projectId: ProjectId, last: CodeProjectPullRequestFreshness | undefined) => boolean,
     signal: AbortSignal,
-  ): Promise<{ readonly overlay: GitlabOverlay; readonly selectedIsGitlab: boolean }> {
+  ): Promise<GitlabOverlay> {
     const selected = new Set(
       candidates
-        .filter(
-          (candidate) =>
-            projectId === undefined || String(candidate.projectId) === String(projectId),
+        .filter(({ projectId }) =>
+          selects(projectId, this.#listed.get(String(projectId))?.freshness),
         )
         .map((candidate) => String(candidate.projectId)),
     );
@@ -312,13 +311,7 @@ export class GitlabProjectMergeRequests {
     );
     const successful = refreshed.filter((project) => project !== undefined);
     if (successful.length > 0) await this.#reconcile?.(successful, signal);
-    return {
-      overlay: this.#overlayOf(resolved),
-      selectedIsGitlab: resolved.some(
-        ({ candidate, resolution }) =>
-          String(candidate.projectId) === String(projectId) && resolution.kind !== "none",
-      ),
-    };
+    return this.#overlayOf(resolved);
   }
 
   /**
@@ -544,6 +537,17 @@ export class GitlabProjectMergeRequests {
       freshness: { status: "fresh", lastSuccessfulRefreshAt: now },
     };
     this.#details.set(key, held);
+    const { state } = observed.pullRequest;
+    if (state === "merged" || state === "closed") {
+      // The list holds open merge requests only, and was read before this one.
+      const listed = this.#listed.get(String(candidate.projectId));
+      if (listed?.repository === repositoryKey(resolution)) {
+        this.#listed.set(String(candidate.projectId), {
+          ...listed,
+          rows: listed.rows.filter((row) => row.number !== target.number),
+        });
+      }
+    }
     return this.#detail(candidate, resolution, target.number, held);
   }
 

@@ -5672,8 +5672,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         );
         // A fresh explicit refresh proves gh works again; it is one of the
         // two documented signals that restart a cadence stopped by an
-        // unauthorized observation.
-        if (view.freshness.status === "fresh") {
+        // unauthorized observation. An opened list may have asked nothing.
+        const opened = command.kind === "refresh-all" && command.occasion === "opened";
+        if (!opened && view.freshness.status === "fresh") {
           projectPullRequestCadence.noteExplicitRefreshSucceeded();
         }
         return pullRequestSwitchService.withBabysitProgress(view);

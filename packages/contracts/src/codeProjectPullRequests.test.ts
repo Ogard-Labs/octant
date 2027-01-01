@@ -129,6 +129,21 @@ describe("Checkout Project pull-request contracts", () => {
     ).toThrow();
   });
 
+  it("says when a refresh comes from a list a person opened, and only for every Project at once", () => {
+    for (const command of [
+      { kind: "refresh-all", occasion: "opened" },
+      { kind: "refresh-all", forges: ["gitlab"], occasion: "opened" },
+    ]) {
+      expect(decodeCodeProjectPullRequestRefreshCommand(command)).toEqual(command);
+    }
+    for (const command of [
+      { kind: "refresh-all", occasion: "timer" },
+      { kind: "refresh-project", projectId, occasion: "opened" },
+    ]) {
+      expect(() => decodeCodeProjectPullRequestRefreshCommand(command)).toThrow();
+    }
+  });
+
   it("decodes a Project-scoped snapshot with connection, row facts, freshness, and truncation labels", () => {
     expect(decodeCodeProjectPullRequestView(connectedView)).toMatchObject({
       version: 1,

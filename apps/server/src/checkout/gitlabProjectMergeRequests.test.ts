@@ -704,6 +704,49 @@ describe("GitLab merge requests on the Pull requests views", () => {
     expect(view.rows.map((row) => row.number)).toEqual([12]);
   });
 
+  it("opening the list asks GitLab only for a Project whose last read is half a minute old, and waits out a failure", async () => {
+    let seconds = 0;
+    const { service, gitlabList } = fixture({
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+    });
+    const openAt = async (at: number) => {
+      seconds = at;
+      gitlabList.mockClear();
+      const view = await service.refresh(
+        windowId,
+        { ...refreshAllWithGitlab, occasion: "opened" },
+        signal,
+      );
+      expect(view.rows.map((row) => row.number)).toEqual([12, 7]);
+      return gitlabList.mock.calls.length;
+    };
+    expect(await openAt(0)).toBe(1);
+    expect(await openAt(29)).toBe(0);
+    gitlabList.mockResolvedValueOnce({ status: "timeout" });
+    expect(await openAt(30)).toBe(1);
+    expect(await openAt(59)).toBe(0);
+    expect(await openAt(60)).toBe(1);
+  });
+
+  it("a merge request its own read finds merged leaves the list", async () => {
+    const { service } = fixture({
+      gitlabDetail: async ({ number }) => {
+        const review = observedReview(number);
+        return review.status === "observed"
+          ? { ...review, pullRequest: { ...review.pullRequest, state: "merged" } }
+          : review;
+      },
+    });
+    const listed = async () =>
+      (await service.query(windowId, withGitlab)).rows.map((row) => row.number);
+    await service.refresh(windowId, refreshAllWithGitlab, signal);
+    expect(await listed()).toEqual([12, 7]);
+
+    await service.refreshDetail(windowId, gitlabTarget, signal);
+
+    expect(await listed()).toEqual([7]);
+  });
+
   it("an aliased or forge-less identity does not authorize against a GitLab Project", async () => {
     const { service, gitlabDetail, githubDetail } = fixture();
     await service.refresh(windowId, refreshAllWithGitlab, signal);
