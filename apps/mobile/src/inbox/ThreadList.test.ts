@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Dimensions } from "react-native";
+import { Dimensions, StyleSheet, type ViewStyle } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { PageFootContext } from "../navigation/pageFoot";
 import { createPlaceListState } from "../navigation/placeListState";
+import { CLEARS, SHORE } from "../navigation/sceneryPlan";
 import { flattenThreadGroups } from "./threadArrangement";
 import type { JoinedThreadFolder } from "@octant/domain/thread-folder-catalog";
 import { ThreadList } from "./ThreadList";
@@ -18,11 +19,13 @@ interface ListProps {
   readonly ref?: Ref<unknown>;
   readonly renderItem: (info: { readonly item: unknown }) => ReactNode;
   readonly style?: object;
+  readonly contentContainerStyle?: object;
   readonly testID?: string;
 }
 const drawn = vi.hoisted(() => ({
   taps: undefined as string | undefined,
   styles: new Map<string | undefined, object | undefined>(),
+  contents: new Map<string | undefined, object>(),
   /** How tall a list's contents are, and whom it tells when that changes. */
   content: 0,
   told: new Set<() => void>(),
@@ -31,6 +34,7 @@ vi.mock("@legendapp/list/react-native", () => ({
   LegendList: (props: ListProps) => {
     drawn.taps = props.keyboardShouldPersistTaps;
     drawn.styles.set(props.testID, props.style);
+    drawn.contents.set(props.testID, StyleSheet.flatten(props.contentContainerStyle) ?? {});
     useImperativeHandle(props.ref, () => ({
       getState: () => ({
         contentLength: drawn.content,
@@ -137,7 +141,8 @@ it("lets a tap through while a search field's keyboard is up", () => {
   expect(drawn.taps).toBe("handled");
 });
 
-it("lets the list fill the page over the last groups, no taller than what it holds", () => {
+/** A page of threads on a phone, with what is at work in a group of its own at the foot. */
+function drawPage() {
   vi.spyOn(Dimensions, "get").mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
   const host = document.createElement("div");
   document.body.append(host);
@@ -167,6 +172,10 @@ it("lets the list fill the page over the last groups, no taller than what it hol
       ),
     ),
   );
+}
+
+it("lets the list fill the page over the last groups, no taller than what it holds", () => {
+  drawPage();
   // Nothing here lays a page out. A phone does, and reads a `flexBasis` once: a
   // list whose first was none stayed at no height. Nor is a list that has not
   // placed its rows held to none, where it never would.
@@ -177,6 +186,21 @@ it("lets the list fill the page over the last groups, no taller than what it hol
     expect(drawn.styles.get("threads")).toEqual({ flex: 1, maxHeight: height });
   }
   expect(drawn.styles.get("mobile-threads-shelves")).toMatchObject({ flexGrow: 0 });
+});
+
+it("scrolls the list over the last groups only when its rows do not fit", () => {
+  drawPage();
+  // The system adds what the bar covers to what a list holds. Stretched to the
+  // list's own height, that is always more than the list has room for.
+  expect(drawn.contents.get("threads")).toEqual({});
+});
+
+it("lets the last groups' rows go out of sight under the edge of the low picture", () => {
+  drawPage();
+  const { paddingBottom } = drawn.contents.get("mobile-threads-shelves") as ViewStyle;
+  const { marginBottom } = drawn.styles.get("mobile-threads-shelves") as ViewStyle;
+  expect(paddingBottom).toBe(CLEARS);
+  expect(marginBottom).toBe(34 + SHORE);
 });
 
 it("says what waits inside a folded folder, and opens the folder's own sheet from its heading", () => {

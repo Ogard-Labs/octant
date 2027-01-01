@@ -250,15 +250,19 @@ export function ThreadList(props: {
   // Held to no height, a list would never place its rows, so it is held once it has.
   const placed = content !== undefined && (content > 0 || above.length === 0);
   const tall = placed ? edge + content - under : undefined;
-  const last = shelved ? shelves : 0;
+  // Over the low picture the last group's rows go out of sight as a whole page's do.
+  const fades = page?.tabs === true ? CLEARS : 0;
+  const last = shelved ? shelves && shelves - fades : 0;
   const end = tall === undefined || last === undefined ? undefined : top + tall + last;
   const list = (
     <LegendList
       {...common}
       {...scroll}
       onScroll={onScroll}
+      // Over the last groups its rows are all it holds. Stretched to the list's
+      // own height, with what the bar covers on top, they scrolled with nowhere to go.
       contentContainerStyle={
-        shelved ? { flexGrow: 1 } : [props.contentContainerStyle, { paddingBottom: under }]
+        shelved ? undefined : [props.contentContainerStyle, { paddingBottom: under }]
       }
       contentInsetAdjustmentBehavior="automatic"
       data={above}
@@ -289,6 +293,7 @@ export function ThreadList(props: {
         <LegendList
           {...common}
           {...shelfScroll}
+          contentContainerStyle={{ paddingBottom: fades }}
           contentInsetAdjustmentBehavior="never"
           data={foot}
           onLayout={(event) => setShelves(event.nativeEvent.layout.height)}
@@ -298,7 +303,7 @@ export function ThreadList(props: {
             borderTopWidth: StyleSheet.hairlineWidth,
             flexGrow: 0,
             flexShrink: 1,
-            marginBottom: page?.tabs ? Math.max(own, page.covered + SHORE + CLEARS) : own,
+            marginBottom: page?.tabs ? Math.max(own, page.covered + SHORE + CLEARS) - fades : own,
             maxHeight: above.length === 0 ? "70%" : "40%",
           }}
           testID="mobile-threads-shelves"

@@ -726,6 +726,8 @@ export type ThemeColors = {
   askInk: string;
   /** Brand accent: the desktop's colour-style accent (or monochrome ink in Mono style). */
   primary: string;
+  /** `primary` where the system writes on it in white, as iOS does in a tab's count. */
+  primaryUnderWhite: string;
   primaryActive: string;
   primarySoft: string;
   /** Timeline pastels (status stages). */
@@ -1005,6 +1007,7 @@ function resolveMobileColors(
   const accent = mono ? strong : link;
   const accentForeground = pickContrastInk(accent, light ? "#0d0d0f" : "#0b0b0c", "#ffffff");
   const switchTrackOff = light ? token("divider-strong") : controlPressed;
+  const primaryUnderWhite = readableAccent(primary, "light", ["#ffffff"]);
   const switchThumbOn = pickContrastInk(primary, "#0b0b0c", "#ffffff");
   const switchThumbOff = pickContrastInk(switchTrackOff, "#0b0b0c", "#ffffff");
   const sendLabel = pickContrastInk(strong, "#0b0b0c", "#ffffff");
@@ -1097,6 +1100,7 @@ function resolveMobileColors(
     askFill,
     askInk: readableText(warning, strong, [askFill]),
     primary,
+    primaryUnderWhite,
     primaryActive: controlPressed,
     primarySoft: withAlpha(strong, light ? 0.08 : 0.1),
     stageThinking: paletteBlue,

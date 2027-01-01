@@ -300,6 +300,10 @@ describe("mobile theme resolution", () => {
             4.5,
           );
           expect(
+            contrastRatio("#ffffff", resolved.primaryUnderWhite),
+            `${presetId}/${scheme}/${style}: white on ${resolved.primaryUnderWhite}`,
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
             contrastRatio(resolved.switchThumbOff, resolved.switchTrackOff),
           ).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(resolved.sendLabel, resolved.send)).toBeGreaterThanOrEqual(4.5);
