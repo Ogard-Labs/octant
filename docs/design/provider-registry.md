@@ -888,9 +888,10 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   or `unavailable` with the Settings link that fixes it. OpenAI's classic
   `/audio/speech` text-to-speech models (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`,
   and their dated or named snapshots) on OpenAI's API hosts
-  (`https://api.openai.com`, `https://us.api.openai.com`, and
-  `https://eu.api.openai.com`, including trailing DNS dots and repeated path
-  slashes) are omitted from OpenAI endpoint and Voice suggestions; saved
+  (`https://api.openai.com` and regional data-residency endpoints `us`, `eu`,
+  `au`, `ca`, `jp`, `in`, `sg`, `kr`, `gb`, and `ae` under `.api.openai.com`,
+  including trailing DNS dots and repeated path slashes) are omitted from OpenAI
+  endpoint and Voice suggestions; saved
   settings targeting them remain inspectable, warn before 6 January 2027 UTC,
   and fail closed locally from that cutoff onward with zero outbound calls to
   OpenAI and a **Change voice** repair path. ChatGPT plan sign-in on OpenAI's

@@ -144,14 +144,9 @@ export function TurnActions(props: TurnActionsProps) {
           </OctantIconButton>
         ) : readAloud.voice === "unavailable" ? (
           <OctantIconButton
+            disabled={readAloud.openVoiceSettings === undefined}
             label={`Change voice — ${readAloud.unavailableReason ?? "Saved voice unavailable."}`}
-            onClick={() => {
-              if (readAloud.openVoiceSettings !== undefined) {
-                readAloud.openVoiceSettings();
-              } else {
-                void readAloud.speak(text);
-              }
-            }}
+            onClick={() => readAloud.openVoiceSettings?.()}
             size="icon-sm"
             variant="ghost"
           >

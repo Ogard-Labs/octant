@@ -251,6 +251,42 @@ describe("OpenAI text-to-speech retirement policy", () => {
     expect(isOpenAiApiBaseUrl("https://api.openai.com//v1")).toBe(true);
     expect(isOpenAiApiBaseUrl("https://us.api.openai.com/v1")).toBe(true);
     expect(isOpenAiApiBaseUrl("https://eu.api.openai.com./v1")).toBe(true);
+    for (const region of ["au", "ca", "jp", "in", "sg", "kr", "gb", "ae"]) {
+      const regionalUrl = `https://${region}.api.openai.com/v1`;
+      expect(isOpenAiApiBaseUrl(regionalUrl)).toBe(true);
+      const regionalInstance = compatible(compatibleId, true, {
+        displayName: `OpenAI (${region.toUpperCase()})`,
+        baseUrl: regionalUrl,
+      });
+      expect(
+        resolveSpeechEndpoint(
+          {
+            providerInstanceId: compatibleId as never,
+            modelId: "tts-1" as never,
+            voice: "alloy" as never,
+          },
+          [regionalInstance],
+          { now: OPENAI_TTS_RETIREMENT_AT_MS },
+        ).status,
+      ).toBe("unavailable");
+      const regionalChatGpt = compatible(chatGptPlanId, true, {
+        displayName: `ChatGPT plan (${region.toUpperCase()})`,
+        baseUrl: regionalUrl,
+        oauthDescriptorId: "chatgpt-plan",
+      });
+      const regionalChatGptResolution = resolveSpeechEndpoint(
+        {
+          providerInstanceId: chatGptPlanId as never,
+          modelId: "whisper-1" as never,
+        },
+        [regionalChatGpt],
+        { now: beforeCutoff },
+      );
+      expect(regionalChatGptResolution.status).toBe("unavailable");
+      if (regionalChatGptResolution.status === "unavailable") {
+        expect(regionalChatGptResolution.reason).toMatch(/ChatGPT plan/i);
+      }
+    }
     expect(isOpenAiApiBaseUrl("http://api.openai.com/v1")).toBe(false);
     expect(isOpenAiApiBaseUrl("https://api.openai.com:8443/v1")).toBe(false);
     expect(isOpenAiApiBaseUrl("https://api.openai.com.evil.invalid/v1")).toBe(false);

@@ -43,12 +43,21 @@ const OPENAI_API_HOSTS: ReadonlySet<string> = new Set([
   "api.openai.com",
   "us.api.openai.com",
   "eu.api.openai.com",
+  "au.api.openai.com",
+  "ca.api.openai.com",
+  "jp.api.openai.com",
+  "in.api.openai.com",
+  "sg.api.openai.com",
+  "kr.api.openai.com",
+  "gb.api.openai.com",
+  "ae.api.openai.com",
 ]);
 
 /**
- * Whether `baseUrl` points at OpenAI's own public API host (including regional
- * `us.` and `eu.` endpoints, trailing DNS dots, or repeated path slashes)
- * rather than a private gateway, local server, or another compatible provider.
+ * Whether `baseUrl` points at OpenAI's own public API host (including its
+ * regional data-residency endpoints, trailing DNS dots, or repeated path
+ * slashes) rather than a private gateway, local server, or another compatible
+ * provider.
  */
 export function isOpenAiApiBaseUrl(baseUrl: string): boolean {
   try {
