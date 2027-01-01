@@ -1469,9 +1469,10 @@ the person reviews and enables the file again.
 - The host prepares the canonical folder and effective
   [harness policy](native-harness.md) before asking or claiming. Auto in a
   marked run needs a person's single-use **Run** or **Skip** through
-  [Needs you](#the-workflows-page). This protects the host authority boundary
-  when outside content can steer an unattended process. The host creates the
-  prompt with its own request id, reviewed text, location, timeout, environment
+  [Needs you](#the-workflows-page), because outside content can steer a run
+  nobody is watching. The person lifts the wait by enabling the workflow at Full access. The host
+  creates the prompt with its own request id, reviewed text, location, timeout,
+  environment
   names and destinations. The script cannot create or answer this prompt.
   There is no timeout, automated review, free-text answer or withdrawal.
   A changed folder, binding or policy invalidates consent. A retry is a new

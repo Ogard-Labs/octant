@@ -93,9 +93,9 @@ agent makes the Canvas
 rather than asking, because a person who wanted the document otherwise had to
 ask twice, and one who wanted text can say so once. The description also asks
 for a finished look: typed blocks for data, a design frame only for the look.
-The description serialises with its input schema inside a 6,000-byte budget
-that `canvasAgentTools.test.ts` holds, so a rule added here is paid for by a
-rule trimmed. Per-block guidance is answered by `describe`. Unscoped
+The description serialises with its input schema inside a byte budget that
+`canvasAgentTools.test.ts` holds, so a rule added here is paid for by a rule
+trimmed. Per-block guidance is answered by `describe`. Unscoped
 describe names the three tiers (typed blocks carry data, a static design frame
 carries the look, a running design frame carries behaviour) and the rule to
 use the lowest tier that delivers the result, then lists the closed block
@@ -1940,7 +1940,8 @@ through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
 screens — and which marks the flow `layout: "manual"` with the screen's
-`x`, `y`, `positioned`. The route is host-window only; a paired browser reads
+`x`, `y`, `positioned`. The route answers a local window or a device the host's
+own person paired; any other device reads
 the board but does not move screens. Comments anchor to a flow's screens and
 edges through the existing node and edge anchors, so a comment on a screen
 stays on it through a revision and reads as no longer on the artifact when the
@@ -2084,9 +2085,10 @@ skipping anything another block already places, at most 24 slides — and says
 how many it left out past the budget, and its deck passes this policy. The Canvas surface offers that one click
 (**Propose a deck** in its More menu, on the settled head, absent once the
 document holds a deck), says that the figures, charts, tables and screens moved
-into slides at the end, and leaves the page as it was one **Undo** away: the host-window route `/api/canvas/deck-propose`
-journals the derived deck as a new version with the host's `local-user`
-actor, admitted by the pure `admitCanvasDeckProposal` policy, which mints a
+into slides at the end, and leaves the page as it was one **Undo** away. The route `/api/canvas/deck-propose`
+answers a local window or a device the host's own person paired. It
+journals the derived deck as a new version with the actor the host stamps,
+`local-user` or that device, admitted by the pure `admitCanvasDeckProposal` policy, which mints a
 block id the document has not taken and refuses a Canvas with too little to
 present as `nothing-to-present`. The domain policy names each refusal
 (`dangling-deck-slide`, `deck-slide-kind-refused`, `duplicate-deck-slide`,
@@ -2426,7 +2428,7 @@ The dialogs and panels about an artifact are plain parts: a heading, a line for
 each thing it lists, a name beside each field, and the answers on the dialog's
 own bar. In Comments the new comment is written on the panel's foot, under the
 comments, which lines part. The Share dialog leads with giving the artifact to
-other people: its public
+other people: naming them on [Octant Connect](connect-shared-artifacts.md), its public
 links, or that they are off and where they are turned on, and **Export a
 copy…**. It also keeps a snapshot for the person on this computer: what it is,
 its name, how long it opens, and one box to tick per thing the person agrees to,
@@ -2686,7 +2688,7 @@ plan but drops its source ids. A person sets a task's status from its mark;
 `/api/canvas/plan-revise` journals that as a new `canvas.version-appended@1`
 version, admitted by the pure `admitCanvasPlanTaskRevision` policy (the block
 must be a plan, the task must exist, the sequence must be the head). As with a
-drag, the host stamps its own `local-user` actor and the renderer shows the
+drag, the host stamps the actor itself and the renderer shows the
 change at once, putting it back with the host's reason when refused. Agent
 revisions and person changes share one history, so the agent reads the change
 when it next reads the Canvas. In a Work or Code Canvas, an open task offers
@@ -2909,11 +2911,12 @@ The host admits a write only when:
   `minSelections` (default one) and at most `maxSelections`, a written answer
   only when `allowCustom` is not `false` and then with no selection, and a note
   only when `allowNote` is not `false`;
-- the author is the host-stamped `local-user` of a host window. The host
+- the author is the host-stamped `local-user` of a local window or of a device
+  the host's own person paired. The host
   ignores any actor the request names, the `octant_canvas` tool has no
   operation that writes an answer, and a revision that carries one is refused
-  by the block's strict decode, so an agent can never answer for a person. A
-  paired or remote client reads saved answers and cannot write them.
+  by the block's strict decode, so an agent can never answer for a person. Any
+  other device reads saved answers and cannot write them.
 
 The route is `/api/canvas/choice-answers-revise`. It carries the expected
 answer sequence and a list of changes, applied together or not at all (one
@@ -3009,7 +3012,8 @@ answer whose question fingerprint no longer matches the Canvas head is still
 carried and reads as stale, never as an answer to the revised question. An
 answer is carried without its `keeps`, which name versions on the computer that
 admitted it, so a choice is kept on another computer only once it is made
-there. Writing answers stays host-window only.
+there. Only a local window or a device the host's own person paired writes
+answers.
 
 ### Rejected and deferred
 
@@ -3210,8 +3214,9 @@ A Canvas diagram block is also a board, as a flow block is (see
 [Flow blocks](#flow-blocks)). The renderer zooms, pans, and fits the
 same deterministic layout every surface draws, and a user's drag or keyboard
 nudge is journaled through `/api/canvas/layout-revise` as a new immutable
-`canvas.version-appended@1` version with `actor: local-user` that the host
-stamps itself, whatever actor the request names, admitted by the
+`canvas.version-appended@1` version whose actor the host stamps itself
+(`local-user`, or the device when one the host's own person paired moved the
+node), whatever actor the request names, admitted by the
 pure `admitCanvasDiagramLayoutRevision` policy (the target must be a board —
 a diagram's nodes or a flow's screens — every moved node must exist, the
 sequence must be the head, budgets stand). Outside a thread a small diagram is
@@ -3335,7 +3340,8 @@ document renderer gives the er kind an attribute table, the swimlane kind
 numbered steps per lane, and the mindmap kind a nested list.
 Agent revisions and user layout share one history; a stale drag is refused and
 the renderer reloads rather than overwriting a newer version. Only the head
-version is editable. The route is host-window only; a paired browser reads
+version is editable. The route answers a local window or a device the host's own
+person paired; any other device reads
 boards but does not move nodes. Comments are journaled facts of one
 `canvas-comments` aggregate per Canvas (`canvas.comment-added@1`, `-replied`,
 `-resolved`, `-deleted`), whose version is the board's comment sequence, so
@@ -3802,8 +3808,8 @@ validates shape and budgets, and the refusals are named values
 (`malformed-request`, `oversized-payload`, `duplicate-tag`, `unknown-tag`,
 `tag-budget-exceeded`, `stale-version`). Only the person changes tags, at a
 window on this host or a paired device (maintainer decision, 2026-11-12; server
-policy admits a person-paired device and refuses unproved devices; paired
-UI follow-up remains), and the host stamps the event's
+policy admits a person-paired device and refuses unproved
+devices), and the host stamps the event's
 timestamp
 and its own person, never a field the request carries. The listing carries
 each entry's tags and a roster of every tag with how many artifacts carry
@@ -3842,8 +3848,9 @@ listing carries `claude`, `claudeTypes` and `claudeAccounts` beside the Canvas
 entries, filtered by `source`, `claudeType` and `account`, and a Claude page
 matches no tag, Shared or Canvas kind filter. The snapshot is read on request
 through `/api/artifacts/claude-snapshot`, under the publishing thread's own read
-check, by a window on this host only; a paired device sees the card and opens
-the page on claude.ai. Which publish to a page is newest is read from its
+check, by a local window or a device the host's own person paired; any other
+device sees the card and opens the page on claude.ai. Which publish to a page is
+newest is read from its
 thread's journal order, not a time: a Work step has no time of its own, so a
 publish and the update after it in one turn are ordered by the turn's place
 and the step's place in it, and a Code publish by its frame's cursor.
@@ -3860,9 +3867,9 @@ or Project that is no longer active, and runs the
 [HTML importer](#html-import) in that Project and mode with the thread as the
 origin, so the copy is bounded, stripped, marked as outside content and
 journaled exactly as an imported file is. A Markdown snapshot is refused as
-`not-html`. The copy has the snapshot's reach: a window on this host only. A
-paired device never reads the snapshot, so it is not offered the action and
-the route refuses it.
+`not-html`. The copy has the snapshot's reach: a local window or a device the
+host's own person paired. Any other device never reads the snapshot, so it is
+not offered the action and the route refuses it.
 
 ### Miniatures
 
@@ -4838,8 +4845,9 @@ restricted device, an agent grant), the remote product classifier gives a
 restricted device neither path although one is a `GET`, the agent's Canvas
 tool has no operation for it, and nothing a Canvas holds can ask for it,
 because the bridge grants nothing and a page holds no credential. A change is
-journaled as `canvas.network-access-changed@1` with the local person as its
-actor, on an aggregate of the Canvas's own (`canvas-network-access`, keyed by
+journaled as `canvas.network-access-changed@1` with the local person or their
+paired device as its actor, on an aggregate of the Canvas's own
+(`canvas-network-access`, keyed by
 the Canvas), so the choice survives a restart and is erased with the Canvas
 when its thread or Project is erased. In the sidebar the Canvas's More menu offers **Allow
 network…** on a Canvas that holds a prototype; it opens a dialog that states
@@ -4965,8 +4973,9 @@ own chrome in the window that ran it, in a browser and in the desktop app
 alike) asks the host every 20 minutes to keep that page's token alive:
 `POST /api/canvas/network-access/renew` with the single-use ticket the window
 ran the page with. The host gives the token minted for that ticket another
-hour when the caller is a local window that may read the token's Canvas and
-the switch is still on. Stopping the page, closing its window, or leaving the
+hour when the caller is a local window, or a device the host's own person
+paired, that may read the token's Canvas and the switch is still on. Stopping
+the page, closing its window, or leaving the
 Canvas ends the asking, so a closed page's token is gone within the hour.
 Nothing else renews: using a token does not, and a renewal names the page's
 ticket, never the token, under a window credential a page does not hold. So a
@@ -5072,9 +5081,9 @@ nothing. Not measured: the packaged macOS app.
 
 **Where it works today.** In a browser on the host's own machine and in the
 desktop app. A browser the host's own person paired offers the switch, which
-changes what pages on the host may reach; its own pages are served without a
-token, and its shell runs no prototype yet. A Nightly client window does not run prototypes.
-In a window that does not run them, a prototype says so and names where it runs.
+changes what pages on the host may reach; the prototypes it runs itself are
+served without a token. A Nightly client window does not run prototypes. In a
+window that does not run them, a prototype says so and names where it runs.
 
 Rationale: a looser page policy (`connect-src https:`) was rejected because a
 browser would then connect from the person's machine, with its address, to
@@ -5463,9 +5472,10 @@ and `octant_canvas` keep their existing names for continuity.
   before this turn?", counts them. Both say the changes stay in the version
   history. Version comparison renders both visual side-by-side panes
   and structural summaries, and opening an older version says which
-  one it is over the document, read-only, without disturbing local head drafts. Element-scoped context
-  selections (`block`, `frame`, `node`) work across Chat, Work, and Code, and
-  comments anchor to `frame` targets with versioned context replay.
+  one it is over the document, read-only, without disturbing local head drafts. A part
+  the person selects (`block`, `frame`, `node`) goes with a Chat message as its
+  context; a Work or Code message names the artifact and the part in its text.
+  Comments anchor to `frame` targets with versioned context replay.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
   blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable task
   checkboxes) as the transcript does, so a Canvas made from a conversation keeps
@@ -5490,9 +5500,9 @@ and `octant_canvas` keep their existing names for continuity.
   Structured `mockup` blocks support node selection, inline copy editing,
   structured layout/style/breakpoint (`compact`/`medium`/`expanded`) and
   one-level instance slot/state overrides, precision align/distribute/gap-ruler/
-  bulk-token-swap edits, and three-way field-level `mockupEdits` merges that
-  preserve disjoint manual edits and fail closed on overlapping field
-  conflicts. Static `design` frames expose `data-octant-id` anchors without
+  bulk-token-swap edits, and field-level `mockupEdits` that need the current
+  version, as the agent's other edits do. Static `design` frames expose
+  `data-octant-id` anchors without
   granting `allow-scripts` (running prototypes keep `allow-scripts` alone).
   A non-destructive Width control tests viewport width, text scale (100%–150%),
   long labels, and empty data, without mutating stored definitions.
@@ -5752,9 +5762,10 @@ schema version, so an older runtime refuses a document rather than misreading
 it (the presentation-only table column `display` and chart, table, and metric
 `format` fields are the one ungated exception, which the strict schema still
 refuses on a runtime that predates them); a version is immutable, and a person's change (a plan task's status, a
-diagram layout) is journaled as a new head version with the `local-user` actor
-the host stamps itself; the host stamps comment authors, so a renderer never
-authors as an agent; only a host window moves board nodes; `preview` renders
+diagram layout) is journaled as a new head version with an actor the host
+stamps itself, `local-user` for a local window and the device for one the
+host's own person paired; the host stamps comment authors, so a renderer never
+authors as an agent; only a local window or such a device moves board nodes; `preview` renders
 with the network off and no server address or credential; a static `design`
 frame never receives `allow-scripts` and no frame has both `allow-scripts` and
 `allow-same-origin`; a share carries a design only with the sharer's
@@ -5976,8 +5987,8 @@ third party and makes a core capability depend on one vendor.
   even where the agent [suggests its changes](#suggestions-from-the-agent). The
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
-  person paired and refuses an unproved or restricted one; the paired
-  clients do not offer it yet. [Artifact format](artifact-format.md) states
+  person paired and refuses an unproved or restricted one, and the paired
+  browser offers it in its host settings. [Artifact format](artifact-format.md) states
   the bytes of the bundle the mirror writes.
 
 ## Canvas export destinations

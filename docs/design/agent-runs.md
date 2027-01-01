@@ -534,8 +534,8 @@ retry meets again is a hold: the summary carries it as `resultHeldBecause`, and
 the agent's row and page say that its result has not reached the thread, why,
 and that Octant keeps trying.
 A Work delivery turn is journaled as the host's `system` actor, and any
-approval it raises reaches the Project's local windows, and the person's paired
-devices once built, the way a routine's does. A child that ends without a reply
+approval it raises reaches the Project's local windows and the person's paired
+devices, the way a routine's does. A child that ends without a reply
 (failed, interrupted, or cancelled)
 reports why on the managed `wait` and `status` answers and in the delivered
 outcome line: its journaled reason, redacted with the diagnostics rules and cut
@@ -681,7 +681,10 @@ paused or `recovery-required` (the same rule that refuses a new `delegate`
 operation),
 and a restart never starts one on its own: every run already parked when the
 host boots stays parked, even once its dependencies complete, until a person
-resumes it or resumes the parent's session; a person's resume of the run
+resumes it or the parent's session is resumed, by a person or by the host as it
+continues the parent's cut-off turn
+([Continuing after a restart](workspace.md#continuing-after-a-restart));
+a person's resume of the run
 itself is refused while the parent's session is held. The same hold keeps a
 child queued for room under the subagent limit or for a free request slot from
 starting while the parent's session is paused; a restart has already
@@ -1146,7 +1149,8 @@ Stop on conflict or a failed required check. Show the step and preserve the
 worktree. Resume only after verifying the receipt, source pins, previous
 progress, resolved tree and expected parents. Recheck the repaired revision
 before advancing. Verify the final combined commit against the original
-criteria and link its base diff, tests and outstanding risks. A [push or pull
+criteria and link its base diff, tests and outstanding risks. Integrate
+pushes nothing; a [push or pull
 request](pull-requests.md#local-actions) needs separate personal authorization.
 No PR stack, merge to base, release, deployment or source deletion is granted.
 

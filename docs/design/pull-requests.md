@@ -98,8 +98,11 @@ hold for every action in it:
 - **Where.** Only the repository the thread's Project binds, and only a base
   inside that repository.
 - **Whose branch.** A thread owns the branch its checkout works on, the head
-  of its Git binding. It never acts on another thread's branch, and acts
-  on the default or a protected branch only through a merge under the rule below
+  of its Git binding. It never acts on another thread's branch,
+  except that a `create` may push and open from the `head` it names while a
+  worktree of the same repository holds that branch, fast-forward only
+  (Force-push, below). It acts on the default or a protected
+  branch only through that `create`, a merge under the rule below
   or a force-push the person asked for (the forge's own protection still
   applies); a stacked pull
   request may only target

@@ -152,8 +152,7 @@ the confinement the host has now.
   transferred. A thread may hold at most two leases by default; the host caps
   live leases across all threads ([decision 4](#maintainer-decisions)).
   Work and Code threads may lease; Chat cannot (a Chat
-  Project has no root to send an artifact from, and Chat never offers
-  Browser). Code is delivered first.
+  Project has no root to send an artifact from).
 - **Tab.** A Desktop tab is a view onto one lease. Two leases are two tabs.
   Closing a tab does not end the lease.
 
@@ -212,14 +211,14 @@ lease anyway.
   provider's plugin is disabled or loses trust, because those are exactly the
   events that end a lease. It can call only `release`, `verifyGone`, and
   `listOwned`; it never acquires, extends, transfers, reads the screen, or
-  sends input. A person's Release or Retry, and an agent's release of its own
-  thread's lease, ask the host to run it. (Refusing teardown when authority is
-  revoked would leave a billed desktop running with no way to stop it.) A
-  release from a thread names that thread and is refused for another thread's
-  lease. Retry is a person's action only and may name any lease on the host
-  whose release is not yet verified (`releasing` or `release-failed`), because
-  it can only stop spending; it refuses `not-permitted` for a running lease,
-  which only its own thread may release. An agent cannot Retry.
+  sends input. A person's Release or Retry asks the host to run it. (Refusing
+  teardown when authority is revoked would leave a billed desktop running with
+  no way to stop it.) A release from a thread names that thread and is refused
+  for another thread's lease. Retry is a person's action only and may name any
+  lease on the host whose release is not yet verified (`releasing` or
+  `release-failed`), because it can only stop spending; it refuses
+  `not-permitted` for a running lease, which only its own thread may release. An
+  agent can neither release nor Retry.
 - **Acquiring** is an effect. Plan refuses it. Approval-gated and
   auto-accept-edits ask in the thread. Full access proceeds for a host-local
   provider. For a provider that bills the person, the monthly cap is
@@ -281,11 +280,11 @@ lease anyway.
   Service or session bus, no SSH agent, an allowlisted environment with no
   `OCTANT_*` value, a private writable home and inbox under a host-private lease
   directory, and its own network namespace. It cannot reach the host's loopback,
-  so it can never reach the Octant server. Its network is a filtered egress
-  proxy that refuses loopback, private, and host addresses
-  ([decision 5](#maintainer-decisions); maintainer request, 2026-11-12). Not
-  built yet: today a host-local desktop has no network. Standard streams carry the launch's
-  screen and control protocol. A separately approved
+  so it can never reach the Octant server. It has no network unless the recipe
+  allows it; its network is then a filtered egress proxy that refuses loopback,
+  private, and host addresses ([decision 5](#maintainer-decisions); maintainer
+  request, 2026-11-12). Standard streams carry the launch's screen and control
+  protocol. A separately approved
   [lease-bound preview](#lease-bound-dev-server-preview) may expose only its
   exact owned socket inode in that desktop's existing private home.
 - A cloud desktop's API key stays in the host credential store. The host
@@ -346,8 +345,8 @@ lease anyway.
 
 ### Lifecycle and teardown
 
-- A lease ends when the person or agent releases it, when it expires, when it
-  is idle too long, when its thread is archived, completed, or deleted, when the
+- A lease ends when the person releases it, when it expires, when it is idle too
+  long, when its thread is archived, completed, or deleted, when the
   recipe or its credential is removed, when the provider plugin is disabled, or
   when computer use is turned off. Ending always destroys the desktop.
 - Every lease has a hard expiry. A person may extend it up to the recipe
@@ -482,9 +481,10 @@ and `move-cursor` to the command set is its own contract change.
 
 ## Lease-bound dev-server preview
 
-A person at a window on this host may share one healthy, Octant-owned HTTP(S)
-dev server from a Code task's own worktree with that task's ready host-local
-desktop. The Desktop pane asks for a port from 1024 through 65535, prepares a
+A person at a window on this host, or on a device they paired at Full, may share
+one healthy, Octant-owned HTTP(S) dev server from a Code task's own worktree
+with that task's ready host-local desktop. The Desktop pane asks for a port from
+1024 through 65535, prepares a
 review naming the process, port and lease expiry, and requires **Share preview**.
 Preparation opens no relay. Plan, foreign threads, leftovers and unsupported
 providers refuse. The first adapter is the Linux host-local provider with an
@@ -492,8 +492,9 @@ available Node runtime; E2B and Cua have no preview adapter. Ordinary desktop
 readiness does not depend on Node.
 
 The permission binds this host's live lease and provider, exact Code thread,
-checkout/binding/access, reviewing window and observed listener identity. A
-review expires after two minutes. The grant ends at the original lease expiry;
+checkout/binding/access, reviewing window or device and observed listener
+identity. A review expires after two minutes. The grant ends at the original
+lease expiry;
 extending a desktop does not extend this permission. Every new HTTP request or
 WebSocket handshake re-observes the exact owned listener after checking current
 lease and task authority. Request targets cannot choose an address, port or
@@ -638,12 +639,14 @@ in Settings › Computer use › Disposable desktops.
 
 ## Recipe storage, keys, and offered providers
 
-- **Code Project recipe.** A Code Project stores an optional `desktopRecipe`
-  (`change-code-project-desktop-recipe`, `project.code-desktop-recipe-changed@1`),
+- **Project recipe.** A Work or Code Project stores an optional `desktopRecipe`
+  (Code: `change-code-project-desktop-recipe`,
+  `project.code-desktop-recipe-changed@1`; Work:
+  `change-work-project-desktop-recipe`, `project.work-desktop-recipe-changed@1`),
   edited under Project settings › **Disposable desktop** (local windows and
   Full host-person paired devices; restricted, unproved, and agent
-  sessions are refused, and Chat Projects never hold one; Work waits for Work
-  leasing). The host validates every save against `DesktopRecipe` (screen,
+  sessions are refused, and Chat Projects never hold
+  one). The host validates every save against `DesktopRecipe` (screen,
   four-hour limit, offered provider, network rules, credential or placement
   rules, and hourly cost when billed); no-ops and archived Projects refuse,
   while Remove always succeeds (asking confirmation because it ends running
@@ -687,11 +690,6 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   reconciliation always reap existing desktops; offered for leasing only when
   `sh`, `Xvfb`, `xdotool`, `import`, `base64`, `mkdir`, `rm`, `cp`, and
   `chmod` reported ready at host start. Off Linux, nothing is loaded.
-- **Network `allow` currently refused.** Bubblewrap enables network only by
-  sharing the host's network namespace, which would reach host loopback against
-  [Isolation](#isolation), so `host-local` refuses `network: "allow"`
-  (`network-allow-unsupported`) until a filtered egress proxy keeps its own
-  namespace.
 - **Verified `gone`.** `inspect` reports `gone` only when the process group,
   every process in the desktop's PID namespace (verified by init PID, start time,
   and boot id to prevent namespace-number reuse hazards), its `desktop-lease`
@@ -729,7 +727,7 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   decision, 2026-12-07). `desktop.operated@1` journals input kind and actor
   before dispatch, never typed text or keys.
 - **Desktop pane.** Served at `/api/code/desktops` and
-  `/api/code/desktops/frame` under `code.desktop.operate` (Code threads only;
+  `/api/code/desktops/frame` under `code.desktop.operate` (Work and Code threads;
   states: `setup`, `acquiring`, `live`, `interrupted`, `releasing`,
   `release-failed`, `ended`, `not-shown`). Views (`DesktopViewId`) live in
   host memory only—never journaled or reconnected on reload or restart—expire

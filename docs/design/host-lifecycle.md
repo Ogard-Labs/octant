@@ -357,8 +357,8 @@ own runner with no key, and a separate job that holds only the ring's key and
 runs only the workflow's own scripts checks every file against the manifest,
 signs it and attaches the build to the release
 (`.github/workflows/release-headless.yml`), then signs the build's listing in
-the ring's feed with the same key and publishes it to the ring's mailbox. Octant Nightly releases carry no
-headless build. `octant server install` and `upgrade` refuse a build whose
+the ring's feed with the same key and publishes it to the ring's mailbox.
+`octant server install` and `upgrade` refuse a build whose
 signature is missing, unreadable, or not made by a key trusted for the ring it
 names, before anything is staged, and check the staged copy again;
 `--self-built` installs a build the person made themselves without one,
@@ -786,7 +786,8 @@ not separate one paired device from another. A server Project's server is read b
 `GET /api/server-projects/resources?projectId=`, which runs one fixed
 read-only script over that Project's SSH connection and answers the same
 snapshot, for a local window or a paired device (maintainer decision, 2026-11-12;
-the route answers a paired device; that device's own Vitals view is not built yet), and Linux servers only.
+built for a device the host's own person paired, which shows it in its own
+Vitals), and Linux servers only.
 The Computers card
 reads the route only while the card is on screen and the window is visible,
 about every ten seconds, at most one read per host at a time and each abandoned
@@ -1203,7 +1204,9 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   rename), and relaunches; the new build starts after the old one has stopped.
   A bad signature, a non-writable location, or a
   launch that is not that image fails closed, and the reason is shown in
-  Settings. Windows stays out. Override with
+  Settings. A packaged Windows copy updates only through its signed installer
+  ([Windows installer and signing](windows-platform.md#windows-installer-and-signing)).
+  Override with
   `OCTANT_PACKAGE_TARGET=darwin-arm64|linux-x64|win32-x64` on a matching host only;
   Windows emits only the QA archive described above. Windows PE resource versions
   use the numeric core; the staged application manifest and archive retain

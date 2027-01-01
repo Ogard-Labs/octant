@@ -103,7 +103,7 @@ continuation stays read-only even if Strict is lifted before the resume; this
 only narrows, and a new message starts at the level chosen for it. Any approval the resumed turn raises is offered the
 way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
-recorded; any local window for a Chat thread) and, once built, to the person's paired devices, and answering settles
+recorded; any local window for a Chat thread) and to the person's paired devices, and answering settles
 only that prompt. This resume timer is deliberately narrow and separate from
 [routines](routines.md#routines-and-the-automation-center): an in-process host timer over journaled
 opt-ins that only continues a stopped turn — no cloud wake, no background claim
@@ -386,8 +386,8 @@ archived, deleted or marked Done
 _Authority._ Compaction is a command on the thread, not a tool call, and the
 server checks it before any side effect:
 
-- The caller is a local window, or a paired device once built (below), that can
-  open the thread. The context-command
+- The caller is a local window, or a device the host's own person paired
+  (below), that can open the thread. The context-command
   route already refuses `unauthorized` unless the subject is the context
   subject of a thread that window can open, under the rule that lets the window
   read that thread; compaction rides that check. It runs before anything is
@@ -436,9 +436,10 @@ server checks it before any side effect:
   - A harness session that is paused (by the advisor, by the person, or for
     recovery) refuses `thread-paused` in every mode, through the same harness
     admission every Chat, Work and Code turn asks before it starts.
-- The Code runtime's compaction session opens nothing for a `remote-root`
-  checkout, a folder on a registered server; compaction of a server thread's
-  conversation is not built.
+- A thread whose checkout is a `remote-root`, a folder on a registered server,
+  compacts only while this host holds it as a live server Project's thread, and
+  not under Strict when its provider runs on the server. The session opened for
+  it carries no tools.
 - The summarizer is always the thread's own provider instance and model. The
   command carries no summarizer choice, and the domain's
   `cross-vendor-opt-in-required` refusal stays the guard on the host path.
@@ -1073,7 +1074,7 @@ turns within the shared handoff budget and with honest imported provenance.
 Replay and thread search read it, and a thread purge erases it
 ([Imported history](runtime-claude.md#imported-history)). Codex restates the model and its
 reasoning effort on each turn, and Claude resumes the SDK session under the new
-model. Another model on any other driver still fails closed. A change of
+model. A change of
 provider instance starts a new session with a provider-switch handoff in Code
 (below) and, where the new provider keeps its conversation in a session of its
 own, in Chat and Work ("Chat and Work handoff", below). A started Code, Chat or
@@ -1310,8 +1311,7 @@ naming why: no host selector, an unavailable or foreign thread or Project
 no recorded or readable conversation (for example every body purged), a
 conversation that changed during the read, an inconsistent page, a history
 beyond the bounded scan, or a journaled handoff that can no longer be read or
-saved. A model change within a provider that cannot carry its session, and a
-change of checkout, still refuse as before.
+saved. A change of checkout still refuses.
 
 **Chat and Work handoff.** Whether a Chat or Work turn needs a handoff
 depends only on the provider it is sent to, decided by the pure
@@ -1389,10 +1389,9 @@ not taken up again: the next message, retry or usage-limit continuation hands
 the conversation over again in a fresh session and journals a new record
 (naming the provider the conversation came from), and a resume of it refuses.
 The Side Chat source is likewise sent in full to a session that has just
-started. The same provider with no recoverable cursor, a model change without
-`modelSwitch`, and in Work a changed folder binding or folder still refuse as
-before, because a handoff would replace a conversation that provider still
-holds.
+started. The same provider with no recoverable cursor, and in Work a changed folder
+binding or folder, still refuse, because a handoff would replace a
+conversation that provider still holds.
 
 A switch that cannot hand over refuses before the provider is started, with
 the reason and a way forward: no host selector, a thread that is gone,

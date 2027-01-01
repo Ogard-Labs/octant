@@ -705,8 +705,8 @@ Hand off is `POST /api/threads/hand-off`. The behavior rule is in
 
 ## Browser captures
 
-A thread's kept Browser screenshots use three routes (local-window only today; a
-paired device too once built):
+A thread's kept Browser screenshots use three routes, for a local window or a
+device the host's own person paired:
 `POST /api/browser/captures` (the retained list, newest first),
 `POST /api/browser/captures/image` (one picture as an image data URL), and
 `POST /api/browser/captures/take` (the Screenshot control). The behavior rule is

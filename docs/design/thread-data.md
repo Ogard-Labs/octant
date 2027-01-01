@@ -131,7 +131,8 @@
   clear removes the receipt, and the run records it again before its next
   send ([Workflows](workflows.md#outside-content)).
 - **Clearing taint.** Taint keeps its thread lifetime, and a person at a local
-  window may clear it. A clear records that they reviewed what the thread read.
+  window or on a device the host's own person paired may clear it.
+  A clear records that they reviewed what the thread read.
   - It appends `thread.external-content-cleared@1` on the thread's
     `thread-external-content` aggregate with actor `local-user`. The payload
     holds the thread, the window, the cleared source labels, and the ingestion
@@ -865,7 +866,9 @@ Canvas records a writer other than the reader or the thread it belongs to is
 marked now; the second rule covers a Canvas written before marks were recorded
 at write time. A reader that cannot be marked is not given the Canvas. Every mode follows this
 rule, Chat included: only a `read` or `preview` that returns content from a
-marked Canvas marks the reader, so `describe`, a create, a revise, and a read
+marked Canvas marks the reader, and a revise that edits single blocks or keeps
+some, because the result holds blocks the author did not read. So `describe`, a
+create, a revise that replaces the whole Canvas, and a read
 of a clean Canvas leave the thread unmarked. A child
 is marked under its run, as its other tools are. A writer reading its own
 Canvas passes on nothing. The mark recorded at write time is the Canvas's own:
