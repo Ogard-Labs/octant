@@ -141,6 +141,8 @@ function serviceFixture(options: {
   readonly cacheStats?: CacheStatsRecorder;
   readonly snapshotStore?: CodeProjectPullRequestSnapshotStore;
   readonly onSnapshotRefreshed?: PullRequestSnapshotListener;
+  readonly admittedHosts?: () => ReadonlySet<string>;
+  readonly admittedHostsRead?: () => Promise<void>;
 }) {
   const listActive = vi.fn(
     options.list ??
@@ -229,6 +231,10 @@ function serviceFixture(options: {
       list: listThreads,
     },
     clock: options.clock ?? (() => now),
+    ...(options.admittedHosts === undefined ? {} : { admittedHosts: options.admittedHosts }),
+    ...(options.admittedHostsRead === undefined
+      ? {}
+      : { admittedHostsRead: options.admittedHostsRead }),
     ...(options.cacheStats === undefined ? {} : { cacheStats: options.cacheStats }),
     ...(options.snapshotStore === undefined ? {} : { snapshotStore: options.snapshotStore }),
     ...(options.onSnapshotRefreshed === undefined
@@ -2602,6 +2608,121 @@ describe("CodeProjectPullRequestService", () => {
         pushUrl: "https://github.com/someone-else/octant.git",
       };
       expect(await lookedUpAt(150)).toBe(2);
+    });
+
+    it("looks the two repositories up at once for a pull request's own page", async () => {
+      let known = false;
+      const { service } = openedFixture({
+        remotes: {
+          "/repos/octant": [
+            { ...remoteOf("octant")[0]!, name: "upstream" },
+            { ...remoteOf("renamed")[0]!, name: "origin" },
+          ],
+        },
+        baseRepository: async () => (known ? { nodeId: "R_octant" } : undefined),
+        detail: async () => observedDetail,
+      });
+      await service.refresh(windowId, opened, signal);
+      known = true;
+      const page = await service.refreshDetail(windowId, detailQuery, signal);
+      expect(page.detail.state).toBe("observed");
+    });
+
+    it("keeps the pull requests of a Project whose folder could not be read for a moment", async () => {
+      let readable = true;
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        remoteLookup: async (root) =>
+          root === "/repos/octant" ? remoteOf("octant") : readable ? remoteOf("docs") : undefined,
+      });
+      await service.refresh(windowId, opened, signal);
+      asked();
+      readable = false;
+      clock.seconds = 70;
+      // Where its repository is stands unproven meanwhile, so nothing of it is shown.
+      const meanwhile = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(meanwhile.rows.map((row) => row.projectId)).toEqual([projectA]);
+      readable = true;
+      const { rows } = await service.query(windowId, { version: 1 });
+      expect(rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+    });
+
+    it("reads a Project at once when it is back in the list after being archived", async () => {
+      const active = [...twoProjects.projects];
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        projectSource: { bootstrap: async () => ({ active }) },
+      });
+      await service.refresh(windowId, opened, signal);
+      const archived = active.splice(1);
+      clock.seconds = 10;
+      await service.refresh(windowId, { kind: "refresh-project", projectId: projectA }, signal);
+      asked();
+      active.push(...archived);
+      clock.seconds = 12;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["docs"]);
+      expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+    });
+
+    it("knows GitHub's hosts before it decides which Projects are on GitHub", async () => {
+      const url = "https://code.example.com/octant/octant.git";
+      let hosts: ReadonlySet<string> = new Set();
+      const { service, asked } = openedFixture({
+        remotes: { "/repos/octant": [{ name: "origin", fetchUrl: url, pushUrl: url }] },
+        admittedHosts: () => hosts,
+        admittedHostsRead: async () => {
+          hosts = new Set(["code.example.com"]);
+        },
+      });
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(view.rows).toHaveLength(1);
+    });
+
+    it("reads at once again after GitHub was signed out and in", async () => {
+      const { service, clock, asked } = openedFixture(twoProjects);
+      for (const signOut of [
+        async () => service.revokeGithub(),
+        async () => service.revokeGithubDotCom(),
+      ]) {
+        clock.seconds += 60;
+        await service.refresh(windowId, opened, signal);
+        asked();
+        await signOut();
+        clock.seconds += 5;
+        // The one read by hand first does not stand in for the other.
+        await service.refresh(windowId, { kind: "refresh-project", projectId: projectA }, signal);
+        expect(asked()).toEqual(["octant"]);
+        const view = await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["docs"]);
+        expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+      }
+    });
+
+    it("tries a Project's new login at once, however often the one before it failed", async () => {
+      const project = twoProjects.projects[0]!;
+      let login = "personal";
+      const { service, clock, asked } = openedFixture({
+        projectSource: {
+          bootstrap: async () => ({
+            active: [{ ...project, githubProfile: { host: "github.com", login } }],
+          }),
+        },
+        list: async () =>
+          login === "work" ? { status: "ok", rows: [ghRow()] } : { status: "disconnected" },
+      });
+      for (const seconds of [0, 30, 90, 210, 450]) {
+        clock.seconds = seconds;
+        await service.refresh(windowId, opened, signal);
+      }
+      expect(asked()).toHaveLength(5);
+      login = "work";
+      clock.seconds = 455;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(view.rows).toHaveLength(1);
     });
 
     it("says the list was cut until the Project that was cut is read again", async () => {
