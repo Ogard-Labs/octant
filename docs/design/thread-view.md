@@ -2012,8 +2012,11 @@ available in this thread"; a state and a usage limit that hold together are
 both said). While it cannot run a turn now (not ready,
 at its usage limit, or not available in this thread) it is never hidden and
 never shown as ready. The host's own sentence, when it has one, stands over that account's models, is added to
-the tooltip, and describes the item. Octant's item names the first
-of its endpoints that is not ready with that endpoint's state. Where a provider fronts several catalogs, they
+the tooltip, and describes the item. Octant Harness's item names the first
+of its endpoints that is not ready with that endpoint's state. While
+[Octant Harness is off](native-harness.md#the-switch) it has no item and the picker lists none of its
+models. The button of a thread already on one keeps that endpoint's mark and the model's name, as it
+does for any account the picker leaves out. Where a provider fronts several catalogs, they
 can be chosen above the list. The picker of a thread whose model
 can no longer change (a completed Work thread, which passes `locked`) still names the model in readable ink
 and does not look pressable; a
@@ -2024,7 +2027,7 @@ Lists that mix accounts (search, Favorites, Recent, Octant Harness) name the acc
 first nine choosable rows, and the rows show those keys while ⌘ is held; nothing is bound while it
 is closed. While it is open, **Show the next provider** and **Show the previous
 provider** (`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the
-rail to the next or previous provider, Octant included and Favorites and Recent
+rail to the next or previous provider, Octant Harness included and Favorites and Recent
 left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
 picker from anywhere in the window, and `Mod+Shift+E` opens it with the
 keyboard on the selected reasoning level (on the list when the model declares no levels;

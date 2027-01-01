@@ -779,6 +779,12 @@ aggregate or treating the missing amount as zero. An absent estimate retains the
 existing single-report pricing rule for other runtimes. This does not rewrite
 historical usage or change token totals.
 
+A [price the person gave an endpoint's
+model](native-harness.md#prices) is used for that model in place of the table,
+at one rate whatever a request's size, and the estimate it gives is recorded the
+same way. A chat on the model with its tools off is priced by it too. Changing
+the price changes no cost already recorded.
+
 A turn's usage is accumulated as the runtime contract defines it
 (`accumulateTurnUsage`): reports that name their request add up, a whole-turn
 report replaces them, and the sum has a cost only when every request in it

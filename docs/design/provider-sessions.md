@@ -855,16 +855,19 @@ prompt is therefore built to be appended, never rewritten:
     the sections, then `Current request:` and the request, in one message
     (`renderProviderTurnPrompt`). Octant Harness instead makes `instructions`
     and `skill-instructions` its system prompt, followed by
-    the person's own instructions (`person-instructions`,
-    `project-instructions`, `orchestration-instructions`) and then
-    `review-flows`, and renders the rest this way.
+    the person's own instructions (`person-instructions`, `harness-instructions`,
+    `project-instructions`, `orchestration-instructions`), then
+    `review-flows` and last the repository's own files
+    (`repository-instructions`, in a section that says whose they are;
+    [Octant Harness](native-harness.md#repository-instruction-files)), and
+    renders the rest this way.
   - _Measured_ against local stand-in endpoints (Codex 0.120.0 through
     0.164.0; Claude Code 2.1.211 and 2.1.318): placement, persistence across
     resume and compaction, size limits, and that consecutive requests share a
     byte-identical prefix apart from the newest turn.
 - **Only what is new.** Standing blocks (`instructions` and
   `skill-instructions`, which carry Octant's instructions and skills,
-  `person-instructions`, `project-instructions` and
+  `person-instructions`, `harness-instructions`, `project-instructions` and
   `orchestration-instructions`, the person's own instructions for Octant,
   keyed so an edit is a revision, `review-flows`, which Octant writes from the
   person's [review flows](review-flows.md#how-a-turn-receives-it) under one

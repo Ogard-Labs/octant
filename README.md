@@ -99,10 +99,11 @@ to-dos, notes and prompts) and the Board are optional sidebar destinations.
   GitHub and GitLab, behind approvals, with a board that follows what runs.
 - **Several agents.** Subagents with narrowed authority, coordinators that split
   work into other threads, and routines that start on a schedule or an event.
-- **Octant's own harness.** Tools, approvals and history around an API-key or
-  local model. A strong model can lead and review while cheaper ones read and
-  implement, and an advisor can redirect or pause a run. The session looks the
-  same in the app, on the phone and in `octant agent`.
+- **Octant Harness** (experimental). Octant's own agent: tools, approvals and
+  history around an API-key or local model. A strong model can lead and review
+  while cheaper ones read and implement, and an advisor can redirect or pause a
+  run. The session looks the same in the app, on the phone and in `octant
+  agent`. It is off until you turn it on in Settings › General › Experimental.
 - **Fork and rewind.** Fork from here and Rewind to here on messages, and
   Markdown export that says what it could not include.
 - **Skills, connectors and MCP servers.** Bundled and folder-based skills, a
@@ -137,7 +138,8 @@ Platform. See its [Terms](https://antigravity.google/terms),
 [FAQ](https://antigravity.google/docs/faq) and
 [ACP docs](https://antigravity.google/docs/ide/extensions/acp).
 
-**Models** run in Octant's own harness.
+**Models** run on Octant Harness. Add one with **Add provider**, or on its own
+page in Settings once it is on.
 
 - Sign in with a ChatGPT plan or with OpenRouter
 - API keys for Mistral, OpenAI, OpenRouter, OpenCode Go and Zen, and Requesty

@@ -65,10 +65,10 @@ stands.
    the providers' own apps: no sandbox and no prompts, with outside content
    recorded and every hard line holding.
 4. **Providers run as themselves; Octant supplements them.** Tier-1 providers
-   (Claude Code, Codex, and the Octant Harness) get deep native integration for
-   their workflows, tools, subagents, skills, hooks, and sandboxes inside
+   (Claude Code and Codex) get deep native integration for their workflows, tools, subagents, skills, hooks, and sandboxes inside
    Octant, with Octant adding its journal, views, approvals, and guardrails on
-   top (maintainer decisions, 2026-11-14 and 2026-12-11). OpenCode, Pi and ACP
+   top (maintainer decisions, 2026-11-14 and 2026-12-11). Octant's own agent,
+   Octant Harness, is experimental and off until a person turns it on. OpenCode, Pi and ACP
    agents use the shared provider contracts with native setup enabled.
    Mistral Vibe adds release-gated operations on the same bridge
    ([Driver policy, catalog, and accounts](design/provider-registry.md#driver-policy-catalog-and-accounts)).
@@ -647,11 +647,16 @@ operation is unsupported.
 decision, 2026-12-11).** Octant organizes provider support into two clear tiers
 so engineering effort matches real protocol depth:
 
-- **Tier-1 deep integrations (Claude Code, Codex, Octant Harness).** These
-  three carry deep native workflow support: native permission modes and
+- **Tier-1 deep integrations (Claude Code and Codex).** These two
+  carry deep native workflow support: native permission modes and
   reviewers, subagents, native plan capture, session fork/rewind, compaction,
   Server Project placement over SSH, pull-request/issue linkage, and model/tool
   verification.
+- **Octant Harness, in neither tier.** It is Octant's own agent, for models a
+  person reaches with a key, a sign-in or an address, and it is experimental: a
+  provider of its own, off until the person turns it on (maintainer decision,
+  2027-01-01). What it can do is stated as honestly as for any other
+  ([Octant Harness as a provider](design/native-harness.md#octant-harness-as-a-provider)).
 - **Honest generic and ACP runtimes (OpenCode, Pi, Mistral Vibe, and other ACP
   agents).** These run cleanly on the shared provider and ACP contracts with
   the person's own native setup enabled by default, reporting their real

@@ -193,7 +193,8 @@
     journal growth and the support bundle. The paired browser shows these to a
     Full host-person session only (`actsAsHostPerson === true && !readOnly`):
     Computer settings › **Sync** (replica store, replica membership, and
-    artifact mirror), **Providers** (agent runtimes plus model endpoints with
+    artifact mirror), **Providers** (agent runtimes), **Octant Harness**
+    ([its page](model-endpoints.md#the-octant-harness-page), its endpoints with
     organization PKCE and device-code sign-in), **Threads**, **Compaction**,
     **Orchestration**, **Navigator & background tasks**, **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,

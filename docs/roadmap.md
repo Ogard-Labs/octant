@@ -23,9 +23,12 @@ Core built foundation:
 - **Durable local-first host** — authoritative SQLite journal, rebuildable
   projections, automatic startup projection recovery, retention/purge with
   tombstones, Secret guard, Octant Shield, and user-owned artifact replica sync.
-- **Tier-1 and generic/ACP providers** — deep native integration for Claude
-  Code, Codex, and the Octant Harness, paired with honest generic and ACP
+- **Tier-1 and generic/ACP providers** — deep native integration for Claude Code
+  and Codex, paired with honest generic and ACP
   support for OpenCode, Pi, Mistral Vibe, and other ACP agents.
+- **[Octant Harness](design/native-harness.md#octant-harness-as-a-provider)**
+  (experimental) — Octant's own agent for models reached with a key, a sign-in
+  or an address, off until a person turns it on.
 - **App-managed tools and workspace** — Agent Browser (profiles, extensions,
   flows, captures, uploads/downloads, sign-in handoff), Computer use,
   disposable Linux desktops, Server Projects over SSH (including Boat.dev cloud

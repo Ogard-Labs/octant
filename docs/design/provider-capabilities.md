@@ -4,10 +4,12 @@
 
 ## Provider capability matrix
 
-- **Provider capability matrix ("degraded on").** Claude Code, Codex, and the
-  Octant Harness are Octant's **Tier-1 deep integrations** (maintainer
+- **Provider capability matrix ("degraded on").** Claude Code and Codex
+  are Octant's **Tier-1 deep integrations** (maintainer
   decision, 2026-12-11), receiving full native workflow integration. OpenCode,
-  Pi and ACP agents keep the person's native setup on by default. Mistral
+  Pi and ACP agents keep the person's native setup on by default.
+  [Octant Harness](native-harness.md#octant-harness-as-a-provider) is Octant's
+  own experimental agent and in neither group. Mistral
   Vibe adds checked operations on the shared ACP bridge. In the table below,
   Claude Code, Codex, Mistral Vibe, and OpenCode are
   the four CLIs with dedicated native-setup rows in the
@@ -224,7 +226,7 @@
 
 - **Capabilities are honest and fail closed.** Every provider reports what it
   supports in every mode; an unsupported capability is disabled or refused,
-  never silently emulated. Claude Code, Codex, and the Octant Harness are
+  never silently emulated. Claude Code and Codex are
   Octant's Tier-1 deep integrations (maintainer decision, 2026-12-11), while
   OpenCode, Pi and ACP agents share provider contracts with the
   [Vibe extensions](provider-runtimes.md#mistral-vibe-surface) gated by release. Every degraded

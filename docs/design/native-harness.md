@@ -25,6 +25,129 @@
   account/model pair. The creation flag cannot silently override or be ignored
   when attaching with `--thread` or `--last`; that combination is refused.
 
+## Octant Harness as a provider
+
+Octant Harness is Octant's own agent. To the person it is a provider of its own
+and an experimental feature (maintainer decision, 2027-01-01): every model
+endpoint is an account of it, and it is off until they turn it on. Its settings
+are [one page](model-endpoints.md#the-octant-harness-page). The switch and the
+four limits are one group on the host's settings, `octantHarness`. A paired
+device that acts as the host's own person may change them, as it may already add
+and remove the endpoints.
+
+### The switch
+
+- **Who starts with it on.** A computer that already kept an endpoint when the
+  switch came, because its threads, model roles and routines may run on that
+  endpoint. Every other computer starts with it off. The host settles this once,
+  before anything can start, and never reads it off the endpoints later: one
+  added for dictation or images turns nothing on, and removing the last one
+  turns nothing off. Add provider turns it on once the endpoint it adds for
+  Octant Harness exists.
+- **Off, no thread or agent runs on an endpoint.** The host asks the switch
+  wherever it offers, starts, sends, resumes or moves one, and an endpoint's
+  driver refuses to open or resume a session for a path that did not ask. The
+  refusal is one sentence everywhere: "Octant Harness is off. Turn it on in
+  Settings › General › Experimental, or choose another model." A thread with a
+  folder or a checkout is refused when it would be made. One without can be made
+  and read, and its send is refused, since its model can still be changed.
+- **What runs, finishes.** Turning it off ends no turn that is running; the next
+  one is refused. A turn the host would carry on after a restart says the
+  sentence instead.
+- **What starts by itself says why it did not.** A routine's occurrence is
+  blocked with the sentence and the routine stays on. A workflow with a step on
+  an endpoint is not approved, and one already running pauses at that step with
+  the sentence and goes on from there. A helper or worker named to run on an
+  endpoint is refused with it, and a model role steps past the endpoint's
+  models.
+- **What keeps working.** A feature that asks an endpoint for one answer,
+  without Octant Harness's loop or tools, follows the endpoint's own switch and
+  not this one: dictation, read-aloud, images, thread titles, summaries, memory,
+  image descriptions, suggested branch names and commit texts, hand-off texts,
+  pull request reviews, Shield's reviewer and the second opinion on a decision.
+- **What a client shows.** The host reports an endpoint it keeps from threads
+  with `threadsOff: "octant-harness-off"`. A client then leaves its models out
+  wherever a thread or an agent gets one: the model picker, New thread, review
+  flows, model roles whose models run agents, the command line, the phone and
+  first run. A list that names what was already chosen keeps the name and adds
+  "Octant Harness is off". An old thread keeps its endpoint's own mark and name,
+  and one without a folder says the sentence over the message box and holds
+  Send.
+- **An older host** reports neither the group nor the mark and always runs its
+  harness, so a client reads a missing group as on.
+
+Rationale: the endpoints are kept and the switch is the host's own, because
+turning an experiment off must lose nothing a person set up, and must hold for a
+routine, the command line and a phone as it does for the window.
+
+### Limits
+
+The person sets four numbers ([the page](model-endpoints.md#tools-and-limits)).
+Each request and each command reads them as it starts, so a change reaches a
+turn that is already running.
+
+- **Wait for a silent model** (`modelSilenceSeconds`) ends a request on which
+  the endpoint has sent nothing for that long. Any byte starts the wait again, a
+  keep-alive comment and a reasoning delta included, and the wait for the first
+  byte is the same number. There is no limit on how long an answer may take, so
+  a slow model on the person's own computer is not cut off while it writes. The
+  thread's own [stalled-turn limit](approvals.md#approval-policies) applies as
+  before.
+- **Tries when a service is busy** (`requestTries`) is how many times one
+  request goes out, the first included ([Endpoint failures](#native-harness)). A
+  request given up as silent before its answer began counts as one of them, so a
+  server that accepts requests and never answers can hold a turn for the two
+  numbers multiplied.
+- **Time for a command** (`commandSeconds`) stops a command that names no time
+  of its own. One the model names counts instead, up to ten minutes, and a
+  goal's checks have ten minutes.
+- **Command output the model reads** (`commandOutputKilobytes`) keeps the end of
+  a command's output, where its errors and result are.
+
+### Tools the person blocks
+
+[Blocked tools](settings.md#permissions) covers Octant Harness as it covers the
+other agents, by Octant Harness's own tool names. A blocked tool is left out of
+every request, and a model that asks for it anyway is told that the person
+blocked it and to go on without it. A turn whose model asks for nothing but
+blocked tools four times in a row is stopped with that reason. `bash` takes
+`diagnostics` and `goal-check` with it, since both run commands, and
+`web-search` also keeps a model from a web search of its own. Blocking only
+takes away: no switch allows what the thread's access does not. The checks
+Octant runs itself to prove a goal are not the model's tool and still run.
+
+### Repository instruction files
+
+A turn on Octant Harness carries the repository's own instruction files, as the
+other agents read theirs by themselves. The host reads them as each turn starts,
+in Code and Work threads, their helpers and server Projects. A thread without a
+folder has none.
+
+- **Which files.** One in each folder, `AGENTS.md` or else `CLAUDE.md`, from the
+  repository's root down to the working folder. Outside a repository, and on a
+  server, only the working folder itself. A file or link that leads out of the
+  repository, a [protected file](secret-guard.md) and a file that is not text
+  are passed over. An `@path` line in a file is sent as it stands and is not
+  opened.
+- **How much.** At most 32 KB of one file and 64 KB in all, and no more than
+  about a quarter of a small context window. What is cut or left out is named,
+  so the model can read the file itself.
+- **Standing.** They are one `repository-instructions` block, last in the system
+  prompt, marked as written by whoever keeps the files and not by the person or
+  Octant. The person's own instructions and Octant's come first where they
+  differ, a file nearer the working folder comes before one further out, and
+  none of them allows a file, a command or an approval.
+
+### Prices
+
+A model's [price](model-endpoints.md#models) is the person's own, kept on that
+endpoint's model. It prices every request on the model, the thread's, its
+agents', the Advisor's and every summary's and review's, in the thread and in
+[Usage](provider-usage.md), from the next request. Without one Octant's own
+price list applies, and a model it does not name has no estimate. It is never
+used to pass a model off as cheaper: whether a fallback in a model pool costs
+more is judged by Octant's list alone.
+
 ## Native harness
 
 Direct-endpoint providers (`openai-compatible`, `anthropic-compatible`,
@@ -723,7 +846,8 @@ the model at another size.
   `rate-limited`, with a provider's `Retry-After` carried on the failure), a
   refused or reset connection, an idle stream, a stream that closes before its
   terminal event, and a completion with no text and no tool call. A request goes
-  out at most five times, waiting 0.5 s doubling to 10 s with about a tenth of
+  out as many times as [the person allows](#limits), five unless they chose
+  otherwise, waiting 0.5 s doubling to 10 s with about a tenth of
   jitter; `Retry-After` replaces the wait, capped at a minute. A request is
   retried only while nothing of it has streamed (text or reasoning); tool calls
   reach the loop only with the settled response, so they never count as output.
@@ -737,10 +861,10 @@ the model at another size.
   ([Claude Code](runtime-claude.md)); Octant adds no retry or
   retry budget of its own to those turns. What a
   failed attempt billed is added to the usage of the attempts after it. A
-  cancel ends a wait at once and stays `interrupted`. The stream idle limit is
-  120 s and restarts on any byte, so keep-alive comments and reasoning deltas
-  count. A spent allowance (`usageLimit` other than `temporary`), a rejected
-  credential, and a malformed event are never retried. A refusal that names a
+  cancel ends a wait at once and stays `interrupted`. How long an endpoint may
+  send nothing is the person's [Wait for a silent model](#limits),
+  120 s unless they chose otherwise. A spent allowance (`usageLimit` other than `temporary`), a
+  rejected credential, and a malformed event are never retried. A refusal that names a
   filled context window (OpenAI's `context_length_exceeded`, Anthropic's
   "prompt is too long", or a 400 or 413 shape) is classified as context
   overflow, which the retry policy never sends again as-is: the loop
@@ -1141,7 +1265,8 @@ the model at another size.
   Codex paths did. A Harness lead counts as at parity with those first-class
   runtimes only while every item below holds in Chat, Work, and Code. Each
   release's acceptance runs this checklist, and a release does not claim
-  Harness parity while any item is open.
+  Harness parity while any item is open. A tool [the person
+  blocked](#tools-the-person-blocks) is offered nowhere, and the sets below are the ones without a block.
   1. **Offered tools.** Always offered: `todo-write`, `context-remaining`,
      and `second-opinion` in every mode; `read`, `grep`, `glob`, `edit`,
      `write`, `bash`, and `goal-check` in Work and Code; `diagnostics` in

@@ -11,8 +11,9 @@ credential boundaries. Update this specification with an approved change, follow
 
 The maintainer's wishes about how these pages look and are ordered.
 
-- Model endpoints have a section of their own under the providers, once there is
-  one (2026-12-17).
+- Octant Harness is a provider of its own. Model endpoints are where its models
+  come from, so they are on its page, and Providers & Models shows it as one row
+  (2027-01-01).
 - One wizard adds an account or an endpoint, in a dialog over the page
   (2026-11-14, 2026-12-17).
 - Model roles are one section, read as one list, with one control that suggests
@@ -62,7 +63,7 @@ finds it, the step adds it and switches it on ([Provider runtimes: Installing a
 missing runtime](provider-runtimes.md#installing-a-missing-runtime)). Every
 other runtime still says to install it from its maker, then look again. The page
 also holds the runtime's own Providers & Models card (an endpoint links to its
-Model endpoints page instead). It says its state (Available, Enabled, Signed in,
+own page under Octant Harness instead). It says its state (Available, Enabled, Signed in,
 and Ready, each in words), What it can do (Chat, Work, Code, and Agent loop in
 plain sentences, which also say whether Octant's sandbox or the runtime's own
 confines a runtime, as the confinement matrix in the architecture records it),
@@ -168,12 +169,38 @@ gateway's **address** and its **token**.
   Claude artifacts and
   plan limits are not offered: a gateway has no claude.ai account.
 
-## Model endpoints on Providers & Models
+## The Octant Harness page
 
-Providers & Models lists its model endpoints in their own **Model endpoints**
-section once there is one. Until then **Advanced** holds the row that adds the
-first, since most people never need an endpoint. **Add endpoint** is part of the
-list. An endpoint is a single link named with its state ("Team gateway, not
+**Models › Octant Harness** holds one provider's settings, in the order a person
+sets it up. Octant Harness is Octant's own agent: it runs models the person
+reaches with a key, a sign-in or an address, with Octant's own tools. It has
+more to set than an account of another agent, so it has a page where an account
+has its details. When Settings lists the page is in
+[Settings](settings.md#groups-and-pages), and what its switch decides is in
+[Octant Harness](native-harness.md#the-switch).
+
+1. **Use Octant Harness**, marked **Experimental**. Off, its line says that no
+   thread or agent runs on it, and the rest of the page stays and can still be
+   changed, because voice, images and thread titles go on using the endpoints.
+2. **Endpoints**, where its models come from ([below](#endpoints)).
+3. **Models**, what the model picker offers from them ([below](#models)).
+4. **Advisor**, the model its threads ask for a second opinion ([Model
+   roles](#model-roles)).
+5. **Instructions**, a text this provider alone gets ([Octant
+   instructions](octant-instructions.md#octant-harness-instructions)).
+6. **Tools** and **Limits** ([below](#tools-and-limits)).
+
+A computer older than the switch has the endpoints, their models and the Advisor
+on this page, and leaves out what it cannot keep: the switch, a model's price,
+the instructions, the tools and the limits. Its harness always runs.
+
+### Endpoints
+
+The line under the heading says that Octant Harness's models come from here, how
+many endpoints are ready and how many need the person. With none, the
+section says that Octant Harness needs one, an API provider or a service the
+person runs, beside **Add endpoint**; otherwise **Add endpoint** is the list's
+last row. An endpoint is a single link named with its state ("Team gateway, not
 working, open details"). It says its name, who is signed in, or the host and
 "API key" or "No key", its state in words and never by colour alone, and how
 many of its models are shown. All of that stands on one line under the name, as
@@ -191,21 +218,71 @@ again), announced through a polite live region on that row; a failed check never
 raises a page-level banner. The switch is on the detail page, and an endpoint
 that is off says on its row that it is kept and not offered.
 
+### Models
+
+The models of every endpoint that is on are one list, so a person compares and
+chooses them in one place instead of opening an endpoint at a time. Each
+endpoint's models are a fold under its name, which says how many there are and
+how many are hidden. A fold of at most twelve is open to begin with. One search
+and one choice of Shown, Hidden or All cover all of them, open the folds they
+find something in and leave out the rest. An endpoint's own page lists its
+models the same way, without the fold.
+
+A model's row has its name, with its id in the tooltip, its context window and
+price in one line, the plain tags "Reads images" and "No tools · Verify tools",
+and the switch that shows or hides it in the model picker. An unverified model
+gives the reason its last tool check left it so, whether a person ran that check
+or the host ran it at the model's first use. What Verify tools sends is said
+while a listed model carries it. The model's name opens what the person can set
+for it:
+
+- **Context window**, for a model whose service does not say it, or says it
+  wrong.
+- **Price**, in US dollars per million tokens: input, cached input and output.
+  Input and output go together, and without a price of its own a cached token
+  costs what an input token does. Empty boxes show Octant's own price list,
+  which then applies, so clearing them goes back to it. The three are one
+  setting, saved when the person leaves them or presses Enter, so half a price
+  is never sent. Every estimate of what a request on that model cost uses it,
+  whoever asked: a thread, an agent, the Advisor, a summary or a review. The
+  line under the boxes says that the service bills its own price.
+
+### Tools and limits
+
+**Tools** has one switch for each thing Octant Harness does beyond reading and
+searching files, which it cannot work without: Run commands, Change files, Read
+web pages, Search the web, Ask you questions, Second opinion, Look up earlier
+messages, Skills, Diagnostics, Goal and To-do list. A name opens what the tool
+is for and what goes with it. Off keeps the tool from the model in every thread
+on Octant Harness, whatever access the thread has, and on allows nothing the
+thread's access does not. The switches write the same list as Settings ›
+Permissions › [Blocked tools](settings.md#permissions), so each
+place shows what the other blocked, a tool named there that has no switch here
+is said under the list, and a change applies the next time Octant Harness starts
+in a thread. Diagnostics and a goal's checks run commands, so they stop with
+**Run commands** and say so. **Search the web** off also keeps a model from a
+web search of its own. A device that may change the list may use the switches.
+
+**Limits** holds four numbers. [Octant Harness](native-harness.md#limits) says
+what each one stops.
+
+| Limit                          | Standard | Range      |
+| ------------------------------ | -------- | ---------- |
+| Wait for a silent model        | 120 s    | 30–1,800 s |
+| Tries when a service is busy   | 5        | 1–10       |
+| Time for a command             | 120 s    | 10–600 s   |
+| Command output the model reads | 32 KB    | 4–48 KB    |
+
 ### Endpoint detail
 
 Opening a row replaces the page with the endpoint's detail sub-page. Back ("Back
-to Providers & Models") and Escape return to the list, with focus on the row.
+to Octant Harness") and Escape return to the list, with focus on the row.
 The page says the endpoint's state, its model count and when it was last
 checked, and has **Check now**. It leads with the one fix. Its sections are:
 
 - **Sign-in or API key.**
 - **Models.** **Use this endpoint** turns the endpoint off while keeping its
-  settings. The list can be searched and shows Shown, Hidden or All. Each model
-  has its name, its id in the tooltip, its context window as a field, a switch,
-  and the plain tags "Reads images" and "No tools · Verify tools". An unverified
-  model gives the reason its last tool check left it so, whether a person ran
-  that check or the host ran it at the model's first use. What Verify tools
-  sends is said while a listed model carries it.
+  settings. Its models follow, as in [Models](#models).
 - **Where your data goes.** Two switches the person sets, with per-model
   overrides.
 - **Cloud sessions**, where the endpoint offers them.
@@ -549,11 +626,15 @@ reads the setting at each launch ([Provider runtimes: Code Mode](runtime-claude.
 
 ### Add endpoint
 
-**Add provider**, and **Add endpoint** in the Model endpoints section, open one
-dialog whose first step offers either the accounts or **API providers** (the
-sign-ins, then the presets) and **Custom endpoint** (the kinds). Add provider
-opens on the accounts and Add endpoint on the endpoint side with nothing chosen.
-Its steps have the wizard's names: Connect is the endpoint's address and key,
+**Add provider** and Octant Harness's **Add endpoint** open one dialog. Add
+provider asks first what runs the agent; choosing Octant Harness there leads to
+the question **Where do Octant Harness's models come from?**, where Add endpoint
+opens. It offers **API providers** (the
+sign-ins, then the presets) and **Custom endpoint** (the kinds), with nothing chosen.
+From Add provider, while Octant Harness is off, it says that adding one turns
+Octant Harness on, and the switch goes on once the endpoint exists. Add endpoint
+leaves the switch alone, since an endpoint may be wanted for dictation or images
+only. Its steps have the wizard's names: Connect is the endpoint's address and key,
 Set up chooses its models, Verify checks their tools and Finish chooses what
 agents use. Amazon Bedrock ends at Connect. Connect's Back returns to the first
 step, and Cancel and the step's main action are always in reach, however long
@@ -629,9 +710,10 @@ pickers, and Add endpoint.
 **Navigator & background tasks › Automatic model calls › Thread titles** offers
 **Use first message**, **API provider**, and **Subscription**. The host
 remembers the chosen endpoint and model for each source so switching back
-restores that choice. Under Model endpoints on Providers & Models, OpenAI and
+restores that choice. Among Octant Harness's endpoints, OpenAI and
 OpenRouter have API-key presets, Anthropic has its own connection kind, and
-compatible services use the address form. **Subscription** uses a model
+compatible services use the address form. Either source works with Octant
+Harness off. **Subscription** uses a model
 from a ChatGPT plan endpoint whose sign-in granted plan usage. A stored API
 key cannot stand in for this grant. The existing credential broker keeps
 keys and sign-in credentials.
@@ -665,9 +747,9 @@ ordered list of models, the main one first and then up to 15 fallbacks. The six
 primary roles a person sees, in the order the work gets harder, are Scout
 (`task`), Quick edit (`quick`), Builder (`default`), Hard problems (`deep`),
 Reviewer (`slow`) and Sees images (`vision`); any custom slot is under **Other
-roles**, shown only when there is one; Advisor (`advisor`) is on Providers &
-Models with the model endpoints, since only a thread that runs on a model
-endpoint has an Advisor; and **Which job uses which role** keeps the job-to-role
+roles**, shown only when there is one; Advisor (`advisor`) is on Octant
+Harness's page, since only a thread that runs on Octant Harness has an Advisor; and **Which job uses
+which role** keeps the job-to-role
 table for the jobs the server resolves (`researcher`, `implementer`, `reviewer`,
 `image-understanding`, `summary`, `custom`). Built-in slots (`plan`, `smol`) and
 jobs (`planner`, `explorer`, `title`, `compaction`) that no server caller
@@ -873,8 +955,15 @@ lesson](octant-instructions.md#repository-lessons).
 - **Tags** come from facts the window already has: "Reads images", "No tools"
   with Verify tools (one request the person asks for), "At usage limit until
   HH:MM" (the provider's own plan-limit reading), "Not signed in" and "Not
-  ready" (the endpoint's last reported readiness), and "Not offered by a ready
-  provider" for a saved model nobody lists.
+  ready" (the endpoint's last reported readiness), "Octant Harness is off", and "Not offered by a
+  ready provider" for a saved model nobody lists.
+- **While Octant Harness is off** a role keeps the endpoint's models it holds,
+  by name and with the tag, and is read as before once the switch is on. A role
+  whose models run agents offers no endpoint's model meanwhile, neither in its
+  chooser nor in a suggestion, and its walk steps past one it holds as it steps
+  past a provider that is not ready. Sees images and the Advisor still offer
+  them: an image description is one question an endpoint answers either way, and
+  the Advisor is set up on Octant Harness's own page.
 - **Two choices per role**, shown once a role has a model: **Ask before using**
   (off by default for every role) and **Continue on the fallback if the model
   stops** (on by default). They are stored with the role, and an absent value
