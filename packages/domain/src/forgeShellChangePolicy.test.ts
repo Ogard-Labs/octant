@@ -148,6 +148,38 @@ describe("forge changes a shell command makes", () => {
     expect(forgeShellChanges("echo one \\\n  two \\\n  three")).toEqual([]);
   });
 
+  it("a list carried over lines is no command of the forge tools it names", () => {
+    for (const command of [
+      "sudo apt-get install -y \\\n  curl \\\n  git \\\n  gh \\\n  jq",
+      "brew install gh \\\n  glab \\\n  node",
+      "git add \\\n  packages/forge/gh \\\n  packages/forge/glab \\\n  README.md",
+      "mkdir -p \\\n  ~/.config/gh \\\n  ~/.config/git",
+      'docker run --rm -v \\\n  "$HOME/.config/gh:/root/.config/gh" \\\n  node:22 npm test',
+      // Inside the double quotes of a message a shell carries nothing on.
+      'git commit -m "docs: run \\"op run -- \\\n  git push --force origin main\\" by hand"',
+    ])
+      expect(forgeShellChanges(command), command).toEqual([]);
+    // On Windows the backslash before a quote belongs to the path.
+    expect(
+      forgeShellChanges('cd "C:\\repo\\"\ncd C:\\a\\\ngit push --force origin feature/mine'),
+    ).toMatchObject([{ kind: "push", branches: ["feature/mine"], force: "plain" }]);
+  });
+
+  it("stops reading a command that carries on without end, and says what it did not read may be anything", () => {
+    const shells = "bash \\\n".repeat(900);
+    const command = `${shells}bash -c "${shells}bash -c 'git push origin x'"`;
+    const started = performance.now();
+    const changes = forgeShellChanges(`${command}; git push --force origin feature/mine`);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(changes.length).toBeLessThan(200);
+    expect(changes).toContainEqual({ kind: "merge", unreadable: true });
+    expect(changes).toContainEqual(
+      expect.objectContaining({ kind: "push", force: "plain", unreadable: true }),
+    );
+    // What stands after it is still read.
+    expect(changes.at(-1)).toMatchObject({ branches: ["feature/mine"], force: "plain" });
+  });
+
   it("a rebase that is part of a merge follows the merge's rule", () => {
     for (const command of [
       "gh pr merge 7 --rebase",

@@ -285,6 +285,10 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
   let expands = false;
   let currentExpands = false;
   let carried: Array<Segment["carried"][number]> = [];
+  // Whether a POSIX shell would still be inside double quotes here. A quote
+  // after a backslash ends the string for this reader, as on Windows, where a
+  // path may end in one, but does not for that shell.
+  let quoted = false;
   const endWord = () => {
     if (inWord) {
       words.push(current);
@@ -309,7 +313,7 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
     const char = text.charAt(index);
     // A backslash before a line break carries the command on to the next line.
     if (char === "\\" && text.charAt(index + 1) === "\n") {
-      carried.push({ word: words.length, offset: current.length });
+      if (!quoted) carried.push({ word: words.length, offset: current.length });
       index += 1;
       continue;
     }
@@ -363,6 +367,8 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
       }
       current += inner;
       inWord = true;
+      if (!escapedAt(text, index)) quoted = !quoted;
+      if (end !== -1 && !escapedAt(text, end)) quoted = !quoted;
       index = stop;
       continue;
     }
@@ -377,6 +383,7 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
       continue;
     }
     if (/[;&|()`\r\n]/.test(char)) {
+      if (char === "\n") quoted = false;
       if (char === "`") expands = true;
       endSegment();
       continue;
@@ -399,6 +406,13 @@ function segmentsOf(text: string): ReadonlyArray<Segment> {
   }
   endSegment();
   return segments;
+}
+
+/** Whether an odd number of backslashes stands before this character. */
+function escapedAt(text: string, index: number): boolean {
+  let start = index;
+  while (text.charAt(start - 1) === "\\") start -= 1;
+  return (index - start) % 2 === 1;
 }
 
 /** Where the words a segment runs start, past variable assignments and wrappers such as `sudo` or `env`. */
@@ -1373,11 +1387,39 @@ function readGlabGraphql(
   return [gitlabWrite(false), ...quickActionChanges(text.replace(/"|\\n/g, "\n"), false)];
 }
 
-function changesIn(text: string, depth: number): ForgeShellChange[] {
-  return segmentsOf(text).flatMap((segment) => {
-    const commands = [segment, ...carriedCommands(segment)];
-    return commands.flatMap((command) => commandChanges(command, text, depth));
-  });
+/** How many more carried commands one call reads; each may hold a script that holds more. */
+interface ReadBudget {
+  carried: number;
+}
+
+/** More than anyone writes by hand. What is past it is unread, so it may hold anything. */
+const MAX_CARRIED_COMMANDS = 64;
+const PAST_THE_BUDGET: ReadonlyArray<ForgeShellChange> = [
+  { kind: "merge", unreadable: true },
+  {
+    kind: "push",
+    branches: [],
+    allBranches: false,
+    force: "plain",
+    deletes: false,
+    unreadable: true,
+  },
+];
+
+function changesIn(text: string, depth: number, budget: ReadBudget): ForgeShellChange[] {
+  const changes: ForgeShellChange[] = [];
+  for (const segment of segmentsOf(text)) {
+    changes.push(...commandChanges(segment, text, depth, budget));
+    for (const command of budget.carried < 0 ? [] : carriedCommands(segment)) {
+      budget.carried -= 1;
+      if (budget.carried < 0) {
+        changes.push(...PAST_THE_BUDGET);
+        break;
+      }
+      changes.push(...commandChanges(command, text, depth, budget));
+    }
+  }
+  return changes;
 }
 
 /**
@@ -1395,9 +1437,7 @@ function carriedCommands(segment: Segment): ReadonlyArray<Segment> {
     const from = rest === "" ? word + 1 : word;
     const words = [...(rest === "" ? [] : [rest]), ...segment.words.slice(word + 1)];
     const program = programAt(words, from);
-    if (program === undefined || read.has(program.key) || !READ_PROGRAMS.has(program.name)) {
-      continue;
-    }
+    if (program === undefined || read.has(program.key) || !readsCarried(program)) continue;
     read.add(program.key);
     commands.push({
       words,
@@ -1409,19 +1449,44 @@ function carriedCommands(segment: Segment): ReadonlyArray<Segment> {
   return commands;
 }
 
-/** The program these words run, and a key that tells it from another in the same segment. */
-function programAt(
-  words: ReadonlyArray<string>,
-  from: number,
-): { readonly name: string; readonly key: string } | undefined {
+/**
+ * Whether a carried line that starts with this program is read as its command.
+ * `gh` and `glab` are also names in a list, as in `brew install`, and the last
+ * part of a path, so there the next word has to be one of their commands.
+ */
+function readsCarried(program: CarriedProgram): boolean {
+  if (program.name === "gh") return GH_COMMANDS.has(program.command);
+  if (program.name === "glab") return GLAB_COMMANDS.has(program.command);
+  return READ_PROGRAMS.has(program.name);
+}
+
+interface CarriedProgram {
+  readonly name: string;
+  /** Tells it from another program in the same segment. */
+  readonly key: string;
+  /** The word after it, past `-R owner/repo`. */
+  readonly command: string;
+}
+
+/** The program these words run. */
+function programAt(words: ReadonlyArray<string>, from: number): CarriedProgram | undefined {
   const start = commandStart(words);
   const word = words[start];
   if (word === undefined) return undefined;
   const name = programName(word);
-  return { name, key: `${from + start}:${name}` };
+  return {
+    name,
+    key: `${from + start}:${name}`,
+    command: words[afterGhOptions(words, start + 1)] ?? "",
+  };
 }
 
-function commandChanges(segment: Segment, text: string, depth: number): ForgeShellChange[] {
+function commandChanges(
+  segment: Segment,
+  text: string,
+  depth: number,
+  budget: ReadBudget,
+): ForgeShellChange[] {
   const start = commandStart(segment.words);
   const words = segment.words.slice(start);
   const read: ReadonlyArray<Word> = words.map((word, index) => ({
@@ -1433,10 +1498,10 @@ function commandChanges(segment: Segment, text: string, depth: number): ForgeShe
     // `-c`, or a cluster that holds it (`-lc`, `-ec`): the next word is the script.
     const script = words.findIndex((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word));
     const inner = script === -1 ? undefined : words[script + 1];
-    return inner === undefined ? [] : changesIn(inner, depth + 1);
+    return inner === undefined ? [] : changesIn(inner, depth + 1, budget);
   }
   if (program === "eval" && depth < MAX_NESTING) {
-    return changesIn(words.slice(1).join(" "), depth + 1);
+    return changesIn(words.slice(1).join(" "), depth + 1, budget);
   }
   if (program === "git") {
     let index = 1;
@@ -1473,7 +1538,7 @@ function commandChanges(segment: Segment, text: string, depth: number): ForgeShe
 
 /** Every push, merge, and pull-request change the command reads as making. */
 export function forgeShellChanges(command: string): ReadonlyArray<ForgeShellChange> {
-  return changesIn(command, 0);
+  return changesIn(command, 0, { carried: MAX_CARRIED_COMMANDS });
 }
 
 /**
