@@ -1,4 +1,13 @@
-import { createContext, type RefObject, useContext, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -6,6 +15,7 @@ import { Maximize2, Minimize2, PanelBottom, PanelRight } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import type { DockToolButtonsModel } from "./dockToolButtonsModel";
 import { IconButton } from "./IconButton";
+import { usePanelToggleSlot } from "./panelToggleSlot";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
 /** The two panels a thread's header shows and hides. */
@@ -114,17 +124,47 @@ function PanelToggleButtons(props: {
 }
 
 /**
+ * Draws its children in the place another part offers, or else where it stands
+ * itself. They keep their elements when the place comes or goes, so a button
+ * that has the keyboard still has it after the move.
+ */
+function DrawnInPlace(props: { readonly place: HTMLElement | null; readonly children: ReactNode }) {
+  const { place } = props;
+  const home = useRef<HTMLSpanElement>(null);
+  const [box] = useState(() => {
+    const element = document.createElement("span");
+    element.style.display = "contents";
+    return element;
+  });
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    (place ?? home.current)?.append(box);
+    if (focused instanceof HTMLElement && box.contains(focused)) {
+      focused.focus({ preventScroll: true });
+    }
+  }, [box, place]);
+  useLayoutEffect(() => () => box.remove(), [box]);
+  return (
+    <span ref={home} style={{ display: "contents" }}>
+      {createPortal(props.children, box)}
+    </span>
+  );
+}
+
+/**
  * The controls that end the header of the pane in use: Environment, then the
  * bottom-panel toggle (left) and the side-panel toggle (right) while the side
  * panel is hidden. Once the side panel expands on a wide window, both panel
  * toggles move to the far right of the side panel's own bar
  * ({@link SidePanelWindowToggles}) and Environment stays anchored to the thread
- * header (maintainer decision, 2026-12-06). A pane the person is not in has
- * none of them (maintainer decision, 2026-12-30).
+ * header (maintainer decision, 2026-12-06). Beside a pinned Environment they
+ * end its head, which has the corner (maintainer request, 2027-01-02). A pane
+ * the person is not in has none of them (maintainer decision, 2026-12-30).
  */
 export function PaneDockToolGroup() {
   const tools = useContext(PaneDockToolsContext);
   const sideShortcut = useActionShortcut("toggle-side-panel");
+  const corner = usePanelToggleSlot();
   if (tools === undefined) return null;
   const { buttons, environment, more } = tools.model;
   if (buttons.length + more.length === 0 && environment === undefined) return null;
@@ -142,13 +182,15 @@ export function PaneDockToolGroup() {
         />
       )}
       {togglesInSidePanel ? null : (
-        <PanelToggleButtons
-          bottomShown={tools.bottomPanelShown === true}
-          bottomToggled={tools.bottomPanelShown !== undefined}
-          onToggle={tools.onTogglePanel}
-          sideShortcut={sideShortcut}
-          sideShown={tools.sidePanelShown}
-        />
+        <DrawnInPlace place={corner}>
+          <PanelToggleButtons
+            bottomShown={tools.bottomPanelShown === true}
+            bottomToggled={tools.bottomPanelShown !== undefined}
+            onToggle={tools.onTogglePanel}
+            sideShortcut={sideShortcut}
+            sideShown={tools.sidePanelShown}
+          />
+        </DrawnInPlace>
       )}
     </span>
   );

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import {
   SidePanelWindowToggles,
   type PaneDockTools,
 } from "./PaneDockTools";
+import { holdPanelToggleSlot } from "./panelToggleSlot";
 import { SidePanelAddMenu, SidePanelEmptyPicker } from "./SidePanelTabBar";
 
 function button(
@@ -115,6 +116,45 @@ describe("the thread's own controls at the end of its header", () => {
     expect(side).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(side);
     expect(tools.onTogglePanel).toHaveBeenCalledWith("side", side);
+  });
+
+  it("ends a pinned Environment's head with both panel toggles, and keeps the keyboard on one through the move", () => {
+    header();
+    const names = (place: HTMLElement) =>
+      within(place)
+        .queryAllByRole("button")
+        .map((item) => item.getAttribute("aria-label"));
+    const headerTools = document.querySelector<HTMLElement>(".workspace-pane__header-tools");
+    if (headerTools === null) throw new Error("The header drew no controls.");
+    const side = screen.getByRole("button", { name: "Show side panel" });
+    side.focus();
+    const corner = document.createElement("span");
+    document.body.append(corner);
+    let letGo: (() => void) | undefined;
+    act(() => {
+      letGo = holdPanelToggleSlot(corner);
+    });
+    expect(names(headerTools)).toEqual(["Environment"]);
+    expect(names(corner)).toEqual(["Show bottom panel", "Show side panel"]);
+    // The same button, not a new one in its place.
+    expect(corner).toContainElement(side);
+    expect(side).toHaveFocus();
+
+    act(() => letGo?.());
+    expect(names(headerTools)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
+    expect(side).toHaveFocus();
+    corner.remove();
+  });
+
+  it("leaves the end of a pinned Environment's head empty while the side panel's bar has the toggles", () => {
+    const corner = document.createElement("span");
+    document.body.append(corner);
+    const letGo = holdPanelToggleSlot(corner);
+    header({ sidePanelShown: true });
+    expect(corner).toBeEmptyDOMElement();
+    expect(screen.getAllByRole("button", { name: /side panel$/ })).toHaveLength(1);
+    act(() => letGo?.());
+    corner.remove();
   });
 
   it("follows the focused header toggle when the side panel finishes loading", () => {

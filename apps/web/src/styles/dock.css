@@ -244,6 +244,22 @@
   flex: none;
 }
 
+/* A pinned column has the window's corner while the side panel is hidden, and
+   the panel toggles keep the place there that they have in the thread's header
+   and in the side panel's bar. */
+.floating-environment__toggles {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline: var(--oct-space-2)
+    calc(var(--oct-space-2) - var(--floating-environment-action-inset));
+}
+
+.floating-environment__toggles:empty {
+  display: none;
+}
+
 /* Pinned: the pin keeps the fill of a control that is on. */
 .floating-environment__controls > [aria-pressed="true"] {
   background: var(--oct-fill-2);

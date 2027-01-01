@@ -29,6 +29,7 @@ import { useEnvironmentPinned, writeEnvironmentPinned } from "./environmentPinne
 import { holdEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
+import { holdPanelToggleSlot } from "./panelToggleSlot";
 import { ENVIRONMENT_CARD_INSET, environmentWidths } from "./rightUtilityDockModel";
 import { useBehindSettings } from "./SettingsStage";
 import { useComposerClearance } from "./useComposerClearance";
@@ -412,6 +413,10 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
             onClick={close}
           />
         )}
+        {/* The header draws the panel toggles here while the side panel is hidden. */}
+        {pinnedHere && placement === "column" ? (
+          <span className="floating-environment__toggles" ref={holdPanelToggleSlot} />
+        ) : null}
       </header>
       {/* The sheet leaves the thread in view beside it, except on a phone,
           where it is as wide as the window and Back stands in for the header's
