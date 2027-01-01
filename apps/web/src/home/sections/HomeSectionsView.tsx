@@ -113,10 +113,7 @@ const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] a
 function HomeNothing() {
   return (
     <div className="surface-page-empty">
-      <OctantEmpty
-        layout="line"
-        title="Threads that need you, work or finish show here, from every Project."
-      />
+      <OctantEmpty layout="line" title="Nothing active right now" />
     </div>
   );
 }

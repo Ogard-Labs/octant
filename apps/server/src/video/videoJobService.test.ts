@@ -344,8 +344,8 @@ describe("video jobs", () => {
   it("tells of a clip once it is finished, and where it lies until its thread is deleted", async () => {
     const { service, clips } = harness({ polls: [{ status: "running" }] });
     const files: Array<ReturnType<VideoJobService["clipFile"]>> = [];
-    service.onCompleted(() => {
-      files.push(...service.listByScope(scopeId).map((job) => service.clipFile(job)));
+    service.onCompleted((completed) => {
+      files.push(service.clipFile(completed));
     });
     const queued = await enqueue(service);
     expect(service.clipFile(queued)).toBeUndefined();

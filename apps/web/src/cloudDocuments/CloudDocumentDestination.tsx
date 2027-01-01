@@ -157,18 +157,19 @@ export function CloudCopyForm(props: {
   if (useFileDisplay().enabled) return <p role="status">Copy form hidden.</p>;
   const extension = native(props.format) ? "" : "." + props.format;
   // The first thing the form still waits for, in the order of its fields.
+  const readyToCopy =
+    (!props.compare || compared) &&
+    props.available.some((item) => item.opaqueRef === selected) &&
+    Boolean(name.trim()) &&
+    name.trim().toLowerCase().endsWith(extension);
   const reason =
     props.compare && !compared
       ? props.cells
         ? "Confirm that the copy gets your version."
         : "Confirm where your edit goes."
-      : !props.available.some((item) => item.opaqueRef === selected)
-        ? "Choose a destination."
-        : !name.trim()
-          ? "Enter a name."
-          : !name.trim().toLowerCase().endsWith(extension)
-            ? "End the name with " + extension + "."
-            : undefined;
+      : Boolean(name.trim()) && !name.trim().toLowerCase().endsWith(extension)
+        ? "End the name with " + extension + "."
+        : undefined;
   return (
     <form
       noValidate
@@ -176,7 +177,7 @@ export function CloudCopyForm(props: {
       className="grid min-w-0 gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (reason === undefined && !props.busy)
+        if (readyToCopy && !props.busy)
           props.onCopy({ name: name.trim(), destinationRef: selected, format: props.format });
       }}
     >
@@ -224,7 +225,7 @@ export function CloudCopyForm(props: {
         <OctantButton
           type="submit"
           {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
-          disabled={props.busy || reason !== undefined}
+          disabled={props.busy || !readyToCopy}
         >
           Create copy
         </OctantButton>
@@ -319,17 +320,11 @@ function CreateForm({
     options.includes(format),
   );
   const id = useId();
-  // The first thing the form still waits for, in the order of its fields.
+  const reasonId = useId();
   const reason =
-    busy || operation || ready
-      ? undefined
-      : !location
-        ? "Choose a destination."
-        : !name.trim()
-          ? "Enter a name."
-          : !format
-            ? "Choose a format."
-            : "Enter a cell or range.";
+    !operation && format === "sheets" && Boolean(name.trim()) && !anchor.trim()
+      ? "Enter a cell or range."
+      : undefined;
   function submit() {
     const create = client.create;
     if (busy || !location || !create) return;
@@ -452,9 +447,9 @@ function CreateForm({
               Couldn't create the document. Check the name and destination.
             </OctantAlert>
           )}
-          <OctantDialogFooter reason={reason} reasonId={id + "-reason"}>
+          <OctantDialogFooter {...(busy ? {} : { reason, reasonId })}>
             <OctantButton
-              {...(reason === undefined ? {} : { "aria-describedby": id + "-reason" })}
+              {...(reason === undefined || busy ? {} : { "aria-describedby": reasonId })}
               disabled={(!operation && !ready) || busy}
               onClick={submit}
             >

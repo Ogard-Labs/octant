@@ -814,7 +814,7 @@ describe("FirstRunOnboarding", () => {
     ).toBeVisible();
     view.rerender({ allowNoProject: false });
     expect(screen.queryByText(/creates a private folder/)).toBeNull();
-    expect(screen.getByText(/Choose a folder for your first thread/)).toBeVisible();
+    expect(screen.queryByRole("radio", { name: "No Project" })).toBeNull();
   });
 
   it("can choose a folder or return to No Project without inheriting its prompt", async () => {

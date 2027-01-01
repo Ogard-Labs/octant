@@ -867,8 +867,8 @@ describe.each(HOSTS)("CanvasSharePanel on a $hostPlatform host", (host) => {
       </HostPlatformContext.Provider>,
     );
 
-    const description = screen.getByText(/^Give somebody a copy/);
-    expect(description).toHaveTextContent(`keep a snapshot on ${host.computer} for yourself.`);
-    expect(description.textContent).not.toMatch(host.elsewhere);
+    const ownHeading = screen.getByRole("heading", { name: `For you, on ${host.computer}` });
+    expect(ownHeading).toBeVisible();
+    expect(ownHeading.textContent).not.toMatch(host.elsewhere);
   });
 });

@@ -12,6 +12,15 @@ import {
   THREAD_COMMAND,
 } from "@octant/contracts/thread-protocol";
 import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
+import { StorageHostProvider, localStorageAvailable } from "./storage/storageHost";
+import { StorageThreadProvider } from "./storage/StorageThread";
+import {
+  bindStorageFiles,
+  cancelStorageFile,
+  hasStorageOriginal,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "./storage/storageDraft";
 import type { FirstSendAttempt, FirstSendSource } from "./composer/firstSendStore";
 import type { FirstSendIdentity } from "./composer/firstSend";
 import { CheckoutTurnAttributionRevealContext } from "./checkout/checkoutTurnAttributionReveal";
@@ -11302,6 +11311,7 @@ function LaunchedShell(
     projectId: ProjectId,
     prompt: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
+    images?: ReadonlyArray<File>,
   ): Promise<boolean> {
     const project = projectController.allProjects.find(
       (candidate) =>
@@ -11314,6 +11324,7 @@ function LaunchedShell(
       { fromProject: THREAD_ROUTE.text, modelOptionValues },
       prompt,
       projectId,
+      images,
     );
   }
 
@@ -11503,6 +11514,7 @@ function LaunchedShell(
     const capturedCoordinator = pendingDraftCoordinator;
     const capturedCoordinatorChoices = pendingDraftCoordinatorChoices;
     let attempt: FirstSendAttempt | undefined;
+    let cancelLinks: CancelStorageLinks;
     let createdThreadId: string | undefined;
     const showDraftError = (message: string | undefined): void => {
       if (stay === undefined) {
@@ -11850,9 +11862,18 @@ function LaunchedShell(
       // retries on this thread instead of creating another.
       if (stay === undefined) {
         setHomeOpen(false);
-        await controller.openThread(THREAD_ROUTE.checkout, created.thread);
+        const opened = await controller.openThread(THREAD_ROUTE.checkout, created.thread);
+        if (!opened && hasStorageOriginal(input.images ?? []))
+          throw new StorageSelectionError("Open the new thread and choose the original again.");
       }
       const attachmentIds = await stageCodeImages(created.thread.id, input.images ?? []);
+      if (input.images?.length)
+        cancelLinks = await bindStorageFiles(
+          input.images,
+          created.thread.id,
+          attachmentIds,
+          created.thread,
+        );
       worktreeLaunch?.update({ turn: "starting" });
       const firstTurnStarted = await checkoutThreadController.startThreadTurn({
         ...(attempt === undefined
@@ -11897,6 +11918,7 @@ function LaunchedShell(
       // honestly empty journal. Notify that exact controller after the
       // operation is durable; the registry queues the refresh if React has not
       // published the controller slot yet.
+      cancelLinks = undefined;
       await attempt?.accept();
       worktreeLaunch?.update({ turn: "started" });
       checkoutThreadControllers.refreshConversation(created.thread.id);
@@ -11921,6 +11943,8 @@ function LaunchedShell(
       );
       return attempt !== undefined;
     } finally {
+      if (cancelLinks) await cancelLinks();
+      input.images?.forEach(cancelStorageFile);
       attempt?.finish();
       worktreeLaunch?.finish();
       if (stay === undefined && submitOwner !== undefined) {
@@ -12021,6 +12045,7 @@ function LaunchedShell(
     const submitOwner =
       stay === undefined ? beginDraftCreate(mode, scope, source.generation) : undefined;
     let attempt: FirstSendAttempt | undefined;
+    let cancelLinks: CancelStorageLinks;
     // A start the composer stays on (⌘↩) leaves the window on the draft: the
     // thread is not opened, and a refusal goes to that composer, which is
     // already the next draft.
@@ -12151,7 +12176,12 @@ function LaunchedShell(
         if (
           stay === undefined &&
           !overview &&
-          !(await openCreatedFolderlessThread(thread.id, thread.title, ""))
+          !(await openCreatedFolderlessThread(
+            thread.id,
+            thread.title,
+            "",
+            folderlessThreadDraftProjectId,
+          ))
         ) {
           return true;
         }
@@ -12172,6 +12202,8 @@ function LaunchedShell(
             });
             attachmentIds.push(attachmentId);
           }
+          if (images?.length)
+            cancelLinks = await bindStorageFiles(images, thread.id, attachmentIds, thread);
           // Each upload journals an attachment event on the thread and moves
           // its version on, so the send expects the version the host now
           // holds; the pre-upload version was refused as stale.
@@ -12208,8 +12240,10 @@ function LaunchedShell(
               );
             return true;
           }
+          cancelLinks = undefined;
           await attempt.accept();
-        } catch {
+        } catch (error) {
+          if (error instanceof StorageSelectionError) throw error;
           if (stay) showDraftError("Check the first message in its thread.");
           return true;
         }
@@ -12356,8 +12390,17 @@ function LaunchedShell(
         firstPromptAnnouncedFor = created.thread.id;
         checkoutThreadControllers.announceFirstPrompt(created.thread.id, prompt);
         setHomeOpen(false);
-        await controller.openThread(THREAD_ROUTE.checkout, created.thread);
+        const opened = await controller.openThread(THREAD_ROUTE.checkout, created.thread);
+        if (!opened && hasStorageOriginal(images ?? []))
+          throw new StorageSelectionError("Open the new thread and choose the original again.");
         const attachmentIds = await stageCodeImages(created.thread.id, images ?? []);
+        if (images?.length)
+          cancelLinks = await bindStorageFiles(
+            images,
+            created.thread.id,
+            attachmentIds,
+            created.thread,
+          );
         const firstTurnStarted = await checkoutThreadController.startThreadTurn({
           ...(attachmentIds.length ? { attachmentIds } : {}),
           firstSend: { operationId, dispatch: attempt.dispatch, refused: attempt.refused },
@@ -12375,6 +12418,7 @@ function LaunchedShell(
           );
         }
         if (firstTurnStarted) {
+          cancelLinks = undefined;
           await attempt.accept();
           checkoutThreadControllers.refreshConversation(created.thread.id);
         }
@@ -12523,7 +12567,9 @@ function LaunchedShell(
         await linkStartedTodo(sentFromTodo, THREAD_ROUTE.folder, String(created.thread.id));
         if (stay === undefined) {
           setHomeOpen(false);
-          await controller.openThread(THREAD_ROUTE.folder, created.thread);
+          const opened = await controller.openThread(THREAD_ROUTE.folder, created.thread);
+          if (!opened && hasStorageOriginal(images ?? []))
+            throw new StorageSelectionError("Open the new thread and choose the original again.");
         }
         if (scratchWarning !== undefined) {
           threadNotices.say(String(created.thread.id), {
@@ -12535,6 +12581,13 @@ function LaunchedShell(
 
         try {
           const attachmentIds = await stageWorkImages(created.thread.id, images ?? []);
+          if (images?.length)
+            cancelLinks = await bindStorageFiles(
+              images,
+              created.thread.id,
+              attachmentIds,
+              created.thread,
+            );
           await attempt.dispatch();
           const started = await folderTurnClient.startFirstTurn({
             kind: THREAD_COMMAND.folder.startTurn,
@@ -12582,8 +12635,10 @@ function LaunchedShell(
               );
             return true;
           }
+          cancelLinks = undefined;
           await attempt.accept();
         } catch (error) {
+          if (error instanceof StorageSelectionError) throw error;
           if (
             error instanceof FolderTurnClientFailure &&
             error.category !== undefined &&
@@ -12618,6 +12673,8 @@ function LaunchedShell(
       );
       return attempt !== undefined;
     } finally {
+      if (cancelLinks) await cancelLinks();
+      images?.forEach(cancelStorageFile);
       attempt?.finish();
       if (stay === undefined && submitOwner !== undefined) {
         setDraftCreating(false, submitOwner);
@@ -12920,7 +12977,12 @@ function LaunchedShell(
     settingsPages: settingsCommandPages((contributedSection) =>
       isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
     )
-      .filter((section) => section.nativeRequired === undefined)
+      .filter(
+        (section) =>
+          section.nativeRequired === undefined ||
+          (section.nativeRequired === "storageAvailable" &&
+            localStorageAvailable(props.launch.serverUrl, props.hostBridge)),
+      )
       .map((section) => ({
         sectionId: section.id,
         label: section.label,
@@ -13122,6 +13184,24 @@ function LaunchedShell(
   // Read here, where the loaded settings are known to be present: a function
   // body does not keep that narrowing.
   const loadedSettings = controller.settings;
+  const storageThread =
+    activeMode === THREAD_ROUTE.text
+      ? folderlessThreadController.bootstrap?.threads.find(
+          (t) => t.id === dockThreadId && !t.toolsOff,
+        )
+      : documentThread;
+  const storageThreadId =
+    dockThreadHostId === LOCAL_HOST_ID &&
+    storageThread?.lifecycle === "active" &&
+    !storageThread.completedAt &&
+    !documentThread?.markedDoneAt &&
+    !dockFolderThread?.completionConfirmed &&
+    (activeMode !== THREAD_ROUTE.checkout ||
+      activeCheckoutThreadView?.checkout.kind !== "remote-root") &&
+    !serverCodeProjectFor(serverCheckoutProjects.folderProjects, storageThread.projectId) &&
+    !serverCodeProjectFor(serverCheckoutProjects.projects, storageThread.projectId)
+      ? storageThread.id
+      : undefined;
   // Settings' own boundary lives inside the lazy chunk, so it cannot catch
   // that chunk failing to load; this one keeps the workspace mounted. A new
   // visit to Settings clears a failure.
@@ -13857,7 +13937,6 @@ function LaunchedShell(
                       <Suspense fallback={null}>
                         <NewThreadProjectList
                           coordinator={newThreadProjectList.coordinator}
-                          closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
                           currentProjectId={currentProjectId}
                           offersNoProject={
                             !newThreadProjectList.coordinator &&
@@ -15181,7 +15260,38 @@ function LaunchedShell(
       <InboxNavigationContext.Provider value={inboxNavigation}>
         <NavigatorAvatarContext value={controller.settings?.navigatorAssistant}>
           <DocumentComposerProvider scope={documentScope}>
-            {windowContents}
+            <StorageHostProvider
+              serverUrl={props.launch.serverUrl}
+              windowCapability={props.projectWindowCapability}
+              bridge={props.hostBridge}
+              browse={folderBrowseClient}
+            >
+              <StorageThreadProvider
+                threadId={storageThreadId}
+                model={storageThread?.modelId}
+                provider={storageThread?.providerInstanceId}
+                onTurn={(turn) => {
+                  if (!storageThreadId) return;
+                  const threadId = decodeThreadId(storageThreadId);
+                  if (activeMode === THREAD_ROUTE.text)
+                    setRevealTurn({
+                      mode: activeMode,
+                      threadId,
+                      turnId: decodeFolderlessTurnId(turn),
+                    });
+                  else if (activeMode === THREAD_ROUTE.folder)
+                    setRevealTurn({ mode: activeMode, threadId, turnId: decodeFolderTurnId(turn) });
+                  else
+                    setRevealTurn({
+                      mode: activeMode,
+                      threadId,
+                      operationId: decodeCodeOperationId(turn),
+                    });
+                }}
+              >
+                {windowContents}
+              </StorageThreadProvider>
+            </StorageHostProvider>
           </DocumentComposerProvider>
         </NavigatorAvatarContext>
       </InboxNavigationContext.Provider>

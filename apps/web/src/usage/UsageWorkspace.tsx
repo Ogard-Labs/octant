@@ -238,9 +238,18 @@ function RecordedUsageWorkspace(
           preset={preset}
         />
 
-        <p aria-live="polite" className="usage-workspace__status" role="status">
-          {statusMessage(controller.status, controller.stale)}
-        </p>
+        {(() => {
+          const status = statusMessage(controller.status, controller.stale);
+          return (
+            <p
+              aria-live="polite"
+              className={status === undefined ? "sr-only" : "usage-workspace__status"}
+              role="status"
+            >
+              {status ?? ""}
+            </p>
+          );
+        })()}
 
         {controller.status === "unauthorized" ||
         controller.status === "unavailable" ||
@@ -313,7 +322,7 @@ function RecordedUsageWorkspace(
 function statusMessage(
   status: ReturnType<typeof useUsageDashboardController>["status"],
   stale: boolean,
-): string {
+): string | undefined {
   // A failed refresh of the same query has not made usage unreadable; saying so
   // beside the figures it left on screen would contradict them.
   if (stale) return "Could not refresh usage. Showing the last result.";
@@ -323,7 +332,7 @@ function statusMessage(
     case "refreshing":
       return "Refreshing usage…";
     case "ready":
-      return "Usage is up to date.";
+      return undefined;
     case "unauthorized":
       return "Usage is not authorized in this window.";
     case "unavailable":
@@ -677,11 +686,7 @@ function EmptySection({ scanTruncated }: { readonly scanTruncated: boolean }) {
   }
   return (
     <SurfaceSection label="No usage">
-      <OctantEmpty
-        layout="line"
-        detail="No usage has been recorded for this range. Providers that report token facts populate this view after their first reconciled request; a runtime that reports no token details still appears here as request activity with usage marked unavailable."
-        title="No usage in this range"
-      />
+      <OctantEmpty layout="line" title="No usage in this range" />
     </SurfaceSection>
   );
 }

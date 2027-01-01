@@ -92,10 +92,10 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "Manage Project routines and runs with octant_routines. Folder grants support resuming after a PR merges.",
   octant_send_to_user:
     "Show a verbatim Markdown message mid-turn (draft, code, question context, or heads-up before an external prompt) with octant_send_to_user; do not repeat it later.",
-  octant_side_chat_list_files: "List the parent thread's files with octant_side_chat_list_files.",
-  octant_side_chat_read_file: "Read a parent thread file with octant_side_chat_read_file.",
-  octant_side_chat_search_files:
-    "Search the parent thread's files with octant_side_chat_search_files.",
+  octant_side_chat_list_files: "List parent files with octant_side_chat_list_files.",
+  octant_side_chat_read_file: "Read a parent file with octant_side_chat_read_file.",
+  octant_side_chat_search_files: "Search parent files with octant_side_chat_search_files.",
+  octant_storage: "Use octant_storage for linked originals.",
   octant_submit_output:
     "Return structured JSON matching a requested outputSchema with octant_submit_output.",
   octant_terminal:

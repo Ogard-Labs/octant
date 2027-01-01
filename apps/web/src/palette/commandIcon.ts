@@ -24,6 +24,7 @@ import {
   ListCollapse,
   Search,
   Settings,
+  Sparkles,
   SquareCheck,
   SquarePen,
   Terminal,
@@ -96,6 +97,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       return dockIcon(first);
     case "skill":
       return Box;
+    case "provider-skill":
+      return Sparkles;
     case "plugin":
       return command.group === "Connectors" ? Plug : Box;
     case "project-action":

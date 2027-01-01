@@ -1632,6 +1632,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
+      ...octantSettingsNavigation.storage,
+      keywords: "files locations accounts folders artifact routing destinations",
+      settings: [
+        {
+          id: settingId("storage-add"),
+          label: "Add storage",
+          scope: "host",
+          keywords:
+            "choose a folder connect account Google Drive Dropbox OneDrive SharePoint Jottacloud Sync WebDAV Nextcloud kDrive S3 archive",
+        },
+      ],
+    },
+    {
       ...octantSettingsNavigation.connectors,
       keywords:
         "connectors curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github offer in every new thread package downloads",

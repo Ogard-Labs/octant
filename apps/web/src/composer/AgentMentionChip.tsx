@@ -1,6 +1,11 @@
 import type { AgentMentionCatalog } from "@octant/contracts/agent-mentions";
 import type { PickerGroup } from "@octant/domain";
-import { agentMentionNames, type AgentMention } from "@octant/domain/agent-mentions";
+import {
+  agentMentionDriverName,
+  agentMentionNames,
+  formatAgentMentionAccountMeta,
+  type AgentMention,
+} from "@octant/domain/agent-mentions";
 import { hasProviderLogo, ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Monitor } from "../ui/icons";
@@ -100,13 +105,31 @@ export function AgentMentionChip(props: {
   const problem = account?.problem;
   const summary = [account?.name, model, reasoning, computer, project].filter(Boolean).join(", ");
   const label = `Agent ${tag.kind}: ${summary}${problem === undefined ? "" : `. Needs attention: ${problem}`}`;
-  const showProfile =
-    tag.destination !== undefined ||
+  const hasMultipleAccounts =
+    tag.kind !== "computer" &&
+    account?.driver !== undefined &&
     props.groups.some(
       (group) =>
-        group.instance.driverKind === account?.driver &&
-        group.instance.displayName !== account?.name,
+        group.instance.driverKind === account.driver &&
+        String(group.instance.id) !== tag.providerInstanceId,
     );
+  const driverName =
+    account?.driver === undefined ? undefined : agentMentionDriverName(account.driver);
+  const chipAccountLabel =
+    account === undefined
+      ? undefined
+      : account.driver === undefined
+        ? account.name
+        : formatAgentMentionAccountMeta({
+            providerName: account.name,
+            driverKind: account.driver,
+          });
+  const hasCustomProfileName =
+    account !== undefined &&
+    driverName !== undefined &&
+    chipAccountLabel !== undefined &&
+    chipAccountLabel.toLowerCase() !== driverName.toLowerCase();
+  const showProfile = tag.destination !== undefined || hasMultipleAccounts || hasCustomProfileName;
   const logo = account?.driver !== undefined && hasProviderLogo(account.driver);
   const showName = !logo || model === undefined || showProfile;
   return (
@@ -124,7 +147,7 @@ export function AgentMentionChip(props: {
         <ProviderGlyph displayName={account.name} driverKind={account.driver} size={14} />
       ) : null}
       {account !== undefined && showName ? (
-        <span className="composer-chip__text">{account.name}</span>
+        <span className="composer-chip__text">{chipAccountLabel}</span>
       ) : null}
       {model && showName ? (
         <span aria-hidden="true" className="composer-chip__meta">

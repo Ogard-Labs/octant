@@ -314,7 +314,7 @@ describe("AgentRunHierarchy", () => {
     await user.click(await screen.findByRole("button", { name: /^Check the costs/ }));
     const page = screen.getByRole("region", { name: "Agent" });
     expect(page).toHaveTextContent("Waiting for a free place. It starts by itself.");
-    expect(page).toHaveTextContent("It has not started yet.");
+    expect(page).toHaveTextContent("Not started yet.");
     expect(page).not.toHaveTextContent(/saturated|unavailable|no longer connected|Attempt/);
     expect(within(page).queryByRole("button", { name: /Resume|Steer/ })).toBeNull();
     expect(within(page).getByRole("button", { name: "Cancel this agent" })).toBeVisible();
@@ -577,9 +577,6 @@ describe("AgentRunHierarchy", () => {
     await screen.findByText("No agents yet");
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New/ })).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/They appear here when the thread hands off part of its work/),
-    ).toBeVisible();
   });
 
   it("opens a finished subagent and marks it reviewed at the version the host reported", async () => {
@@ -945,9 +942,7 @@ describe("AgentRunHierarchy", () => {
         settingsClient={settingsClient}
       />,
     );
-    await waitFor(() =>
-      expect(screen.getByText(/They appear here when the thread hands off/)).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText("No agents yet")).toBeVisible());
     expect(screen.queryByText("Agents are turned off")).not.toBeInTheDocument();
     expect(settingsClient.current).toHaveBeenCalled();
   });

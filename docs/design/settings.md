@@ -191,7 +191,7 @@ pages, in order:
 | Octant    | General · Appearance · Notifications · Keybindings          | Who you are, how it looks, what it tells you and its keys     |
 | Threads   | Models · Threads · Agents & limits · Code & worktrees       | Which model answers, and how a thread starts, runs and ends   |
 | Tools     | Skills & connectors · Browser & apps · Permissions · Memory | What a running agent may use, reach and remember              |
-| Computers | Computers & devices · This computer · Usage                 | Which computers it talks to, what it stores and what it costs |
+| Computers | Computers & devices · Storage · This computer · Usage       | Which computers it talks to, what it stores and what it costs |
 
 A page read in one part has that part's name. A page of several has a name of its
 own, and once it is opened its parts stand under it in the list, a step in. Each
@@ -832,7 +832,8 @@ A drawn background showing another scene drops the dead photo quietly, since it
 draws no photo. Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
 sentence only when its label and control do not already say it, and never one
 that restates them. **Details** (`more`) is for a whole further fact with a
-consequence, never for one clause that belongs in the sentence or nowhere. It is
+consequence, never for one clause that belongs in the sentence or nowhere; when
+a row has no sentence, the details mark sits beside its label. It is
 named "More about" the row for assistive technology. A default is named beside a
 value control (`defaultValue`, `atDefault`) rather than in the sentence ([Design
 system: Settings page](../../DESIGN.md)). A safety condition, an assurance or a

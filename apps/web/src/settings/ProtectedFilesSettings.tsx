@@ -248,7 +248,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
             </SettingsCompactRow>
           ))}
           <SettingRow
-            description="Type the path of a file, or of a folder to protect everything in it."
+            description="A folder protects everything in it."
             more="Type the full path, or start with ~/ for your home folder."
             htmlFor={inputId}
             label="Protect another path"

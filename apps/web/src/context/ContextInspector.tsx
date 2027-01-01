@@ -87,11 +87,7 @@ export function ContextInspector(props: ContextInspectorProps) {
             role={plan.blocked ? "alert" : "status"}
           >
             <strong>{contextHealthLabel(plan.health)}</strong>
-            <span>
-              {plan.blocked
-                ? "No safe request can be constructed."
-                : "Plan is checked on this computer."}
-            </span>
+            {plan.blocked ? <span>No safe request can be constructed.</span> : null}
           </p>
           <dl className="context-inspector__facts">
             <Fact

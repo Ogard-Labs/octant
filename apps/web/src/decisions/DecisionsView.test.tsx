@@ -142,7 +142,6 @@ describe("Decisions", () => {
     expect(within(summary).getByText("Review can start today.")).toBeInTheDocument();
     expect(choice).toHaveAccessibleDescription("Review can start today.");
     expect(summary).toHaveTextContent("If chosenReview can start today.");
-    expect(summary).toHaveTextContent("Next stepPick an option, then press Reply.");
     expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
     expect(within(other).getByText("Keep the change local for now.")).toBeInTheDocument();
     await user.click(other);
@@ -217,10 +216,8 @@ describe("Decisions", () => {
     await user.click(screen.getByRole("button", { name: "Summary" }));
     const summary = screen.getByLabelText("Decision summary");
     await user.type(screen.getByRole("textbox"), "Ask Alex first.");
-    expect(summary).toHaveTextContent("Choose Reply to send your own answer.");
     expect(summary).not.toHaveTextContent("Review can start today.");
     await user.click(screen.getByRole("button", { name: "Wait" }));
-    expect(summary).toHaveTextContent("Choose Reply to send your selection.");
     expect(summary).not.toHaveTextContent("Review can start today.");
     expect(execute).not.toHaveBeenCalled();
   });

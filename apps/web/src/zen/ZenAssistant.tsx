@@ -56,9 +56,7 @@ export function ZenAssistant(props: ZenAssistantProps) {
         opening={props.snapshot === null}
       >
         {props.lead}
-        {!showCapability ? null : toolsAvailable ? (
-          <p className="zen-assistant__capability">Navigator can add and arrange windows here.</p>
-        ) : (
+        {!showCapability || toolsAvailable ? null : (
           <div
             className="zen-assistant__capability"
             role="status"

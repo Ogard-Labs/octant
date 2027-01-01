@@ -5,10 +5,12 @@ import { ProjectId } from "./projects";
 import {
   KeyProviderDriverKind,
   MAX_PROVIDER_MENTIONS,
+  MAX_PROVIDER_SLASH_COMMANDS,
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModel,
   ProviderMention,
+  ProviderSlashCommand,
 } from "./providers";
 
 /**
@@ -145,6 +147,9 @@ export const decodeThreadProjectCodeResult = Schema.decodeUnknownSync(
 export const ThreadProviderMentionsResult = Schema.Struct({
   models: Schema.optional(Schema.Array(ProviderModel)),
   mentions: Schema.Array(ProviderMention).check(Schema.isMaxLength(MAX_PROVIDER_MENTIONS)),
+  commands: Schema.optional(
+    Schema.Array(ProviderSlashCommand).check(Schema.isMaxLength(MAX_PROVIDER_SLASH_COMMANDS)),
+  ),
 });
 export type ThreadProviderMentionsResult = typeof ThreadProviderMentionsResult.Type;
 export const decodeThreadProviderMentionsResult = Schema.decodeUnknownSync(

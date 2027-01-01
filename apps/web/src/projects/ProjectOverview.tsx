@@ -963,7 +963,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                       <div className="project-overview-inspector__row">
                         <div>
                           <h3>Color</h3>
-                          <p>The Project&apos;s picture in the sidebar and in lists.</p>
                         </div>
                         <OctantMenu
                           align="end"
@@ -1002,11 +1001,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-models`}
                     label="Models"
-                    summary={
-                      reviewFlows === undefined
-                        ? "Models this Project's coordinators and agents use"
-                        : "Models and review flows this Project's coordinators and agents use"
-                    }
                   >
                     {props.modelRoles === undefined ? null : (
                       <ProjectModelRolesSection
@@ -1028,7 +1022,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-providers`}
                     label="Provider access"
-                    summary="Choose which providers and models this Project may use"
                   >
                     <ProjectProviderPolicySection
                       disabled={archived || connectionStale}
@@ -1081,7 +1074,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-mode`}
                     label="Default access"
-                    summary="Access for new threads in this Project"
+                    summary="New threads only"
                   >
                     <ProjectPermissionModeSection
                       {...(props.onOpenSandboxRestrictions === undefined
@@ -1104,7 +1097,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-access-limit`}
                     label="Highest access"
-                    summary="The most any thread in this Project may do"
                   >
                     <ProjectAccessLimitSection
                       disabled={archived || connectionStale}
@@ -1120,7 +1112,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-auto-reviewer`}
                     label="Auto reviewer"
-                    summary="Who approves this Project's actions at Auto"
                   >
                     <ProjectAutoReviewerSection
                       disabled={archived || connectionStale}
@@ -1146,7 +1137,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-ceiling`}
                     label="Spend ceiling"
-                    summary="Optional limits on tokens, turns, run time, and money"
                   >
                     <ProjectSpendCeilingSection
                       client={props.spendCeilingClient}
@@ -1180,7 +1170,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-actions`}
                     label="Actions"
-                    summary="Run, Test, Dev and other named commands"
                   >
                     <ProjectActionsSection
                       {...(projectTerminalClient === undefined
@@ -1195,10 +1184,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   </ProjectOverviewInspector>
                 ) : null}
                 {props.project.type !== THREAD_ROUTE.text && props.onHooksChange !== undefined ? (
-                  <ProjectOverviewInspector
-                    label="Hooks"
-                    summary="Checks and prompts for this Project"
-                  >
+                  <ProjectOverviewInspector label="Hooks">
                     <ProjectHooksSection
                       key={String(props.project.id)}
                       mode={props.project.type}
@@ -1331,7 +1317,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-pr-reviewer`}
                     label="Pull request reviewer"
-                    summary="Optional second-model review on pushed pull request heads"
+                    summary="Optional second-model review of each push"
                   >
                     <ProjectPullRequestReviewerSection
                       client={props.pullRequestReviewClient}
@@ -1387,7 +1373,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-canvases`}
                     label="Artifacts"
-                    summary="Boards and visual artifacts saved with this Project"
                   >
                     {props.canvasInventory}
                   </ProjectOverviewInspector>

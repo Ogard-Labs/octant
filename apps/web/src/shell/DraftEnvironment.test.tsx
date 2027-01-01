@@ -35,7 +35,7 @@ describe("a draft's Environment button with no header to stand in", () => {
 });
 
 describe("a draft's Environment card", () => {
-  it("says where the thread will start with a thread's own rows, and that nothing starts before it is sent", async () => {
+  it("says where the thread will start and that nothing starts until you send", async () => {
     const user = userEvent.setup();
     render(
       <DraftEnvironment

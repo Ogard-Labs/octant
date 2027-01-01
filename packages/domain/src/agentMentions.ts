@@ -1,13 +1,89 @@
+import { acpAgentProfile, isAcpAgentKind } from "@octant/contracts/acp-agent-profiles";
 import type { AgentMentionCatalog } from "@octant/contracts/agent-mentions";
 import type { AgentDestination, AgentMention } from "./agentMentionText";
 import { SUBAGENT_REASONING_OPTION_IDS } from "./subagentModelTag";
 
 export * from "./agentMentionText";
 
+const STATIC_DRIVER_NAMES: Readonly<Record<string, string>> = {
+  codex: "Codex",
+  claude: "Claude Code",
+  opencode: "OpenCode",
+  pi: "Pi",
+  "oh-my-pi": "Oh My Pi",
+  ollama: "Ollama",
+  "openai-compatible": "OpenAI-compatible HTTP",
+  "anthropic-compatible": "Anthropic-compatible HTTP",
+  "azure-foundry": "Azure AI Foundry",
+  "amazon-bedrock": "Amazon Bedrock",
+  "acp-agent": "ACP agent",
+};
+
+/** Human-readable provider product name for a driver kind, without transport suffixes. */
+export function agentMentionDriverName(driverKind: string): string | undefined {
+  if (isAcpAgentKind(driverKind)) return acpAgentProfile(driverKind).name;
+  return STATIC_DRIVER_NAMES[driverKind];
+}
+
+const DEFAULT_PROFILE_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
+  claude: new Set(["claude", "claude code"]),
+};
+
+function isDefaultProfileName(
+  driverKind: string,
+  driverName: string,
+  providerName: string,
+): boolean {
+  const profileLower = providerName.toLowerCase();
+  const driverLower = driverName.toLowerCase();
+  if (profileLower === driverLower || profileLower.startsWith(`${driverLower} · `)) {
+    return true;
+  }
+  return DEFAULT_PROFILE_ALIASES[driverKind]?.has(profileLower) === true;
+}
+
+/**
+ * Row subtitle for a model mention: shows the provider name alone when the
+ * profile already carries that name (or its short default alias such as
+ * "Claude" for Claude Code), and `Provider · Profile` whenever the profile has
+ * a distinct name (such as multiple accounts or a custom label).
+ */
+export function formatAgentMentionAccountMeta(account: {
+  readonly providerName: string;
+  readonly driverKind: string;
+  readonly driverName?: string | undefined;
+}): string {
+  const driverName = account.driverName ?? agentMentionDriverName(account.driverKind);
+  if (driverName === undefined) return account.providerName;
+  if (isDefaultProfileName(account.driverKind, driverName, account.providerName)) {
+    const profileLower = account.providerName.toLowerCase();
+    return profileLower === driverName.toLowerCase() ||
+      profileLower.startsWith(`${driverName.toLowerCase()} · `)
+      ? account.providerName
+      : driverName;
+  }
+  return `${driverName} · ${account.providerName}`;
+}
+
+/** Row subtitle for a provider-level mention row. */
+export function formatAgentMentionProviderRowMeta(account: {
+  readonly providerName: string;
+  readonly driverKind: string;
+  readonly driverName?: string | undefined;
+}): string {
+  const driverName = account.driverName ?? agentMentionDriverName(account.driverKind);
+  if (driverName === undefined) return "Provider";
+  if (isDefaultProfileName(account.driverKind, driverName, account.providerName)) {
+    return "Provider";
+  }
+  return `${driverName} · Provider`;
+}
+
 type Account = {
   readonly providerInstanceId: string;
   readonly providerName: string;
   readonly driverKind: string;
+  readonly driverName?: string;
 };
 
 export type AgentMentionChoice =
@@ -147,7 +223,7 @@ function score(needle: string, ...values: ReadonlyArray<string>): number {
 export function agentMentionChoices(
   catalog: AgentMentionCatalog,
   query: string,
-  limit = 12,
+  limit = 48,
 ): ReadonlyArray<AgentMentionChoice> {
   if (limit <= 0) return [];
   const word = query.trim().toLowerCase();
@@ -184,12 +260,19 @@ export function agentMentionChoices(
     );
     for (const target of catalog.targets) {
       if (!agentMentionProviderId(target.providerInstanceId)) continue;
+      const driverName = agentMentionDriverName(target.driverKind);
       const account = {
         providerInstanceId: target.providerInstanceId,
         providerName: profiles.get(target.providerInstanceId) ?? target.displayName,
         driverKind: target.driverKind,
+        ...(driverName === undefined ? {} : { driverName }),
       };
-      const names = [target.displayName, target.driverKind, target.providerInstanceId];
+      const names = [
+        target.displayName,
+        target.driverKind,
+        ...(driverName === undefined ? [] : [driverName]),
+        target.providerInstanceId,
+      ];
       const providerScore = score(needle, ...names);
       const qualified = split > 0 && Number.isFinite(score(needle.slice(split + 1), ...names));
       const labels = new Map(target.models?.map((model) => [model.id, model]));

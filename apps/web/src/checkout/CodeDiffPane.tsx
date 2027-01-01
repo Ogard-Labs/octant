@@ -217,11 +217,12 @@ export function CodeDiffPane(props: CodeDiffPaneProps) {
         <>
           {picker}
           <OctantEmpty
-            message={
-              props.diff.state === "turn"
-                ? "This captured version has no readable changed paths. Later checkout edits may be uncaptured."
-                : "This checkout has no local changes to review."
-            }
+            {...(props.diff.state === "turn"
+              ? {
+                  message:
+                    "This captured version has no readable changed paths. Later checkout edits may be uncaptured.",
+                }
+              : {})}
             state="neutral"
             title={props.diff.state === "turn" ? "No paths in this capture" : "Checkout is clean"}
           />

@@ -2307,6 +2307,44 @@ describe("CheckoutTurnRunner", () => {
     });
   });
 
+  it("passes linked file changes only to the host tool and keeps them out of checkout events", async () => {
+    const toolName = "octant_storage";
+    const inputJson = JSON.stringify({ kind: "propose", before: "private words" });
+    const connection = fakeConnection({
+      subscribe: Effect.succeed(
+        Stream.fromIterable([
+          event({
+            kind: "tool-start",
+            toolCallId: "bridge",
+            toolName: "mcp__octant__octant_storage",
+            argument: inputJson,
+          }),
+          event({ kind: "tool-request", requestId: "request", toolName, inputJson }),
+          event({ kind: "completed" }),
+        ]),
+      ),
+    });
+    const execute = vi.fn(async () => ({ result: { text: "private words" } }));
+    const observed: CheckoutTurnEvent[] = [];
+    await Effect.runPromise(
+      Effect.scoped(
+        new CheckoutTurnRunner().run(
+          input({
+            provider: { acquire: () => Effect.succeed(connection) },
+            appManagedTools: {
+              definitions: [{ name: toolName, inputSchema: { type: "object" } }],
+              execute,
+            },
+            persistEvent: (next) => Effect.sync(() => observed.push(next)),
+          }),
+        ),
+      ),
+    );
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ inputJson }));
+    expect(observed).toContainEqual(expect.objectContaining({ toolName, status: "completed" }));
+    expect(JSON.stringify(observed)).not.toContain("private words");
+  });
+
   it("executes each declared app-managed tool request once and returns a bounded answer", async () => {
     const connection = fakeConnection({
       subscribe: Effect.succeed(

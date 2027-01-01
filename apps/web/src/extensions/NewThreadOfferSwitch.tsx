@@ -67,7 +67,7 @@ export function NewThreadOfferSwitch(props: {
 }
 
 export const NEW_THREAD_OFFER_OTHERWISE =
-  "Otherwise a thread gets it when you name it with @ or use it in the thread's Project. You can change this later.";
+  "Otherwise a thread gets it when you name it with @ or use it in the thread's Project.";
 
 /** The same mark as a choice while a server is added; off until the person ticks it. */
 export function NewThreadOfferChoice(props: {

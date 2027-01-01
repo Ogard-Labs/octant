@@ -2649,8 +2649,6 @@ describe("SettingsView", () => {
         "Groups threads under Needs you, Finished and Earlier instead of in one list.",
       "sidebar-usage":
         "Shows what is left of your plan as a ring around your picture, or as a button.",
-      "project-view-switcher":
-        "How you switch between the Project views you saved: one menu, or a button for each.",
     };
     for (const [id, sentence] of Object.entries(sentences)) {
       expect(document.getElementById(`${id}-description`)).toHaveTextContent(sentence);
@@ -3999,7 +3997,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Lets an agent save files from web pages.")).toBeVisible();
+    expect(screen.getByLabelText("More about Let agents download files")).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
   });
@@ -4711,7 +4709,11 @@ describe("every Settings row at rest", () => {
   // on 2026-11-25, about 240 rows ran to several sentences.
   it("says what it does in one sentence on every page the window can draw", () => {
     renderSettings();
-    const pages = Object.values(octantSettingsNavigation).map(({ label }) => label);
+    // This window has no local storage bridge.
+    expect(screen.queryByRole("button", { name: "Storage" })).toBeNull();
+    const pages = Object.values(octantSettingsNavigation)
+      .filter((section) => !("nativeRequired" in section))
+      .map(({ label }) => label);
     expect(pages.length).toBeGreaterThan(10);
     const long: string[] = [];
     let read = 0;

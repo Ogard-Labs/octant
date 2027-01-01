@@ -78,14 +78,11 @@ describe("the workflow definitions list", () => {
     );
   });
 
-  it("keeps the workflows whose name holds the search, and says where the files live", () => {
+  it("keeps the workflows whose name holds the search", () => {
     renderDefinitions(workflowDefinitionsPageFixture(), { query: "NOTES" });
     expect(screen.getAllByRole("listitem").map((row) => row.getAttribute("aria-label"))).toEqual([
       "release-notes",
     ]);
-    expect(
-      screen.getByText("Workflow files live in .octant/workflows in the Project's folder."),
-    ).toBeInTheDocument();
   });
 
   it("offers the action each state allows", async () => {

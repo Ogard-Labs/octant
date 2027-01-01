@@ -82,6 +82,8 @@ describe("Windows provider credentials", () => {
       "cloud-machine-credential",
       "connect-key",
       "cloud-document",
+      "storage-vault-key",
+      "storage-account-credential",
     ];
     for (const [purpose, namespace] of namespaces.entries()) {
       const { store, calls } = fixture(reply(), namespace);

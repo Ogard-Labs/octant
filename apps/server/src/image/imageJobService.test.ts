@@ -273,6 +273,11 @@ function successfulAdapter(): ImageGenerationAdapter {
 describe("image job service", () => {
   it("finalizes a generated image as a hash-verified attachment and journals only refs", async () => {
     const { service, journal, connection } = openHarness(successfulAdapter());
+    const notified = vi.fn();
+    service.onCompleted(notified);
+    service.onCompleted(() => {
+      throw new Error("delivery unavailable");
+    });
     const queued = await service.enqueue({
       threadKind: "thread.text",
       scopeId,
@@ -282,6 +287,7 @@ describe("image job service", () => {
     });
     const completed = await service.whenTerminal(queued.id);
     expect(completed.status).toBe("completed");
+    expect(notified).toHaveBeenCalledExactlyOnceWith(completed);
     expect(completed.artifacts).toHaveLength(1);
     expect(completed.artifacts[0]?.evidence.promptHash).toMatch(/^[a-f0-9]{64}$/);
     const replayed = journal.replay({ afterSequence: 0, limit: 100 } as never);

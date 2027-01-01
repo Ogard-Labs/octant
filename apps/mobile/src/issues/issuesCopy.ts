@@ -30,7 +30,7 @@ export const ISSUES_COPY = {
   tryAgain: t("Try again"),
   none: t("No issues match."),
   noHosts: t("Pair a computer to see issues."),
-  needsRepository: t("Choose a repository to see its issues."),
+  needsRepository: t("Choose a repository."),
   chooseRepository: t("Choose a repository"),
   offline: t("This computer is out of reach. Issues are read through it."),
   offlineKept: t("This computer is out of reach. This is what was read last."),
@@ -67,7 +67,6 @@ export const ISSUES_COPY = {
 
   // An open issue
   selectTitle: t("Select an issue to read it"),
-  selectBody: t("Its text, comments and your answers open here."),
   refresh: t("Refresh issue"),
   openedBy: (author: string, when: string): string => t`${author} · opened ${when}`,
   noAssignee: t("No assignee"),
@@ -113,10 +112,6 @@ export const ISSUES_COPY = {
   close: t("Close issue"),
   closeTitle: t("Close as"),
   closeReasons: { completed: t("Completed"), "not-planned": t("Not planned") },
-  closeHelp: {
-    completed: t("The work is done."),
-    "not-planned": t("It will not be worked on."),
-  },
   reopen: t("Reopen issue"),
   status: t("Status"),
   labels: t("Labels"),

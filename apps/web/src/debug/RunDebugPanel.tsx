@@ -658,11 +658,9 @@ function Configurations(props: {
           </div>
         }
         className="shell-state outline-0"
-        message={
-          openSettings === undefined
-            ? "Switch one on in Editor & terminal on this computer to run a program and pause it here."
-            : "Switch one on for your language to run a program and pause it at any line."
-        }
+        {...(openSettings === undefined
+          ? { message: "Switch one on in Editor & terminal on this computer." }
+          : {})}
         role="status"
         title="No debugger switched on"
       />
@@ -756,11 +754,11 @@ function Configurations(props: {
           }
           label="Attach to running process"
         >
-          <p className="tool-part__empty">
-            {canAttach
-              ? "Attach to your own running process in this checkout by PID or loopback port."
-              : "Switch this thread to Full access to attach to a running process."}
-          </p>
+          {canAttach ? null : (
+            <p className="tool-part__empty">
+              Switch this thread to Full access to attach to a running process.
+            </p>
+          )}
         </ToolPart>
       )}
       {launchFile.status === "absent" ? null : (

@@ -34,7 +34,7 @@ export const ProjectDecisionsWaitingContext = createContext<(waiting: number) =>
 export function ProjectOverviewInspector(props: {
   readonly children: ReactNode;
   readonly label: string;
-  readonly summary: string;
+  readonly summary?: string;
   readonly open?: boolean;
   /** Starts open, for a row people use most; it still shuts when pressed. */
   readonly defaultOpen?: boolean;
@@ -47,7 +47,7 @@ export function ProjectOverviewInspector(props: {
     <section className="project-overview-inspector" data-open={open ? "true" : undefined}>
       <h3 className="project-overview-inspector__heading">
         <OctantButton
-          aria-describedby={summaryId}
+          {...(props.summary === undefined ? {} : { "aria-describedby": summaryId })}
           aria-expanded={open}
           aria-label={`Manage ${props.label}`}
           className="project-overview-inspector__row project-overview-inspector__toggle"
@@ -60,9 +60,11 @@ export function ProjectOverviewInspector(props: {
         >
           <span className="project-overview-inspector__copy">
             <span className="project-overview-inspector__label">{props.label}</span>
-            <span className="project-overview-inspector__summary" id={summaryId}>
-              {props.summary}
-            </span>
+            {props.summary === undefined ? null : (
+              <span className="project-overview-inspector__summary" id={summaryId}>
+                {props.summary}
+              </span>
+            )}
           </span>
           <ChevronDown
             aria-hidden="true"

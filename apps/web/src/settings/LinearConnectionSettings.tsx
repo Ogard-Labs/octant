@@ -480,7 +480,7 @@ export function LinearConnectionSettings({
               : { label: STATE_LABELS.ready, tone: "ok" }
       }
     >
-      <SettingsSection description="Linear accounts connected on this computer." title="Accounts">
+      <SettingsSection title="Accounts">
         {multi.indexDamaged === true ? (
           <SettingsState kind="error">
             {multi.remediation === undefined
@@ -568,11 +568,6 @@ export function LinearConnectionSettings({
       <SettingsSection title="Connection">
         <div className="setgroup">
           <SettingRow
-            description={
-              anyAccountStored
-                ? "Connect another Linear account, or refresh what Octant sees."
-                : "Connect a Linear account, or refresh what Octant sees."
-            }
             focused={focusedId === "linear-connection"}
             label="Connection"
             labelledBySection
@@ -1045,10 +1040,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
       name="Linear"
       state={{ label: STATE_LABELS[snapshot.state], tone: STATE_TONES[snapshot.state] }}
     >
-      <SettingsSection
-        description="Linear authentication on the selected computer."
-        title="Workspace"
-      >
+      <SettingsSection title="Workspace">
         <SettingsFactList
           facts={[
             { label: "State", value: STATE_LABELS[snapshot.state] },
@@ -1096,7 +1088,6 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
       <SettingsSection title="Connection">
         <div className="setgroup">
           <SettingRow
-            description="Connect or reconnect, and refresh what Octant sees."
             focused={props.focusedId === "linear-connection"}
             label="Connection"
             labelledBySection

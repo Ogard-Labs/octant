@@ -159,6 +159,12 @@ export function makeConnectKeyBrokerClient(
   return makeBrokerCredentialClient(options, "/v1/connect-keys/", "credentialRef");
 }
 
+export function makeStorageAccountCredentialBrokerClient(
+  options: CredentialBrokerClientOptions,
+): ProviderCredentialStore {
+  return makeBrokerCredentialClient(options, "/v1/storage-account-credentials/", "credentialRef");
+}
+
 function makeBrokerCredentialClient(
   options: CredentialBrokerClientOptions,
   routePrefix:
@@ -172,7 +178,8 @@ function makeBrokerCredentialClient(
     | "/v1/web-search-credentials/"
     | "/v1/thread-secret-credentials/"
     | "/v1/cloud-machine-credentials/"
-    | "/v1/connect-keys/",
+    | "/v1/connect-keys/"
+    | "/v1/storage-account-credentials/",
   field: "providerInstanceId" | "instanceId" | "credentialRef" | "secretId",
 ): ProviderCredentialStore {
   const fetch = options.fetch ?? globalThis.fetch;

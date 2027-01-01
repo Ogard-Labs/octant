@@ -34,5 +34,5 @@ export function CheckoutAttachmentGallery(props: {
       })),
     [attachments, client, threadId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={threadId} />;
 }

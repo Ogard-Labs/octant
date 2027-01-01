@@ -246,7 +246,10 @@
 
 /* A list's name with no line under it spans its row, so it stands level with
    Save; in the row's first grid line it sat 8px above Save's middle. */
-#settings-permissions .safe-networks__list > .setrow:not(:has(> .setrow-hint)) > .setrow-label {
+#settings-permissions
+  .safe-networks__list
+  > .setrow:not(:has(> .setrow-hint))
+  > :is(.setrow-label, .setrow-head) {
   grid-row: 1 / -1;
   align-self: center;
 }

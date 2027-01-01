@@ -240,10 +240,8 @@ export function GitLabConnectionSettings({
         )}
         <div className="setgroup">
           <SettingRow
-            description="Reads your GitLab sign-in again, after you sign in or change it."
             focused={focusedSetting === "gitlab-connection"}
-            label="Check again"
-            labelledBySection
+            label="Sign-in status"
             scope="host"
             settingId="gitlab-connection"
           >

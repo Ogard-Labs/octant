@@ -1,3 +1,8 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   appendToResultQuoteDraft,
@@ -1720,6 +1725,7 @@ function OrdinaryFolderlessWorkspace(
         threadMentionChips: threadMentionChipsForSend,
       };
       let sent = false;
+      let cancelLinks: CancelStorageLinks;
       try {
         // Behind the same queue as a model or option change: a turn sent
         // in the same breath as one of those must run the settings the
@@ -1765,6 +1771,14 @@ function OrdinaryFolderlessWorkspace(
             };
           if (sideChatReturns.length > 0) args[8] = sideChatReturns;
           if (toolCatalogHandoff) args[9] = true;
+          if (attachmentIds.length)
+            cancelLinks = await bindStorageFiles(
+              claimedAttachments.map((a) => a.file),
+              sendingThreadId,
+              attachmentIds,
+              thread,
+            );
+          if (cancelLinks && activeThreadIdRef.current !== sendingThreadId) return { value: false };
           return { value: await props.controller.sendTurn(...args) };
         });
       } catch (error) {
@@ -1777,7 +1791,13 @@ function OrdinaryFolderlessWorkspace(
             discardAttachmentRef,
           );
         }
+        if (error instanceof StorageSelectionError) {
+          setSendNotice(error.message);
+          return false;
+        }
         throw error;
+      } finally {
+        if (!sent && cancelLinks) await cancelLinks();
       }
       if (sent) {
         retireStashRecovery?.();
@@ -2557,6 +2577,21 @@ function OrdinaryFolderlessWorkspace(
             <ComposerNoticePill alone idPrefix="text-read-only" notices={paneNotices} />
           ) : null}
           <FolderlessComposer
+            storage={
+              readOnly ||
+              anotherComputer ||
+              props.sideChat ||
+              props.onReturnSideChatReply ||
+              archived
+                ? undefined
+                : {
+                    threadId: thread.id,
+                    groups: props.providerGroups,
+                    projectId: thread.projectId,
+                    model: thread.modelId,
+                    provider: thread.providerInstanceId,
+                  }
+            }
             agentThreadId={
               props.onReturnSideChatReply === undefined ? String(view.thread.id) : null
             }
@@ -2901,6 +2936,7 @@ function OrdinaryFolderlessWorkspace(
                   discardAttachmentRef,
                 );
               };
+              let cancelLinks: CancelStorageLinks;
               try {
                 if (props.controller.draftSideChatReturnsInvalid)
                   throw new Error("The saved Side Chat reference is unreadable.");
@@ -2911,6 +2947,17 @@ function OrdinaryFolderlessWorkspace(
                   return false;
                 }
                 const resultQuotes = resultQuotePlaces(typedScope, draft);
+                if (claimed.length)
+                  cancelLinks = await bindStorageFiles(
+                    claimed.map((a) => a.file),
+                    origin,
+                    context.attachmentIds,
+                    thread,
+                  );
+                if (cancelLinks && (!mountedRef.current || activeThreadIdRef.current !== origin)) {
+                  restoreClaim();
+                  return false;
+                }
                 const result = await messageQueue.enqueue(
                   {
                     mode: THREAD_ROUTE.text,
@@ -2951,10 +2998,14 @@ function OrdinaryFolderlessWorkspace(
                   // parked on a usage limit, keeps its default.
                   turnRunning ? messageTiming(turnSendPreference, opposite === true) : undefined,
                 );
+                if (result === "accepted") cancelLinks = undefined;
                 return result === "accepted";
-              } catch {
+              } catch (error) {
                 restoreClaim();
+                if (error instanceof StorageSelectionError) setSendNotice(error.message);
                 return false;
+              } finally {
+                if (cancelLinks) await cancelLinks();
               }
             }}
             pendingCanvasSelections={pendingCanvasSelections}

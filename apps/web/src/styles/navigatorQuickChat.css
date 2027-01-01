@@ -43,12 +43,6 @@
   padding: var(--oct-space-1) var(--oct-space-3);
 }
 
-.navigator-quick-chat__exchange .navigator-quick-chat__empty {
-  align-self: center;
-  margin: auto;
-  color: var(--oct-muted);
-}
-
 .navigator-quick-chat__composer {
   flex: none;
   margin: 0 var(--oct-space-3) var(--oct-space-3);

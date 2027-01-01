@@ -358,7 +358,7 @@ One adapter for each kind of control, in `apps/web/src/ui/base`. The gallery sho
 
 ### Buttons and choices
 
-- **OctantButton, OctantIconButton.** A button is a fill and never a frame. A screen or a dialog has at most one primary, filled with the accent, and every other is one quiet fill, or words alone in a bar. An action with words is a button with a face or a `link`, never bare text. An icon alone has a label and a tooltip. A held button is quiet, whatever its rank, stays in the keyboard's reach and says why. Destructive is danger ink on that same quiet fill. The one filled red is a dialog's answer that cannot be undone. Increased contrast gives every button its edge.
+- **OctantButton, OctantIconButton.** A button is a fill and never a frame. A screen or a dialog has at most one primary, filled with the accent, and every other is one quiet fill, or words alone in a bar. An action with words is a button with a face or a `link`, never bare text. An icon alone has a label and a tooltip. A held button is quiet, whatever its rank, stays in the keyboard's reach and says why when the form does not already show it. Destructive is danger ink on that same quiet fill. The one filled red is a dialog's answer that cannot be undone. Increased contrast gives every button its edge.
 - **OctantSwitch** saves at once and shows what is true. A switch for something this computer is known to be unable to run is off as well as disabled, and its row says why. One whose choice still decides something stays live. A window that cannot tell shows the saved choice and can change it. A switch that sends something off this computer says so above it.
 - **OctantCheckbox** shows a dash when only some of what it stands for is chosen. A press then asks for the rest.
 - **OctantToggleGroup** is for two to seven choices that exclude each other. **OctantTabs** is for true page tabs. **OctantSelectField** is for a longer list. A choice that cannot be made says why in the list itself, never in a native title alone.
@@ -490,7 +490,7 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 
 - The title says what the dialog is for, in one place and one role, with at most one line under it.
 - The answers stand on one bar at the foot, on a shade of its own with no line over it: the way out first and quiet, the acting answer last and filled. The title and the bar stay in view while a long dialog scrolls between them. A dialog with a dismissing answer has no close mark, and one without has exactly one.
-- An answer that cannot be given yet is quiet, and the foot says why.
+- An answer that cannot be given yet is quiet, and the foot says why when the form does not already show it.
 - What a person chooses between is rows with a radio or a check, and no box stands round an option or a group of them.
 - A dialog keeps its size while the person types or steps through it, so its answers never move.
 - A wrong or missing value gets one line under its own field, when the person leaves the field or presses the answer, and it goes as soon as the value is right. A required field that was never typed in stays quiet when left.

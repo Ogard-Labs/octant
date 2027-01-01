@@ -972,7 +972,7 @@ describe("what the page says", () => {
     const user = userEvent.setup();
     render(<Page host={fakeNoteHost()} view="prompt" />);
     expect(await screen.findByText("No prompts yet")).toBeVisible();
-    expect(screen.getByText(/Type \/ in any message to pick it/)).toBeVisible();
+    expect(screen.getByText("Type / in a message to pick a prompt.")).toBeVisible();
     expect(screen.queryByRole("searchbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "New prompt" }));
     expect(title()).toHaveFocus();

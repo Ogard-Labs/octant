@@ -5,8 +5,8 @@ import type { SentPrompt } from "../composer/sentPrompts";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import {
   ComposerAtTypeahead,
-  composerProviderMentions,
   useComposerAtMenu,
+  useFolderlessProviderMentions,
 } from "../composer/useComposerAtMenu";
 import { archivedComposerInput } from "../composer/archivedThreadNotice";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
@@ -133,6 +133,7 @@ export interface FolderlessComposerProps {
   readonly stash?: ComposerStashBinding | undefined;
   readonly readOnly?: boolean;
   /** A side conversation has no agent tools. */
+  readonly storage?: import("../storage/StoragePicker").StorageTarget | undefined;
   readonly agentThreadId?: string | null;
   /** Caller-owned pending text. The component never persists or clears this value itself. */
   readonly draft: string;
@@ -323,6 +324,11 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
     disabled: false,
   });
   const activeMention = mention.activeOptionId;
+  const providerMentions = useFolderlessProviderMentions(
+    props.providerGroups,
+    props.selectedProviderInstanceId,
+    props.agentThreadId,
+  );
   const slash = useComposerSlashCommands({
     draft: props.draft,
     onDraftChange: (draft, caretIndex) => {
@@ -331,6 +337,10 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
     },
     textarea: () => messageRef.current,
     provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    ...(props.onResolveExtensionReference === undefined
+      ? {}
+      : { onResolveExtensionReference: resolveExtensionReference }),
   });
   const atMenu = useComposerAtMenu({
     agentScope:
@@ -338,7 +348,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
         ? undefined
         : { mode: THREAD_ROUTE.text, threadId: props.agentThreadId },
     modelGroups: props.agentThreadId === null ? undefined : props.providerGroups,
-    provider: composerProviderMentions(props.providerGroups, props.selectedProviderInstanceId),
+    provider: providerMentions,
     draft: props.draft,
     onDraftChange: props.onDraftChange,
     textarea: () => messageRef.current,
@@ -738,6 +748,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
 
   const rowAttach = (
     <ComposerAttachButton
+      storage={props.storage}
       busy={props.attachmentBusy}
       refusedReason={attachment.kind === "unavailable" ? attachment.reason : undefined}
       onRefused={setAttachmentNotice}

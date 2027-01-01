@@ -100,10 +100,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
 
   if (listApplications === undefined) {
     return (
-      <SettingsSection
-        description="The apps the Open in menu offers, in this order."
-        title="Open in applications"
-      >
+      <SettingsSection title="Open in applications">
         <SettingsEmptyRow>
           You choose these apps in the Octant app on a Mac. This window cannot list them.
         </SettingsEmptyRow>
@@ -114,7 +111,7 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
   return (
     <SettingsSection
       className="open-in-settings"
-      description="The apps the Open in menu offers, in this order."
+      description="Shown in this order."
       title="Open in applications"
     >
       {error !== undefined ? (

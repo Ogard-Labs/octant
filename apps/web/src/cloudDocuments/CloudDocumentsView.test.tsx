@@ -2034,9 +2034,12 @@ describe("cloud documents in the Document tool", () => {
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
     await user.click(await screen.findByRole("button", { name: "Save a copy…" }));
+    expect(button("Create copy")).toBeDisabled();
     await user.click(screen.getByRole("combobox", { name: "Destination" }));
     await user.click(await screen.findByRole("option", { name: /My Drive.*Lea/ }));
+    expect(button("Create copy")).toBeDisabled();
     await user.type(screen.getByRole("textbox", { name: "Name" }), "Report");
+    expect(button("Create copy")).toBeEnabled();
     await user.click(button("Create copy"));
     expect(await screen.findByText("Copy saved")).toBeVisible();
     expect(client.saveCopy.mock.calls[0]?.[0].destinationRef).toBe("allowed");

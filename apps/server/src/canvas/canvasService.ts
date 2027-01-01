@@ -167,7 +167,7 @@ export interface CanvasServiceOptions {
    * the revision's: a file that could not be written must not undo a version
    * that already happened.
    */
-  readonly onVersionCommitted?: (version: CanvasVersion) => void;
+  readonly onVersionCommitted?: (version: CanvasVersion, locallyAuthored: boolean) => void;
   /**
    * Told about every version authored locally on this host — creates,
    * revisions, board edits, and refreshes — never carried-in or
@@ -722,7 +722,10 @@ export class CanvasService {
       });
       this.#projection.applyVersionAppended({ canvasId, version: admitted.next });
       this.#promptSummaries.set(String(admitted.next.versionId), request.prompt);
-      this.#announceVersion(admitted.next);
+      this.#announceVersion(
+        admitted.next,
+        deviceActor === undefined && request.actor.kind !== "system",
+      );
       this.#notifyLocalVersionCommitted(admitted.next);
       return decodeCanvasReviseResult({
         kind: "accepted",
@@ -912,7 +915,7 @@ export class CanvasService {
       this.#projection.applyVersionAppended({ canvasId, version });
       const prompt = state.pending?.prompt;
       if (prompt !== undefined) this.#promptSummaries.set(String(version.versionId), prompt);
-      this.#announceVersion(version);
+      this.#announceVersion(version, deviceActor === undefined);
       this.#notifyLocalVersionCommitted(version);
     }
     return decodeCanvasSuggestionDecideResult({
@@ -1338,7 +1341,10 @@ export class CanvasService {
       throw error;
     }
     this.#projection.applyVersionAppended({ canvasId, version: nextVersion });
-    this.#announceVersion(nextVersion);
+    this.#announceVersion(
+      nextVersion,
+      !options?.importedPage && !options?.actor && !options?.withVersion,
+    );
     this.#notifyLocalVersionCommitted(nextVersion);
     return {
       kind: "accepted",
@@ -1431,7 +1437,7 @@ export class CanvasService {
       throw error;
     }
     this.#projection.applyVersionAppended({ canvasId, version: admitted.next });
-    this.#announceVersion(admitted.next);
+    this.#announceVersion(admitted.next, deviceActor === undefined);
     this.#notifyLocalVersionCommitted(admitted.next);
     return decodeCanvasVersionRestoreResult({
       kind: "accepted",
@@ -1450,9 +1456,9 @@ export class CanvasService {
    * the journal; letting a mirror's failure escape here would report a revision
    * as denied when it plainly happened.
    */
-  #announceVersion(version: CanvasVersion): void {
+  #announceVersion(version: CanvasVersion, locallyAuthored = false): void {
     try {
-      this.#onVersionCommitted?.(version);
+      this.#onVersionCommitted?.(version, locallyAuthored);
     } catch {
       // Reported by the listener's own receipt, never by the revision.
     }
@@ -1959,7 +1965,13 @@ export class CanvasService {
       // author can write its document at creation it is no longer reliably
       // empty. Announcing only revisions would leave a first draft with no
       // file until someone happened to edit it.
-      this.#announceVersion(version);
+      this.#announceVersion(
+        version,
+        !document.importedPage &&
+          !document.deviceActor &&
+          !document.authoredBy &&
+          !fromMarkedTemplate,
+      );
       this.#notifyLocalVersionCommitted(version);
       const card = projectThreadReferenceCardFromVersion({
         version,

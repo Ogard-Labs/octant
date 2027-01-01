@@ -273,7 +273,7 @@ describe("a decision card", () => {
         request={{ ...request, deferredUntil: decodeUtcTimestamp("2026-10-06T12:00:00.000Z") }}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("The decision remains unanswered.");
+    expect(screen.getByRole("status")).toHaveTextContent(/Snoozed until/);
     await user.click(screen.getByRole("button", { name: "Bring back now" }));
     expect(onDefer).toHaveBeenCalledExactlyOnceWith(expect.anything(), null);
     expect(props.onAnswer).not.toHaveBeenCalled();

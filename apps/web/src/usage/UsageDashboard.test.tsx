@@ -349,11 +349,7 @@ describe("UsageDashboard", () => {
 
   it("says in one line that nothing is recorded, on the page that has its own title", async () => {
     render(<UsageDashboard client={createMockClient(emptyResponse())} showHeading={false} />);
-    expect(
-      await screen.findByText(
-        "No usage recorded yet. It appears after an agent completes a provider request.",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText("No usage recorded yet.")).toBeVisible();
     expect(screen.queryByText(/open in this window/)).toBeNull();
   });
 
@@ -362,9 +358,6 @@ describe("UsageDashboard", () => {
     render(<UsageDashboard client={client} />);
     const title = await screen.findByText("No usage recorded yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(
-      screen.getByText("Usage appears after an agent completes a provider request."),
-    ).toBeVisible();
     expect(screen.queryByText("Unavailable: 0")).not.toBeInTheDocument();
   });
 

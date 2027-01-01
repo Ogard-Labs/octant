@@ -117,7 +117,6 @@ describe("continuing the same task elsewhere", () => {
     expect(change).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "Unsent draft" })).toHaveValue("Keep this draft");
     const elsewhere = screen.getByRole("button", { name: "Continue elsewhere…" });
-    expect(elsewhere).toHaveAccessibleDescription("On another provider or screen.");
     await user.click(elsewhere);
     expect((await screen.findAllByText("Execution Mac", { exact: true })).length).toBeGreaterThan(
       0,

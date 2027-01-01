@@ -202,15 +202,7 @@ export function TroubleshootDialog(props: TroubleshootProps) {
         if (!pending) props.onClose();
       }}
     >
-      <OctantDialogHeader
-        title="Troubleshoot Octant"
-        titleId={title}
-        description={
-          review
-            ? "Edit the exact text you want to share."
-            : "Describe the problem, then choose what to include."
-        }
-      />
+      <OctantDialogHeader title="Troubleshoot Octant" titleId={title} />
       <OctantFieldGroup className="settings-form-dialog__fields">
         {!review ? (
           <>

@@ -3004,7 +3004,129 @@ leaves a changed Office source in place.
 The final filesystem comparison and rename or removal are separate system
 operations. Another program can still race in that interval. An abrupt exit
 can leave a temporary file, both names of a rename or a complete file ahead
-of the journal. The host provides no crash recovery or file history here.
+of the journal. These legacy Work revisions have no crash recovery or file
+history. The opt-in history for files linked from storage is separate.
+
+### Link an original
+
+Use **Attach from storage** in the composer or **Open from storage** in
+Files. Show the location, file, recipient and a static preview. **Attach a
+copy** sends the snapshot only. **Work on original** can additionally grant
+the active personal thread access to that one file or selected region.
+Offering an original requires a supported preserving edit and a complete
+read that fits the provider tool budget. A draft that will create a
+temporary Project can send a copy. Open that thread before linking the
+original so the person reviews the actual Project.
+
+A draft selection expires after two minutes, can be removed and is
+consumed once. Mark expired selections and check before creating a thread.
+Removing a queued message retires its unowned links. Require
+the intended window, thread or draft, Project and model when sending.
+Until a turn owns the attachment, the agent cannot list, read or change
+the original. A later turn must have the same authority and read the
+reviewed revision before proposing a replacement. A person can open the
+original without sharing a new revision. Keep the preview open while
+reporting the conflict detected by that read, including when the host
+clears the previous online snapshot. **Use current version** shares
+the revision shown. Require this review after a restore or loss of the
+in-memory online snapshot. Rewinding the conversation pauses linked
+access and ends automatic edits. A rewound turn no longer grants access
+to its originals. Restoring only checkout files leaves the conversation
+and its attachments in place.
+
+In **Changed in this thread**, show the original and proposed contents,
+file and destination. Default to **Save once**. Only for eligible local
+and synced files outside Strict, offer **Allow edits to this file in this
+thread**. It starts unchecked. The current turn's permissions still apply.
+Stop automatic saving when authority or the baseline changes. A conflict
+keeps the proposal for comparison and requires a fresh decision. Preserve
+the proposal while the link and thread still allow access if the provider
+refuses the save, sign-in expires or a temporary failure occurs. A retry
+requires fresh approval. The person can save a separate copy even if the
+local original has moved.
+Only a verified Octant write earns a saved status. **Stop allowing edits** ends
+automatic saves. **Unlink** withdraws access and leaves sent messages and
+the external file alone.
+
+### Local and synced storage folders
+
+Choosing a storage folder lets the person browse that location. A storage
+connection never grants a Project or agent access to its contents. Only a
+separate selection can put an individual file in a thread. An artifact
+destination authorizes its reviewed layout and sources independently.
+
+The local desktop window can open the system folder chooser for storage,
+including a synced or mounted folder outside the home directory. The
+renderer supplies no path. The desktop passes the selection directly to
+the local host. The window receives the folder name and a single-use
+receipt bound to that window, its current generation and the selected
+directory. It expires after two minutes. Review the folder before adding
+it, with writes off by default. This leaves the ordinary folder browser
+and Project roots unchanged.
+
+The host pins the canonical directory, volume and physical identity. Each
+listing searches just the requested folder, with up to 100 entries per page
+and 16 pages. Check the current Secret guard before disclosing an entry or
+using it. Omit protected files and folders, hidden staging names, links and
+undownloaded placeholders. Never trigger a download by opening a placeholder.
+Require the authorized root, each selected parent and the file to remain the
+same through a read or a save. Refuse traversal, reserved names, crossed
+mounts, redirected paths, extra hard links and hosts that cannot prove a
+confined open. These checks apply even with Strict off because the person
+granted only this location and file. If an editor replaces the file at
+the same name in the pinned directory, the person can preview that file
+and explicitly adopt its reviewed revision. An automatic save can never
+adopt a replacement.
+
+Create a copy exclusively. For a replacement, check the previous revision,
+including the file identity, change time and contents, and require write
+access. Hold a single writer across aliases. Flush and verify a complete
+sibling before publishing it with the guarded operation used for Office
+files. Preserve the permission bits, owner and group on replacement. Verify
+the published bytes and physical identity before advancing the baseline.
+A separate program can still write between the final comparison and rename.
+If Octant cannot verify the result, offer a read-only check and never resend
+the write automatically. A matching read-back can confirm the save after
+reselection without transferring earlier history to the new link. If an
+authorized read shows a newer revision with different contents or a
+different local file identity, the person can review and adopt it. That
+includes a replacement with identical bytes. Adoption ends the conflict
+without reporting the previous save as successful. An unchanged, uncertain
+result stays blocked.
+
+A verified result says **Saved locally**, including in Jottacloud Sync. The
+sync client controls delivery to other devices. A matching name in an online
+account proves nothing about which local file the person chose.
+
+### Version history for linked files
+
+**Keep file history on this computer** starts off in each thread. Before
+enabling it, explain the retention limits, who can see the files and how to
+clear history. A protected save captures the exact previous contents, or
+only the authorized region for a selection, before dispatch. If capture or
+verification fails, stop the save. A receipt alone cannot reconstruct the
+file. History covers only changes made through Octant in this thread. It
+does not monitor folders, shell writes, external editors or provider history.
+
+**Version history** groups changes by file and distinguishes the current
+file, the first retained version and subsequent saves. Show time, person or
+agent and the originating turn when available. Compare two available
+versions within the same scope. Omit restore when the bytes already match
+the current version. Never present a truncated preview as the
+full change. Recheck access before showing either version. A missing or
+expired snapshot cannot be restored.
+
+**Restore this version** shows the file and destination, the current
+revision and the proposed change. Require fresh confirmation from the
+person even if edits are allowed in this thread. Check the current thread,
+grant, target, region anchor and revision again before committing. Plan,
+Done, lost access, a changed file or another writer blocks restoration.
+Preserve the displaced version first and publish the selected contents
+as a new revision through the normal guarded save. Pause automatic edits
+until the person reviews the new baseline. Restoring a file never rewinds
+the conversation, touches unrelated files or changes Git history or the
+index. See [Thread data lifecycle](thread-data.md#data-lifecycle) for
+retention and purge.
 
 ### Files a reply cites
 

@@ -45,9 +45,11 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-function stores(
-  options?: Pick<ThreadMessageQueueAttachmentOptions, "discardFolderlessAttachment">,
-) {
+type Cleanup = Pick<
+  ThreadMessageQueueAttachmentOptions,
+  "discardFolderlessAttachment" | "releaseQueuedLinks"
+>;
+function stores(options?: Cleanup) {
   const folderlessThreadStore = new FolderlessAttachmentStore(root);
   const workStore = new FolderAttachmentStore(root);
   const codeStore = new CheckoutAttachmentStore(root);
@@ -81,10 +83,7 @@ function resource(mode: Mode): ThreadMessageQueueResource {
   };
 }
 
-async function staged(
-  mode: Mode,
-  options?: Pick<ThreadMessageQueueAttachmentOptions, "discardFolderlessAttachment">,
-) {
+async function staged(mode: Mode, options?: Cleanup) {
   const current = stores(options);
   const bytes = new Uint8Array([1, 2, 3]);
   const input = resource(mode);
@@ -170,6 +169,35 @@ async function discard(current: ReturnType<typeof stores>, mode: Mode) {
 }
 
 describe.each(modes)("queued %s attachments", (mode) => {
+  it("retries retiring a cancelled message's links and rechecks ownership before unlinking", async () => {
+    const releaseQueuedLinks = vi
+      .fn<NonNullable<Cleanup["releaseQueuedLinks"]>>()
+      .mockRejectedValueOnce(new Error("Storage busy"))
+      .mockResolvedValue(undefined);
+    const initial = await staged(mode, { releaseQueuedLinks });
+    initial.adapter.commit(initial.input);
+    const remove = () => initial.adapter.release({ ...initial.input, reason: "removed" });
+    expect(await remove()).toEqual({ status: "refused" });
+    expect(releaseQueuedLinks).toHaveBeenCalledWith(thread, [attachment], expect.any(Function));
+    expect(releaseQueuedLinks.mock.calls[0]?.[2](attachment)).toBe(false);
+    turnOwned = true;
+    expect(await remove()).toEqual({ status: "released" });
+    expect(releaseQueuedLinks.mock.calls[1]?.[2](attachment)).toBe(true);
+  });
+
+  it.each(["rollback", "accepted", "purged"] as const)(
+    "does not discard links during %s cleanup",
+    async (reason) => {
+      const releaseQueuedLinks = vi.fn<NonNullable<Cleanup["releaseQueuedLinks"]>>();
+      const initial = await staged(mode, { releaseQueuedLinks });
+      if (reason !== "rollback") initial.adapter.commit(initial.input);
+      expect(await initial.adapter.release({ ...initial.input, reason })).toEqual({
+        status: "released",
+      });
+      expect(releaseQueuedLinks).not.toHaveBeenCalled();
+    },
+  );
+
   it("retains before acknowledgement, restores after restart, and deletes only after queue removal", async () => {
     const initial = await staged(mode);
     expect(pinned(initial, mode)).toBe(true);
