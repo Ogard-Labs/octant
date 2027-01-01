@@ -2274,10 +2274,14 @@ added.
 - Calls reuse the host's existing paired transcription and synthesis routes and
   rolling budgets (at most 30 clips/hour, 60 seconds and 1 MB per clip, one at
   a time; 120,000 characters/hour under Strict in 4,096-character pieces), warn
-  before exhaustion, never disguise streaming as many clips, submit each
-  accepted turn once via the paired message queue (`typedByPerson: false`)
-  without touching the keyboard draft, and block spoken approval phrases while
-  decision cards wait.
+  before exhaustion, never disguise streaming as many clips, take recorder
+  ownership before awaiting start (always discarding late starts on end, mute,
+  interruption, pending decisions, or quick hold-to-talk release), generate
+  globally unique utterance IDs, check `queueMobileMessage` outcomes before
+  reporting sent (`typedByPerson: false`) without touching the keyboard draft,
+  speak newly committed assistant replies, translate call-bar labels through the
+  mobile catalogue layer, and pause capture while blocking spoken approval
+  phrases whenever decision cards wait on screen.
 - Leaving the thread, backgrounding, locking, phone calls, audio/Bluetooth
   route changes, host changes, expired proofs, or revoked access end capture
   immediately, discard temporary audio, and require a fresh explicit user action

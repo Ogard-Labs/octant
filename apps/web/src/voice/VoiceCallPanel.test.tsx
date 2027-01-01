@@ -346,4 +346,114 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("wires coordinator Brief me button and spoken worker follow-up commands to the host coordinator routes", async () => {
+    const fake = fakeSpeechClient();
+    const coordinatorBriefing = vi.fn(async () => ({
+      spokenText: "Across 1 Project: 1 decision waiting on screen.",
+      evidenceKeys: ["ev-coord-1"],
+      sources: [
+        {
+          id: "w-1",
+          mode: "checkout" as const,
+          threadId: "worker-1",
+          label: "Build worker",
+          projectName: "Octant",
+          freshnessLabel: "1m ago",
+          needsCardAction: true,
+          evidenceKey: "ev-coord-1",
+        },
+      ],
+    }));
+    const coordinatorFollowUp = vi.fn(async () => ({
+      status: "dispatch" as const,
+      spokenReply: "Sent to Build worker.",
+    }));
+    const client: SpeechClient = {
+      ...fake.client,
+      coordinatorBriefing,
+      coordinatorFollowUp,
+    };
+
+    function CoordinatorHarness() {
+      const call = useVoiceCall()!;
+      return (
+        <div>
+          <button
+            onClick={() =>
+              call.requestStartCall({
+                target: {
+                  mode: "code" as never,
+                  threadId: "coord-77",
+                  title: "Release coordinator",
+                  agentLabel: "Coordinator",
+                  hostLabel: "This computer",
+                },
+                isCoordinator: true,
+                consent: {
+                  audioDestination: "OpenAI",
+                  transcriptRecipient: "Release coordinator",
+                  agentLabel: "Coordinator",
+                  submissionBehavior: "Routes coordinator briefings and follow-ups via host.",
+                  billingDisclosure: "Standard speech routes.",
+                },
+                onSubmitUtterance: vi.fn(),
+              })
+            }
+            type="button"
+          >
+            Start coordinator call
+          </button>
+          <button
+            onClick={() =>
+              void call.receiveFinalUtterance({
+                utteranceId: "u-coord-1",
+                spokenText: "tell Build worker to re-run the server tests",
+              })
+            }
+            type="button"
+          >
+            Speak follow-up
+          </button>
+          <VoiceCallPanel />
+        </div>
+      );
+    }
+
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={speechTestInstances()}
+        settings={speechTestSettings({ transcription: true })}
+      >
+        <CoordinatorHarness />
+      </SpeechCapabilityProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Start coordinator call" }));
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+
+    await user.click(screen.getByRole("button", { name: "Brief me" }));
+    await waitFor(() =>
+      expect(coordinatorBriefing).toHaveBeenCalledWith({
+        mode: "checkout",
+        coordinatorThreadId: "coord-77",
+        announcedEvidenceKeys: [],
+      }),
+    );
+    expect(screen.getByText(/Across 1 Project: 1 decision waiting on screen/i)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Speak follow-up" }));
+    await waitFor(() =>
+      expect(coordinatorFollowUp).toHaveBeenCalledWith({
+        mode: "checkout",
+        coordinatorThreadId: "coord-77",
+        utteranceId: "u-coord-1",
+        spokenTarget: "Build worker",
+        spokenText: "re-run the server tests",
+      }),
+    );
+    expect(screen.getByText(/Sent to Build worker/i)).toBeVisible();
+  });
 });

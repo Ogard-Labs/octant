@@ -44,7 +44,7 @@ import {
   type SpeechEndpointResolution,
   type TranscriptionDictionaryMode,
 } from "@octant/domain";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
@@ -55,7 +55,10 @@ import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
 import { useSpeechCapability, useSpeechPolicyNow } from "../voice/SpeechCapabilityContext";
 import { SystemVoiceSettings } from "../voice/SystemVoiceSettings";
-import { VoiceSetupGuide } from "../voice/VoiceSetupGuide";
+
+const LazyVoiceSetupGuide = lazy(() =>
+  import("../voice/VoiceSetupGuide").then((module) => ({ default: module.VoiceSetupGuide })),
+);
 import {
   suggestedSynthesisModelsFor,
   suggestedTranscriptionModelsFor,
@@ -465,19 +468,21 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
       {setupGuideOpen ? (
         <SettingsSection title="Guided voice setup">
           <div className="setgroup">
-            <VoiceSetupGuide
-              codexSignedIn={codexSignedIn}
-              instances={instances}
-              localEngine={local.status}
-              onApplySettings={(next) => apply(next)}
-              onClose={() => setSetupGuideOpen(false)}
-              onDownloadLocalModel={local.download}
-              {...(props.onOpenModelEndpoints === undefined
-                ? {}
-                : { onOpenModelEndpoints: props.onOpenModelEndpoints })}
-              settings={props.settings}
-              speechClient={speech.client}
-            />
+            <Suspense fallback={null}>
+              <LazyVoiceSetupGuide
+                codexSignedIn={codexSignedIn}
+                instances={instances}
+                localEngine={local.status}
+                onApplySettings={(next) => apply(next)}
+                onClose={() => setSetupGuideOpen(false)}
+                onDownloadLocalModel={local.download}
+                {...(props.onOpenModelEndpoints === undefined
+                  ? {}
+                  : { onOpenModelEndpoints: props.onOpenModelEndpoints })}
+                settings={props.settings}
+                speechClient={speech.client}
+              />
+            </Suspense>
           </div>
         </SettingsSection>
       ) : null}

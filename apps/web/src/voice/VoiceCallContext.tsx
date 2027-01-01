@@ -8,11 +8,24 @@ import type {
   VoiceCallState,
   VoiceCallTarget,
 } from "@octant/contracts";
-import {
-  evaluateCallUtterance,
-  formatCallSpokenUpdate,
-  liveVoiceBackendEligibilityOf,
+import type {
+  evaluateCallUtterance as EvaluateCallUtteranceFn,
+  formatCallSpokenUpdate as FormatCallSpokenUpdateFn,
+  liveVoiceBackendEligibilityOf as LiveVoiceBackendEligibilityOfFn,
 } from "@octant/domain/voice-call-policy";
+
+type VoiceCallPolicyModule = {
+  readonly evaluateCallUtterance: typeof EvaluateCallUtteranceFn;
+  readonly formatCallSpokenUpdate: typeof FormatCallSpokenUpdateFn;
+  readonly liveVoiceBackendEligibilityOf: typeof LiveVoiceBackendEligibilityOfFn;
+};
+
+let voiceCallPolicyPromise: Promise<VoiceCallPolicyModule> | undefined;
+
+function loadVoiceCallPolicy(): Promise<VoiceCallPolicyModule> {
+  voiceCallPolicyPromise ??= import("@octant/domain/voice-call-policy");
+  return voiceCallPolicyPromise;
+}
 import {
   createContext,
   useCallback,
@@ -348,7 +361,10 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   );
 
   const computeAvailableBackends = useCallback(
-    (baseConsent: VoiceCallConsentInfo): ReadonlyArray<VoiceCallLiveBackendOption> => {
+    (
+      baseConsent: VoiceCallConsentInfo,
+      eligibilityOf: typeof LiveVoiceBackendEligibilityOfFn,
+    ): ReadonlyArray<VoiceCallLiveBackendOption> => {
       const options: Array<VoiceCallLiveBackendOption> = [
         {
           backend: "turn-by-turn",
@@ -358,14 +374,14 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       ];
       const instances = instancesRef.current;
       for (const liveBackend of ["gpt-live", "gemini-live"] as const) {
-        const eligibility = liveVoiceBackendEligibilityOf({
+        const eligibility = eligibilityOf({
           backend: liveBackend,
           instances,
         });
         if (!eligibility.eligible || eligibility.modelId === undefined) continue;
         const matching = instances.find((candidate) => {
           if (candidate.driverKind !== "openai-compatible" || !candidate.enabled) return false;
-          const check = liveVoiceBackendEligibilityOf({
+          const check = eligibilityOf({
             backend: liveBackend,
             instances: [candidate],
             providerInstanceId: String(candidate.id),
@@ -407,37 +423,27 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       returnRef.current = input.onReturn ?? bridge?.onReturn;
       briefingHandlerRef.current = input.onRequestBriefing;
 
-      const availableBackends = computeAvailableBackends(input.consent);
+      const callId = makeId("call");
+      const defaultOption: VoiceCallLiveBackendOption = {
+        backend: "turn-by-turn",
+        label: "Standard speech (any coding or chat agent)",
+        billingDisclosure: input.consent.billingDisclosure,
+      };
       const chosenBackend = input.backend ?? "turn-by-turn";
-      const chosenOption = availableBackends.find((entry) => entry.backend === chosenBackend) ??
-        availableBackends[0] ?? {
-          backend: "turn-by-turn" as const,
-          label: "Standard speech (any coding or chat agent)",
-          billingDisclosure: input.consent.billingDisclosure,
-        };
 
       setActiveCall({
-        callId: makeId("call"),
+        callId,
         target: input.target,
         backend: chosenBackend,
-        liveProviderInstanceId: input.liveProviderInstanceId ?? chosenOption.providerInstanceId,
-        liveModelId: input.liveModelId ?? chosenOption.modelId,
+        liveProviderInstanceId: input.liveProviderInstanceId,
+        liveModelId: input.liveModelId,
         isCoordinator: input.isCoordinator === true || bridge?.isCoordinator === true,
         state: "connecting",
         consentPending: true,
         consent: {
           ...input.consent,
-          billingDisclosure:
-            chosenOption.backend === chosenBackend
-              ? chosenOption.billingDisclosure
-              : input.consent.billingDisclosure,
-          ...(chosenOption.muteMeterDisclosure !== undefined
-            ? { muteMeterDisclosure: chosenOption.muteMeterDisclosure }
-            : input.consent.muteMeterDisclosure !== undefined
-              ? { muteMeterDisclosure: input.consent.muteMeterDisclosure }
-              : {}),
         },
-        availableBackends,
+        availableBackends: [defaultOption],
         muted: false,
         holdToTalk: false,
         holdingToTalk: false,
@@ -454,6 +460,40 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           input.onRequestBriefing !== undefined ||
           ((input.isCoordinator === true || bridge?.isCoordinator === true) &&
             speechClientRef.current?.coordinatorBriefing !== undefined),
+      });
+
+      // Lazily resolve eligible live backends so voice call policy stays off initial load.
+      void loadVoiceCallPolicy().then((policy) => {
+        const availableBackends = computeAvailableBackends(
+          input.consent,
+          policy.liveVoiceBackendEligibilityOf,
+        );
+        setActiveCall((current) => {
+          if (current === undefined || current.callId !== callId || !current.consentPending) {
+            return current;
+          }
+          const chosenOption =
+            availableBackends.find((entry) => entry.backend === current.backend) ??
+            availableBackends[0] ??
+            defaultOption;
+          return {
+            ...current,
+            availableBackends,
+            liveProviderInstanceId:
+              current.liveProviderInstanceId ?? chosenOption.providerInstanceId,
+            liveModelId: current.liveModelId ?? chosenOption.modelId,
+            consent: {
+              ...current.consent,
+              billingDisclosure:
+                chosenOption.backend === current.backend
+                  ? chosenOption.billingDisclosure
+                  : current.consent.billingDisclosure,
+              ...(chosenOption.muteMeterDisclosure !== undefined
+                ? { muteMeterDisclosure: chosenOption.muteMeterDisclosure }
+                : {}),
+            },
+          };
+        });
       });
     },
     [computeAvailableBackends, readAloud, teardownDriver],
@@ -617,13 +657,25 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       if (clean.length === 0) return false;
       if (submittedIdsRef.current.has(input.utteranceId)) return false;
 
+      const { evaluateCallUtterance } = await loadVoiceCallPolicy();
+      const latestAfterLoad = activeCallRef.current;
+      if (
+        latestAfterLoad === undefined ||
+        latestAfterLoad.callId !== current.callId ||
+        latestAfterLoad.consentPending ||
+        latestAfterLoad.muted
+      ) {
+        return false;
+      }
+      if (submittedIdsRef.current.has(input.utteranceId)) return false;
+
       const decision = evaluateCallUtterance({
         text: clean,
         isFinal: true,
         lastAgentSpokenText: lastSpokenRef.current,
-        agentCurrentlySpeaking: current.state === "speaking",
-        pendingApprovals: current.pendingApprovals,
-        reviewBeforeSend: current.reviewBeforeSend,
+        agentCurrentlySpeaking: latestAfterLoad.state === "speaking",
+        pendingApprovals: latestAfterLoad.pendingApprovals,
+        reviewBeforeSend: latestAfterLoad.reviewBeforeSend,
         reformulatedText: input.reformulatedText,
         scopeChanged: input.scopeChanged,
       });
@@ -1113,12 +1165,20 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       latestReply.text.trim().length > 0
     ) {
       lastSeenReplyKeyRef.current = latestReply.key;
-      const summary = formatCallSpokenUpdate(latestReply.text);
-      if (current.backend === "turn-by-turn") {
-        pushAgentUpdate(summary, latestReply.key);
-      } else if (lastUtteranceIdRef.current !== undefined) {
-        void driverRef.current?.reportToolResult(lastUtteranceIdRef.current, summary);
-      }
+      const callId = current.callId;
+      const backend = current.backend;
+      const replyKey = latestReply.key;
+      const replyText = latestReply.text;
+      void loadVoiceCallPolicy().then(({ formatCallSpokenUpdate }) => {
+        const live = activeCallRef.current;
+        if (live === undefined || live.callId !== callId || live.consentPending) return;
+        const summary = formatCallSpokenUpdate(replyText);
+        if (backend === "turn-by-turn") {
+          pushAgentUpdate(summary, replyKey);
+        } else if (lastUtteranceIdRef.current !== undefined) {
+          void driverRef.current?.reportToolResult(lastUtteranceIdRef.current, summary);
+        }
+      });
     }
   }, [bridgeRevision, activeCall?.consentPending, pushAgentUpdate, setNeedsYou]);
 

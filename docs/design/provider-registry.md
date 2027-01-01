@@ -912,19 +912,25 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   with what it still needs, a voice from the provider, since Octant cannot
   choose one. The host serves `/api/speech/status`, `/api/speech/transcriptions`,
   `/api/speech/transcriptions/streams*`, `/api/speech/live-sessions*`,
-  and `/api/speech/synthesis` behind window authority, sniffs and bounds the
-  audio, persists nothing, and reports each direction `ready`, `unconfigured`,
-  or `unavailable` with the Settings link that fixes it. Mistral presets default
-  to Voxtral 3 (`voxtral-mini-transcribe-3-0`, `voxtral-mini-transcribe-realtime-3-0`,
+  `/api/speech/voices`, `/api/speech/coordinator/briefing`,
+  `/api/speech/coordinator/follow-up`, and `/api/speech/synthesis` behind
+  window authority, sniffs and bounds the audio, persists nothing, and reports
+  each direction `ready`, `unconfigured`, or `unavailable` with the Settings
+  link that fixes it. Mistral presets default to Voxtral 3
+  (`voxtral-mini-transcribe-3-0`, `voxtral-mini-transcribe-realtime-3-0`,
   `voxtral-mini-tts-3-0`, and Norwegian voice Lars `voice_3134`), while retiring
   Voxtral 2 models on `api.mistral.ai` warn before 30 April 2027 UTC and fail
-  closed locally from that cutoff onward. ElevenLabs endpoints (`api.elevenlabs.io`
-  and regional hosts) route natively through `xi-api-key` from the host broker
-  (`/v1/speech-to-text`, `/v1/text-to-speech/:voiceId`, `/v1/voices` without
-  automatic sample generation), keep paired routes and file narration disabled
-  unless separately verified, and refuse cross-origin redirects. Hugging Face
-  routed speech (`https://router.huggingface.co/v1`) supports either manual
-  tokens or a host-configured PKCE OAuth offer (`openid`, `profile`,
+  closed locally from that cutoff onward. ElevenLabs endpoints
+  (`api.elevenlabs.io` and regional hosts) route natively through `xi-api-key`
+  from the host broker (`/v1/speech-to-text`, `/v1/text-to-speech/:voiceId`
+  with playable 44-byte RIFF/WAVE framing on `pcm_44100` WAV output and
+  incremental streaming size bounds, and `/v1/voices` via `GET /api/speech/voices`
+  for explicit voice picking without placeholder IDs or automatic sample
+  generation), refuse paired devices and file narration before credential
+  resolution unless separately verified, and refuse cross-origin redirects.
+  Hugging Face routed speech (`https://router.huggingface.co/v1`) supports
+  either manual tokens or a host-configured PKCE OAuth offer
+  (`OCTANT_HUGGINGFACE_OAUTH_CLIENT_ID`, scopes `openid`, `profile`,
   `inference-api`) pinned strictly to the official router origin while refusing
   identity-only grants; OpenRouter stays classified as a credit-funded API
   distinct from included subscriptions, and Codex sign-in native WebRTC remains

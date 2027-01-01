@@ -1145,6 +1145,6 @@ describe("Apple Speech in Voice settings", () => {
       <VoiceSettingsView onSettingsChange={vi.fn()} providerSnapshot={withCodex} settings={{}} />,
     );
     await user.click(screen.getByRole("button", { name: "Guided setup" }));
-    expect(screen.getByText(/Codex sign-in native voice/)).toBeVisible();
+    expect(await screen.findByText(/Codex sign-in native voice/)).toBeVisible();
   });
 });
