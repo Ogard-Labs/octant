@@ -4970,6 +4970,31 @@ setTimeout(() => {}, 10_000);
       }
       expect(readFileSync(join(upgradeHome, "timeout-attempts.txt"), "utf8")).toBe("xx");
 
+      const upgradeErrorBinary = join(downloadsDir, "upgrade-error-grok");
+      writeFileSync(
+        upgradeErrorBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "error-attempts.txt"), "x");
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32603, message: "unpack failed" } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          failureOf(
+            ensureGrokRuntimeUnpacked({
+              binaryPath: upgradeErrorBinary,
+              profileHome: upgradeHome,
+              inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+              createProfileHome: false,
+            }),
+          ),
+        ).resolves.toMatchObject({ category: "unavailable" });
+      }
+      expect(readFileSync(join(upgradeHome, "error-attempts.txt"), "utf8")).toBe("xx");
+
       const upgradeReuseBinary = join(downloadsDir, "upgrade-reuse-grok");
       writeFileSync(
         upgradeReuseBinary,
@@ -4992,6 +5017,46 @@ process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolV
         );
       }
       expect(readFileSync(join(upgradeHome, "reuse-attempts.txt"), "utf8")).toBe("x");
+
+      // Deleting only the newly unpacked runtime while the older runtime stays must still re-unpack.
+      const newHash = "c".repeat(64);
+      const upgradeNewBinary = join(downloadsDir, "upgrade-new-grok");
+      writeFileSync(
+        upgradeNewBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "new-attempts.txt"), "x");
+const nodePath = path.join(process.env.GROK_HOME, "runtime", ${JSON.stringify(newHash)}, "node", "bin", "node");
+fs.mkdirSync(path.dirname(nodePath), { recursive: true });
+fs.writeFileSync(nodePath, "#!/bin/sh\\nexit 0\\n", { mode: 0o755 });
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: upgradeNewBinary,
+          profileHome: upgradeHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: false,
+        }),
+      );
+      const newNode = join(upgradeHome, "runtime", newHash, "node", "bin", "node");
+      expect(existsSync(newNode)).toBe(true);
+      rmSync(join(upgradeHome, "runtime", newHash), { recursive: true, force: true });
+      expect(existsSync(oldNode)).toBe(true);
+      expect(existsSync(newNode)).toBe(false);
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: upgradeNewBinary,
+          profileHome: upgradeHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: false,
+        }),
+      );
+      expect(existsSync(newNode)).toBe(true);
+      expect(readFileSync(join(upgradeHome, "new-attempts.txt"), "utf8")).toBe("xx");
     },
     15_000,
   );

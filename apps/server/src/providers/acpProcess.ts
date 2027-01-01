@@ -107,7 +107,7 @@ const SYSTEM_KEYCHAIN_PATH = "/Library/Keychains/System.keychain";
 const GROK_UNIFIED_DAEMON_FLOOR = "2.0.0";
 const GROK_RUNTIME_HASH_PATTERN = /^[0-9a-f]{16,128}$/u;
 const GROK_RUNTIME_UNPACK_TIMEOUT_MS = 5_000;
-const unpackedGrokRuntimes = new Set<string>();
+const unpackedGrokRuntimes = new Map<string, ReadonlyArray<string>>();
 
 interface VerifiedGrokRuntimeNode {
   readonly path: string;
@@ -345,17 +345,28 @@ function bundledNodeDaemonSeatbeltRules(
 }
 
 function needsGrokRuntimePreUnpack(
-  binaryPath: string,
+  binaryMtimeMs: number,
   verified: ReadonlyArray<VerifiedGrokRuntimeNode>,
 ): boolean {
   if (verified.length === 0) return true;
+  const newestRuntime = Math.max(...verified.map((node) => node.mtimeMs));
+  return binaryMtimeMs > newestRuntime;
+}
+
+function parseGrokUnpackInitializeResponse(rawLine: string): "result" | "error" | undefined {
+  const line = rawLine.trim();
+  if (line.length === 0) return undefined;
+  let parsed: unknown;
   try {
-    const binaryMtime = statSync(realpathSync(binaryPath)).mtimeMs;
-    const newestRuntime = Math.max(...verified.map((node) => node.mtimeMs));
-    return binaryMtime > newestRuntime;
+    parsed = JSON.parse(line);
   } catch {
-    return false;
+    return undefined;
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  if (!("id" in parsed) || parsed.id !== 1) return undefined;
+  if ("error" in parsed && parsed.error !== undefined) return "error";
+  if ("result" in parsed && parsed.result !== undefined) return "result";
+  return undefined;
 }
 
 /**
@@ -382,13 +393,18 @@ export function ensureGrokRuntimeUnpacked(input: {
       }
       if (!existsSync(canonicalHome)) return;
       const verifiedBefore = discoverVerifiedGrokRuntimeNodes(canonicalHome);
-      if (!needsGrokRuntimePreUnpack(input.binaryPath, verifiedBefore)) return;
       const realBinary = realpathSync(input.binaryPath);
       const binaryStat = statSync(realBinary);
       const cacheKey = `${realBinary}:${String(binaryStat.mtimeMs)}:${String(binaryStat.size)}:${canonicalHome}`;
-      if (unpackedGrokRuntimes.has(cacheKey)) {
-        if (verifiedBefore.length > 0) return;
+      const cachedPaths = unpackedGrokRuntimes.get(cacheKey);
+      if (cachedPaths !== undefined) {
+        const verifiedPaths = new Set(verifiedBefore.map((node) => node.path));
+        if (cachedPaths.length > 0 && cachedPaths.every((path) => verifiedPaths.has(path))) {
+          return;
+        }
         unpackedGrokRuntimes.delete(cacheKey);
+      } else if (!needsGrokRuntimePreUnpack(binaryStat.mtimeMs, verifiedBefore)) {
+        return;
       }
 
       const binaryChainDirs = symlinkChainDirectories(input.binaryPath);
@@ -449,18 +465,34 @@ export function ensureGrokRuntimeUnpacked(input: {
           };
           const timer = setTimeout(finish, input.timeoutMs ?? GROK_RUNTIME_UNPACK_TIMEOUT_MS);
           timer.unref?.();
-          child.stdout?.on("data", (chunk: Buffer) => {
-            buffer += chunk.toString("utf8");
-            if (buffer.includes('"id":1') || buffer.includes('"id": 1')) {
+          const handleLine = (rawLine: string) => {
+            const response = parseGrokUnpackInitializeResponse(rawLine);
+            if (response === "result") {
               answeredInitialize = true;
               finish();
+            } else if (response === "error") {
+              finish();
+            }
+          };
+          child.stdout?.on("data", (chunk: Buffer) => {
+            buffer += chunk.toString("utf8");
+            for (;;) {
+              const newline = buffer.indexOf("\n");
+              if (newline === -1) break;
+              const line = buffer.slice(0, newline);
+              buffer = buffer.slice(newline + 1);
+              handleLine(line);
+              if (settled) break;
             }
           });
           child.once("error", () => {
             spawnError = true;
             finish();
           });
-          child.once("exit", () => {
+          child.once("close", () => {
+            if (!settled && buffer.length > 0) {
+              handleLine(buffer);
+            }
             finish();
           });
           try {
@@ -486,7 +518,8 @@ export function ensureGrokRuntimeUnpacked(input: {
             "Grok Build runtime unpack finished without producing a verified Node runtime.",
           );
         }
-        unpackedGrokRuntimes.add(cacheKey);
+        const unpackedPaths = unpackedNodes.map((node) => node.path);
+        unpackedGrokRuntimes.set(cacheKey, unpackedPaths);
       } finally {
         rmSync(scratch, { recursive: true, force: true });
       }
