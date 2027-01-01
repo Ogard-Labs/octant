@@ -88,6 +88,14 @@ const tagIt = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.keyboard("{Enter}{Escape}");
 };
 
+/** Once a menu was used, the focus may be given back to its button when another's own is gone. */
+const openFilterOnce = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole("button", { name: "Filter" }));
+  await screen.findByRole("menuitemcheckbox", { name: "No Project" });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menuitemcheckbox")).toBeNull());
+};
+
 /** The host takes its time with every change until it is let go. */
 function slow(host: ReturnType<typeof fakeNoteHost>) {
   const go = Promise.withResolvers<void>();
@@ -158,6 +166,18 @@ describe("the list beside the open one", () => {
     await user.keyboard("{Delete}");
     await user.click(await screen.findByRole("button", { name: "Delete note" }));
     expect(await screen.findByText("No notes yet")).toBeVisible();
+    expect(screen.getByRole("button", { name: "New note" })).toHaveFocus();
+  });
+
+  it("offers a new one in the place of the only one a search shows", async () => {
+    const user = userEvent.setup();
+    render(<Page host={fakeNoteHost([fixtureNote(1), fixtureNote(2)])} />);
+    await row(/^Note 1/);
+    await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "Note 1");
+    await user.keyboard("{ArrowDown}{Delete}");
+    await user.click(await screen.findByRole("button", { name: "Delete note" }));
+    expect(await screen.findByText("No note matches.")).toBeVisible();
+    await act(async () => undefined);
     expect(screen.getByRole("button", { name: "New note" })).toHaveFocus();
   });
 
@@ -549,20 +569,49 @@ describe("writing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "New note" })).toHaveFocus());
   });
 
-  it("goes on to the page once the question about one that was deleted elsewhere is closed", async () => {
+  it.each([
+    { answer: "Cancel", on: "article" },
+    { answer: "Delete note", on: "option" },
+  ])(
+    "goes on to the $on beside it when $answer answers for one that was deleted elsewhere",
+    async ({ answer, on }) => {
+      const user = userEvent.setup();
+      const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+      const page = render(<Page host={host} />);
+      const first = await row(/^Note 1/);
+      await openFilterOnce(user);
+      act(() => first.focus());
+      await user.keyboard("{Delete}");
+      const cancel = await screen.findByRole("button", { name: "Cancel" });
+      await waitFor(() => expect(cancel).toHaveFocus());
+      host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+      page.rerender(<Page host={host} revision={1} />);
+      await waitFor(() => expect(first).not.toBeInTheDocument());
+      await user.click(screen.getByRole("button", { name: answer }));
+      await act(async () => undefined);
+      expect(screen.getByRole(on, { name: /^Note 2/ })).toHaveFocus();
+    },
+  );
+
+  it("gives the focus back to the menu that asked when the answer is Cancel", async () => {
     const user = userEvent.setup();
-    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
-    const page = render(<Page host={host} />);
-    const first = await row(/^Note 1/);
-    act(() => first.focus());
-    await user.keyboard("{Delete}");
+    render(<Page host={fakeNoteHost([fixtureNote(1), fixtureNote(2)])} />);
+    await row(/^Note 1/);
+    const trigger = screen.getByRole("button", { name: "Actions for Note 1" });
+    await user.click(trigger);
+    const item = await screen.findByRole("menuitem", { name: /^Delete/ });
+    const menu = screen.getByRole("menu");
+    // It closes over a moment, as in a browser, so the dialog takes the focus from it.
+    const closed = Promise.withResolvers<void>();
+    Object.defineProperty(menu, "getAnimations", { value: () => [{ finished: closed.promise }] });
+    await user.click(item);
     const cancel = await screen.findByRole("button", { name: "Cancel" });
     await waitFor(() => expect(cancel).toHaveFocus());
-    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
-    page.rerender(<Page host={host} revision={1} />);
-    await waitFor(() => expect(first).not.toBeInTheDocument());
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.getByRole("article", { name: "Note 2" })).toHaveFocus());
+    await act(async () => closed.resolve());
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+    await user.click(cancel);
+    await act(async () => undefined);
+    expect(trigger).toHaveFocus();
   });
 
   it("has the focus again when the list host has refused the list for a while", async () => {
@@ -820,10 +869,12 @@ it("closes the tag menu while the host is away, and leaves the person where they
   const host = fakeNoteHost([fixtureNote(1)]);
   const page = render(<Page host={host} />);
   await row(/^Note 1/);
+  await openFilterOnce(user);
   await user.click(screen.getByRole("button", { name: "Add tag" }));
   await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
   page.rerender(<Page host={host} unreachable="Studio Mac cannot be reached." />);
-  await waitFor(() => expect(screen.getByRole("article", { name: "Note 1" })).toHaveFocus());
+  await act(async () => undefined);
+  expect(screen.getByRole("article", { name: "Note 1" })).toHaveFocus();
   act(() => text().focus());
   page.rerender(<Page host={host} />);
   expect(await screen.findByRole("button", { name: "Add tag" })).toBeVisible();
@@ -876,6 +927,43 @@ describe("a pane too narrow for both", () => {
     expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
     await user.keyboard("{Enter}");
     expect(text()).toHaveFocus();
+  });
+
+  it("goes Back to the list when the one it came from is no longer among those searched for", async () => {
+    paneIs(600);
+    const user = userEvent.setup();
+    const trip = { tags: ["trip"] };
+    const all = [fixtureNote(1), fixtureNote(2, trip), fixtureNote(3, trip)];
+    render(<Page host={fakeNoteHost(all)} />);
+    await row(/^Note 1/);
+    await user.type(screen.getByRole("searchbox", { name: "Search notes" }), "trip");
+    await user.keyboard("{ArrowDown}{Enter}");
+    await user.click(screen.getByRole("button", { name: "Tags: trip" }));
+    await user.click(await screen.findByRole("option", { name: "trip" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Back to notes" }));
+    await act(async () => undefined);
+    expect(rows()).toHaveLength(1);
+    expect(await row(/^Note 3/)).toHaveFocus();
+  });
+
+  it("goes on to the one not saved yet when the list host refuses the others", async () => {
+    paneIs(600);
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1)]);
+    host.change.mockRejectedValue(new Error("offline"));
+    const page = render(<Page host={host} />);
+    await row(/^Note 1/);
+    await user.click(screen.getByRole("button", { name: "New note" }));
+    await user.keyboard("Mine");
+    await user.click(screen.getByRole("button", { name: "Back to notes" }));
+    const saved = await row(/^Note 1/);
+    act(() => saved.focus());
+    vi.mocked(host.client.read).mockRejectedValue(new TodoClientFailure("Pair again.", 403));
+    page.rerender(<Page host={host} revision={1} />);
+    await waitFor(() => expect(saved).not.toBeInTheDocument());
+    await act(async () => undefined);
+    expect(screen.getByRole("option", { name: /^Mine/ })).toHaveFocus();
   });
 });
 

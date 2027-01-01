@@ -107,6 +107,12 @@ const WORDS: Record<SavedNoteKind, KindWords> = {
 /** Under this the list and the open one take turns. */
 const BOTH_FROM = 720;
 
+/** Where the focus goes. */
+interface FocusGoal {
+  readonly on: "title" | "text" | "page" | "make" | "row";
+  readonly id: string;
+}
+
 const NO_NOTES: ReadonlyArray<SavedNote> = [];
 const NONE_DELETED: ReadonlySet<string> = new Set();
 const UNAVAILABLE: SavedNotes = {
@@ -231,35 +237,43 @@ export function NotesView(
   const text = useRef<ComposerInputElement>(null);
   const page = useRef<HTMLElement>(null);
   const make = useRef<HTMLButtonElement>(null);
-  /** Where the focus goes once what was asked for is drawn. */
-  const [focus, setFocus] = useState<{
-    readonly on: "title" | "text" | "page" | "make" | "row";
-    readonly id: string;
-  }>();
-  useLayoutEffect(() => {
-    if (focus === undefined) return;
-    const { on, id } = focus;
+  const give = useCallback(({ on, id }: FocusGoal) => {
     if (on === "row") document.getElementById(rowId(id))?.focus();
     else ({ title, text, page, make })[on].current?.focus();
-  }, [focus]);
+  }, []);
+  /** Where the focus goes once what was asked for is drawn. */
+  const [focus, setFocus] = useState<FocusGoal>();
+  // A menu or dialog that closes hands the focus back just after the page is
+  // drawn: to its own button or, where that is gone, to that of a menu used
+  // earlier. So it is given once more after that.
+  useLayoutEffect(() => {
+    if (focus === undefined) return;
+    give(focus);
+    queueMicrotask(() => give(focus));
+  }, [focus, give]);
   const [deleting, setDeleting] = useState<NoteRow>();
   /** The last thing focused in the list or the open one. */
   const focused = useRef<Element | null>(null);
   useLayoutEffect(() => {
     if (focused.current?.isConnected !== false) return;
     const at = document.activeElement;
-    const listGone = openId === undefined && make.current === null;
-    // Not yet while there is no list to have it, or a dialog over the page has it.
-    if (listGone || at?.closest('[role="dialog"]')) return;
+    const [first] = shown;
+    // Deleted elsewhere, and the focus went with it. The page that takes its
+    // place has it as a whole: a key meant for the lost one writes in no other.
+    let next: FocusGoal | undefined;
+    if (openId !== undefined) next = { on: "page", id: openId };
+    else if (first !== undefined) next = { on: "row", id: first.id };
+    else if (make.current !== null) next = { on: "make", id: "" };
+    // Not yet while there is nothing to have it, or a dialog over the page has it.
+    if (next === undefined || at?.closest('[role="dialog"]')) return;
     // It is looked for once: whoever has gone on since is not called back.
     focused.current = null;
     if (at !== document.body) return;
-    // Deleted elsewhere, and the focus went with it. The page that takes its
-    // place has it as a whole: a key meant for the lost one writes in no other.
-    if (openId !== undefined) setFocus({ on: "page", id: openId });
-    else if (recent !== undefined) setFocus({ on: "row", id: recent.id });
-    else setFocus({ on: "make", id: "" });
-  }, [canSend, deleting, openId, recent, shown]);
+    queueMicrotask(() => {
+      // Handed back to something in the notes, it stays there.
+      if (focused.current === null) give(next);
+    });
+  }, [canSend, deleting, give, openId, shown]);
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
 

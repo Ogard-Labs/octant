@@ -324,10 +324,11 @@ A to-do may be started again; each start adds a link.
 - **Notes and Prompts.** The list stands beside the open one, notes by last
   change and prompts by name. The page opens on the one changed last, or on the
   list alone where the pane has no room for both: under 720px they take turns,
-  with Back in the bar. A row shows the title, when it last changed and its first
-  words. Up and Down move through the list, Enter goes into the text, and Delete
-  asks first. Search looks in titles, texts and tags, and Filter holds Project and
-  tag. The bar says how many are saved.
+  with Back in the bar. Back puts the focus on the row it came from, or on the
+  first one shown where a search hides that. A row shows the title, when it last
+  changed and its first words. Up and Down move through the list, Enter goes into
+  the text, and Delete asks first. Search looks in titles, texts and tags, and
+  Filter holds Project and tag. The bar says how many are saved.
 - **Writing.** The text is written in the field of every message box, so
   [Markdown as you type](thread-view.md#composer-behavior) draws its lists, boxes
   to tick, headings and code here too. What is kept, copied and put in a message
