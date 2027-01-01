@@ -3647,9 +3647,10 @@ seconds again. Being signed out is an answer, and a window that closes before th
 answer comes is no failure, so neither makes a Project wait.
 Pull requests a list has read as merged or closed are not read again. One that
 only its own page has read so is read once more with the next list, also after a
-restart, so that every Project on its repository records what it closed. Refresh
-waits for none of this. Nothing is asked while GitHub cannot be read and a
-listed Project is on GitHub, because the refusal would empty the list.
+restart, so that every Project on its repository records what it closed. A read
+that gets no answer leaves them merged or closed. Refresh waits for none of this.
+Nothing is asked while GitHub cannot be read and a listed Project is on GitHub,
+because the refusal would empty the list.
 
 Any other window asks on its first visit only (maintainer decision, 2026-11-29).
 When the Pull requests page opens there with GitHub connected and its
@@ -3671,9 +3672,10 @@ is an Enterprise one `gh` signs in to no longer and where the Project has left t
 list meanwhile. A Project that moves to another host or forge keeps none of them
 either: no sign-out on the old one would find them. The list kept for after a
 restart does not name its host, so one that moved while Octant was closed shows its
-old rows until it is read. A pull request merged here, or found merged or closed
-when its own page reads it, leaves the list at once in every Project on its
-repository, and stays out after a restart.
+old rows until it is read. One that moves during a refresh makes that refresh come
+to nothing, and the next one reads it. A pull request merged here, or found merged
+or closed when its own page reads it, leaves the list at once in every Project on
+its repository, and stays out after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:

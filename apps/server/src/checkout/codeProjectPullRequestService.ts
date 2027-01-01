@@ -2590,7 +2590,10 @@ export class CodeProjectPullRequestService {
             readonly observed: ForgePullRequestReviewResult;
           }
       > => {
-        if (options.skipSettledKnownIdentities) {
+        if (
+          options.skipSettledKnownIdentities &&
+          !this.#settledByPage.has(this.#rowIdentityKey(knownRow))
+        ) {
           // Merged is terminal, and a closed pull request that reopens shows
           // up again in the active list above — so a cached merged/closed row
           // cannot silently change and the identity read can be skipped on
@@ -2688,7 +2691,7 @@ export class CodeProjectPullRequestService {
         collected.push(observedRow);
       } else {
         knownIdentityRefreshFailed.add(String(repository.projectId));
-        const asItWas = this.#canonicalizeRow(knownRow);
+        const asItWas = this.#canonicalizeRow(this.#cachedSettledRow(knownRow) ?? knownRow);
         unanswered.add(asItWas);
         collected.push(asItWas);
       }
@@ -2892,7 +2895,6 @@ export class CodeProjectPullRequestService {
   #cachedSettledRow(knownRow: CodeProjectPullRequestRow): CodeProjectPullRequestRow | undefined {
     if (this.#githubRevoked || this.#cache === undefined) return undefined;
     const wantedKey = this.#rowIdentityKey(knownRow);
-    if (this.#settledByPage.has(wantedKey)) return undefined;
     return this.#cache.rows.find(
       (row) =>
         (row.state === "merged" || row.state === "closed") &&

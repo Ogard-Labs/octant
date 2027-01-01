@@ -2192,6 +2192,10 @@ describe("CodeProjectPullRequestService", () => {
         failureStreak: 0,
       }),
     ]);
+    // What was read of it before stands: no answer does not undo a merge.
+    expect((await fixture.service.boardSnapshot(windowId)).rows).toContainEqual(
+      expect.objectContaining({ number: 11, title: "Merged pull request", state: "merged" }),
+    );
   });
 
   it("bounds restart-recovered identities before returning a board snapshot", async () => {
@@ -2645,10 +2649,14 @@ describe("CodeProjectPullRequestService", () => {
       await service.refreshDetail(windowId, detailQuery, signal);
       expect((await service.query(windowId, { version: 1 })).rows).toEqual([]);
 
-      // A try GitHub does not answer is not that once.
+      // A try GitHub does not answer is not that once, and leaves both as they are.
       answers = false;
       clock.seconds = 30;
       await service.refresh(windowId, opened, signal);
+      expect((await service.boardSnapshot(windowId)).rows).toMatchObject([
+        { projectId: projectA, state: "merged" },
+        { projectId: projectC, state: "merged" },
+      ]);
       answers = true;
       githubSays = true;
       recordDelivery.mockClear();
