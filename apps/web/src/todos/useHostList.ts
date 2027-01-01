@@ -54,6 +54,8 @@ export interface HostListPlace {
     cursor: TodoChangeCursor | undefined,
     signal: AbortSignal,
   ) => Promise<TodoChangeCursor & { readonly changed: boolean }>;
+  /** Hands on each list that is read, also one that says what the last one did. */
+  readonly everyRead?: boolean;
 }
 
 /**
@@ -99,6 +101,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   const key = where?.unpaired ? `unpaired:${where.key}` : where?.key;
   const unreachable = where?.unreachable;
   const outdated = where?.outdated;
+  const everyRead = where?.everyRead === true;
   const shownKey = useRef(key);
   // Bumped with each list host, so an answer from the previous one is dropped.
   const generation = useRef(0);
@@ -122,6 +125,13 @@ export function useHostList<View extends { readonly kind: string }, Command>(
   // A read that started before a change answered must not put the older list
   // back: each change's answer is the list as the host left it.
   const changes = useRef(0);
+  // Answers may come in another order than they were asked for, and no list says how new it
+  // is. So one asked for earlier never takes the place of one asked for later.
+  const asked = useRef(0);
+  const shown = useRef<{ readonly turn: number; readonly view?: View }>({ turn: 0 });
+  const [remoteRevision, setRemoteRevision] = useState(0);
+  /** Where two were under way at once, either may lack what the other has. */
+  const readAgain = useCallback(() => setRemoteRevision((current) => current + 1), []);
 
   const forgetList = useCallback((message: string) => {
     generation.current += 1;
@@ -145,12 +155,19 @@ export function useHostList<View extends { readonly kind: string }, Command>(
       if (client === undefined || unreachable !== undefined) return undefined;
       const before = changes.current;
       const readFrom = generation.current;
+      const turn = (asked.current += 1);
       try {
         const view = await client.read(signal);
-        if (signal.aborted || generation.current !== readFrom || changes.current !== before)
+        if (signal.aborted || generation.current !== readFrom) return undefined;
+        if (changes.current !== before) {
+          readAgain();
           return undefined;
+        }
+        // A refused change reads the list, too, beside whoever follows it.
+        if (shown.current.turn > turn) return shown.current.view;
+        shown.current = { turn, view };
         setRead((current) =>
-          current.status === "ready" && samePollingData(current.view, view)
+          !everyRead && current.status === "ready" && samePollingData(current.view, view)
             ? current
             : { status: "ready", view },
         );
@@ -169,9 +186,8 @@ export function useHostList<View extends { readonly kind: string }, Command>(
         return undefined;
       }
     },
-    [client, unreachable, forgetIfLost, words],
+    [client, unreachable, everyRead, forgetIfLost, readAgain, words],
   );
-  const [remoteRevision, setRemoteRevision] = useState(0);
   const active = where?.active !== false && client !== undefined;
   useVisibleRefresh(active ? refresh : undefined, (revision ?? 0) + remoteRevision, REREAD_MS);
   const waitForChange = active ? where?.waitForChange : undefined;
@@ -186,7 +202,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
           if (controller.signal.aborted) return;
           cursor = result;
           if (result.changed) {
-            setRemoteRevision((current) => current + 1);
+            readAgain();
             await waitForReconnect(controller.signal, 100);
           }
         } catch (error) {
@@ -199,7 +215,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
       }
     })();
     return () => controller.abort();
-  }, [waitForChange, unreachable, forgetList, words]);
+  }, [waitForChange, unreachable, forgetList, readAgain, words]);
 
   // Thread creation may finish after the original list or pairing has gone.
   // Bind the callback to that generation before the caller starts its work.
@@ -212,6 +228,8 @@ export function useHostList<View extends { readonly kind: string }, Command>(
       if (generation.current !== sentTo) {
         return { status: "failed", message: "The list or its pairing changed. Try again." };
       }
+      const turn = (asked.current += 1);
+      const before = shown.current;
       try {
         const result = await client.change(command);
         if (generation.current !== sentTo) {
@@ -228,7 +246,11 @@ export function useHostList<View extends { readonly kind: string }, Command>(
           return { status: "refused", refusal: result };
         }
         changes.current += 1;
-        setRead({ status: "ready", view: result });
+        if (shown.current !== before) readAgain();
+        if (shown.current.turn < turn) {
+          shown.current = { turn, view: result };
+          setRead({ status: "ready", view: result });
+        }
         return { status: "saved", view: result };
       } catch (error) {
         const message = messageOf(error, words.unsaved);
@@ -236,7 +258,7 @@ export function useHostList<View extends { readonly kind: string }, Command>(
         return { status: "failed", message };
       }
     },
-    [client, refresh, unreachable, forgetIfLost, forgetList, sentTo, words],
+    [client, readAgain, refresh, unreachable, forgetIfLost, forgetList, sentTo, words],
   );
 
   const current = useCallback(async (): Promise<View | undefined> => {

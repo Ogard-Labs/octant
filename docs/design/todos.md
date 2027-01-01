@@ -191,7 +191,9 @@ Each list has one **list host**.
   a fresh read. The endpoint applies the list's own-person check, including
   on its first read. It carries invalidations only; the list is read through
   its ordinary route. A changed note or prompt uses the same `todos` notice, since
-  an older window refuses a topic it does not know.
+  an older window refuses a topic it does not know. Where two requests were under
+  way at once, a window keeps the answer to the later one and reads the list again,
+  so an older list never comes back.
 - **Conflicts.** There is one journal, so nothing is merged. An edit to the
   title or notes carries the version it was made on; when the title or notes
   changed after that version it is refused as `changed-elsewhere` (a tick or a

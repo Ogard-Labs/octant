@@ -31,6 +31,8 @@ function Page(props: {
   readonly unreachable?: string;
   readonly revision?: number;
   readonly begin?: boolean;
+  /** Something else is on the screen. */
+  readonly closed?: boolean;
   readonly onStart?: (note: NoteToUse, target: TodoStartTarget) => void;
 }) {
   const [view, setView] = useState<TodosPageView>(props.view ?? "note");
@@ -42,22 +44,24 @@ function Page(props: {
       place={{ key: listKey, outdated: notesNeedNewerHost("Studio Mac"), ...away }}
       revision={props.revision ?? 0}
     >
-      <TodosPage
-        begin={begin}
-        notes={{
-          listKey,
-          source: { remote: false, ...away },
-          projects: [WEB, DOCS],
-          onStart: props.onStart ?? (() => undefined),
-        }}
-        onBegun={() => setBegin(false)}
-        onViewChange={setView}
-        todos={{
-          list: { read: { status: "loading" }, change: () => new Promise(() => undefined) },
-          projects: [],
-        }}
-        view={view}
-      />
+      {props.closed === true ? null : (
+        <TodosPage
+          begin={begin}
+          notes={{
+            listKey,
+            source: { remote: false, ...away },
+            projects: [WEB, DOCS],
+            onStart: props.onStart ?? (() => undefined),
+          }}
+          onBegun={() => setBegin(false)}
+          onViewChange={setView}
+          todos={{
+            list: { read: { status: "loading" }, change: () => new Promise(() => undefined) },
+            projects: [],
+          }}
+          view={view}
+        />
+      )}
     </SavedNotesProvider>
   );
 }
@@ -276,6 +280,24 @@ describe("the list beside the open one", () => {
     },
   );
 
+  it("shows none that another window saved and deleted while this page was closed", async () => {
+    const host = fakeNoteHost([fixtureNote(1)]);
+    const view = render(<Page host={host} />);
+    await row(/^Note 1/);
+    view.rerender(<Page closed host={host} />);
+    // All that is heard here is that it was saved. The list says now what it said before.
+    const { id, kind, title, text: words, projects, tags } = fixtureNote(2);
+    const base = { title, text: words, version: 1 };
+    const changedAt = new Date().toISOString();
+    const draft = { id, kind, title, text: words, projects, tags, base, sent: [], changedAt };
+    const key = `octant.notes.unsaved.v1:${listKey}:${id}:other`;
+    const newValue = JSON.stringify({ ...draft, steps: { other: 1 } });
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key, newValue })));
+    view.rerender(<Page host={host} />);
+    expect(rows()).toHaveLength(2);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+  });
+
   it("is searched in titles, texts and tags, and says when nothing matches", async () => {
     const user = userEvent.setup();
     render(
@@ -406,6 +428,30 @@ describe("writing", () => {
     expect(screen.queryByText(/Too long to save/)).toBeNull();
     fireEvent.blur(window);
     await waitFor(() => expect(host.view().notes[0]?.text).toMatch(/xy$/));
+  });
+
+  it("goes on in a new one when the answer to an earlier change comes late", async () => {
+    const user = userEvent.setup();
+    const host = fakeNoteHost([fixtureNote(1)]);
+    render(<Page host={host} />);
+    await row(/^Note 1/);
+    await writeOn(user, " and more");
+    const answer = Promise.withResolvers<void>();
+    host.change.mockImplementationOnce(async (command) => {
+      const list = host.apply(command);
+      await answer.promise;
+      return list;
+    });
+    await user.click(screen.getByRole("button", { name: "New note" }));
+    await user.keyboard("Milk");
+    fireEvent.blur(window);
+    await waitFor(() => expect(screen.getByText("2 saved")).toBeVisible());
+    // That answer is the list from before the new one.
+    vi.mocked(host.client.read).mockReturnValue(new Promise(() => undefined));
+    await act(async () => answer.resolve());
+    await user.keyboard(" and eggs");
+    expect(title()).toHaveValue("Milk and eggs");
+    expect(screen.queryByText(/Deleted elsewhere/)).toBeNull();
   });
 
   it("says when a save failed, and tries again when asked", async () => {

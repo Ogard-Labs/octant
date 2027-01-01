@@ -93,6 +93,21 @@ describe("a list on another computer", () => {
     await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(previous));
     unmount();
   });
+
+  it("stays as it is when the list that is read says the same", async () => {
+    const read = vi.fn(async () => structuredClone(view));
+    const client = { read, change: vi.fn(async () => view) };
+    const { result, rerender } = renderHook((revision: number) => useTodoList(client, revision), {
+      initialProps: 0,
+    });
+    await waitFor(() => expect(result.current.read.status).toBe("ready"));
+    const first = result.current.read;
+    rerender(1);
+    await act(async () => undefined);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.current.read).toBe(first);
+  });
+
   it("keeps a stale list offline and clears it when the host refuses access", async () => {
     const client = createTodoClient({
       baseUrl: "http://127.0.0.1",

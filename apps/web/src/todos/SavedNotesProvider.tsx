@@ -38,7 +38,8 @@ export function SavedNotesProvider(props: {
     props.client,
     WORDS,
     props.revision,
-    { ...props.place, active: holders > 0 },
+    // One saved by another window is shown until a list is read, whatever that list says.
+    { ...props.place, active: holders > 0, everyRead: true },
   );
   const source = useMemo((): SavedNotesSource => ({ read, change, hold }), [read, change, hold]);
   return <SavedNotesContext value={source}>{props.children}</SavedNotesContext>;
