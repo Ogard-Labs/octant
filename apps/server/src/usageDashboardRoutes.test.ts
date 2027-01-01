@@ -74,8 +74,7 @@ function setup(
   const handler = createUsageDashboardRouteHandler({
     connection,
     windowAuthorityStore,
-    readUsageProjectScope:
-      typeof projectScope === "function" ? projectScope : () => projectScope,
+    readUsageProjectScope: typeof projectScope === "function" ? projectScope : () => projectScope,
     now: () => nowMs,
     clock: () => now,
   });

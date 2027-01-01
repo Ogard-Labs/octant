@@ -102,12 +102,15 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it.each(["show Board", "hide Notebook", "hide To-dos"])("finds the placement setting for %s", (query) => {
-    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(sections, capabilities, query)).toContainEqual(
-      expect.objectContaining({ settingId: "sidebar-destinations" }),
-    );
-  });
+  it.each(["show Board", "hide Notebook", "hide To-dos"])(
+    "finds the placement setting for %s",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ settingId: "sidebar-destinations" }),
+      );
+    },
+  );
 
   it.each(["signal", "wave", "ribbon"])("finds the Scenery tiles for %s", (query) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);

@@ -760,9 +760,7 @@ function AgentEligibleModelsControls(props: {
       return {
         id: instance.id,
         name: instance.displayName,
-        mark: (
-          <ProviderGlyph displayName={instance.displayName} driverKind={instance.driverKind} />
-        ),
+        mark: <ProviderGlyph displayName={instance.displayName} driverKind={instance.driverKind} />,
         models: offered.map((model) => ({
           id: model.id,
           name: readableModelId(model.displayName),

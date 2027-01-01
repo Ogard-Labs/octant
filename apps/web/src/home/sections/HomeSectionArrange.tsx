@@ -201,21 +201,22 @@ function HomeSectionWidthMenu(props: {
   const holds = menu.open && button.current !== null ? homeLineHolds(button.current) : 4;
   return (
     <OctantMenuRoot {...menu}>
-      <OctantMenuTrigger
-        {...trigger}
-        ref={button}
-        render={
-          <OctantButton
-            aria-label={`${label}: ${chosen ?? ""}`}
-            className="home-section__width"
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            {chosen}
-          </OctantButton>
-        }
-      />
+      <span className="home-section__width">
+        <OctantMenuTrigger
+          {...trigger}
+          ref={button}
+          render={
+            <OctantButton
+              aria-label={`${label}: ${chosen ?? ""}`}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {chosen}
+            </OctantButton>
+          }
+        />
+      </span>
       <OctantMenuPortal>
         <OctantMenuPositioner align="end">
           <OctantMenuPopup aria-label={label}>

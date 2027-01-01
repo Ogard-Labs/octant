@@ -53,10 +53,7 @@ export function wireUsage(deps: UsageDependencies) {
   // and export — shares this one resolver so they cannot disagree about what a
   // reader may see.
   const readUsageProjectScope = ({ principal, scopeId }: UsageReader): UsageProjectScope =>
-    resolveUsageProjectScope(
-      principal,
-      () => persistence.readWindowWorkspace(scopeId)?.workspace,
-    );
+    resolveUsageProjectScope(principal, () => persistence.readWindowWorkspace(scopeId)?.workspace);
   const spendCeilingRoutes = createSpendCeilingRouteHandler({
     service: {
       snapshot: (input) => spendCeilingHolder.service!.snapshot(input),

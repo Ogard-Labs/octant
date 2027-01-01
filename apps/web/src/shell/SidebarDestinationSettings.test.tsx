@@ -62,7 +62,13 @@ describe("SidebarDestinationSettings", () => {
       <Editor start={{ order: [], visibility: [{ id: "linear-issues", visibility: "hidden" }] }} />,
     );
     expect(names("Shown")).toEqual(["New thread", "Inbox", "Issues", "Pull requests", "Projects"]);
-    expect(names("Under More")).toEqual(["Notebook", "Board", "Agents", "Automations", "Artifacts"]);
+    expect(names("Under More")).toEqual([
+      "Notebook",
+      "Board",
+      "Agents",
+      "Automations",
+      "Artifacts",
+    ]);
     expect(names("Hidden")).toEqual(["Linear"]);
   });
 
@@ -193,7 +199,13 @@ describe("SidebarDestinationSettings", () => {
   it("moves a destination dragged by its handle onto a row's place, in its own list or another", () => {
     render(<Editor />);
     expect(drag("Artifacts", row("Agents"))).toBe(true);
-    expect(names("Under More")).toEqual(["Notebook", "Board", "Artifacts", "Agents", "Automations"]);
+    expect(names("Under More")).toEqual([
+      "Notebook",
+      "Board",
+      "Artifacts",
+      "Agents",
+      "Automations",
+    ]);
     expect(screen.getByText("Artifacts moved to position 3 of 5.")).toBeInTheDocument();
 
     expect(drag("Agents", row("New thread"))).toBe(true);

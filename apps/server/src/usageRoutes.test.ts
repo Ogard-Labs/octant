@@ -83,8 +83,7 @@ function setup(
   const handler = createUsageRouteHandler({
     connection,
     windowAuthorityStore,
-    readUsageProjectScope:
-      typeof projectScope === "function" ? projectScope : () => projectScope,
+    readUsageProjectScope: typeof projectScope === "function" ? projectScope : () => projectScope,
     now: () => nowMs,
     clock: () => now,
     turnMetrics,
@@ -772,9 +771,7 @@ describe("usage route scope by who asks", () => {
       const { handler, connection } = setup(openOnProjectA);
       seedProjectScopedUsage(connection);
 
-      const query = await handler(
-        fromDevice(makeRequest("/api/usage/query", { body: {} }), input),
-      );
+      const query = await handler(fromDevice(makeRequest("/api/usage/query", { body: {} }), input));
       expect(query?.status).toBe(200);
       expect(projectRow(await query!.text())).toEqual({ a: true, b: false, unfiled: false });
 

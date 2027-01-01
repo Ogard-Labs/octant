@@ -1,10 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import {
-  UsageName,
-  usageKindLabel,
-  useUsageModelFilter,
-  useUsageNames,
-} from "./UsageName";
+import { UsageName, usageKindLabel, useUsageModelFilter, useUsageNames } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import type {
   UsageExportFormat,

@@ -23,15 +23,16 @@
   margin-inline-start: auto;
 }
 
-/* Every bar says its width, so it is said in the count's quiet ink. It keeps
-   close to its word: with a button's own room "Today and this week" took two
-   lines on a quarter. */
-.home-section__controls > .home-section__width {
-  padding-inline: var(--oct-space-1);
+/* Every bar says its width, so it is said in the count's quiet ink, which the
+   button takes from here. It keeps close to its word: with a button's own room
+   "Today and this week" took two lines on a quarter. */
+.home-section__width {
+  display: flex;
+  color: var(--oct-meta);
 }
 
-.home-section__width:not(:hover, :focus-visible, [aria-expanded="true"]) {
-  color: var(--oct-meta);
+.home-section__width > button {
+  padding-inline: var(--oct-space-1);
 }
 
 .home-section[draggable="true"] {

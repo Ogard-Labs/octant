@@ -247,12 +247,17 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     }
     for (const thread of folderlessThreads ?? [])
       names.set(`thread.text/${thread.id}`, thread.title);
-    for (const thread of folderThreads ?? [])
-      names.set(`thread.folder/${thread.id}`, thread.title);
+    for (const thread of folderThreads ?? []) names.set(`thread.folder/${thread.id}`, thread.title);
     for (const thread of checkoutThreads ?? [])
       names.set(`thread.checkout/${thread.id}`, thread.title);
     return names;
-  }, [allProjects, folderlessThreads, checkoutThreads, providerController.instances, folderThreads]);
+  }, [
+    allProjects,
+    folderlessThreads,
+    checkoutThreads,
+    providerController.instances,
+    folderThreads,
+  ]);
 
   // Only threads can be opened from Usage; any other subject stays put.
   const openUsageSubject = (subjectType: string, subjectId: string) => {

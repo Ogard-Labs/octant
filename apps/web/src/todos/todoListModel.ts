@@ -249,9 +249,7 @@ export function todoStateSentence(counts: TodoCounts): string {
   const many = (count: number) => (count === 1 ? "to-do" : "to-dos");
   const { started, waiting } = counts;
   if (waiting === 0) {
-    return started === 0
-      ? "No open to-dos"
-      : `${String(started)} ${many(started)} with an agent`;
+    return started === 0 ? "No open to-dos" : `${String(started)} ${many(started)} with an agent`;
   }
   const open = `${String(waiting)} open ${many(waiting)}`;
   return started === 0 ? open : `${open}, ${String(started)} with an agent`;

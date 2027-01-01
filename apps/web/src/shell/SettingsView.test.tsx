@@ -156,8 +156,7 @@ function pageNamed(label: string) {
   return page;
 }
 
-const settingsList = () =>
-  within(screen.getByRole("navigation", { name: "Settings sections" }));
+const settingsList = () => within(screen.getByRole("navigation", { name: "Settings sections" }));
 
 /** Opens a part from the list: its page, then its own row there; a page may also link to it by name. */
 function navigateTo(label: string) {
@@ -1869,9 +1868,7 @@ describe("SettingsView", () => {
   it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
     renderSettings({ initialDeepLink: { section: "limits" } });
 
-    const header = screen
-      .getByRole("heading", { level: 1, name: "Limits" })
-      .closest("header")!;
+    const header = screen.getByRole("heading", { level: 1, name: "Limits" }).closest("header")!;
     expect(within(header).getByLabelText("Scope: This computer")).toBeInTheDocument();
     expect(within(header).queryByText(/^Applies to/)).toBeNull();
   });
