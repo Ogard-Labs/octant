@@ -3139,6 +3139,54 @@ describe("useShellController", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
+  it("strips multi-language dictation when saving to an older host that does not know voice.languages", async () => {
+    const server = statefulClient();
+    const carriesVoiceLanguages = (command: ShellCommand) =>
+      JSON.stringify(command).includes('"languages"');
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carriesVoiceLanguages(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const { projects, activity } = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    const hidden = { ...activity, lines: { ...activity.lines, bottom: [] } };
+    const sidebarRowLayouts = {
+      projects,
+      activity: { ...hidden, hiddenDisplays: { environment: "icon-only" } },
+    } as const;
+    await act(async () =>
+      expect(
+        await result.current.updateSettings({
+          sidebarRowLayouts,
+          voice: { language: "no" as never, languages: ["no", "en"] as never },
+        }),
+      ).toBe(true),
+    );
+    expect(result.current.settings?.voice).toEqual({ language: "no" });
+    // Newer field was stripped first, keeping hiddenDisplays intact for a host that understands it.
+    expect(result.current.settings?.sidebarRowLayouts).toEqual(sidebarRowLayouts);
+    expect(result.current.errorMessage).toBeUndefined();
+
+    // The host is known now: the next save strips languages before sending.
+    await act(async () =>
+      result.current.updateSettings({
+        voice: { language: "sv" as never, languages: ["sv", "en"] as never },
+      }),
+    );
+    expect(execute.mock.calls.map(([command]) => carriesVoiceLanguages(command))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(result.current.settings?.voice).toEqual({ language: "sv" });
+  });
+
   it.each([
     ["invalid", "That workspace operation is invalid."],
     ["unsupported", "That workspace operation is unsupported."],
