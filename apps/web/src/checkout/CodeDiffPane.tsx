@@ -1042,6 +1042,7 @@ function AvailableDiff(
           <div className="code-diff-pane__detail">
             <div className="code-diff-pane__detail-header">
               <h2 title={selectedPathLabel} aria-label={selectedPathLabel}>
+                <FileGlyph path={selectedPathLabel} />
                 <DiffPath path={selectedPathLabel} />
               </h2>
               {fileAttribution(selected)}

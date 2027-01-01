@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import type { CodeReviewLineMark } from "./CodeReviewLineAttribution";
+import { FileGlyph } from "./FileGlyph";
 import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
 import { useDiffLineColors, type DiffLineRuns } from "./diffLineColors";
 import type { DiffHunk, DiffLine, ParsedDiffFile } from "./unifiedDiff";
@@ -874,6 +875,7 @@ function renderFileSection(input: {
           </OctantButton>
         )}
         <h2 className="unified-diff__path" title={path} aria-label={path}>
+          <FileGlyph path={path} />
           <DiffPath path={path} />
         </h2>
         {previousPath === undefined ? null : (

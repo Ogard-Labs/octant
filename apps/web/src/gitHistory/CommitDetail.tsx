@@ -14,6 +14,7 @@ import {
 import { inferDiffLanguage } from "../checkout/inferDiffLanguage";
 import { useDiffDisplay, useDiffSides } from "../checkout/diffDisplayMask";
 import { DiffPath, UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -284,6 +285,7 @@ const CommitFileDiff = memo(function CommitFileDiff(props: {
       summaryClassName="git-history__file-head"
       summary={
         <>
+          <FileGlyph path={display.text(props.file.path)} />
           <span className="git-history__file-name" title={display.text(props.file.path)}>
             <DiffPath path={display.text(props.file.path)} />
           </span>{" "}

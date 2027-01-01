@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedDiffFile } from "../checkout/unifiedDiff";
 import { useDiffDisplay } from "../checkout/diffDisplayMask";
 import { DiffPath, UnifiedDiffList } from "../checkout/UnifiedDiffList";
+import { FileGlyph } from "../checkout/FileGlyph";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { pendingRequestKey } from "../pendingRequests/pendingRequests";
@@ -888,6 +889,7 @@ function ChangedFiles(props: {
             <li key={path}>
               <span className="review-file__face">
                 <span className="review-file__path">
+                  <FileGlyph path={display.text(path)} />
                   <DiffPath path={display.text(path)} />
                 </span>
               </span>
@@ -956,6 +958,7 @@ function DiffFiles(props: {
             >
               <span className="review-file__face">
                 <span className="review-file__path">
+                  <FileGlyph path={display.text(file.path)} />
                   <DiffPath path={display.text(file.path)} />
                 </span>
                 <span className="review-file__counts">
