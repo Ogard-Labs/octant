@@ -4219,6 +4219,7 @@ export function startOctantServer(
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
+      codeEvidence,
       connectLibrary,
       connectShared,
       readWindowReach,

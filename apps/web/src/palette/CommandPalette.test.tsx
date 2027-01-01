@@ -643,7 +643,7 @@ describe("CommandPalette", () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     const onAnswerApproval = vi.fn();
-    const request = codeApproval();
+    const request = { ...codeApproval(), text: "Bash · bun test" };
     harness(hostCommands(), {
       requests: [request],
       refresh: vi.fn(),
@@ -654,10 +654,39 @@ describe("CommandPalette", () => {
     });
 
     await openPalette(user);
-    await user.keyboard("approve{Enter}");
+    await user.keyboard("approve");
+    // Enter allows what this row says, so the row wraps it and never cuts it.
+    const approve = screen.getByRole("option", { name: /^Approve: Fix the parser/ });
+    expect(approve).toHaveTextContent("Library · Bash · bun test");
+    expect(approve).toHaveAttribute("data-whole-detail");
+    const palette = readFileSync(join(import.meta.dirname, "..", "styles", "palette.css"), "utf8");
+    expect(palette).toMatch(
+      /\[data-whole-detail\] \.command-palette__result-detail \{[^}]*overflow: visible;[^}]*white-space: normal;/,
+    );
+    await user.keyboard("{Enter}");
 
     expect(onAnswerApproval).toHaveBeenCalledWith(request, "approved");
     expect(onOpenThread).not.toHaveBeenCalled();
+  });
+
+  it("opens the thread and approves nothing on approve and Enter when the ask does not fit its row", async () => {
+    const user = userEvent.setup();
+    const onOpenThread = vi.fn();
+    const onAnswerApproval = vi.fn();
+    harness(hostCommands(), {
+      requests: [{ ...codeApproval(), text: "Bash · # tidy\nrm -rf dist" }],
+      refresh: vi.fn(),
+      onOpenThread,
+      onAnswerApproval,
+      onAnswerDecision: vi.fn(),
+      onOpenSubagentRequest: vi.fn(),
+    });
+
+    await openPalette(user);
+    await user.keyboard("approve{Enter}");
+
+    expect(onOpenThread).toHaveBeenCalledOnce();
+    expect(onAnswerApproval).not.toHaveBeenCalled();
   });
 
   it("lists a decision's row, opens its thread on Enter, and finds an option by its words", async () => {

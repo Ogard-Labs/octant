@@ -949,7 +949,11 @@ workers itself.
   met is not read again. After a restart its items therefore show that
   recorded outcome, where "not read yet" would stay for good. A `thread-done`
   condition stays open until the host accepts settlement (`markedDoneAt` or
-  host-recorded settlement). `Done when`
+  host-recorded settlement). A settle an agent asked for (`settledBy` `agent`)
+  does not meet it: an agent may still settle a thread to tidy up, but it must
+  not meet the condition the person set for it (maintainer decision,
+  2027-01-01). Not built: today every settle meets the condition, an agent's
+  included. `Done when`
   conditions remain strictly separate from recorded worker prerequisite edges
   in the dependency graph.
 - **Host-checked schedule with backoff.** The host evaluates each active

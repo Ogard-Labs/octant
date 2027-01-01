@@ -98,7 +98,7 @@ Where everyday work starts from. Each file that owns a screen marks its own.
 
 ## Voice and words
 
-The same words, face and hierarchy travel to every surface. Sentence case everywhere. Product nouns keep their capital: Project, Chat, Work, Code, Environment, Agents, Automations. A note or a row's description is one sentence, and an empty state's title has no closing period. Numbers use English separators ("1,024", "4.1k"). A date that spells a weekday or a month is in English, with the day, month and clock in the order the computer's own region uses.
+The same words, face and hierarchy travel to every surface. Sentence case everywhere. Product nouns keep their capital: Project, Environment, Agents, Automations. A note or a row's description is one sentence, and an empty state's title has no closing period. Numbers use English separators ("1,024", "4.1k"). A spelled weekday or month is in English, with day, month and clock in the order of the computer's region. The phone writes both in its language.
 
 **One name for one thing** (maintainer decisions, 2026-12-28 and 2026-12-29).
 
@@ -418,7 +418,7 @@ The one card every ask is drawn on, in the stack [above the composer](#cards-abo
 - **A menu fits the window.** It scrolls past the room it has and keeps a greatest width (maintainer request, 2026-11-16). It hangs a small step from its trigger and never covers it, opens to the side with room, and does not change side while open. One opened from another float stands a step in front of it.
 - **A popup the composer opens** stays inside that composer's pane. A chosen Project is a check, and a refused row gives its whole reason (maintainer request, 2026-11-16). Actions that add something stay pinned under the list.
 - **The `/`, `@` and `#` lists** come out of the box as its drawer and never grow it (maintainer request, 2026-11-29). Names, descriptions and keys each keep one edge.
-- **The command palette** opens on the person's own work: what needs them, what they worked in last, the acts on the thread in front, then places. Each is one line. A search covers every command and every listed thread, and a thread is listed once.
+- **The command palette** opens on the person's own work: what needs them, what they worked in last, the acts on the thread in front, then places. Each is one line, except a row that approves: it wraps, so what it allows is never cut. A search covers every command and every listed thread, and a thread is listed once.
 - A long menu names its groups. One that is read at a glance has none. Meta on a lit row steps up, so it keeps its contrast.
 
 ### Window row and stage headers
@@ -512,7 +512,7 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
   (Maintainer requests, 2026-12-10, and decision, 2026-12-23.)
 
 - **Notices** stand in one stack at the top centre, under the window row, so they cover neither the composer nor Environment. A page's own failure leaves with the page. A failure of the host's own restart, or a thread that could not be opened from the menu bar, stays until dismissed. The window's next notice never replaces it, and the newest three are kept.
-- **Ask or undo.** An act that is held or reversed on this computer runs at once and offers **Undo**. An act that cannot be taken back asks first: something erased, a run or a process ended, a device or an account cut off, or anything sent to another service. **Archive Project** does both, since it takes every thread along: it asks with their number and offers Undo.
+- **Ask or undo.** An act that is held or reversed on this computer runs at once and offers **Undo**. An act that cannot be taken back asks first: something erased, a run or a process ended, a device or an account cut off, or anything sent to another service. There, a form or a button that says what is sent and where is the ask. **Archive Project** does both, since it takes every thread along: it asks with their number and offers Undo.
 - **A notice about the computer** (it restarted, it is short of memory) waits out of sight while a dialog is open.
 - **A lost connection to this computer** is one row at the foot of the workspace with **Retry now**, however many panes are open (maintainer request, 2026-12-10). A thread on another computer says its own loss in its pill.
 - **The offer to compact on return** is a message in the pill and not a card: a choice is already made, and Send applies it ([Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache)).

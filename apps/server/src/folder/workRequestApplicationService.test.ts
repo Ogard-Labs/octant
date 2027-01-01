@@ -309,12 +309,33 @@ describe("WorkRequestApplicationService.listPendingForWindow", () => {
         projectId,
         threadId,
         threadTitle: "Report",
-        text: "Run `bun install`.",
+        text: "run-terminal-command: Run `bun install`.",
         approves: "tool-call",
         requestedAt: pendingRequest.requestedAt,
         answer: { requestId, expectedVersion: 1 },
       },
     ]);
+  });
+
+  it.each([
+    // The agent titled its call with the file's name alone; the act is a deletion.
+    { action: "delete", description: "Read · report.docx", text: "delete: Read · report.docx" },
+    { action: "execute", description: "Execute · npm test", text: "Execute · npm test" },
+    {
+      action: "Bash",
+      description: "Bash outside the sandbox · npm test",
+      text: "Bash outside the sandbox · npm test",
+    },
+  ])("lists an approval as its card words it: $text", async ({ action, description, text }) => {
+    const asked = decodeWorkRequest({
+      ...pendingRequest,
+      detail: { kind: "approval", action, description },
+    });
+    const { service } = fixture({
+      threads: [{ id: threadId, projectId, title: "Report" }],
+      requestsOverride: { listPending: vi.fn(() => [asked]) },
+    });
+    expect(await service.listPendingForWindow(windowId)).toMatchObject([{ text }]);
   });
 
   it("marks a question that asks for a secret, so its row finds the thread rather than answering", async () => {

@@ -173,10 +173,10 @@
     and `features.unified_exec` on and its own approval policy for the level;
     Reviewed uses its own approval review or Octant Shield.
   - **OpenCode** stops denying `bash` and `task` in Work; the person's own
-    OpenCode permission rules apply over the level. (`task` is to be allowed
+    OpenCode permission rules apply over the level. (`task` is allowed
     outside Plan at every level, per
-    [the provider's own permission system decides](approvals.md#approval-policies);
-    designed, not built.) It has no reviewer of
+    [the provider's own permission system decides](approvals.md#approval-policies).)
+    It has no reviewer of
     its own, so Reviewed uses [Octant Shield](shield.md#octant-shield-1).
   - **Pi and Oh My Pi** offer their shell outside Plan. Reviewed uses Octant Shield.
   - **ACP agents**, Mistral Vibe included, get their `execute` requests sent

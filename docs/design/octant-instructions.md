@@ -89,11 +89,11 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   worker), because they are rules the person wrote for all work in Octant. A
   provider's own subagent sees them only if its provider passes the lead's
   context to it; Octant does not inject them into a subagent.
-- **Who orchestrates.** The Code turn runner asks whether the thread reads as
+- **Who orchestrates.** The Work and Code turn runners ask whether the thread reads as
   a coordinator (its own role, or its Project's designated planner) on every
   turn, so Stop coordinating takes the orchestration block away at the next
   turn, which the held standing context sends as a restatement without it.
-  Work coordinators are not built, so a Work or Chat turn never gets it.
+  A thread with no folder is never a coordinator, so a Chat turn never gets it.
 - **Plan and Chat.** Plan and Chat get them too. They change nothing about
   what Plan or Chat may do: Plan stays read-only and Chat keeps no folder and
   no shell.

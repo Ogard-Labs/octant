@@ -178,7 +178,8 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   confirms a thread exists. Code and Work turns are offered the messaging
   operations and a Project has one mode, so this means Code to Code or Work to
   Work inside one Project (maintainer request, 2026-11-12, for Work). Chat
-  threads and child runs neither send nor receive. A recipient is named by the same
+  threads neither send nor receive. A helper of a Work or Code turn sends as its
+  parent thread, and no child run receives a message of its own. A recipient is named by the same
   `<thread id>@<project id>` reference `list` returns; one whose Project part
   is not the sender's current Project refuses `unauthorized` in the same
   words, even when its thread part names a thread the sender could reach, and
@@ -309,8 +310,8 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   refusals only for sender threads the window may open. Its provider-delivered
   count includes acknowledged messages; acknowledgement is a later receipt,
   not an additive delivery total. The messaging operations remain omitted and
-  refused in Plan, on excluded profiles and cancelled turns; managed children,
-  and Chat gain no messaging rights. Sending again, including retrying a
+  refused in Plan, on excluded profiles and cancelled turns. A helper uses them
+  only as its parent thread, and Chat gains no messaging rights. Sending again, including retrying a
   send, creates a new durable message; receipt retries use the existing ID.
 - **Expiry.** A newly admitted message records no deadline and waits until a turn carries it, it is refused, or its thread is purged (maintainer decision, 2026-11-21; before, each recorded a deadline 24 hours after admission, which lost a message sent to a thread the person returned to the next week). The body store's disk budget bounds what waits. A deadline an earlier host recorded still applies: the host journals `agent.message-expired@1` before deleting a queued body or freeing its slot; expiry is a separate receipt and never counts as provider delivery or refusal. Delivery rechecks expiry before carrying a message, startup reconciles it, and a scoped host sweep checks at most once a minute. An append failure retains the body for retry. No timestamp is reinterpreted as a deadline. A message already journaled delivered or acknowledged does not expire. The Chat mention path is unchanged.
 - **Refusals in the Agents center.** A refusal is journaled at the send, at
@@ -453,8 +454,9 @@ worker thread under the rules in
     a level above the caller's: that call asks once, and nothing starts on a
     decline. It protects the hard line "the journal records every lowered
     guardrail, with who allowed it". A launch that names no level starts at
-    the caller's level. A turn nobody attends is refused where a card would be
-    needed.
+    the caller's level. A `send` to a thread that already exists runs at that
+    thread's own level, above the caller's too, and asks only under Strict. A
+    turn nobody attends is refused where a card would be needed.
   - **Model.** A `launch` entry that names only one of `providerInstanceId`
     and `modelId` starts on a pair that provider offers, in the caller's
     Project and in another alike, so no thread is created whose first turn
@@ -533,10 +535,10 @@ worker thread under the rules in
   that never reaches a provider leaves the message for the next one. A Work
   thread has the **Wake when a message arrives** switch a Code thread has
   (maintainer decision, 2026-11-13): off by default, set by a person from the
-  thread's row menu at a local window (command
-  `set-work-thread-message-wake`, journaled as the thread's own
-  `thread.updated@1`; a paired device is refused today, as for Code's
-  switch). With it on, a message for an idle Work thread starts one host turn
+  thread's row menu, at a local window or on a device the host's own person
+  paired (command `set-work-thread-message-wake`, journaled as the thread's own
+  `thread.updated@1`). With it on, a message for an idle Work thread starts one
+  host turn
   to carry it, under the same decision and the same bounds as Code (30 wake
   turns a thread in any hour, 10 rounds by hop count), counted in the same
   host store so a restart keeps them. Idle means an active thread that is not
@@ -553,15 +555,17 @@ worker thread under the rules in
   Work or Code thread's turn. Every running turn on this host, routine runs,
   message wakes and launched threads included, reads (`list`, `wait`, `read`
   and `search`) its own Project's threads as before and the open Work and
-  Code threads of another Project on this host where the turn's window
-  reaches that Project, its provider rule admits the reading thread's model,
+  Code threads of another active Project on this host while the turn's window
+  is open, whether or not it shows that Project, where its provider rule admits the reading thread's model,
   and its per-Project switch **"Agents in other Projects may read and work
   with threads here"** is on (maintainer decisions, 2026-12-07; approved
   2026-12-08). The switch covers reads and every thread action. Never set, it
   reads as on, in old journals too, except on a Project that carries a
   provider rule: that Project stays withheld until its person turns the
   switch on, because of the hard line that nothing leaves unless the person
-  sent it or chose where it goes. An explicit off stays off. Only the host's
+  sent it or chose where it goes. An explicit off stays off. A Project
+  that began as a [scratch folder](workspace.md#scratch-folders) starts with the
+  switch off and keeps it off when promoted. Only the host's
   own person sets it, for Work and Code Projects, journaled as
   `project.cross-project-thread-reads-changed@1`. Outside agents keep the
   same-Project, same-mode set. The caller itself, child runs (they
@@ -670,8 +674,9 @@ worker thread under the rules in
   helper's own waits run on, since the person writes to its parent's thread.
 - **References and journaling.** A local reference is
   `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
-  reference is `<thread id>@<project id>@<member id>` (accepted by `read` and
-  `wait`, never `send`). A reference grants nothing; `read` and `wait`
+  reference is `<thread id>@<project id>@<member id>` (accepted by `read`,
+  `wait` and the actions a linked computer allows, a direct `send` included, but
+  never by `send` with `recipients`). A reference grants nothing; `read` and `wait`
   re-decide the set at the call, so a reference refuses once its thread is
   completed, archived, deleted, or in another Project than the one it was
   listed in, and it never resolves to a different thread. `read` decides again
@@ -694,9 +699,11 @@ worker thread under the rules in
   a call that cannot be marked returns `unavailable` and nothing else. Each
   call journals its own mark, under the source label `sibling-thread`,
   whether or not the caller was already marked. `wait` returns a closed set
-  of states, and of reasons it ended, and does not mark. A thread that lists its siblings therefore
-  asks for single-use confirmation on risky actions afterwards, and that mark
-  clears only by a person.
+  of states, and of reasons it ended, and does not mark. Below Full access, a thread
+  that lists its siblings therefore asks for single-use confirmation on risky
+  actions afterwards under Strict, and with Strict off for the Octant Harness's
+  own tools ([Untrusted content](thread-data.md#untrusted-content-taint)). The
+  mark clears only by a person.
 - **Offer and bounds.** The read operations are offered in Plan, since none
   changes anything outside the caller's own context, and left out for a
   profile whose non-empty allowlist does not name `octant_threads`; the tool is
@@ -727,8 +734,9 @@ worker thread under the rules in
   for direct endpoints. A thread whose runtime carries no
   app-managed tools (OpenCode without Octant's isolated
   configuration, an ACP agent that does not take the bridge, a direct-endpoint
-  or Ollama model nobody verified for tools) is offered none, this one included. Child
-  runs compose their own tool sets and are never offered it.
+  or Ollama model nobody verified for tools) is offered none, this one included. A
+  helper of a Work or Code turn gets it as its parent thread, as Thread actions
+  above says.
 - **Facts.** The host answers from its own records on every call. Threads
   are the persisted Code threads, or the projected Work threads; a deleted
   thread's row is erased and a child run never has one, so neither resolves.

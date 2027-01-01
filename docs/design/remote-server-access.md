@@ -33,8 +33,8 @@
   never stoppable; the Project folder is no one thread's, so a server there is
   judged approval-gated even when a Plan thread works in it), a server Octant
   does not own needs the confirmation naming process, folder and port, which a
-  paired device gives as a local window does (maintainer decision, 2026-11-12;
-  not built yet: today a paired device may stop only a server Octant owns);
+  paired device gives as a local window does (maintainer decision, 2026-11-12);
+  an unproved or restricted device may stop only a server Octant owns;
   the actor comes
   from the request's authenticated principal. A window reads the host it is
   connected to; All Hosts federation does not carry these rows, with one

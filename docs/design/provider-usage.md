@@ -724,6 +724,14 @@ workspace names no Project, so its route's Project is used. Turns and run time c
 actual admitted-to-settled time; a turn still in flight counts its elapsed time,
 and a turn a host exit interrupted records nothing.
 
+**A token ceiling stops work when the budget is used up, not when one turn ran
+long** (maintainer decision, 2027-01-01). A turn that used more than its bound
+counts in full, and the next turn is refused only when what is left cannot cover
+its own bound, so the last turn can end over the budget, as it can with money.
+Not built: today one turn past its bound is recorded as an overrun, and every
+later turn is refused until the person raises or clears the ceiling, also with
+budget left.
+
 A money budget is whole US cents (`costBudgetUsdCents`); a raise must be
 strictly above the current budget and cannot add money to a ceiling that has
 none, as for the other dimensions. Spend is the sum of the window's

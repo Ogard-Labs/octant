@@ -44,13 +44,13 @@ delivery progress.
 | Thread view               | [Thread view](thread-view.md)                                         | Changing the turn header, transcript, Reply detail, subagent and follow-up cards, turn figures, plan meters, the model picker, the context meter, plans, the message queue, or inline credential and approval requests                                                                  |
 | Settings                  | [Settings](settings.md)                                               | Changing the Settings page, its groups and pages, search, Providers & Models rows, Permissions pages, Password manager, Save diagnostics, or Usage                                                                                                                                      |
 | To-dos                    | [To-dos](todos.md)                                                    | Changing the person's to-do list, where it lives, how devices and computers share it, its tags and Project links, starting a thread from a to-do, or the To-dos destination                                                                                                             |
-| Host names                | [Host reads and commands](host-reads-and-commands.md)                 | Looking up or renaming a route, server command, or wire value a workspace surface uses                                                                                                                                                                                                  |
+| Host names                | [Host reads and commands](host-reads-and-commands.md)                 | Looking up or adding a route, server command, or wire value a workspace surface uses                                                                                                                                                                                                    |
 
-### Modes, threads, Projects, and orchestration
+### Threads, Projects, and orchestration
 
 | Area                    | Owner                                                      | Read when changing                                                                                                                                             |
 | ----------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Thread lifecycle        | [Thread lifecycle and binding checks](thread-lifecycle.md) | Shared thread model, Project and folder permissions, checkout authority, promotion, rewind, finish receipts, and Done                                          |
+| Thread lifecycle        | [Thread lifecycle and binding checks](thread-lifecycle.md) | Shared thread model, Project and folder permissions, checkout authority, promotion, rewind, thread states, and finish receipts                                 |
 | Checkouts and worktrees | [Code checkouts and worktrees](code-worktrees.md)          | Checkout binding, managed worktree lifecycle, Git checkpoints, file hunks, and Project commands and hooks                                                      |
 | Git and pull requests   | [Pull requests and forge actions](pull-requests.md)        | Git changes, forge actions, watch, merge, review, and review guides                                                                                            |
 | Language services       | [Language services](language-services.md)                  | Code editor diagnostics, definitions, references, language-server processes, their confinement, or their activation                                            |
@@ -73,7 +73,7 @@ delivery progress.
 | Memory                   | [Project and person memory](memory.md)                       | Provider-owned, Project, and person memory, provenance, controls, and sync                                                        |
 | Canvas                   | [Canvas](canvas.md)                                          | Canvas tool, recipes, preview, block catalogue, boards, comments, the `design` block, or the artifact library and its tags        |
 | Canvas visuals           | [Canvas visuals](canvas-visuals.md)                          | Canvas charts, tables, metric blocks, mockups, designs, or the design frame kit                                                   |
-| Artifact enhancements    | [Artifact enhancements](artifact-enhancements.md)            | Accepted direction, looks and generator built: documents, sheets, decks, Design Studio, whiteboards, library kit                  |
+| Artifact enhancements    | [Artifact enhancements](artifact-enhancements.md)            | The direction: its principles, its decisions, what was rejected, and the open questions; Canvas owns what is built                |
 | Design systems           | [Project design systems](design-systems.md)                  | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                                   |
 | Canvas public links      | [Canvas public links](canvas-public-links.md)                | Public share links, their approval card, payload, terms, host records, or the share service                                       |
 | Artifact replica sync    | [Artifact replica sync](artifact-replica-sync.md)            | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                               |
@@ -148,7 +148,7 @@ delivery progress.
 | Remote client authority    | [Remote client authority](remote-client-authority.md)                                                       | Paired-device grants, client route reach, TLS and identity, device status, and revocation             |
 | Remote service access      | [Remote server access](remote-server-access.md)                                                             | Running services, proxy sessions and grants, and port forwards                                        |
 | Linked computers           | [Linked computers](hub-and-spokes.md)                                                                       | Links between computers, moving threads, the public entrance, or wake and push services               |
-| Octant Connect             | [Octant Connect](octant-connect.md)                                                                         | The self-hosted sign-in, its list of computers, the relay, profile sync, or its deployment            |
+| Octant Connect             | [Octant Connect](octant-connect.md)                                                                         | Sign-in, the list of computers, the relay, settings sync, phone notifications, or its deployment      |
 | Agent access               | [Agent access from other machines](agent-access.md)                                                         | How an agent on another machine reaches Octant: agent grants, keys, listener surface, or MCP endpoint |
 | Mobile maturity            | [Mobile maturity](mobile-maturity.md)                                                                       | Android builds, phone push notifications, phone capture or voice input, or public store distribution  |
 | Release engineering        | [Release engineering](release-engineering.md)                                                               | Release artifacts, signing, feed publication, and updates                                             |
@@ -231,12 +231,15 @@ any active document that cites the archive, and recreating
 
 ## Missing rules
 
-When a task exposes a missing rule about authority, data or safety, inspect the
-relevant code and tests, preserve authority and data-integrity constraints, and
-record the rule in its owning specification in that same change. A missing visual
-rule is not a gap: decide for the screen at hand, and write nothing unless the
-maintainer decides it or three screens need the same answer. Escalate only a consequential choice the
-evidence and request do not settle.
+Most gaps are answered by [What binds](../architecture.md#what-binds) and the
+settled patterns under it. When a task exposes a missing rule about authority, data
+or safety that they do not answer, inspect the relevant code and tests, preserve
+authority and data-integrity constraints, and record the rule in its owning
+specification in that same change. A consequential one needs the maintainer's answer
+first. A missing visual rule is not a gap: decide for the screen at hand, and write
+nothing unless the maintainer decides it or three screens need the same answer.
+Escalate only what stands under
+[When to ask the maintainer](../architecture.md#when-to-ask-the-maintainer).
 
 ## Verification and completion
 

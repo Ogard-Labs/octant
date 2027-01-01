@@ -173,9 +173,10 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     provider, never deferred behind tool search) keeps secret entry unmistakable
     and proactive: its host line and description tell the agent to open the card
     directly instead of asking in chat or handing live testing off to the person,
-    and never to open one for access the agent already holds. `delivery` defaults
-    to `file` (environment variables for `run-with-secret`, plus private files
-    outside a sandbox), and `kind` defaults to `token`.
+    and never to open one for access the agent already holds. `delivery`
+    defaults to `environment` (variables for `run-with-secret`, with no file on
+    disk); `file` is only for a command that needs a path. `kind` defaults to
+    `token`.
   - `octant_credential` carries the remaining credential operations: `help`;
     `list`, which returns the registered operations (id, label, reason) and the
     saved commands (id, label, executable, arguments, Project directory) this
@@ -601,9 +602,9 @@ without reporting an empty account list as proof of revocation.
   Keychain item) is a new adapter and no change to the broker, the journal, or
   Settings.
   - **Link.** Settings › Password manager sends `link-store` to the host-only
-    `/api/secret-stores/commands` route (a local window or a paired device by
-    maintainer decision, 2026-11-12; not built yet: today `/api/secret-stores` is
-    a remote local-only prefix, so a paired device is refused). The broker's
+    `/api/secret-stores/commands` route, from a local window only: linking a
+    store [stays on the host](remote-client-authority.md#remote-client-authority-and-pairing)
+    (settled 2026-12-11), and a paired device is refused. The broker's
     `/v1/secret-stores/link` links a store only while its tool is installed and
     the store is open, and records the store and the link time in
     `secret-stores/linked-secret-stores.json` in the data directory (mode 0600,
@@ -664,7 +665,7 @@ without reporting an empty account list as proof of revocation.
     is removed and the answer says so, so an unjournaled pointer never stays
     active. Google command-line selection additionally records
     `credential-reference.requested` before dispatch, after fresh admission of
-    the person's local window (a paired device's session too once built). This
+    the person's local window. This
     is the person's exact consent, not proof that the broker
     committed a change. An unknown reply tells the person to read the current
     account; it is never reported as an unchanged or confirmed selection.

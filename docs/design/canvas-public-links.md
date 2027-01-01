@@ -127,8 +127,8 @@ keeps the private document. Further turns never change an existing link.
   `apps/server/src/canvasRoutes.ts`, and an unproved or restricted device
   is refused. Both plain create and Import HTML from a device the host's own
   person paired resolve the request's named mode and Project and journal the
-  device as actor while keeping the person as version author. Not built yet:
-  editing a Canvas in the paired browser. On the phone, a session paired
+  device as actor while keeping the person as version author.
+  On the phone, a session paired
   by the host's own person at Full can view, create/update (when the host's
   self-hosted share service is configured), copy, and revoke public links from
   the Canvas detail view (`apps/mobile/src/canvas/CanvasDetailView.tsx`), while
