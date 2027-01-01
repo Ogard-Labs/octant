@@ -4,8 +4,7 @@ import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { isConstrained, roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
-import { roleRunsAgents } from "./modelRoleOptions";
-import type { ModelRolePresentation } from "./modelRoles";
+import { roleRunsAgents, type ModelRolePresentation } from "./modelRoles";
 
 export interface ModelRoleTag {
   readonly key: "missing" | "off" | "images" | "unready" | "limit" | "near";

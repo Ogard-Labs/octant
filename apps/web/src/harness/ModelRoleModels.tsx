@@ -17,13 +17,13 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
   emptyRoleLabel,
   hasCandidate,
+  roleModelGroups,
   slotWithCandidates,
   slotWithFlag,
   slotWithReasoning,
   type ModelRolePresentation,
   type RoleFlag,
 } from "./modelRoles";
-import { roleModelGroups } from "./modelRoleOptions";
 import { useModelRoleFacts } from "./useModelRoleFacts";
 import "./model-roles.css";
 

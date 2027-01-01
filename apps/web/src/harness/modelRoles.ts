@@ -7,7 +7,8 @@ import {
   type NativeHarnessSlotCandidate,
   type NativeHarnessSlotId,
 } from "@octant/contracts";
-import type { RoleSuggestion } from "@octant/domain";
+import type { PickerGroup, RoleSuggestion } from "@octant/domain";
+import { agentModelGroups } from "./modelRoleOptions";
 
 export interface ModelRolePresentation {
   readonly id: string;
@@ -151,6 +152,24 @@ export function rolePresentationIn(
 /** Whether the role is one of the person's own: removing its last model removes the role. */
 export function isOwnModelRole(id: string): boolean {
   return builtInRolePresentation(id) === undefined;
+}
+
+/**
+ * Whether a role's model runs agents, and so waits with its endpoint while
+ * Octant Harness is off. Sees images asks its model one question at a time,
+ * which an endpoint answers either way, and the Advisor is the harness's own:
+ * it is set up on the harness's page, on or off.
+ */
+export function roleRunsAgents(roleId: string): boolean {
+  return roleId !== "vision" && roleId !== ADVISOR_ROLE.id;
+}
+
+/** The models one role may be given: for a role that runs agents, those an agent can run on now. */
+export function roleModelGroups(
+  roleId: string,
+  groups: ReadonlyArray<PickerGroup>,
+): ReadonlyArray<PickerGroup> {
+  return roleRunsAgents(roleId) ? agentModelGroups(groups) : groups;
 }
 
 /** What an empty role does, in the words its chooser shows. */

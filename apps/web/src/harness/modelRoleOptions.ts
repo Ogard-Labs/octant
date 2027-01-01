@@ -8,7 +8,6 @@ import {
 import type { ProviderReadiness } from "@octant/contracts";
 import { isComposerReasoningOption } from "../providers/composerReasoningOption";
 import type { ProviderController } from "../providers/useProviderController";
-import { ADVISOR_ROLE } from "./modelRoles";
 import type { NativeHarnessProviderOption } from "./NativeHarnessRoutingPanel";
 
 /** Every enabled provider a role may name, with the models each reports. */
@@ -55,24 +54,6 @@ export function modelRolePickerGroups(
 /** The providers an agent can run on now: an endpoint runs none while Octant Harness is off. */
 export function agentModelGroups(groups: ReadonlyArray<PickerGroup>): ReadonlyArray<PickerGroup> {
   return groups.filter((group) => group.threadsOff === undefined);
-}
-
-/**
- * Whether a role's model runs agents, and so waits with its endpoint while
- * Octant Harness is off. Sees images asks its model one question at a time,
- * which an endpoint answers either way, and the Advisor is the harness's own:
- * it is set up on the harness's page, on or off.
- */
-export function roleRunsAgents(roleId: string): boolean {
-  return roleId !== "vision" && roleId !== ADVISOR_ROLE.id;
-}
-
-/** The models one role may be given: for a role that runs agents, those an agent can run on now. */
-export function roleModelGroups(
-  roleId: string,
-  groups: ReadonlyArray<PickerGroup>,
-): ReadonlyArray<PickerGroup> {
-  return roleRunsAgents(roleId) ? agentModelGroups(groups) : groups;
 }
 
 /**
