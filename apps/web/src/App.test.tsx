@@ -7659,7 +7659,7 @@ describe("App", () => {
     // On screen the thread asks for itself.
     expect(await screen.findByRole("button", { name: "Inbox" })).toBeVisible();
 
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
 
     expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
   });

@@ -631,7 +631,7 @@ between the rail and the list, which share one ground, so the list starts right 
 rail.
 
 Inbox has a row under the head, or a face on the rail when it stands beside
-the list. The Board and To-dos start under More.
+the list. The Board and Notebook start under More.
 [Decisions](decision-inbox.md) is no place of its own: the open thread's header
 counts them. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
@@ -872,9 +872,9 @@ Artifacts, or More when Artifacts waits there.
 
 The number that waits stands on Inbox, and the accessible name and the tooltip say it in
 words. A Project's mark says what its threads come to, one thing at a time: one asks, one
-finished unread, or one works. To-dos' open total stays in the tooltip and accessible
+finished unread, or one works. Notebook's open to-dos stay in the tooltip and accessible
 name; the rail reserves its counts for unread or waiting items
-([To-dos](todos.md#the-to-dos-destination)).
+([To-dos](todos.md#the-notebook-destination)).
 
 **Navigator**, the first bot, stands at the rail's foot in every window that has one. Its
 avatar opens and closes Navigator, follows [Settings](settings.md), and reports its expanded

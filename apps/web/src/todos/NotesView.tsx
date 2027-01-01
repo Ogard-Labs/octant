@@ -413,9 +413,11 @@ export function NotesView(
       className="notes-page"
       header={
         <SurfaceHeader
-          title={words.title}
+          title="Notebook"
           {...(alone ? { onBack: backToList, backLabel: words.back } : {})}
-          {...(alone || saved === 0 ? {} : { detail: `${String(saved)} saved` })}
+          {...(alone || saved === 0
+            ? {}
+            : { detail: `${String(saved)} ${saved === 1 ? kind : `${kind}s`}` })}
           {...(newButton === null ? {} : { actions: newButton })}
         />
       }

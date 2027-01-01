@@ -121,6 +121,8 @@ export interface CommandReplyDetail {
 export interface CommandDestination {
   readonly id: string;
   readonly label: string;
+  /** The place it is a view of, when it is not a place of its own. */
+  readonly within?: string;
   readonly onOpen: () => void;
 }
 
@@ -239,6 +241,7 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     commands.push({
       id: `destination:${destination.id}`,
       title: destination.label,
+      ...(destination.within === undefined ? {} : { detail: destination.within }),
       group: "Go to",
       formerTitles: [`Go to ${destination.label}`],
       keywords: ["open", "page", destination.id.replaceAll("-", " ")],

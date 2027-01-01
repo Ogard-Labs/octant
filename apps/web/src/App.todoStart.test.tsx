@@ -165,7 +165,7 @@ describe("starting a thread from a to-do", () => {
       // test runs first in its file, so each import is cold and can outlast
       // findBy's one-second wait on a loaded runner; under CPU load 13 of 30
       // runs failed that way. Wait for each import itself instead.
-      await openMoreDestination(user, "To-dos");
+      await openMoreDestination(user, "Notebook");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
@@ -215,7 +215,7 @@ describe("starting a thread from a to-do", () => {
         />,
       );
 
-      await openMoreDestination(user, "To-dos");
+      await openMoreDestination(user, "Notebook");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
@@ -269,7 +269,7 @@ describe("starting a thread from a to-do", () => {
       />,
     );
     const startIntoChat = async () => {
-      await openMoreDestination(user, "To-dos");
+      await openMoreDestination(user, "Notebook");
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
       return screen.findByRole("region", { name: "New thread" });
@@ -332,7 +332,7 @@ describe("starting a thread from a to-do", () => {
     await openUnfiledFolderlessDraft(user);
     await screen.findByRole("region", { name: "New thread" });
 
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
     await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
     const draft = await screen.findByRole("region", { name: "New thread" });
@@ -363,7 +363,7 @@ describe("starting a thread from a to-do", () => {
     const draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
 
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
     await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
@@ -426,7 +426,7 @@ describe("starting a thread from a to-do", () => {
         "Unsent notes",
       );
 
-      await openMoreDestination(user, "To-dos");
+      await openMoreDestination(user, "Notebook");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
@@ -478,7 +478,7 @@ describe("a list kept on another computer", () => {
       />,
     );
 
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
     expect(
       await screen.findByText("Studio Mac keeps the list, and this window is not paired with it."),
     ).toBeVisible();
@@ -508,7 +508,7 @@ describe("a list kept on another computer", () => {
       />,
     );
 
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
     expect(await screen.findByText(/Where the to-do list is kept could not be read/)).toBeVisible();
     expect(todos.read).not.toHaveBeenCalled();
   });
@@ -532,7 +532,7 @@ describe("a list kept on another computer", () => {
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
     await act(() => vi.dynamicImportSettled());
     expect(host.client.read).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Prompts" }));
@@ -547,7 +547,23 @@ describe("a list kept on another computer", () => {
     expect(within(draft).queryByText("From to-do")).toBeNull();
 
     // The page opens again on the view it was left in.
-    await openMoreDestination(user, "To-dos");
+    await openMoreDestination(user, "Notebook");
     expect(await screen.findByRole("button", { name: "Use Review" })).toBeVisible();
+
+    // So it does from the command palette, which also has each view by its name.
+    for (const [typed, view] of [
+      ["to-dos", "To-dos"],
+      ["notes", "Notes"],
+      ["notebook", "Notes"],
+    ] as const) {
+      await user.keyboard("{Control>}k{/Control}");
+      const search = await screen.findByRole("combobox", {
+        name: "Search threads, Projects and commands",
+      });
+      await waitFor(() => expect(search).toHaveFocus());
+      await user.keyboard(`${typed}{Enter}`);
+      const page = await screen.findByRole("region", { name: view });
+      expect(within(page).getByRole("heading", { level: 1, name: "Notebook" })).toBeVisible();
+    }
   });
 });

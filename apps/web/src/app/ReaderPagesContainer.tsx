@@ -224,7 +224,7 @@ export interface ReaderPagesContainerProps {
   readonly decisionAccess?: DecisionAccess;
   readonly inboxAttentionItems: ReturnType<typeof buildInboxAttentionItems>;
   readonly inboxOpen: boolean;
-  /** Present while the To-dos page is open. */
+  /** Present while Notebook is open. */
   readonly todosPage?: TodosPageProps;
   readonly isNarrow: boolean;
   /** The computers this window is paired with, for the Agents page's active work. */

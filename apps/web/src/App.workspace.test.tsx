@@ -2530,7 +2530,7 @@ describe("App", () => {
     expect(await screen.findByRole("menuitem", { name: "Customize sidebar" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Plugins" })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Board" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "To-dos" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Notebook" })).toBeVisible();
     expect(within(sidebar).queryByRole("button", { name: "Board" })).toBeNull();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(projectsDestination);

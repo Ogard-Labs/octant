@@ -295,7 +295,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       ) : null}
       {props.todosPage === undefined ? null : (
         <div className="inbox-layer">
-          <LazyRailSurface label="To-dos">
+          <LazyRailSurface label="Notebook">
             <TodosPage {...props.todosPage} boards={boards} />
           </LazyRailSurface>
         </div>

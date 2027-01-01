@@ -3,10 +3,10 @@ import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contrac
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
+  BookOpen,
   Box,
   Bot,
   CalendarClock,
-  SquareCheck,
   SquareKanban,
   ChartNoAxesColumn,
   Images,
@@ -121,7 +121,7 @@ export interface SidebarProfileProps {
 }
 
 export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> = {
-  todos: SquareCheck,
+  todos: BookOpen,
   "thread-board": SquareKanban,
   agents: Bot,
   automations: CalendarClock,
@@ -371,7 +371,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
                   >
                     {tightest.lowest.level === "spent" ? "limit reached" : tightest.lowest.standing}
                   </span>
-                </span>
+                </>
               )}
             </OctantMenuItem>
             <ProfileAction

@@ -407,7 +407,7 @@ the next launch (**Don't move**, **Relaunch now**), and after a move **Previous
 data folder** with **Move to Trash…**, and why that folder stays; its rules are
 in [Desktop and host lifecycle](host-lifecycle.md#data-folder-location). Then
 come **Tool-call records** (**Keep tool inputs and outputs**), **Xcode builds**
-and **To-dos**, the computer that keeps the list, then **Thread retention** and,
+and **Notebook**, the computer that keeps it, then **Thread retention** and,
 apart at the end, **Purge thread history**. A link to a folded page opens the
 page that holds its settings now, and the command palette finds a page by the
 command of a page it took in, typed whole ("Settings: GitHub") or by name; it
@@ -796,7 +796,7 @@ up and down arrows from the keyboard, or put in another place from its menu, and
 a move is announced with where the row landed ("Board moved to Hidden, position
 1 of 2"); Inbox cannot be hidden, so its row says "Always shown", a row the
 sidebar cannot draw yet says what it waits for ("Appears once GitHub is
-connected"), and only the workspace destinations (To-dos, Board, Agents,
+connected"), and only the workspace destinations (Notebook, Board, Agents,
 Automations, Artifacts) can wait under More; and the More row), **Background**,
 and **Thread rows**: the row editor, one list at a time (Activity, Projects, the
 sidebar's own names for the two views whose rows differ), with the live preview.
@@ -1012,7 +1012,7 @@ the chosen computer or ask for a destination if none qualify. Keep the draft
 bound to that computer and Project. A lost session or missing Project cannot
 redirect a send. Existing threads never move automatically. While visible,
 refresh remote Project lists only for computers with linked Projects. Opening
-the link picker or To-dos also requests unlinked computers so a person can
+the link picker or Notebook also requests unlinked computers so a person can
 choose a new Project. Sample ready, stale and unavailable connections on a
 30-second interval. Skip intermediate connection and permission states. Recent
 observations count more. Show unknown history without penalizing it. Restored

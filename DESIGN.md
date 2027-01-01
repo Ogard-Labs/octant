@@ -278,7 +278,7 @@ One family, GitHub's Octicons (maintainer decision, 2026-12-26), drawn only thro
 | Person with a pointer           | The person takes over from an agent                                                |
 | Pencil, pencil on a square      | Edit or rename, New thread                                                         |
 | Gear, sliders                   | Opens Settings, tunes options                                                      |
-| Ticked rows                     | To-dos                                                                             |
+| Open book, ticked rows, a page  | Notebook, its to-dos, its notes                                                    |
 | Bookmark, box, signpost, target | Saved drafts, skills and plugins, Decisions, Goal                                  |
 
 Stop is a filled square, since an outlined one reads as an empty box to tick. Provider marks are bundled, licensed artwork. They are never fetched and never emoji. Navigator wears the avatar the person chose.

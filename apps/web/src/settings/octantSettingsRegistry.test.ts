@@ -102,7 +102,7 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it.each(["show Board", "hide To-dos"])("finds the placement setting for %s", (query) => {
+  it.each(["show Board", "hide Notebook", "hide To-dos"])("finds the placement setting for %s", (query) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     expect(searchSettings(sections, capabilities, query)).toContainEqual(
       expect.objectContaining({ settingId: "sidebar-destinations" }),
@@ -1262,6 +1262,10 @@ describe("octantSettingsRegistry", () => {
     expect(first("sign out github")).toBe("integrations/github-logout");
     expect(first("hide account emails")).toBe("general/hide-account-identities");
     expect(first("to-do")).toBe("data/todo-list-host");
+    // Where it stands in the sidebar, and which computer keeps it.
+    expect(
+      searchSettings(available, capabilities, "notebook").map((result) => result.sectionId),
+    ).toEqual(["sidebar", "data"]);
     expect(first("notif")).toBeDefined();
     expect(first("display name")).toBe("providers/provider-display-name");
   });
