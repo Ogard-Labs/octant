@@ -3645,7 +3645,9 @@ signed out once it is connected, one that was archived once it is back, and one
 whose own Refresh has worked. Should it fail once more, the wait starts at 30
 seconds again. Being signed out is an answer, and a window that closes before the
 answer comes is no failure, so neither makes a Project wait.
-Pull requests a list has read as merged or closed are not read again. Refresh
+Pull requests a list has read as merged or closed are not read again. One that
+only its own page has read so is read once more with the next list, also after a
+restart, so that every Project on its repository records what it closed. Refresh
 waits for none of this. Nothing is asked while GitHub cannot be read and a
 listed Project is on GitHub, because the refusal would empty the list.
 

@@ -460,7 +460,8 @@ export class CodeProjectPullRequestService {
   #settledWhileReading: Array<RowEdit> | undefined;
   /**
    * Rows only a pull request's own page has read as merged or closed. The next list
-   * asks once more, so that every Project on the repository records what it closed.
+   * asks once more, also after a restart, so that every Project on the repository
+   * records what it closed.
    */
   readonly #settledByPage = new Set<string>();
   #githubRevoked = false;
@@ -3774,6 +3775,7 @@ export class CodeProjectPullRequestService {
     for (const entry of snapshot.projectFreshness) {
       this.#projectFreshness.set(entry.key, entry.freshness);
     }
+    for (const key of snapshot.settledByPage ?? []) this.#settledByPage.add(key);
   }
 
   #persistSnapshot(): void {
@@ -3792,6 +3794,9 @@ export class CodeProjectPullRequestService {
         key,
         freshness,
       })),
+      settledByPage: this.#cache.rows
+        .map((row) => this.#rowIdentityKey(row))
+        .filter((key) => this.#settledByPage.has(key)),
     });
   }
 

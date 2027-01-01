@@ -2426,6 +2426,16 @@ describe("CodeProjectPullRequestService", () => {
       },
     });
 
+    /** Two Projects on one repository, each with a thread that knows its pull request. */
+    const oneRepository = {
+      ...twoProjects,
+      remotes: { "/repos/octant": remoteOf("octant"), "/repos/docs": remoteOf("octant") },
+      threads: [projectA, projectC].map((projectId) => ({
+        ...knowsMerged(projectId, "octant", 0),
+        pullRequestNumbers: [{ number: 12, observedAt: now }],
+      })),
+    };
+
     it("keeps an older open one beside any number of merged ones, and reads no merged one again", async () => {
       let docsFails = false;
       const { service, clock, observeReviewByIdentity } = openedFixture({
@@ -2610,14 +2620,8 @@ describe("CodeProjectPullRequestService", () => {
       let merged = false;
       let githubSays = false;
       let answers = true;
-      const knows = (projectId: typeof projectA) => ({
-        ...knowsMerged(projectId, "octant", 0),
-        pullRequestNumbers: [{ number: 12, observedAt: now }],
-      });
       const { service, clock, observeReviewByIdentity } = openedFixture({
-        ...twoProjects,
-        remotes: { "/repos/octant": remoteOf("octant"), "/repos/docs": remoteOf("octant") },
-        threads: [knows(projectA), knows(projectC)],
+        ...oneRepository,
         list: async () => ({ status: "ok", rows: merged ? [] : [ghRow()] }),
         detail: async () =>
           answers
@@ -2661,6 +2665,56 @@ describe("CodeProjectPullRequestService", () => {
       clock.seconds = 90;
       await service.refresh(windowId, opened, signal);
       expect(observeReviewByIdentity).toHaveBeenCalledTimes(2);
+    });
+
+    it("records a merge in every Project also when Octant restarts before the next list", async () => {
+      const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+      try {
+        const snapshotStore = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+        let merged = false;
+        const start = () => {
+          const recordDelivery = vi.fn();
+          const fixture = openedFixture({
+            ...oneRepository,
+            snapshotStore,
+            list: async () => ({ status: "ok", rows: merged ? [] : [ghRow()] }),
+            detail: async () => ({
+              ...observedDetail,
+              pullRequest: {
+                ...observedDetail.pullRequest,
+                state: "merged",
+                mergedAt: "2026-08-22T07:30:00Z",
+                mergedBy: "octocat",
+              },
+            }),
+            recordDelivery,
+          });
+          const recordedFor = () => recordDelivery.mock.calls.map(([{ projectId }]) => projectId);
+          return { ...fixture, recordedFor };
+        };
+        const first = start();
+        await first.service.refresh(windowId, opened, signal);
+        merged = true;
+        await first.service.refreshDetail(windowId, detailQuery, signal);
+        expect(first.recordedFor()).toEqual([projectA]);
+
+        const second = start();
+        expect((await second.service.boardSnapshot(windowId)).rows).toMatchObject([
+          { state: "merged" },
+          { state: "merged" },
+        ]);
+        second.clock.seconds = 30;
+        await second.service.refresh(windowId, opened, signal);
+        expect(second.recordedFor()).toEqual([projectA, projectC]);
+
+        const third = start();
+        third.clock.seconds = 60;
+        await third.service.refresh(windowId, opened, signal);
+        expect(third.listActive).toHaveBeenCalled();
+        expect(third.observeReviewByIdentity).not.toHaveBeenCalled();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     });
 
     it("leaves a merge to the next list when its page's window closed before GitHub had said all", async () => {
