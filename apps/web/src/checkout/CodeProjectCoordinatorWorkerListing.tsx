@@ -67,21 +67,17 @@ export function CodeProjectCoordinatorWorkerListing(props: {
       </header>
       {/* One line, with the full rule as its tooltip and description, like the
           cards beside it; a refusal takes the line's place. */}
-      <p
-        aria-live="polite"
-        className="oct-row-detail code-project-planner__help"
-        data-refused={refused ? "true" : undefined}
-        title={LISTING_RULE}
-      >
-        {refused ? (
-          "This choice could not be saved."
-        ) : (
-          <>
-            Where coordinators&apos; workers are listed.
-            <span className="sr-only"> {LISTING_RULE}</span>
-          </>
-        )}
-      </p>
+      {refused ? (
+        <p
+          aria-live="polite"
+          className="oct-row-detail code-project-planner__help"
+          data-refused="true"
+        >
+          This choice could not be saved.
+        </p>
+      ) : (
+        <p className="sr-only">{LISTING_RULE}</p>
+      )}
       <div className="coordinator-worker-listing">
         <label className="coordinator-worker-listing__choice">
           <OctantCheckbox

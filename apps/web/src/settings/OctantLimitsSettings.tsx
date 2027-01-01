@@ -100,8 +100,8 @@ interface LimitRow {
   readonly key: LimitKey;
   readonly id: string;
   readonly label: string;
-  /** One sentence: what the number counts. */
-  readonly description: string;
+  /** One sentence: what the number counts, when the label does not say it. */
+  readonly description?: string;
   /** What else a person may need before changing it, behind the row's More. */
   readonly more?: string;
   /** The unit shown after the field; the title does not repeat it. */
@@ -388,7 +388,6 @@ const COORDINATORS_PER_PROJECT: LimitRow = {
   key: "coordinatorsPerProject",
   id: "coordinators-per-project",
   label: "Coordinators per Project",
-  description: "How many coordinators one Project may have at a time.",
   more: "The one that goes over the board counts too. Lowering this stops none that are already working.",
   defaultValue: MAX_COORDINATORS_PER_PROJECT,
   max: MAX_COORDINATORS_PER_PROJECT_SETTING,
@@ -674,7 +673,6 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
     <SettingsSection title="Automations">
       <div className="setgroup">
         <SettingRow
-          description="Lets an automation an agent sets up by itself at Full access start right away."
           more="Off, it waits until you turn it on. Below Full access, one on a schedule or a webhook waits either way, and one that follows new issues, pull requests or merge requests starts at once. One on a schedule or a webhook that you asked for starts at once, unless its thread has read outside content. A follow-up and a wait for another thread can start at once too. With Plan access or Strict on, none of these starts without you, except a schedule or a webhook at Full access with this switch on. One that repeats in the agent's own thread has its own rule, in the switch below."
           focused={props.focusedSetting === settingId("agent-routines-start-active")}
           label="Start agent-created automations active at Full access"
@@ -690,7 +688,6 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
           />
         </SettingRow>
         <SettingRow
-          description="Makes agents ask you before they repeat something in their own thread."
           more="Off, the automation starts at once with the access of the turn that made it, and at Full access the switch above decides that. With Strict on, agents ask either way. With Plan access they cannot set one up."
           focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
           label="Confirm automations an agent repeats in its own thread"

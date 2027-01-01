@@ -322,9 +322,7 @@ export function HostFolderBrowser(props: {
           </Text>
         </View>
       ) : (
-        <ListSection
-          footer={result.hasMore ? `${FOLDER_BROWSER_COPY.more} ${props.hint}` : props.hint}
-        >
+        <ListSection footer={result.hasMore ? FOLDER_BROWSER_COPY.more : undefined}>
           {result.candidates.map((candidate, index) => {
             const note = candidate.isSelectable
               ? mode === THREAD_ROUTE.checkout && !candidate.isGitRepository

@@ -297,12 +297,12 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
         }}
       >
         <OctantDialogHeader
-          description={
-            inProject && placeName !== undefined
-              ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in an artifact you can watch, and you save it from that artifact when it is right.`
-              : "An agent makes it in a new thread, in an artifact you can watch, and checks its work. You save it from that artifact when it is right."
-          }
-          descriptionId={`${fieldId}-about`}
+          {...(inProject && placeName !== undefined
+            ? {
+                description: `Starts a new thread in ${placeName}.`,
+                descriptionId: `${fieldId}-about`,
+              }
+            : {})}
           title={kind === "look" ? "New look" : "New template"}
           titleId={`${fieldId}-heading`}
         />

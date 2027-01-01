@@ -1405,7 +1405,6 @@ export function DesignStudio({
     if (host?.buildInCode !== undefined) {
       items.push({
         label: "Build in a new thread",
-        description: "Use this design in a new thread in this Project",
         value: "build",
       });
     }
@@ -1429,7 +1428,6 @@ export function DesignStudio({
     if (host?.copyFrame !== undefined && !documentSize) {
       items.push({
         label: "Copy as PNG",
-        description: pickedFrameIds.length === 1 ? "The picked frame" : "The open frame",
         value: "copy-png",
       });
     }
@@ -1437,13 +1435,11 @@ export function DesignStudio({
     if (host?.exportFrames !== undefined && !running && !documentSize) {
       items.push({
         label: pickedFrameIds.length > 1 ? "Export chosen frames…" : "Export this frame…",
-        description: "PNGs or one PDF, to an export destination",
         value: "export",
       });
     }
     items.push({
       label: pickedFrameIds.length > 1 ? "Print chosen frames…" : "Print this frame…",
-      description: "Save as one PDF from the print dialog",
       value: "print",
     });
     return items;

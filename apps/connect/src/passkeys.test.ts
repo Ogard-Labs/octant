@@ -571,7 +571,7 @@ describe("what its pages say", () => {
     Object.assign(navigator, { credentials: credentialsOf(authenticator) });
     await page.at("go").onclick?.();
     expect(page.text).toBe(
-      "You are signed in\nGo back to Octant.\nGo back to Octant\nIf someone sent you here, close this page and send its link to nobody.",
+      "You are signed in\nGo back to Octant\nIf someone sent you here, close this page and send its link to nobody.",
     );
     expect(readConnectReturnLink(page.at("back").href)?.requestId).toBe(requestId as never);
   });
@@ -596,7 +596,7 @@ describe("what its pages say", () => {
     });
     const page = await openPage(openUrl, "passkey.js", credentialsOf(authenticator), pages);
     await page.at("go").onclick?.();
-    expect(page.text).toBe("You are signed in\nGo back to Octant.\nGo back to Octant");
+    expect(page.text).toBe("You are signed in\nGo back to Octant");
   });
 
   test("the account page says what signing out there leaves, and where to end that", async () => {

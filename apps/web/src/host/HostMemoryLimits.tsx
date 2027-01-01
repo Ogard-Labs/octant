@@ -159,7 +159,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
               />
             </SettingRow>
             <SettingRow
-              description="The size at which it counts memory as very low; above low."
+              description="Must be above low."
               label="Very low at"
               scope="host"
               settingId="host-memory-limits-very-low"
@@ -177,9 +177,8 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
               />
             </SettingRow>
             <SettingRow
-              description={`Each from ${HOST_MEMORY_LIMIT_MIN_GB} to ${HOST_MEMORY_LIMIT_MAX_GB} GB, used as entered.`}
+              description="Changes when Octant frees idle work, never what a running turn does."
               label="Apply custom limits"
-              more="They change when Octant frees idle work, never what a running turn does."
               scope="host"
               settingId="host-memory-limits-save"
             >

@@ -27,7 +27,6 @@ import {
   SettingsSection,
   SettingsSkeletonRows,
 } from "../settings/primitives";
-import { interfaceLocale } from "../theme/interfaceLocale";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -1094,8 +1093,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
             restoreFocus={opener}
             title={`Remove ${installedName(asking.server.key, asking.server.name)}?`}
           >
-            This removes it from Octant with everything it was allowed to do. You can add it again
-            later.
+            This removes it from Octant with everything it was allowed to do.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -1203,20 +1201,14 @@ function InstalledDetails(props: {
     ...(problems.length === 0
       ? []
       : [{ label: "Problems", value: display.text(problems.join(" "), "host") }]),
-    {
-      label: "Threads",
-      value: [
-        ...(server.component === undefined
-          ? []
-          : [
-              props.offerable
-                ? "A thread gets it when you name it with @, use it in the thread's Project or offer it in every new thread."
-                : "A thread gets it when you name it with @ or use it in the thread's Project.",
-            ]),
-        fit.sentence,
-        ...fit.limits,
-      ].join(" "),
-    },
+    ...(fit.sentence === "" && fit.limits.length === 0
+      ? []
+      : [
+          {
+            label: "Threads",
+            value: [fit.sentence, ...fit.limits].filter((part) => part !== "").join(" "),
+          },
+        ]),
     { label: "Version", value: String(pkg.version) },
   ];
   return (

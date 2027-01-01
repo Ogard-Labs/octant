@@ -575,7 +575,6 @@ function IssueDetail(
           {(["completed", "not-planned"] as const).map((reason, index) => (
             <ListRow
               accessory="none"
-              detail={ISSUES_COPY.closeHelp[reason]}
               key={reason}
               label={ISSUES_COPY.closeReasons[reason]}
               last={index === 1}

@@ -376,16 +376,12 @@ export function UsageDashboard(props: UsageDashboardProps) {
             <div className="settings-card-section settings-card-section--open">
               <SettingsEmptyRow>
                 {props.scope === undefined
-                  ? "No usage recorded yet. It appears after an agent completes a provider request."
+                  ? "No usage recorded yet."
                   : "No usage from the Projects open in this window."}
               </SettingsEmptyRow>
             </div>
           ) : (
-            <OctantEmpty
-              layout="line"
-              detail="Usage appears after an agent completes a provider request."
-              title="No usage recorded yet"
-            />
+            <OctantEmpty layout="line" title="No usage recorded yet" />
           )
         ) : null
       ) : (
@@ -1052,7 +1048,6 @@ function UsageControls(props: UsageControlsProps) {
           <li className="surface-row">
             <div className="surface-row__copy">
               <span className="oct-row-label">Older than 30 days</span>
-              <span className="oct-row-detail">Keeps the last 30 days.</span>
             </div>
             <div className="surface-row__control">
               {/* These two delete records; they were styled exactly like the
@@ -1065,9 +1060,7 @@ function UsageControls(props: UsageControlsProps) {
           <li className="surface-row">
             <div className="surface-row__copy">
               <span className="oct-row-label">All usage data</span>
-              <span className="oct-row-detail">
-                Deletes every usage record. This cannot be undone.
-              </span>
+              <span className="oct-row-detail">This cannot be undone.</span>
             </div>
             <div className="surface-row__control">
               <OctantButton onClick={props.onReset} type="button" variant="destructive">

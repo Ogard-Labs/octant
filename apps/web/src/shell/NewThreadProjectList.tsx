@@ -289,23 +289,6 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
           })}
         </OctantListbox>
       )}
-      <footer className="command-palette__footer">
-        <p className="command-palette__scope" role="note">
-          Nothing starts until you send the first message.
-        </p>
-        <span aria-hidden="true" className="command-palette__footer-keys">
-          {rows.length === 0 ? null : (
-            <span className="command-palette__close-hint">
-              <OctantKbd>↵</OctantKbd>
-              <span>Select</span>
-            </span>
-          )}
-          <span className="command-palette__close-hint">
-            <OctantKbd>Esc</OctantKbd>
-            <span>{props.closeHint ?? "Close"}</span>
-          </span>
-        </span>
-      </footer>
     </OctantDialog>
   );
 }

@@ -675,21 +675,16 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
   }
 
   if (view.detail.state === "empty") {
-    const empty = {
-      title: gitlab
-        ? "Nothing read yet for this merge request"
-        : "Nothing read yet for this pull request",
-      detail: gitlab
-        ? "Its description, changes and checks show here once GitLab has sent them."
-        : "Its description, changes and checks show here once GitHub has sent them.",
-    };
+    const title = gitlab
+      ? "Nothing read yet for this merge request"
+      : "Nothing read yet for this pull request";
     // On the page the reading pane has nothing else in it, so this is the
     // pane's one empty state, centred, in words a person reads: a bare
     // sentence at its top left read as a fault.
     if (page) {
-      return <OctantEmpty {...empty} layout="line" />;
+      return <OctantEmpty layout="line" title={title} />;
     }
-    return <OctantEmpty message={empty.detail} state="neutral" title={empty.title} />;
+    return <OctantEmpty state="neutral" title={title} />;
   }
 
   if (view.detail.state === "unavailable") {

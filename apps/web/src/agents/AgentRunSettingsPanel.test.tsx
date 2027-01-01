@@ -185,10 +185,6 @@ describe("AgentRunSettingsPanel", () => {
     ).toBeInTheDocument();
     const lift = () => screen.getByRole("switch", { name: "No time limit at Full access" });
     expect(lift()).toBeChecked();
-    // The thread's level decides, whatever level the agent itself was given.
-    expect(
-      screen.getByText("Lets agents of a thread at Full access work for as long as they need."),
-    ).toBeInTheDocument();
     // On by default, but a thread with Strict on counts only a choice the person made.
     const strict =
       /With Strict on, the row above still counts until you turn this off and on again/;

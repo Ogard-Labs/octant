@@ -2516,8 +2516,6 @@ describe("SettingsView", () => {
         "Groups threads under Needs you, Finished and Earlier instead of in one list.",
       "sidebar-usage":
         "Shows what is left of your plan as a ring around your picture, or as a button.",
-      "project-view-switcher":
-        "How you switch between the Project views you saved: one menu, or a button for each.",
     };
     for (const [id, sentence] of Object.entries(sentences)) {
       expect(document.getElementById(`${id}-description`)).toHaveTextContent(sentence);

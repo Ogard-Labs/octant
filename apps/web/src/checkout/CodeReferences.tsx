@@ -62,7 +62,6 @@ export function CodeReferences(props: {
               ? "No references were found."
               : `${result.targets.length} reference${result.targets.length === 1 ? "" : "s"}${result.truncated ? " shown; more results were omitted" : ""}.`}
           </p>
-          <p className="oct-meta">These locations are a snapshot. Recheck after changes.</p>
           <ul>
             {result.targets.map((target, index) =>
               target.kind === "outside-checkout" ? (

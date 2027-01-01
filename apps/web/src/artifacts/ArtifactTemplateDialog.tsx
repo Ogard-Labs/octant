@@ -28,18 +28,12 @@ export function ArtifactTemplateDialog(props: {
   return (
     <OctantDialog
       className="canvas-start-dialog"
-      describedBy={`${titleId}-about`}
       label="From a template"
       labelledBy={titleId}
       onClose={props.onClose}
       open
     >
-      <OctantDialogHeader
-        description="It opens beside a new thread, so you can edit it yourself or ask there."
-        descriptionId={`${titleId}-about`}
-        title="From a template"
-        titleId={titleId}
-      />
+      <OctantDialogHeader title="From a template" titleId={titleId} />
       <CanvasStartChooser onChange={setValue} sources={sources} value={value} />
       <OctantDialogFooter
         {...(props.onNewTemplate === undefined

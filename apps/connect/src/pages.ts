@@ -123,7 +123,7 @@ function providerDone(returned: ProviderReturn): Response {
       // Nothing is linked before the app that asked comes back for it.
       return message(
         returned.adds ? "Almost done" : "You are signed in",
-        `<p>Go back to Octant${returned.adds ? " to finish" : ""}.</p>${backButton(backTo(returned.to))}<script type="module" src="/back.js"></script>`,
+        `${returned.adds ? "<p>Go back to Octant to finish.</p>" : ""}${backButton(backTo(returned.to))}<script type="module" src="/back.js"></script>`,
         { back: returned.to.back },
       );
   }

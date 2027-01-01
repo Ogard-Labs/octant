@@ -594,7 +594,6 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       {notSetUp ? null : (
         <>
           <SettingRow
-            description="Choose when this computer looks for updates and when it installs them."
             label="Automatic updates"
             scope="host"
             settingId={`host-updates-${hostKey}-mode`}
@@ -615,7 +614,6 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
 
           {snapshot.policy.mode === "scheduled" ? (
             <SettingRow
-              description="When updates may be installed: start time, length in minutes, and time zone."
               label="Update window"
               scope="host"
               settingId={`host-updates-${hostKey}-window`}
@@ -653,8 +651,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           ) : null}
 
           <SettingRow
-            description="Which versions this computer gets, from finished releases to early ones."
-            more="Going to a steadier channel waits for a newer release that fits."
+            description="Going to a steadier channel waits for a newer release that fits."
             label="Release channel"
             scope="host"
             settingId={`host-updates-${hostKey}-channel`}
@@ -671,12 +668,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
             />
           </SettingRow>
 
-          <SettingRow
-            description="Keeps this computer on one exact version."
-            label="Pinned version"
-            scope="host"
-            settingId={`host-updates-${hostKey}-pin`}
-          >
+          <SettingRow label="Pinned version" scope="host" settingId={`host-updates-${hostKey}-pin`}>
             <SettingsAddField>
               <OctantInput
                 aria-label="Pinned version"

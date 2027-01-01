@@ -632,7 +632,7 @@ function ExportForm(props: CanvasExportPanelProps) {
               ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
               : props.updateLink !== undefined
                 ? `Review version ${props.offers.sequence} before updating this public link.`
-                : "Send a copy to a destination. You see the file and where it goes before it is sent."
+                : undefined
             : card.targetId === FOLDER_TARGET
               ? `Version ${card.sequence} · ${reviewedFormat(card)} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
               : `Version ${card.sequence} · ${reviewedFormat(card)}`

@@ -167,8 +167,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
               <SettingRow
                 description={
                   props.settings.transcriptionEngine === undefined
-                    ? "The language you dictate in. Automatic lets the model work it out."
-                    : "The language you dictate in. Automatic uses this Mac's own."
+                    ? "Automatic lets the model detect the language."
+                    : "Automatic uses this Mac's language."
                 }
                 focused={props.focusedSetting === settingId("dictation-language")}
                 label="Language"

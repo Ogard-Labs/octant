@@ -122,7 +122,7 @@ function lockedPage(ctx: ServiceContext, id: string, failed: boolean, status: nu
       title: "Password-protected artifact",
       description: "Password-protected artifact",
       path: `/s/${id}`,
-      body: `<h1>Password-protected artifact</h1><p>Enter the password to view it.</p>${
+      body: `<h1>Password-protected artifact</h1>${
         failed ? '<p class="error" role="alert">That password was not right.</p>' : ""
       }<form method="post" action="/s/${e(id)}"><label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label> <button type="submit">View</button></form>`,
     },

@@ -231,9 +231,7 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
           {problem}
         </OctantAlert>
       )}
-      <OctantDialogFooter
-        {...(file === undefined && !busy ? { reason: "Choose a file to import.", reasonId } : {})}
-      >
+      <OctantDialogFooter>
         <OctantButton
           disabled={busy}
           onClick={() => {

@@ -160,9 +160,7 @@ describe("ThemeAppearanceEditor", () => {
       return words?.trim();
     };
     expect(sentenceOf({})).toBe("Follows your theme, and changes with its preset.");
-    expect(sentenceOf({ semanticOverrides: overridesForAccent([], "clay") })).toBe(
-      "Clay replaces your theme's own accent color.",
-    );
+    expect(sentenceOf({ semanticOverrides: overridesForAccent([], "clay") })).toBe("This app");
     expect(sentenceOf({ style: "mono" })).toBe(
       "Mono uses neutral tones in place of most accent color.",
     );
@@ -170,7 +168,7 @@ describe("ThemeAppearanceEditor", () => {
       sentenceOf({
         semanticOverrides: decodeThemeSemanticOverrides([{ role: "accent", color: "#123456" }]),
       }),
-    ).toBe("A custom color replaces your theme's own accent color.");
+    ).toBe("This app");
   });
 
   it("opens Custom Light with validated seeds and keeps the palette on a refused edit", async () => {

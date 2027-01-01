@@ -95,7 +95,6 @@ export function CodeProjectCoordinatorStarting(props: {
     <>
       <ProjectChoiceSection<ProjectStartingChoice>
         {...shared}
-        help="Choose whether coordinators ask before starting workers."
         label="Starting workers"
         onChoose={(next) =>
           void save("starting", {
@@ -116,7 +115,6 @@ export function CodeProjectCoordinatorStarting(props: {
       />
       <ProjectChoiceSection<ProjectReviewChoice>
         {...shared}
-        help="Choose whether a Reviewer checks what workers changed."
         label="Automatic worker review"
         beside={
           <ChooseBuilderFirst
@@ -156,7 +154,7 @@ export function CodeProjectCoordinatorStarting(props: {
 function ProjectChoiceSection<Value extends string>(props: {
   readonly disabled: boolean;
   readonly headingLevel: 4 | undefined;
-  readonly help: string;
+  readonly help?: string;
   readonly label: string;
   /** What the choice waits on, beside its select. */
   readonly beside?: ReactNode;
@@ -172,23 +170,22 @@ function ProjectChoiceSection<Value extends string>(props: {
       <header className="code-project-overview__section-header">
         <Heading>{props.label}</Heading>
       </header>
-      {/* A refusal takes the help line's place, so the card never grows; a
-          blank line kept for it sat under the select as a gap. */}
-      <p
-        aria-live="polite"
-        className="oct-row-detail code-project-planner__help"
-        data-refused={props.refused ? "true" : undefined}
-        title={props.rule}
-      >
-        {props.refused ? (
-          "This choice could not be saved."
-        ) : (
-          <>
-            {props.help}
-            <span className="sr-only"> {props.rule}</span>
-          </>
-        )}
-      </p>
+      {props.refused ? (
+        <p
+          aria-live="polite"
+          className="oct-row-detail code-project-planner__help"
+          data-refused="true"
+        >
+          This choice could not be saved.
+        </p>
+      ) : props.help === undefined ? (
+        <p className="sr-only">{props.rule}</p>
+      ) : (
+        <p className="oct-row-detail code-project-planner__help" title={props.rule}>
+          {props.help}
+          <span className="sr-only"> {props.rule}</span>
+        </p>
+      )}
       <div className="code-project-planner__controls">
         <OctantSelectField
           aria-label={`${props.label} in this Project`}

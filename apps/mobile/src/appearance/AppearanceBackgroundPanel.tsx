@@ -178,10 +178,7 @@ export function AppearanceBackgroundPanel(props: {
 
   return (
     <View style={styles.panel} testID="mobile-appearance-panel">
-      <ListSection
-        footer={MOBILE_COPY.themeSystemHelp}
-        title={MOBILE_COPY.appearanceModeSectionTitle}
-      >
+      <ListSection title={MOBILE_COPY.appearanceModeSectionTitle}>
         <View style={styles.segmentRow}>
           <SegmentedControl
             onSelect={(id) => run(() => appearance.setColorSchemePreference(id))}
@@ -220,9 +217,7 @@ export function AppearanceBackgroundPanel(props: {
 
       {preferences.themeSource === undefined ? (
         <ListSection
-          footer={
-            increasedContrast ? MOBILE_COPY.accentIncreasedContrastHelp : MOBILE_COPY.accentHelp
-          }
+          footer={increasedContrast ? MOBILE_COPY.accentIncreasedContrastHelp : undefined}
           title={MOBILE_COPY.accentSectionTitle}
         >
           <View style={styles.segmentRow}>
@@ -238,11 +233,7 @@ export function AppearanceBackgroundPanel(props: {
       ) : null}
 
       <ListSection
-        footer={
-          increasedContrast
-            ? MOBILE_COPY.backgroundIncreasedContrastHelp
-            : MOBILE_COPY.backgroundHelp
-        }
+        footer={increasedContrast ? MOBILE_COPY.backgroundIncreasedContrastHelp : undefined}
         testID="mobile-appearance-picture-row"
         title={MOBILE_COPY.backgroundSectionTitle}
       >
@@ -295,10 +286,7 @@ export function AppearanceBackgroundPanel(props: {
       ) : null}
 
       {picture !== "plain" ? (
-        <ListSection
-          footer={MOBILE_COPY.backgroundEffectHelp}
-          title={MOBILE_COPY.backgroundEffectTitle}
-        >
+        <ListSection title={MOBILE_COPY.backgroundEffectTitle}>
           <EffectControls
             effect={effect}
             onChange={(next) => run(() => appearance.setEffect(next))}
@@ -313,7 +301,7 @@ export function AppearanceBackgroundPanel(props: {
             ? MOBILE_COPY.surfaceIncreasedContrastHelp
             : reduceTransparency
               ? MOBILE_COPY.surfaceReduceTransparencyHelp
-              : MOBILE_COPY.surfaceHelp
+              : undefined
         }
         title={MOBILE_COPY.surfaceSectionTitle}
       >

@@ -4223,7 +4223,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         <p className="folder-workspace__opening">
                           {props.projectConversation === true
                             ? PROJECT_COORDINATOR_INTRO
-                            : "Describe what to make. Files stay in this thread’s folder."}
+                            : "Files stay in this thread’s folder."}
                         </p>
                       );
                     }

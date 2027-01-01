@@ -1017,7 +1017,7 @@ describe("GitHubRepositoryOnboardingFlow with a pre-selected initial repository"
     });
 
     expect(screen.getByText("Where should it be cloned?")).toBeInTheDocument();
-    expect(screen.getByText(/octant\/repo-1 will be cloned/i)).toBeInTheDocument();
+    expect(screen.getByText(/octant\/repo-1 on/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Folder name")).toHaveValue("repo-1");
     expect(onBulkActiveChange).toHaveBeenLastCalledWith(false);
 

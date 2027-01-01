@@ -690,17 +690,15 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               ? t("Disposable desktop")
               : leaseLabel(selectedLease, providers)}
           </Text>
-          <Text style={styles.subtitle}>
-            {selectedLease === undefined
-              ? overview?.start.status === "refused"
-                ? refusalCopy(overview.start.reason)
-                : t("No desktop running for this thread.")
-              : `${leaseStateLabel(selectedLease.state)}${
-                  selectedLease.state === "ready"
-                    ? ` · ${formatRemainingTtl(selectedLease.expiresAt)}`
-                    : ""
-                }${!interactive ? t(" · Watching only") : ""}`}
-          </Text>
+          {selectedLease === undefined ? null : (
+            <Text style={styles.subtitle}>
+              {`${leaseStateLabel(selectedLease.state)}${
+                selectedLease.state === "ready"
+                  ? ` · ${formatRemainingTtl(selectedLease.expiresAt)}`
+                  : ""
+              }${!interactive ? t(" · Watching only") : ""}`}
+            </Text>
+          )}
         </View>
         {loading || busyAction !== undefined ? (
           <ActivityIndicator color={colors.accent} size="small" />
@@ -775,11 +773,9 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               {loading
                 ? t("Checking disposable desktops…")
                 : selectedLease === undefined
-                  ? canStart
-                    ? t("Start a disposable desktop to watch and interact here.")
-                    : overview?.start.status === "refused"
-                      ? refusalCopy(overview.start.reason)
-                      : t("No disposable desktop is active for this thread.")
+                  ? overview?.start.status === "refused"
+                    ? refusalCopy(overview.start.reason)
+                    : t("No desktop running for this thread.")
                   : selectedLease.state === "ready"
                     ? t("Waiting for the first desktop frame…")
                     : t`Desktop is ${leaseStateLabel(selectedLease.state).toLowerCase()}.`}

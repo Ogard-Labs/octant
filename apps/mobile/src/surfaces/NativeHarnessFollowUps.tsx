@@ -88,10 +88,9 @@ function outcomeOf(
   }
 }
 
-function runsWhere(created: NativeHarnessFollowUpCreation): string {
-  if (created.kind === "same-thread") return MOBILE_COPY.followUpRunsHere;
+function runsWhere(created: NativeHarnessFollowUpCreation): string | undefined {
   if (created.kind === "new-worktree") return MOBILE_COPY.followUpStartsWorktree;
-  return MOBILE_COPY.followUpStartsThread;
+  return undefined;
 }
 
 function confirmLabel(created: NativeHarnessFollowUpCreation): string {
@@ -106,6 +105,7 @@ function SuggestionCard(props: {
 }) {
   const { colors } = useTheme();
   const { suggestion, wouldCreate } = props.preview;
+  const where = runsWhere(wouldCreate);
   return (
     <View
       style={[
@@ -114,9 +114,9 @@ function SuggestionCard(props: {
       ]}
       testID={props.testID}
     >
-      <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-        {runsWhere(wouldCreate)}
-      </Text>
+      {where === undefined ? null : (
+        <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{where}</Text>
+      )}
       <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
         {suggestion.title}
       </Text>

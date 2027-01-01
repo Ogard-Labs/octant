@@ -236,7 +236,6 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             label="No time limit at Full access"
-            description="Lets agents of a thread at Full access work for as long as they need."
             more={
               settings?.noWorkingTimeLimitAtFullAccess === undefined
                 ? `${STRICT_KEEPS_LIMIT} ${SILENT_PROVIDER}`
@@ -262,8 +261,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
             }
             defaultValue={`${String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)} min`}
-            description="How long an agent waits for a provider that has no room for it."
-            more="Then it stops, and you can try again."
+            description="Stops after waiting this long so you can try again."
             scope="app"
             settingId="subagent-provider-wait-minutes"
           >
@@ -318,7 +316,7 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
     keyof PlaybookLimits,
     {
       readonly label: string;
-      readonly description: string;
+      readonly description?: string;
       /** Shown and typed in this unit; stored in the limit's own. */
       readonly unit?: { readonly suffix: string; readonly factor: number };
     }
@@ -326,11 +324,9 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
 > = {
   stepsPerPlaybook: {
     label: "Steps per playbook",
-    description: "How many steps one playbook may have.",
   },
   playbooksPerProject: {
     label: "Playbooks per Project",
-    description: "How many playbooks a Project may keep.",
   },
   // In KB: 32768 with no unit in an 88px field read as a count of something.
   resultBytes: {
@@ -352,7 +348,7 @@ function PlaybookLimitRow(props: {
   const factor = row.unit?.factor ?? 1;
   return (
     <SettingRow
-      description={row.description}
+      {...(row.description === undefined ? {} : { description: row.description })}
       label={row.label}
       scope="app"
       settingId={props.settingId}

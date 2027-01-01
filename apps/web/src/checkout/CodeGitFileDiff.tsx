@@ -87,13 +87,13 @@ export function CodeGitFileDiff(props: {
         />
       ) : file === undefined ? (
         <OctantEmpty
-          detail={
-            props.untracked
-              ? `${name} is new and Git does not track it yet, so it has no lines to compare.`
-              : cut
-                ? `The diff is too large to keep whole, and it was cut before ${name}.`
-                : `Git's diff holds no lines for ${name}.`
-          }
+          {...(props.untracked
+            ? {
+                detail: `${name} is new and Git does not track it yet, so it has no lines to compare.`,
+              }
+            : cut
+              ? { detail: `The diff is too large to keep whole, and it was cut before ${name}.` }
+              : {})}
           layout="line"
           title={
             cut && !props.untracked ? "This file's diff is not shown" : "No diff for this file"

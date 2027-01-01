@@ -6160,5 +6160,11 @@
   "↓ {0} out": "↓ {0} ut",
   "Open this worker to answer this protected request safely.": "Åpne denne arbeideren for å svare trygt på denne beskyttede forespørselen.",
   "Read-only access on this device. Open the worker or use an authorized device to answer.": "Skrivebeskyttet tilgang på denne enheten. Åpne arbeideren eller bruk en godkjent enhet for å svare.",
-  "Reconnect to answer this worker's request.": "Koble til på nytt for å svare på forespørselen fra denne arbeideren."
+  "Reconnect to answer this worker's request.": "Koble til på nytt for å svare på forespørselen fra denne arbeideren.",
+  "Device authentication protects the vault and device revocation.": "Enhetens autentisering beskytter opplåsing av appen og fjerning av enheter.",
+  "Keeps running when you close this sheet.": "Kjører videre når du lukker dette vinduet.",
+  "Building and booting stay on the Mac.": "Bygging og oppstart skjer fortsatt på Macen.",
+  "Nothing is scheduled.": "Ingenting er planlagt.",
+  "No to-dos yet.": "Ingen gjøremål ennå.",
+  "No snippets yet.": "Ingen tekstutdrag ennå."
 }

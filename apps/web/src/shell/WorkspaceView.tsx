@@ -3662,10 +3662,8 @@ function renderNonCodeTab(
         {...(props.onOpenSettings === undefined
           ? {}
           : { action: { label: "Open Settings", onClick: props.onOpenSettings } })}
-        eyebrow="Settings moved"
-        message="Settings now opens from the app sidebar without changing this workspace."
         state="neutral"
-        title="Open Settings"
+        title="Settings opens from the sidebar"
       />
     );
   }
@@ -3811,8 +3809,7 @@ function renderNonCodeTab(
   if (tab.kind === "files") {
     return (
       <OctantEmpty
-        eyebrow="Files surface"
-        message="Files surfaces open inside the bound Project context."
+        message="Open Files from a Project or thread."
         state="neutral"
         title={tab.title}
       />

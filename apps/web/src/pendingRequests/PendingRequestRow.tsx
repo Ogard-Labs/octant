@@ -799,14 +799,6 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               <dd id={`${summaryId}-effect`}>{nextChoice.detail}</dd>
             </>
           )}
-          <dt>Next step</dt>
-          <dd aria-live="polite">
-            {selection
-              ? "Choose Reply to send your selection."
-              : hasOwnAnswer
-                ? "Choose Reply to send your own answer."
-                : "Pick an option, then press Reply."}
-          </dd>
         </dl>
       ) : deferred || collapsed || !showDetails || decision?.why === undefined ? null : (
         <p className="oct-meta pending-request__why" title={decision.why}>
@@ -816,7 +808,6 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       {deferred ? (
         <p className="oct-meta" role="status">
           {snoozedUntilWords(request.deferredUntil ?? "", props.now, timestampFormat)}
-          {decisions ? null : `. The ${noun} remains unanswered.`}
         </p>
       ) : null}
       {deferred || collapsed ? deferral : null}

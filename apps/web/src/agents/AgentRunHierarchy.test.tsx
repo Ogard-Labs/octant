@@ -314,7 +314,7 @@ describe("AgentRunHierarchy", () => {
     await user.click(await screen.findByRole("button", { name: /^Check the costs/ }));
     const page = screen.getByRole("region", { name: "Agent" });
     expect(page).toHaveTextContent("Waiting for a free place. It starts by itself.");
-    expect(page).toHaveTextContent("It has not started yet.");
+    expect(page).toHaveTextContent("Not started yet.");
     expect(page).not.toHaveTextContent(/saturated|unavailable|no longer connected|Attempt/);
     expect(within(page).queryByRole("button", { name: /Resume|Steer/ })).toBeNull();
     expect(within(page).getByRole("button", { name: "Cancel this agent" })).toBeVisible();

@@ -453,18 +453,16 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
             {notice === undefined ? null : (
               <GitNoticeCard notice={notice} testID="mobile-commit-notice" />
             )}
-            <ListSection>
-              {committed.left === 0 ? null : (
-                <ListNote last={committed.pushed} text={COPY.leftOver(committed.left)} />
-              )}
-              {committed.pushed ? (
-                committed.left === 0 ? (
+            {committed.left > 0 || (committed.pushed && committed.left === 0) ? (
+              <ListSection>
+                {committed.left === 0 ? null : (
+                  <ListNote last text={COPY.leftOver(committed.left)} />
+                )}
+                {committed.pushed && committed.left === 0 ? (
                   <ListNote last text={COPY.nothingToCommit} />
-                ) : null
-              ) : (
-                <ListNote last text={COPY.notPushedYet} />
-              )}
-            </ListSection>
+                ) : null}
+              </ListSection>
+            ) : null}
           </ScrollView>
           <SheetFooter
             note={

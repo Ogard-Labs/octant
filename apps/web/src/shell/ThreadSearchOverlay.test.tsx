@@ -49,9 +49,7 @@ describe("ThreadSearchOverlay", () => {
     expect(screen.getByRole("listbox", { name: "Thread results" })).toBeVisible();
     expect(screen.queryByLabelText("Modes to search")).toBeNull();
     expect(
-      screen.getByText(
-        "Searches titles, messages, attachment names, artifacts, and tool output in live and archived threads. Every word must appear. Quote a phrase to match it exactly.",
-      ),
+      screen.getByText("Includes live and archived threads. Quote a phrase to match it exactly."),
     ).toBeVisible();
     expect(screen.getByRole("group", { name: "Threads" })).toBeVisible();
     expect(screen.getByText("Release checklist")).toBeVisible();

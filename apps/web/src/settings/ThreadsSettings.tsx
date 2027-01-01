@@ -72,7 +72,6 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
         <div className="setgroup">
           <SettingRow
             label="Stream replies"
-            description="Shows a reply while it is being written."
             more="Off, the answer appears once it is complete. You can open the agent's reasoning either way."
             scope="app"
             settingId="stream-replies"
@@ -371,7 +370,6 @@ export function SettledThreadSettings({
         ))}
         <SettingRow
           dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-          description="How long a thread must be quiet before it settles by itself."
           more="A queued follow-up, a wake-up, an automation or a question waiting for your answer keeps the thread open."
           focused={focusedSetting === settingId("put-away-when-inactive")}
           label="Settle after no activity"

@@ -182,18 +182,14 @@ export function ProjectActionsSection(props: ProjectActionsSectionProps) {
     }
   }
 
-  const headingId = `project-actions-${props.project.id}`;
   return (
-    <section aria-labelledby={headingId} className="project-provider-policy project-actions">
+    <section aria-label="Actions" className="project-provider-policy project-actions">
       <div className="project-provider-policy__header">
-        <div>
-          <h2 id={headingId}>Actions</h2>
-          <p>
-            Named commands like Run, Test, or Dev. Each shows as a button in this Project's header
-            and in the command palette. Octant shows you the folder and branch before one runs, then
-            its output and a Stop button beside the thread.
-          </p>
-        </div>
+        <p>
+          Each shows as a button in this Project's header and in the command palette. Octant shows
+          you the folder and branch before one runs, then its output and a Stop button beside the
+          thread.
+        </p>
       </div>
       {rows.map((row) => (
         <div className="project-actions__row" key={row.id}>

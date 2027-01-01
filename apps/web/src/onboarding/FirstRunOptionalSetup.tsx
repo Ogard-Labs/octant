@@ -24,7 +24,7 @@ export function FirstRunOptionalSetup(props: FirstRunOptionalSetupProps) {
   return (
     <div className="first-run__step">
       <div className="first-run__intro">
-        <p>None of this is needed for a first thread. It is all in Settings later.</p>
+        <p>Everything here is available in Settings later.</p>
         <p role="note">{FIRST_RUN_MEMORY_NOTICE}</p>
       </div>
       {props.connect}

@@ -246,9 +246,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
     errorMessage !== undefined
       ? errorMessage
       : trimmed === ""
-        ? scope === "path"
-          ? "Type part of a file name."
-          : "Type text to find inside the repository's files."
+        ? undefined
         : searching
           ? "Searching…"
           : matches.length === 0
@@ -326,16 +324,18 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               one line where the first row would stand, with Clear search
               after it when nothing matched. */}
           <div className="code-search-dialog__body">
-            <div className="code-search-dialog__status" data-line={line ? "true" : undefined}>
-              <p aria-atomic="true" aria-live="polite" role="status">
-                {statusMessage}
-              </p>
-              {noMatch ? (
-                <OctantButton onClick={clearQuery} type="button" variant="link">
-                  Clear search
-                </OctantButton>
-              ) : null}
-            </div>
+            {statusMessage === undefined ? null : (
+              <div className="code-search-dialog__status" data-line={line ? "true" : undefined}>
+                <p aria-atomic="true" aria-live="polite" role="status">
+                  {statusMessage}
+                </p>
+                {noMatch ? (
+                  <OctantButton onClick={clearQuery} type="button" variant="link">
+                    Clear search
+                  </OctantButton>
+                ) : null}
+              </div>
+            )}
             <OctantListbox
               activeDescendantId={active >= 0 ? optionId(active) : undefined}
               aria-label="Search results"

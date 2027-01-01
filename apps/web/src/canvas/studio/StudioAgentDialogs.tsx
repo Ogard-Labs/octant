@@ -141,7 +141,6 @@ export function StudioExploreDialog({
   readonly restoreFocus?: RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
-  const descriptionId = useId();
   const reasonId = useId();
   const options = useMemo(() => studioExploreModelOptions(providerGroups), [providerGroups]);
   const [drafts, setDrafts] = useState<ReadonlyArray<BriefDraft>>(() => [
@@ -150,6 +149,10 @@ export function StudioExploreDialog({
   ]);
   const { busy, problem, run } = useSend();
   const checked = studioExploreBriefs(drafts, options);
+  const emptyFieldMissing = drafts.some(
+    (draft) => draft.name.trim() === "" || draft.brief.trim() === "",
+  );
+  const shownReason = checked.ok || emptyFieldMissing ? undefined : checked.reason;
   const update = (key: string, patch: Partial<Omit<BriefDraft, "key">>) =>
     setDrafts((current) =>
       current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)),
@@ -157,7 +160,6 @@ export function StudioExploreDialog({
   return (
     <OctantDialog
       className="design-studio-agent-dialog design-studio-agent-dialog--explore"
-      describedBy={descriptionId}
       label="Explore directions"
       labelledBy={titleId}
       onClose={() => {
@@ -174,12 +176,7 @@ export function StudioExploreDialog({
           void run(() => onStart(checked.briefs), onClose);
         }}
       >
-        <OctantDialogHeader
-          description="Each direction runs as its own agent from this thread, with the model you pick, and is drawn as a named direction you can compare and adopt."
-          descriptionId={descriptionId}
-          title="Explore directions"
-          titleId={titleId}
-        />
+        <OctantDialogHeader title="Explore directions" titleId={titleId} />
         <OctantFieldGroup className="design-studio-agent-dialog__fields">
           {drafts.map((draft, index) => (
             <fieldset
@@ -236,12 +233,14 @@ export function StudioExploreDialog({
         <p aria-live="polite" className="design-studio-agent-dialog__problem">
           {problem}
         </p>
-        <OctantDialogFooter {...(checked.ok ? {} : { reason: checked.reason, reasonId })}>
+        <OctantDialogFooter
+          {...(shownReason === undefined ? {} : { reason: shownReason, reasonId })}
+        >
           <OctantButton disabled={busy} onClick={onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
-            {...(checked.ok ? {} : { "aria-describedby": reasonId })}
+            {...(shownReason === undefined ? {} : { "aria-describedby": reasonId })}
             data-testid="design-studio-explore-start"
             disabled={busy || !checked.ok}
             type="submit"
@@ -280,14 +279,12 @@ export function StudioStartFromDialog({
   const [note, setNote] = useState("");
   const { busy, problem, run } = useSend();
   const trimmed = reference.trim();
-  const reason =
-    trimmed === ""
-      ? kind === "project-file"
-        ? "Name a picture in the Project."
-        : "Give the capture id from the Browser."
-      : kind === "project-file" && (trimmed.startsWith("/") || trimmed.split("/").includes(".."))
-        ? "Name the picture by its path inside the Project."
-        : undefined;
+  const invalidPath =
+    trimmed !== "" &&
+    kind === "project-file" &&
+    (trimmed.startsWith("/") || trimmed.split("/").includes(".."));
+  const canStart = trimmed !== "" && !invalidPath;
+  const reason = invalidPath ? "Name the picture by its path inside the Project." : undefined;
   return (
     <OctantDialog
       className="design-studio-agent-dialog"
@@ -304,7 +301,7 @@ export function StudioStartFromDialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (reason !== undefined || busy) return;
+          if (!canStart || busy) return;
           const source: DesignStudioStartSource =
             kind === "project-file"
               ? { kind: "project-file", path: trimmed }

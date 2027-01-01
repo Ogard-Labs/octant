@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
 export function StageEmptyState(props: {
   readonly icon: MobileIconName;
   readonly title: string;
-  readonly body: string;
+  readonly body?: string | undefined;
   readonly actionLabel?: string | undefined;
   readonly onAction?: (() => void) | undefined;
   readonly actionDisabled?: boolean | undefined;
@@ -307,7 +307,7 @@ export function StageEmptyState(props: {
       <Text accessibilityRole="header" style={styles.title}>
         {props.title}
       </Text>
-      <Text style={styles.body}>{props.body}</Text>
+      {props.body === undefined ? null : <Text style={styles.body}>{props.body}</Text>}
       {props.actionLabel !== undefined && props.onAction !== undefined ? (
         <View style={styles.ctaWrap}>
           <LiquidGlassSurface interactive radius={radii.pill} tintColor={colors.proceedFill}>

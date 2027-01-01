@@ -52,8 +52,6 @@ export interface GroupThreadBoardCardsOptions {
  */
 const GROUP_NOTES: Readonly<Partial<Record<ThreadBoardGroup, string>>> = {
   finished: "Not settled yet",
-  waiting: "On something else",
-  paused: "Ready for another message",
 };
 
 /** The reason in full, for a thread's own details. */

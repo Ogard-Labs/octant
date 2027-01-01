@@ -98,13 +98,7 @@ export function WorkResearchPanel(props: WorkResearchPanelProps) {
         <NewBriefForm onCreateBrief={props.onCreateBrief} />
       )}
       {props.briefs.length === 0 ? (
-        <OctantEmpty
-          layout="line"
-          {...(props.onCreateBrief === undefined
-            ? {}
-            : { detail: "Ask a research question above to start one." })}
-          title="No research briefs yet"
-        />
+        <OctantEmpty layout="line" title="No research briefs yet" />
       ) : (
         <ul className="work-research__briefs">
           {props.briefs.map((view) => (

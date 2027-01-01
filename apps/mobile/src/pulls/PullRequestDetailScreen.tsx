@@ -2701,11 +2701,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             {!gitlab || threads.length > 0 ? (
               <ListSection
                 footer={
-                  gitlab || hostStale
-                    ? undefined
-                    : open
-                      ? MOBILE_COPY.pullRequestWorkOnPrHelp
-                      : MOBILE_COPY.pullRequestStartCheckoutThreadHelp
+                  gitlab || hostStale || !open ? undefined : MOBILE_COPY.pullRequestWorkOnPrHelp
                 }
                 testID="mobile-pr-threads"
                 title={MOBILE_COPY.pullRequestSectionThreads}

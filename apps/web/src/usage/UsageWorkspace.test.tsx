@@ -534,9 +534,7 @@ describe("UsageWorkspace", () => {
     await waitFor(() =>
       expect(screen.getByRole("region", { name: "No usage" })).toBeInTheDocument(),
     );
-    expect(
-      screen.getByText(/appears here as request activity with usage marked unavailable/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No usage in this range")).toBeInTheDocument();
   });
 
   it("surfaces an unauthorized host without rendering stale numbers", async () => {

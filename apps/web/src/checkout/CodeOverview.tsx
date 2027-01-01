@@ -22,7 +22,6 @@ import {
   ArrowUpRight,
   GitBranch,
   GitPullRequest,
-  ListChecks,
   Pin,
   PinOff,
   ReviewDiff,
@@ -232,33 +231,6 @@ export function CodeOverview(props: CodeOverviewProps) {
             </div>
           </dl>
         </article>
-
-        <div className="checkout-overview__signals">
-          <article className="checkout-overview__signal">
-            <ReviewDiff aria-hidden="true" size={16} />
-            <div>
-              <span>Changes</span>
-              <strong>Review checkout changes</strong>
-              <p>Local changes open in Review beside this thread.</p>
-            </div>
-          </article>
-          <article className="checkout-overview__signal">
-            <ListChecks aria-hidden="true" size={16} />
-            <div>
-              <span>Tests</span>
-              <strong>Keep verification close</strong>
-              <p>Test summaries load when repository tests run.</p>
-            </div>
-          </article>
-          <article className="checkout-overview__signal">
-            <GitPullRequest aria-hidden="true" size={16} />
-            <div>
-              <span>Approvals</span>
-              <strong>Review requests</strong>
-              <p>Approval requests appear when the provider asks.</p>
-            </div>
-          </article>
-        </div>
       </section>
       {props.onOpenReview === undefined && props.onOpenSurface === undefined ? null : (
         <nav aria-label="Thread tools" className="project-overview__actions">

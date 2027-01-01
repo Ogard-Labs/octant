@@ -68,11 +68,10 @@ const FEATURED_ACCENTS: ReadonlyArray<AccentSwatchId> = [
 ];
 
 /** What the chosen accent does; the swatches carry their own names. */
-function accentSentence(shown: AccentSwatchId | "custom"): string {
+function accentSentence(shown: AccentSwatchId | "custom"): string | undefined {
   if (shown === "theme") return "Follows your theme, and changes with its preset.";
   if (shown === "mono") return "Mono uses neutral tones in place of most accent color.";
-  const label = ACCENT_SWATCHES.find((candidate) => candidate.id === shown)?.label;
-  return `${label ?? "A custom color"} replaces your theme's own accent color.`;
+  return undefined;
 }
 
 /**
@@ -494,7 +493,6 @@ export function ThemeAppearanceEditor(props: {
               </SettingRow>
               <SettingsFold
                 defaultOpen={focusedSetting === "appearance.theme-import-export"}
-                state="Copy this theme as text, or paste one to use it here."
                 title="Theme file"
               >
                 <ThemeTransfer
@@ -558,7 +556,6 @@ export function ThemeAppearanceEditor(props: {
             className="settings-theme-editor__disclosure"
             id="settings-typography"
             title="Typography"
-            description="The fonts Octant is written in, and how large they are."
           >
             <div className="setgroup settings-theme-editor__disclosure-body">
               <TypographyControl
@@ -593,7 +590,6 @@ export function ThemeAppearanceEditor(props: {
               <SettingsFold
                 title="Code typography"
                 defaultOpen={focusedSetting?.startsWith("appearance.typography.editor.") === true}
-                state="Font, size, and spacing inside code editors."
               >
                 <TypographyControl
                   label="Code typography"
@@ -609,7 +605,6 @@ export function ThemeAppearanceEditor(props: {
               <SettingsFold
                 title="Terminal typography"
                 defaultOpen={focusedSetting?.startsWith("appearance.typography.terminal.") === true}
-                state="Font, size, and spacing inside terminals."
               >
                 <TypographyControl
                   label="Terminal typography"
@@ -824,13 +819,10 @@ function TypographyControl(props: {
           value={props.value.family}
         />
       </SettingRow>
-      <SettingsFold
-        className="settings-font-picker__custom"
-        title="Custom font stack"
-        state="Type font names yourself, with commas between. The first one found is used."
-      >
+      <SettingsFold className="settings-font-picker__custom" title="Custom font stack">
         <OctantInput
           aria-label={`${props.familyLabel} custom stack`}
+          placeholder="Comma-separated font names; first installed is used"
           onChange={(event) => props.onChange({ family: event.currentTarget.value })}
           value={props.value.family}
         />

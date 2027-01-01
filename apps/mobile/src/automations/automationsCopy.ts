@@ -32,9 +32,7 @@ export const AUTOMATIONS_COPY = {
   paused: t("Paused"),
   blocked: t("Stopped"),
   neverRan: t("No runs yet"),
-  empty: t(
-    "Nothing is scheduled. An automation starts work on its own, on a schedule or when something happens.",
-  ),
+  empty: t("Nothing is scheduled."),
   noneMatch: t("No automation matches."),
   clearFilters: t("Clear filters"),
   noComputer: t("Pair a computer to see its automations here."),

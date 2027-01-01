@@ -524,10 +524,7 @@ export function CanvasDocument({
           {showsContents ? <DocumentContents definition={definition} /> : null}
           <div className="canvas-view__body">
             {content.length === 0 && actions.length === 0 ? (
-              <OctantEmpty
-                message="Ask in its thread for what it should hold."
-                title="Nothing in this artifact yet"
-              />
+              <OctantEmpty layout="line" title="Nothing in this artifact yet" />
             ) : (
               flow(topLevel, true)
             )}

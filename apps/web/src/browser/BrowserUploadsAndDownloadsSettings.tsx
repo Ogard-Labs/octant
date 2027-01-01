@@ -71,7 +71,6 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="The largest file an agent may upload or download."
           focused={props.focusedSetting === "browser-transfer-file-limit"}
           label="Largest file"
           scope="host"

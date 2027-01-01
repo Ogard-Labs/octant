@@ -6160,5 +6160,11 @@
   "↓ {0} out": "↓ {0} saída",
   "Open this worker to answer this protected request safely.": "Abra este trabalhador para responder com segurança a esta solicitação protegida.",
   "Read-only access on this device. Open the worker or use an authorized device to answer.": "Acesso somente leitura neste dispositivo. Abra o trabalhador ou use um dispositivo autorizado para responder.",
-  "Reconnect to answer this worker's request.": "Reconecte para responder à solicitação deste trabalhador."
+  "Reconnect to answer this worker's request.": "Reconecte para responder à solicitação deste trabalhador.",
+  "Device authentication protects the vault and device revocation.": "A autenticação do dispositivo protege o cofre e a revocação de dispositivos.",
+  "Keeps running when you close this sheet.": "Continua rodando quando você fecha este painel.",
+  "Building and booting stay on the Mac.": "Compilar e inicializar ficam no Mac.",
+  "Nothing is scheduled.": "Nada agendado.",
+  "No to-dos yet.": "Nenhuma tarefa ainda.",
+  "No snippets yet.": "Nenhum trecho ainda."
 }

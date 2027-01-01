@@ -92,22 +92,13 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
         props.onClose();
       }}
     >
-      <OctantDialogHeader
-        description="Pictures this artifact's thread generated. The picture goes after the text as its own block."
-        descriptionId={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
-        title="Insert a picture"
-        titleId={CANVAS_IMAGE_PICKER_TITLE_ID}
-      />
+      <OctantDialogHeader title="Insert a picture" titleId={CANVAS_IMAGE_PICKER_TITLE_ID} />
       {listing.kind === "loading" ? (
         <OctantEmpty state="loading" title="Loading pictures" />
       ) : listing.kind === "failed" ? (
         <OctantEmpty layout="line" title="The thread's pictures could not be read" />
       ) : listing.pictures.length === 0 ? (
-        <OctantEmpty
-          detail="Ask the thread's agent for one, then insert it here."
-          layout="line"
-          title="This thread has no pictures yet"
-        />
+        <OctantEmpty layout="line" title="This thread has no pictures yet" />
       ) : (
         <OctantRadioGroup
           aria-label="Pictures"
@@ -144,22 +135,11 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
           />
         </ArtifactField>
       </div>
-      <OctantDialogFooter
-        {...(ready
-          ? {}
-          : {
-              reason: picked === undefined ? "Choose a picture." : "Say what the picture shows.",
-              reasonId: `${fieldId}-reason`,
-            })}
-      >
+      <OctantDialogFooter>
         <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
-        <OctantButton
-          {...(ready ? {} : { "aria-describedby": `${fieldId}-reason` })}
-          disabled={!ready}
-          type="submit"
-        >
+        <OctantButton disabled={!ready} type="submit">
           Insert
         </OctantButton>
       </OctantDialogFooter>

@@ -386,9 +386,7 @@ export const MOBILE_COPY = {
   todosOpen: tSense("Open", "to-dos"),
   todosDone: t("Done"),
   todosLoading: t("Reading your to-dos…"),
-  todosEmpty: t(
-    "Nothing here yet. Add what you mean to do, and start it from a computer when you are ready.",
-  ),
+  todosEmpty: t("No to-dos yet."),
   todosNoComputer: t("Connect to a computer to see your to-dos."),
   todosUnreachable: t("The computer that keeps your to-dos can't be reached."),
   todosUnsaved: t("That change could not be saved. Try again when the computer is reachable."),
@@ -700,9 +698,7 @@ export const MOBILE_COPY = {
   workQuestionSending: t("Sending answers…"),
   workQuestionDismiss: t("Dismiss"),
   projectTools: t("Project tools"),
-  projectToolsLifetime: t(
-    "A shell in this Project's folder. It keeps running when you close this sheet. Stop terminal ends it.",
-  ),
+  projectToolsLifetime: t("Keeps running when you close this sheet."),
   projectTerminalNew: t("New terminal"),
   projectTerminalRunningHere: t("Terminal opened on this phone"),
   projectTerminalRunningAtComputer: t("Terminal opened at the computer"),
@@ -877,9 +873,6 @@ export const MOBILE_COPY = {
   backgroundDialLess: t("Decrease"),
   backgroundDialMore: t("Increase"),
   backgroundEffectHelp: t("Changes how the background is drawn. It never moves."),
-  backgroundEffectPlainHelp: t(
-    "Effects change how a background is drawn. Plain has none to change.",
-  ),
   backgroundPickImage: t("Choose another photo"),
   backgroundClearImage: t("Remove photo"),
   backgroundImageSet: t("Background photo applied."),
@@ -888,9 +881,7 @@ export const MOBILE_COPY = {
   backgroundImageTooLarge: t("That photo is too large. Try a smaller image."),
   backgroundPermissionDenied: t("Photo library access is required to set a background."),
   privacySecurityTitle: t("Privacy & security"),
-  privacySecurityHelp: t(
-    "Device authentication protects the vault and device revocation. Available protections are shown below.",
-  ),
+  privacySecurityHelp: t("Device authentication protects the vault and device revocation."),
   screenshotPrivacyHint: t("Choose how supported capture protection handles app previews."),
   searchPullRequests: t("Search pull requests"),
   pullRequestsNeedYou: t("Needs you"),

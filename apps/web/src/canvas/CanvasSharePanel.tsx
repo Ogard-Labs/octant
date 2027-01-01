@@ -347,17 +347,12 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
 
   return (
     <section aria-label="Artifact sharing" className="artifact-panel" data-dialog-body="true">
-      <OctantDialogHeader
-        description={`Give somebody a copy, or keep a snapshot on ${computer} for yourself.`}
-        descriptionId="canvas-share-description"
-        title="Share"
-        titleId="canvas-share-title"
-      />
+      <OctantDialogHeader title="Share" titleId="canvas-share-title" />
       {props.onExport === undefined && props.children == null ? null : (
         <ArtifactPart headingId="canvas-share-others" title="For other people">
           {props.children}
           {props.onExport === undefined ? null : (
-            <ArtifactLine detail="A file or a page they can open." title="A copy">
+            <ArtifactLine title="A copy">
               <OctantButton onClick={props.onExport} type="button" variant="secondary">
                 Export a copy…
               </OctantButton>

@@ -61,19 +61,9 @@ export function ProjectProviderPolicySection(props: ProjectProviderPolicySection
   }
 
   return (
-    <section
-      className="project-provider-policy"
-      aria-labelledby={`provider-policy-${props.project.id}`}
-    >
+    <section aria-label="Provider access" className="project-provider-policy">
       <div className="project-provider-policy__header">
-        <div>
-          <h2 id={`provider-policy-${props.project.id}`}>Provider access</h2>
-          <p>
-            Choose which providers and models this Project may use. It holds in the threads you
-            already have too.
-          </p>
-        </div>
-        <span className="project-provider-policy__default">Default: allow all</span>
+        <p>Applies to threads you already have too.</p>
       </div>
       <label className="project-provider-policy__mode">
         <span>Policy</span>

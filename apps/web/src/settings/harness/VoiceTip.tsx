@@ -40,13 +40,12 @@ export function VoiceTip(props: VoiceTipProps) {
     String(current.modelId) === transcription;
   return (
     <div className="voice-tip" data-testid="voice-tip">
-      <p className="voice-tip__lead">This endpoint has voice models.</p>
       {transcription === undefined ? null : (
         <p className="voice-tip__row">
           <span>
             {transcriptionInUse
               ? `Dictation uses ${transcription} on ${props.instanceName}.`
-              : `${transcription} can turn your speech into text.`}
+              : `${transcription} · speech to text`}
           </span>
           {transcriptionInUse ? null : (
             <OctantButton

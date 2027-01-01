@@ -1115,13 +1115,14 @@ export function ShieldServers(
                 {add}
                 <SettingsFold
                   defaultOpen={override !== null}
-                  state={
-                    projectView === undefined
-                      ? "Choose a Project to see or give it servers of its own"
-                      : override === null
-                        ? `${projectName} uses the account's servers`
-                        : `${projectName} has its own servers`
-                  }
+                  {...(projectView === undefined
+                    ? {}
+                    : {
+                        state:
+                          override === null
+                            ? `${projectName} uses the account's servers`
+                            : `${projectName} has its own servers`,
+                      })}
                   title="Servers for one Project"
                 >
                   {/* The picker is a row like every Settings control: its label and

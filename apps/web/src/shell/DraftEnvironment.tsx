@@ -113,7 +113,7 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
         </>
       )}
       {open ? (
-        <FloatingEnvironment note="Nothing starts until you send." onClose={() => setOpen(false)}>
+        <FloatingEnvironment onClose={() => setOpen(false)}>
           <section aria-label="Environment details" className="thread-environment-dock">
             <div className="environment-list">
               <EnvironmentPart group="place" label="Computer and folder">

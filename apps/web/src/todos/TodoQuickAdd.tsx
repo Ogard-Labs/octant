@@ -205,10 +205,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
         </OctantAlert>
       ) : null}
       {props.onCancel === undefined ? null : (
-        <OctantDialogFooter
-          reason={held ? "Type a to-do to add it." : undefined}
-          reasonId={reasonId}
-        >
+        <OctantDialogFooter>
           <OctantButton onClick={props.onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>

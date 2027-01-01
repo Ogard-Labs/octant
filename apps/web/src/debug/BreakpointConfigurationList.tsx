@@ -122,11 +122,9 @@ export function BreakpointConfigurationList(props: {
           );
         })}
       </ul>
-      <p className="tool-part__empty run-debug__held-note">
-        {props.state.breakpointFiles === undefined
-          ? "Held in this window."
-          : "Saved on this device for this window and checkout."}
-      </p>
+      {props.state.breakpointFiles === undefined ? (
+        <p className="tool-part__empty run-debug__held-note">Held in this window.</p>
+      ) : null}
     </ToolPart>
   );
 }

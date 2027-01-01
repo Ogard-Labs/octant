@@ -526,7 +526,7 @@ export function ReviewPage(props: ReviewPageProps) {
         {selected === undefined ? (
           <div className="surface-page-empty">
             <OctantEmpty
-              detail="Unread threads appear here when a turn pauses or ends, including turns that failed or reached a limit."
+              detail="Includes turns that failed or reached a limit."
               layout="line"
               title="No unread threads to review"
             />

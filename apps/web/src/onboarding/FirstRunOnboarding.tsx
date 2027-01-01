@@ -744,7 +744,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 <FirstRunModelStep
                   ariaLabel="Model for new threads"
                   groups={modeGroups}
-                  intro="Your first thread starts with it. You can switch in the message box. Existing threads keep their model."
+                  intro="Your first thread starts with this model. You can switch anytime in the composer."
                   onOpenProviderSettings={leaveForProviderSettings}
                   onSelect={(selection) => track(props.onSelectModel(mode, selection))}
                   unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."

@@ -819,11 +819,12 @@ function ConnectStep(props: ConnectStepProps) {
             ]}
             value={gatewaySignIn}
           />
-          <span className="endpoint-flow__hint" id={`${ids}-sign-in`}>
-            {gatewayOrganization
-              ? "For a gateway your organization runs behind its own sign-in. You sign in from the endpoint's page once it is added."
-              : "A key the service issued you."}
-          </span>
+          {gatewayOrganization ? (
+            <span className="endpoint-flow__hint" id={`${ids}-sign-in`}>
+              For a gateway your organization runs behind its own sign-in. You sign in from the
+              endpoint's page once it is added.
+            </span>
+          ) : null}
         </div>
       ) : null}
       {gatewayOrganization ? (

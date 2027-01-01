@@ -545,11 +545,11 @@ export function ProjectPullRequestActions(props: ProjectPullRequestActionsProps)
 
       {merged || props.layout === "timeline" ? null : (
         <div className="code-pr-actions__group code-pr-actions__row">
-          <span className="code-pr-actions__note">
-            {closed
-              ? "Reopening keeps the same branch and history."
-              : "Closing keeps the branch; you can reopen it."}
-          </span>
+          {closed ? null : (
+            <span className="code-pr-actions__note">
+              Closing keeps the branch; you can reopen it.
+            </span>
+          )}
           <OctantButton
             disabled={pending}
             onClick={() =>

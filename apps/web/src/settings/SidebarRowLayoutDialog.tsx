@@ -387,8 +387,6 @@ export function SidebarRowLayoutDialog(props: SidebarRowLayoutDialogProps) {
  */
 export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const titleId = useId();
-  const descriptionId = useId();
-  const rowHeightHintId = useId();
   const [view, setView] = useState<SidebarRowLayoutView>(props.initialView ?? "activity");
   const shown = props.placement === "page" || props.open;
   useEffect(() => {
@@ -1053,16 +1051,10 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     <div className="sidebar-row-layout-line">
       <div className="sidebar-row-layout-line__words">
         <span className="sidebar-row-layout-line__label">Row height</span>
-        <span className="sidebar-row-layout-line__hint" id={rowHeightHintId}>
-          {activeLayout.rowHeight === "uniform"
-            ? "Keeps room for every line in each row."
-            : "Rows with less to show are shorter."}
-        </span>
       </div>
       <div className="sidebar-row-layout-line__control">
         <OctantRadioGroup<SidebarRowHeightMode>
           appearance="segmented"
-          aria-describedby={rowHeightHintId}
           aria-label="Row height"
           onValueChange={(value) => {
             if (value === "fit" || value === "uniform") {
@@ -1139,19 +1131,13 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   return (
     <OctantDialog
       className="octant-form-dialog sidebar-row-layout-dialog"
-      describedBy={descriptionId}
       label="Thread rows"
       labelledBy={titleId}
       onClose={props.onClose}
       open={props.open}
       {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
     >
-      <OctantDialogHeader
-        description={SIDEBAR_ROW_LAYOUT_SENTENCE}
-        descriptionId={descriptionId}
-        title="Thread rows"
-        titleId={titleId}
-      />
+      <OctantDialogHeader title="Thread rows" titleId={titleId} />
       <div className="octant-form-dialog__body sidebar-row-layout-dialog__body">{body}</div>
       <OctantDialogFooter leading={foot}>
         <OctantButton onClick={props.onClose} type="button" variant="solid">

@@ -395,10 +395,6 @@ function BundledPackageFacts(props: {
   const { state } = props;
   return (
     <SettingsSection title="Package">
-      <p className="settings-section-line">
-        Bundled with Octant, so it is already installed and trusted. There is nothing to download or
-        approve here, and the catalog cannot change what it is allowed to do.
-      </p>
       <dl className="provider-catalog__facts">
         <div className="provider-catalog__fact">
           <dt>Source</dt>

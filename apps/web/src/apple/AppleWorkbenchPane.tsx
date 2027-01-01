@@ -234,20 +234,17 @@ function AppleWorkbenchState(
 ) {
   const presentation = {
     loading: ["Loading Apple toolchain", "Discovering Xcode, SDKs, and Simulator destinations."],
-    waiting: ["Waiting for Apple evidence", "No Apple action has reported a result yet."],
+    waiting: ["No Apple results yet", undefined],
     unavailable: [
       "Apple toolchain unavailable",
-      "Install or select Xcode and an available Simulator runtime, then retry.",
+      "Install or select Xcode and an available Simulator runtime.",
     ],
     interrupted: [
       "Apple action interrupted",
       "The owned process stopped before a verified result was recorded.",
     ],
-    failed: [
-      "Apple action failed",
-      props.errorMessage ?? "Review the normalized diagnostics and retry.",
-    ],
-    ready: ["Waiting for Apple evidence", "No Apple action has reported a result yet."],
+    failed: ["Apple action failed", props.errorMessage],
+    ready: ["No Apple results yet", undefined],
   } as const;
   const [title, message] = presentation[props.status];
   return (

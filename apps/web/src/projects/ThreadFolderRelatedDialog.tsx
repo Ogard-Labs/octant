@@ -69,11 +69,7 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
       onClose={props.onClose}
       open={props.open}
     >
-      <OctantDialogHeader
-        description="Review the suggested threads before moving them into this group."
-        title={`Add related threads · ${props.group.name}`}
-        titleId={titleId}
-      />
+      <OctantDialogHeader title={`Add related threads · ${props.group.name}`} titleId={titleId} />
 
       {loading ? (
         <p className="thread-folders__empty-copy" role="status">

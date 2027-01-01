@@ -997,9 +997,6 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           <View style={styles.row} testID="mobile-push-kind-failure">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>{t("Thread failed")}</Text>
-              <Text style={styles.help}>
-                {t("Alert when a running turn fails or is interrupted.")}
-              </Text>
             </View>
             <ThemeSwitch
               accessibilityLabel={t("Thread failed")}
@@ -1020,7 +1017,6 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           <View style={styles.row} testID="mobile-push-kind-completion">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>{t("Thread completed")}</Text>
-              <Text style={styles.help}>{t("Alert when a background turn finishes.")}</Text>
             </View>
             <ThemeSwitch
               accessibilityLabel={t("Thread completed")}

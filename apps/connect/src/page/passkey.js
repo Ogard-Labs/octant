@@ -17,6 +17,7 @@ const NOT_YOU = "If you did not just press this in Octant, close this page.";
 const show = (title, text, button) => {
   at("title").textContent = title;
   at("text").textContent = text;
+  at("text").hidden = text === "";
   go.hidden = button === undefined;
   go.textContent = button ?? "";
 };
@@ -92,7 +93,7 @@ go.onclick = async () => {
     if (done.status === "ok") {
       // Nothing is added before the computer that asked comes back for it.
       if (adds) show("Almost done", "Go back to Octant to finish.");
-      else show("You are signed in", "Go back to Octant.");
+      else show("You are signed in", "");
       go.replaceWith(...backButton(done.back));
       // It only presses the button, which stands when this cannot be loaded.
       await import("./back.js").catch(() => undefined);

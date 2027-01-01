@@ -92,12 +92,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
       {/* The title names the field, so the field carries no second label
           that says the same two words in the body's type. The line under it
           says what the empty box is for. */}
-      <OctantDialogHeader
-        description="Say what to change in this artifact."
-        descriptionId={CANVAS_REFINE_DESCRIPTION_ID}
-        title="Refine artifact"
-        titleId={CANVAS_REFINE_TITLE_ID}
-      />
+      <OctantDialogHeader title="Refine artifact" titleId={CANVAS_REFINE_TITLE_ID} />
       <OctantTextarea
         id="canvas-revise-prompt"
         aria-describedby={missing ? "canvas-revise-missing" : undefined}

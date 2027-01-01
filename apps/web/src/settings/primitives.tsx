@@ -342,11 +342,12 @@ export function SettingRow({
   useRevealedFocus(rowRef, focused);
   useStandInFocus(rowRef, settingId);
 
-  // A no-break space ties the details mark to the sentence's last word, so a
-  // full line carries the word down with it instead of leaving the mark alone.
-  // The scope label after it is out of the flow, so it neither breaks the tie
-  // nor needs one of its own.
-  const tie = more === undefined ? " " : "\u00a0";
+  // A no-break space ties the details mark to the sentence's or label's last
+  // word, so a full line carries the word down with it instead of leaving the
+  // mark alone. The scope label after a description is out of the flow, so it
+  // neither breaks the tie nor needs one of its own.
+  const moreOnLabel = more !== undefined && description === undefined && !labelledBySection;
+  const tie = more === undefined || moreOnLabel ? " " : "\u00a0";
   const scopeKnown =
     pageScope === scope || (pageScope === "remote" && (scope === "host" || scope === "app"));
   const hint = (
@@ -364,6 +365,39 @@ export function SettingRow({
       {scopeKnown ? null : <ScopeIndicator scope={scope} />}
     </p>
   );
+  const labelNode =
+    htmlFor === undefined ? (
+      <span
+        className="setrow-label"
+        data-labelled-by-section={labelledBySection ? "true" : "false"}
+      >
+        {label}
+        {badge === undefined ? null : <> {badge}</>}
+        {moreOnLabel ? "\u00a0" : null}
+      </span>
+    ) : (
+      <label
+        className="setrow-label"
+        data-labelled-by-section={labelledBySection ? "true" : "false"}
+        htmlFor={htmlFor}
+      >
+        {label}
+        {badge === undefined ? null : <> {badge}</>}
+        {moreOnLabel ? "\u00a0" : null}
+      </label>
+    );
+  const moreDisclosure =
+    more === undefined ? null : (
+      <OctantCollapsible
+        chevron="none"
+        className="setrow-more"
+        summary={<Info aria-hidden="true" size={16} />}
+        summaryClassName="setrow-more__summary"
+        summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
+      >
+        <div className="setrow-more__body">{more}</div>
+      </OctantCollapsible>
+    );
 
   return (
     <div
@@ -390,28 +424,18 @@ export function SettingRow({
           against it, and a screen reader still needs it to say which setting
           the control belongs to. When the section heading is the same phrase,
           only the printing of it is dropped. */}
-      {htmlFor === undefined ? (
-        <span
-          className="setrow-label"
-          data-labelled-by-section={labelledBySection ? "true" : "false"}
-        >
-          {label}
-          {badge === undefined ? null : <> {badge}</>}
-        </span>
+      {moreOnLabel ? (
+        <div className="setrow-head">
+          {labelNode}
+          {moreDisclosure}
+        </div>
       ) : (
-        <label
-          className="setrow-label"
-          data-labelled-by-section={labelledBySection ? "true" : "false"}
-          htmlFor={htmlFor}
-        >
-          {label}
-          {badge === undefined ? null : <> {badge}</>}
-        </label>
+        labelNode
       )}
       {/* The scope rides inside the hint line because .setrow declares exactly
           two rows; a third child in column 1 would land in an implicit track
           the control's `grid-row: 1 / -1` span does not cover. */}
-      {more === undefined ? (
+      {more === undefined || moreOnLabel ? (
         hint
       ) : (
         // The mark is one quiet glyph at the end of the sentence's last line:
@@ -422,15 +446,7 @@ export function SettingRow({
         // reading order also where the control stacks under it.
         <div className="setrow-note">
           {hint}
-          <OctantCollapsible
-            chevron="none"
-            className="setrow-more"
-            summary={<Info aria-hidden="true" size={16} />}
-            summaryClassName="setrow-more__summary"
-            summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
-          >
-            <div className="setrow-more__body">{more}</div>
-          </OctantCollapsible>
+          {moreDisclosure}
         </div>
       )}
       <div className="setrow-control">

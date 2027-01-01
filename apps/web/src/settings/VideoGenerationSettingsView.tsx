@@ -52,7 +52,6 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
         <SettingsSection title="Used without asking">
           <div className="setgroup">
             <SettingRow
-              description="Agents make video with this provider when nothing asks you first."
               more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready provider is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. A clip made from images always asks.`}
               label="Video provider used without asking"
               scope="host"

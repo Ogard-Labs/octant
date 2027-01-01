@@ -103,14 +103,13 @@ import type {
 /** What a conversation with no message in it says in its place. */
 export interface EmptyConversation {
   readonly title: string;
-  readonly detail: string;
+  readonly detail?: string;
   /** Questions to start from. Pressing one writes it in the message box and never sends it. */
   readonly examples?: ReadonlyArray<string>;
 }
 
 const NEW_CONVERSATION: EmptyConversation = {
   title: "Start the conversation",
-  detail: "Ask a question, draft something, or explore an idea.",
 };
 
 export interface FolderlessTranscriptProps {
@@ -543,7 +542,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
           {/* The mark every panel empty state carries, in the muted ink. */}
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>{props.readOnly === true ? "No messages yet" : empty.title}</h2>
-          {props.readOnly === true ? null : <p>{empty.detail}</p>}
+          {props.readOnly === true || empty.detail === undefined ? null : <p>{empty.detail}</p>}
           {props.readOnly === true || props.onUseExample === undefined
             ? null
             : empty.examples?.map((question) => (

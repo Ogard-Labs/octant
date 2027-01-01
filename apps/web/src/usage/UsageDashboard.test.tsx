@@ -368,9 +368,6 @@ describe("UsageDashboard", () => {
     render(<UsageDashboard client={client} />);
     const title = await screen.findByText("No usage recorded yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(
-      screen.getByText("Usage appears after an agent completes a provider request."),
-    ).toBeVisible();
     expect(screen.queryByText("Unavailable: 0")).not.toBeInTheDocument();
   });
 

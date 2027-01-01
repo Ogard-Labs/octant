@@ -22,11 +22,11 @@ interface RailTool {
 
 const TOOLS: ReadonlyArray<RailTool> = [
   { id: "select", label: "Select", icon: MousePointer2 },
-  { id: "hand", label: "Hand: drag to move the page", icon: Move },
-  { id: "comment", label: "Comment: click a part", icon: MessageSquarePlus, startsGroup: true },
-  { id: "area", label: "Comment on an area: drag a box", icon: SquareDashed },
-  { id: "pen", label: "Pen: draw on a block, then comment", icon: Pencil },
-  { id: "text", label: "Text: click a spot to pin a note", icon: Type },
+  { id: "hand", label: "Hand", icon: Move },
+  { id: "comment", label: "Add comment", icon: MessageSquarePlus, startsGroup: true },
+  { id: "area", label: "Area comment", icon: SquareDashed },
+  { id: "pen", label: "Pen", icon: Pencil },
+  { id: "text", label: "Text", icon: Type },
 ];
 
 /**

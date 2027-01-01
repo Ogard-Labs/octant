@@ -114,9 +114,7 @@ function render(state: FidoPromptState): void {
     const copy = el("touch-copy");
     if (copy !== undefined) {
       copy.textContent =
-        state.reason === "fingerprint"
-          ? "Place your finger on your security key to continue."
-          : "Tap the metal contact or button on your security key to confirm.";
+        state.reason === "fingerprint" ? "Waiting for fingerprint…" : "Waiting for security key…";
     }
     cancelButton?.focus();
     return;

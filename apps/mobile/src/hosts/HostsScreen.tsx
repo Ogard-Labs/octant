@@ -733,14 +733,7 @@ export function HostsScreen(props: {
               <Text style={styles.sectionBody}>{MOBILE_COPY.hostsEmpty}</Text>
             ) : null}
             {computerRows.length === 0 && !offersAdd ? null : (
-              <ListSection
-                title={MOBILE_COPY.workspaces}
-                footer={
-                  environment.kind === "live" && computerRows.length > 0 && props.onOpenPage
-                    ? t("Choose one for its connection, notifications and access.")
-                    : undefined
-                }
-              >
+              <ListSection title={MOBILE_COPY.workspaces}>
                 {computerRows.map(({ host, section }, index) => {
                   const status = healthByHostId.get(host.hostId);
                   const tone = hostHealthTone(status?.kind ?? "idle");
@@ -807,7 +800,7 @@ export function HostsScreen(props: {
               />
             ) : null}
             {hosts.length < 2 || placementFound === undefined ? null : (
-              <ListSection footer={MOBILE_COPY.placementHint}>
+              <ListSection>
                 <ChoiceRow
                   label={MOBILE_COPY.placementSection}
                   onSelect={(id) => {

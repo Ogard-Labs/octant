@@ -149,11 +149,12 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         <OctantEmpty
           layout="line"
           title="No matching workflows"
-          detail={
-            props.hasMore
-              ? "Only the workflows loaded so far were searched. Show more to look further."
-              : "Try other words."
-          }
+          {...(props.hasMore
+            ? {
+                detail:
+                  "Only the workflows loaded so far were searched. Show more to look further.",
+              }
+            : {})}
         />
       )}
       <ul aria-label="Workflow files" className="surface-table__rows workflow-definitions__rows">
@@ -214,9 +215,6 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         })}
       </ul>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
-      <p className="oct-meta workflow-definitions__folder">
-        Workflow files live in .octant/workflows in the Project's folder.
-      </p>
       {props.leftOut === undefined ? null : <OctantAlert>{props.leftOut}</OctantAlert>}
       {props.loadMoreFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>

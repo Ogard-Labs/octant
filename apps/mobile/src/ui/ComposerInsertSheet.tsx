@@ -367,7 +367,7 @@ export function ComposerInsertSheet(
                 {!snippets ? (
                   <ListNote text={t("Snippet storage is unavailable.")} last />
                 ) : snippets.length === 0 ? (
-                  <ListNote text={t("Save text you use often with Add.")} last />
+                  <ListNote text={t("No snippets yet.")} last />
                 ) : (
                   snippets.map((text, index) => (
                     <View key={index} style={styles.snippet}>

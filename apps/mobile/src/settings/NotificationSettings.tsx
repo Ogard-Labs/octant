@@ -114,10 +114,7 @@ export function NotificationSettings(props: {
           />
         </>
       ) : (
-        <ListSection
-          title={t("Computers")}
-          footer={t("Choose a computer for its alerts, live status and thread names.")}
-        >
+        <ListSection title={t("Computers")}>
           {props.hosts.map((host, index) => (
             <ListRow
               key={host.hostId}

@@ -694,7 +694,7 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
   );
   if (voiceModels.transcription === undefined && voiceModels.speech === undefined) return null;
   return (
-    <SettingsSection description="Models here that Voice can use." title="Voice">
+    <SettingsSection title="Voice">
       <div className="settings-panel__body">
         <VoiceTip
           disabled={props.disabled}

@@ -195,7 +195,6 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
           <SettingsSection title="Used without asking">
             <div className="setgroup">
               <SettingRow
-                description="Agents make images with this provider when nothing asks you first."
                 more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready provider is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. Reference images always ask.`}
                 label="Image provider used without asking"
                 scope="host"
