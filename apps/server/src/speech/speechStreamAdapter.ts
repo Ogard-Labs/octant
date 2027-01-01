@@ -375,9 +375,10 @@ export async function startCloudSpeechStream(
           | { readonly turnComplete?: unknown; readonly generationComplete?: unknown }
           | undefined;
         if (sc?.turnComplete === true || sc?.generationComplete === true) {
-          // Restart the settle window instead of closing immediately on a late
-          // turnComplete so trailing sentences arriving within 1.5s are kept.
-          if (finishing && geminiAudioStreamEnded && confirmedTextNow().length > 0) {
+          // Restart the settle window (including for silent turns) instead of closing
+          // immediately or waiting for the 5s timeout, so trailing words are kept and
+          // silent turns complete cleanly.
+          if (finishing && geminiAudioStreamEnded) {
             scheduleGeminiSettle();
           }
         }

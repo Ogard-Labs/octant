@@ -1029,4 +1029,117 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     });
     expect(screen.queryByText(/SECRET FROM CALL A/i)).toBeNull();
   });
+
+  it("lets Hold to talk be toggled on the Start call consent card for Gemini Live and locks it mid-call", async () => {
+    const startLiveVoiceSession = vi.fn(async () => ({
+      sessionId: "gem-htt-1",
+      backend: "gemini-live" as const,
+      modelId: "gemini-2.5-flash-native-audio" as never,
+      expiresAtMs: Date.now() + 60_000,
+      billingDisclosure: "Metered Gemini Live session.",
+      sendAudio: vi.fn(async () => undefined),
+      commitTurn: vi.fn(async () => undefined),
+      setHoldToTalk: vi.fn(async () => undefined),
+      interrupt: vi.fn(async () => undefined),
+      reportToolResult: vi.fn(async () => undefined),
+      close: vi.fn(async () => undefined),
+    }));
+    const fake = fakeSpeechClient();
+    const client: SpeechClient = {
+      ...fake.client,
+      startLiveVoiceSession,
+    };
+    const baseInstance = speechTestInstances()[0]!;
+    if (baseInstance.driverKind !== "openai-compatible") {
+      throw new Error("expected openai-compatible test instance");
+    }
+    const geminiInstance = {
+      ...baseInstance,
+      displayName: "Google AI",
+      configuration: {
+        ...baseInstance.configuration,
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        authentication: "bearer" as const,
+      },
+    };
+
+    function GeminiConsentHarness() {
+      const call = useVoiceCall()!;
+      return (
+        <div>
+          <button
+            onClick={() =>
+              call.requestStartCall({
+                target: {
+                  mode: "code" as never,
+                  threadId: "code-gem-htt",
+                  title: "Gemini Hold to talk",
+                  agentLabel: "Claude Code",
+                  hostLabel: "This Mac",
+                },
+                consent: {
+                  audioDestination: "This Mac (Apple Speech)",
+                  transcriptRecipient: "Gemini Hold to talk",
+                  agentLabel: "Claude Code",
+                  submissionBehavior: "Submits finalized turns once.",
+                  billingDisclosure: "Standard.",
+                },
+                onSubmitUtterance: vi.fn(async () => ({ ok: true as const })),
+              })
+            }
+            type="button"
+          >
+            Open Gemini call
+          </button>
+          <VoiceCallPanel />
+        </div>
+      );
+    }
+
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={[geminiInstance]}
+        settings={speechTestSettings({ transcription: true })}
+      >
+        <GeminiConsentHarness />
+      </SpeechCapabilityProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open Gemini call" }));
+    const backendTrigger = await screen.findByRole("combobox", { name: "Voice call backend" });
+    await user.click(backendTrigger);
+    await user.click(await screen.findByRole("option", { name: /Gemini Live/i }));
+
+    // Toggle Hold to talk ON before connecting so Gemini starts with automaticActivityDetection disabled.
+    const preToggle = screen.getByRole("button", { name: "Hold to talk" });
+    expect(preToggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(preToggle);
+    expect(screen.getByRole("button", { name: "Hold to talk: on" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+    await waitFor(() => expect(startLiveVoiceSession).toHaveBeenCalledTimes(1));
+    expect(startLiveVoiceSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({
+          backend: "gemini-live",
+          holdToTalk: true,
+        }),
+      }),
+    );
+
+    // Mid-call Hold-to-Talk toggle stays locked on Gemini Live and tells the person why.
+    const activeToggle = screen.getByRole("button", { name: "Hold to talk" });
+    expect(activeToggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(activeToggle);
+    expect(screen.getByText(/Gemini Live locks Hold to talk/i)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Hold to talk" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
 });

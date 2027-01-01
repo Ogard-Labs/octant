@@ -125,6 +125,15 @@ export function VoiceCallPanel() {
           >
             Start call
           </OctantButton>
+          <OctantButton
+            aria-pressed={call.holdToTalk}
+            onClick={callCtx.toggleHoldToTalk}
+            size="sm"
+            type="button"
+            variant={call.holdToTalk ? "secondary" : "ghost"}
+          >
+            {call.holdToTalk ? "Hold to talk: on" : "Hold to talk"}
+          </OctantButton>
           <OctantButton onClick={callCtx.cancelConsent} size="sm" type="button" variant="ghost">
             Cancel
           </OctantButton>

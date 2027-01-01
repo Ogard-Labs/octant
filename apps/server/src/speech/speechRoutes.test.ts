@@ -2047,4 +2047,90 @@ describe("streaming dictation routes", () => {
       expect(cmd.kind).toBe("enqueue");
     }
   });
+
+  it("refuses POST /mode with 409 for active Gemini Live sessions", async () => {
+    const geminiId = "00000000-0000-4000-8000-000000009911";
+    const geminiInstance = decodeProviderInstance({
+      id: geminiId,
+      displayName: "Google AI",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        authentication: "bearer",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-30T00:00:00.000Z",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => ({}),
+      listInstances: () => [geminiInstance],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => "goog-secret" },
+      createWebSocket: () => {
+        const listeners = new Map<string, Array<(arg: { readonly data?: unknown }) => void>>();
+        const sock = {
+          readyState: 0,
+          addEventListener(event: string, cb: (arg: { readonly data?: unknown }) => void) {
+            listeners.set(event, [...(listeners.get(event) ?? []), cb]);
+          },
+          send() {},
+          close() {
+            this.readyState = 3;
+          },
+        };
+        queueMicrotask(() => {
+          sock.readyState = 1;
+          for (const cb of listeners.get("open") ?? []) cb({});
+        });
+        return sock;
+      },
+      now: () => nowMs,
+    });
+    const startRes = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          backend: "gemini-live",
+          providerInstanceId: geminiId,
+          modelId: "gemini-2.5-flash-native-audio",
+          holdToTalk: true,
+          target: {
+            mode: "code",
+            threadId: "code-gem-409",
+            title: "Gemini mode lock",
+            agentLabel: "Claude Code",
+            hostLabel: "This Mac",
+          },
+          billingConsentAccepted: true,
+        }),
+      }),
+    );
+    expect(startRes?.status).toBe(201);
+    const { sessionId } = (await startRes!.json()) as { readonly sessionId: string };
+
+    const modeRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/mode`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ holdToTalk: false }),
+      }),
+    );
+    expect(modeRes?.status).toBe(409);
+
+    const del = await handler(
+      request(`/api/speech/live-sessions/${sessionId}`, { method: "DELETE" }),
+    );
+    expect(del?.status).toBe(204);
+  });
 });
