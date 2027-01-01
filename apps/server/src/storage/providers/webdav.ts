@@ -129,20 +129,28 @@ export async function webdav(
       requireStorage(url.origin === origin && !url.username && !url.password);
       // Compare canonical segments. Servers may use lowercase escapes or
       // escape a character that encodeURIComponent leaves literal.
-      const path = url.pathname.replace(/\/$/, "").slice(1);
-      const candidate = path
-        ? origin +
-          "/" +
-          path
-            .split("/")
-            .map((part) => encodeURIComponent(decodeURIComponent(part)))
-            .join("/")
-        : origin;
+      const path = url.pathname.replace(/\/$/, "");
+      const start = path.lastIndexOf("/") + 1;
+      const parent =
+        origin +
+        path
+          .slice(0, start)
+          .split("/")
+          .map((part) => encodeURIComponent(decodeURIComponent(part)))
+          .join("/");
+      const leaf = path.slice(start);
+      let name: string;
+      try {
+        name = decodeURIComponent(leaf);
+      } catch {
+        // Some servers list non-UTF-8 names. Only skip a direct child.
+        requireStorage(children && parent === key && !/%2f|%5c/i.test(leaf));
+        continue;
+      }
+      const candidate = parent + encodeURIComponent(name);
       if (candidate !== key.replace(/\/$/, "")) {
-        requireStorage(children && candidate.startsWith(key));
-        const child = listedSegment(decodeURIComponent(candidate.slice(key.length)));
-        if (!child) continue;
-        requireStorage(key + encodeURIComponent(child) === candidate);
+        requireStorage(children && parent === key);
+        if (!listedSegment(name)) continue;
       }
       requireStorage(!found.has(candidate));
       found.set(candidate, resource);

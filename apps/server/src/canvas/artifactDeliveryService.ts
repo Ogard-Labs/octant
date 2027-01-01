@@ -540,6 +540,10 @@ export class ArtifactDeliveryService {
             : "unavailable";
       } else if (claimed && error instanceof LocalStorageError && error.code === "conflict") {
         status = "conflict";
+      } else if (error instanceof LocalStorageError && error.code === "denied") {
+        // The final permission check can refuse publication after dispatch.
+        // Once installed, writeLocal reports verification failures as unconfirmed.
+        status = "unavailable";
       } else status = dispatched ? "unconfirmed" : "unavailable";
     } finally {
       if (bytes && !(bytes instanceof Uint8Array)) await bytes.body.cancel().catch(() => undefined);

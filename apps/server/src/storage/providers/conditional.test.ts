@@ -62,11 +62,12 @@ describe("WebDAV storage", () => {
   });
   it("skips unsupported WebDAV leaf names only within the requested folder", async () => {
     const server = dav();
-    let href = "/root/report%2520final.pdf";
+    let href: string;
+    let depth = "1";
     const online = createStorageOnline({
       transport: async (url, init) => {
         const response = await server.transport(url, init);
-        if (new Headers(init.headers).get("depth") !== "1") return response;
+        if (new Headers(init.headers).get("depth") !== depth) return response;
         const child =
           "<d:response><d:href>" +
           href +
@@ -77,9 +78,11 @@ describe("WebDAV storage", () => {
       },
     });
     const { id } = await online.connect(server.setup);
-    const { items } = await online.list(id);
-    expect(items.map((item) => item.name)).toEqual(["report.md"]);
-    expect((await online.read(id, items[0]!.ref)).canEdit).toBe(true);
+    for (href of ["/root/report%2520final.pdf", "/root/caf%E9.txt", "/%72oot/caf%E9.txt"]) {
+      const { items } = await online.list(id);
+      expect(items.map((item) => item.name)).toEqual(["report.md"]);
+      expect((await online.read(id, items[0]!.ref)).canEdit).toBe(true);
+    }
     await expect(
       online.create(id, undefined, "report%20final.pdf", Buffer.from("copy"), () => true),
     ).rejects.toThrow();
@@ -90,9 +93,19 @@ describe("WebDAV storage", () => {
       "/root/nested/report%2520final.pdf",
       "/root/nested/%2E%2E/report%2520final.pdf",
       "/root/..%2Freport%2520final.pdf",
+      "https://other.invalid/root/caf%E9.txt",
+      "/other/caf%E9.txt",
+      "/r%E9ot/report.md",
+      "/root/nested/caf%E9.txt",
+      "/root/nested/%2E%2E/caf%E9.txt",
+      "/root/nested%2Fcaf%E9.txt",
+      "/root/nested%5Ccaf%E9.txt",
     ]) {
       await expect(online.list(id)).rejects.toThrow();
     }
+    depth = "0";
+    href = "/root/caf%E9.txt";
+    await expect(online.connect(server.setup)).rejects.toThrow();
   });
   it("only marks a replacement as dispatched at the PUT, including when its reply is lost", async () => {
     const server = dav();

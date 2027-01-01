@@ -19,6 +19,7 @@ import {
 } from "@octant/contracts/artifact-rules";
 import type { CanvasVersion } from "@octant/contracts/canvas";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
+import * as confined from "../confinedPathOpen";
 import { Journal } from "../persistence/journal";
 import { openSqlite } from "../persistence/sqlitePort";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -371,6 +372,29 @@ describe("reviewed artifact delivery", () => {
     await restarted.committed(sample(2)).finished;
     expect(createArtifact).toHaveBeenCalledTimes(2);
     expect(restarted.view().receipts[0]).toMatchObject({ sequence: 2, status: "saved-online" });
+  });
+  it("allows the next version after access is withdrawn just before local publication", async () => {
+    const { service, open, temp } = await setup();
+    await configure(service);
+    let authorized = true;
+    const publish = confined.publishConfinedFile;
+    const spy = vi.spyOn(confined, "publishConfinedFile").mockImplementationOnce((input) => {
+      authorized = false;
+      return publish(input);
+    });
+    try {
+      await service.committed({ ...sample(1), authorized: () => authorized }).finished;
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+    const directory = join(temp, "octant/artifacts/documents");
+    expect(readdirSync(directory)).toEqual([]);
+    expect(service.view().receipts[0]?.status).toBe("unavailable");
+    const restarted = open();
+    await restarted.committed(sample(2)).finished;
+    expect(restarted.view().receipts[0]).toMatchObject({ sequence: 2, status: "saved-local" });
+    expect(readdirSync(directory)).toHaveLength(1);
   });
   it("verifies an already published local file even when the source closes", async () => {
     const { service, open, temp } = await setup();
