@@ -38,11 +38,13 @@ import { GLAB_MIN_VERSION_TEXT, type GlabCredentialRead, type GlabLogin } from "
 /**
  * The GitLab project a remote names, or that it names a GitLab address where
  * glab holds no login, so its merge requests cannot be read until the person
- * signs in.
+ * signs in. `unanswered` is a glab that ran out of time: whose address it is
+ * stays unknown.
  */
 export type GitlabRemoteRepository =
   | { readonly status: "resolved"; readonly host: ForgeHost; readonly path: string }
-  | { readonly status: "signed-out"; readonly host: ForgeHost };
+  | { readonly status: "signed-out"; readonly host: ForgeHost }
+  | { readonly status: "unanswered" };
 
 /**
  * The oldest GitLab Octant connects to: the oldest release still receiving
@@ -546,6 +548,7 @@ export class GitlabSignIn {
     let prefix = "";
     if (location.transport === "https" && host !== GITLAB_COM) {
       const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status === "timeout") return { status: "unanswered" };
       if (login.status !== "signed-in") {
         // Only a host GitLab's name vouches for is told to sign in: any other
         // host with no glab login may be some other forge's, and a look-alike
@@ -561,6 +564,7 @@ export class GitlabSignIn {
       // host GitLab's name does not claim is GitLab's only while glab holds a
       // login on it: `git@bitbucket.org:team/app.git` is never a GitLab project.
       const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status === "timeout") return { status: "unanswered" };
       if (login.status !== "signed-in") return undefined;
     }
     const path = gitlabInstanceRepositoryPath(location, prefix);

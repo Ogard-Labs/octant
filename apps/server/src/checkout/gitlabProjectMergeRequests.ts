@@ -295,15 +295,13 @@ export class GitlabProjectMergeRequests {
   ): Promise<GitlabOverlay> {
     const selected = new Set(
       candidates
-        .filter((candidate) =>
-          selects(candidate, this.#listed.get(String(candidate.projectId))?.freshness),
-        )
+        .filter((candidate) => selects(candidate, this.#lastListed(candidate)))
         .map((candidate) => String(candidate.projectId)),
     );
     const resolved = await mapConcurrentOrdered(candidates, RESOLVE_CONCURRENCY, (candidate) =>
       this.#resolve(
         candidate,
-        selected.has(String(candidate.projectId)) ? "fresh" : "remembered",
+        selected.has(String(candidate.projectId)) ? "listed" : "remembered",
         signal,
       ).then((resolution) => ({ candidate, resolution })),
     );
@@ -320,6 +318,18 @@ export class GitlabProjectMergeRequests {
     const successful = refreshed.filter((project) => project !== undefined);
     if (successful.length > 0) await this.#reconcile?.(successful, signal);
     return this.#overlayOf(resolved);
+  }
+
+  /** How a Project's list last came, while its remotes name the GitLab project it was read from. */
+  #lastListed(candidate: GitlabProjectCandidate): CodeProjectPullRequestFreshness | undefined {
+    const key = String(candidate.projectId);
+    const held = this.#resolutions.get(key);
+    const listed = this.#listed.get(key);
+    return held?.remotes === uniqueUrls(candidate.remotes).join("\n") &&
+      held.resolution.kind === "resolved" &&
+      listed?.repository === repositoryKey(held.resolution)
+      ? listed.freshness
+      : undefined;
   }
 
   /**
@@ -662,10 +672,14 @@ export class GitlabProjectMergeRequests {
    * One Project's GitLab project. Every remote, fetch and push, must name the
    * same address and path, compared ignoring ASCII case; a credentialed or
    * unreadable remote, or one on another address, leaves the Project unresolved.
+   *
+   * A lookup glab did not answer, or whose window went away first, says nothing
+   * of the Project, so what is known of the same remotes stays. A list (`listed`)
+   * is read by it; what a person presses (`fresh`) is not allowed on it.
    */
   async #resolve(
     candidate: GitlabProjectCandidate,
-    mode: "remembered" | "fresh",
+    mode: "remembered" | "fresh" | "listed",
     signal: AbortSignal,
   ): Promise<Resolution> {
     // Sanitizing a URL can leave its text unchanged when credentials appear.
@@ -682,17 +696,28 @@ export class GitlabProjectMergeRequests {
     ) {
       return remembered.resolution;
     }
-    const resolution = await this.#resolveRemotes(urls, signal);
+    const answer = await this.#resolveRemotes(urls, signal);
+    const held = this.#resolutions.get(key);
+    const known = held?.remotes === remotes ? held.resolution : undefined;
+    if (answer === undefined && (known !== undefined || signal.aborted)) {
+      return (mode === "fresh" ? undefined : known) ?? { kind: "none" };
+    }
+    const resolution = answer ?? { kind: "none" };
     this.#resolutions.set(key, { atMs: nowMs, remotes, resolution });
     return resolution;
   }
 
-  async #resolveRemotes(urls: ReadonlyArray<string>, signal: AbortSignal): Promise<Resolution> {
+  /** What the remotes name, or undefined where that could not be told. */
+  async #resolveRemotes(
+    urls: ReadonlyArray<string>,
+    signal: AbortSignal,
+  ): Promise<Resolution | undefined> {
     if (!this.#reads.isEffective() || urls.length === 0) return { kind: "none" };
-    const answers: Array<GitlabRemoteRepository | undefined> = [];
+    const answers: Array<Exclude<GitlabRemoteRepository, { readonly status: "unanswered" }>> = [];
     for (const url of urls) {
       const answer = await this.#reads.remoteRepository(url, signal).catch(() => undefined);
-      if (answer === undefined) return { kind: "none" };
+      if (answer?.status === "unanswered") return undefined;
+      if (answer === undefined) return signal.aborted ? undefined : { kind: "none" };
       answers.push(answer);
     }
     const [first] = answers;

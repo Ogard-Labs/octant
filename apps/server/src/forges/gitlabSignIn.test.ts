@@ -350,6 +350,15 @@ describe("GitLab sign-in", () => {
     }
   });
 
+  it("a glab that hangs has not said whose address it is", async () => {
+    const reader = signIn(fakeGlab("exec sleep 600"));
+    for (const transport of ["https", "ssh"] as const) {
+      await expect(
+        reader.repositoryOf({ host: "code.acme.example", path: "team/app", transport }, signal),
+      ).resolves.toEqual({ status: "unanswered" });
+    }
+  });
+
   it("an SSH remote on a host GitLab does not claim names a project only where glab holds a login", async () => {
     const ssh = (host: string) => ({ host, path: "team/app", transport: "ssh" }) as const;
 
