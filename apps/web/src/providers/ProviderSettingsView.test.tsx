@@ -4200,6 +4200,10 @@ describe("ProviderSettingsView", () => {
         { ...observed, capabilities: { ...observed.capabilities, appManagedTools: "supported" } },
       ] as const;
     };
+    const removed = (provider: string, model: string) => ({
+      providerInstanceId: `80000000-0000-4000-8000-0000000000${provider}` as never,
+      modelId: model as never,
+    });
     const props = fixture({ observed: observation() });
     render(
       <ProviderSettingsView
@@ -4209,10 +4213,9 @@ describe("ProviderSettingsView", () => {
           providerOrder: [other.id, id],
           agentEligibleModels: [
             { providerInstanceId: id, modelId: "gone" as never },
-            {
-              providerInstanceId: "80000000-0000-4000-8000-000000000099" as never,
-              modelId: "lost" as never,
-            },
+            removed("98", "lost"),
+            removed("99", "older"),
+            removed("99", "lost"),
           ],
           version: 0 as never,
         }}
@@ -4239,17 +4242,23 @@ describe("ProviderSettingsView", () => {
       ["Other CLI", "Three"],
       ["Existing CLI", "One", "Two", "GoneNo longer offered"],
       ["Foundry", "Flash"],
-      ["Removed provider", "LostNo longer offered"],
+      ["Removed providers", "LostNo longer offered", "OlderNo longer offered"],
     ]);
+    // A name too long for a phone runs on, since nothing else here says it.
+    for (const row of list.querySelectorAll(".crow")) {
+      expect(row).toHaveAttribute("data-label", "wrap");
+    }
     // Its mark stands at the provider's name, which no model under it repeats.
     expect(providers[0]?.querySelectorAll(".setgroup-head > .provider-glyph")).toHaveLength(1);
     expect(within(list).getAllByText("Existing CLI")).toHaveLength(1);
 
+    // Two removed providers had it: one name, and one switch for both.
     await user.click(
-      screen.getByRole("switch", { name: "Lost from Removed provider, no longer offered" }),
+      screen.getByRole("switch", { name: "Lost from a removed provider, no longer offered" }),
     );
     expect(props.onAgentEligibleModelsChange).toHaveBeenCalledWith([
       { providerInstanceId: id, modelId: "gone" },
+      removed("99", "older"),
     ]);
   });
 

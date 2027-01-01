@@ -1530,11 +1530,12 @@ page is up waits, open, in the list. What the runtime reported about itself, its
 Integration facts and the Capabilities list, waits in **Runtime details**. The
 name saves with its own Save, which shows once it is edited, or with Enter.
 Agent-eligible models stand under their provider's mark and name, in the order of
-the page (maintainer request, 2027-01-01). Each is named in words, with a switch
-and its id in the tooltip. Runtime details is closed each time, also for a provider
-that needs a sign-in; the row's state, its fix, the failure facts and the enable
-switch keep saying what is on and what is failing while it is closed. Connection
-details starts closed for a provider that is ready or only needs a sign-in,
+the page, and those of removed providers together at the end (maintainer request,
+2027-01-01). Each is named in words, with a switch and its id in the tooltip.
+Runtime details is closed each time, also for a provider that needs a sign-in;
+the row's state, its fix, the failure facts and the enable switch keep saying
+what is on and what is failing while it is closed. Connection details starts
+closed for a provider that is ready or only needs a sign-in,
 whose fix stands above it, and open for any other failure, whose facts are the
 fix. A provider's routine actions are at most two buttons and a **…** menu:
 **Sign in** while the account needs it, otherwise **Check connection**, then

@@ -715,15 +715,19 @@ function agentEligibleModelKey(ref: {
 
 /** One provider's part of the pool: the models it offers, then those it no longer does. */
 interface AgentEligibleGroup {
-  readonly id: ProviderInstanceId;
+  readonly id: string;
   readonly name: string;
   readonly mark?: ReactNode;
   readonly models: ReadonlyArray<{
     readonly id: ProviderModelId;
     readonly name: string;
     readonly offered: boolean;
+    /** What its switch turns on or off. Several removed providers can have had one model. */
+    readonly refs: ReadonlyArray<AgentEligibleModelRef>;
   }>;
 }
+
+const REMOVED_PROVIDERS = "removed";
 
 /**
  * Settings-defined default agent-eligible pool. Membership is a
@@ -765,34 +769,40 @@ function AgentEligibleModelsControls(props: {
           id: model.id,
           name: readableModelId(model.displayName),
           offered: true,
+          refs: [{ providerInstanceId: instance.id, modelId: model.id }],
         })),
       };
     });
     // A stored model its provider no longer lists stays on show and can be
     // turned off, so a stale default never silently lingers.
+    const gone = (id: ProviderModelId, refs: ReadonlyArray<AgentEligibleModelRef>) => ({
+      id,
+      name: readableModelId(String(id)),
+      offered: false,
+      refs,
+    });
+    const removed = new Map<ProviderModelId, ReadonlyArray<AgentEligibleModelRef>>();
     for (const ref of selected) {
       const at = listed.findIndex((group) => group.id === ref.providerInstanceId);
       const group = listed[at];
-      if (group?.models.some((model) => model.id === ref.modelId) === true) continue;
-      const gone = {
-        id: ref.modelId,
-        name: readableModelId(String(ref.modelId)),
-        offered: false,
-      };
       if (group === undefined) {
-        listed.push({ id: ref.providerInstanceId, name: "Removed provider", models: [gone] });
-      } else {
-        listed[at] = { ...group, models: [...group.models, gone] };
+        removed.set(ref.modelId, [...(removed.get(ref.modelId) ?? []), ref]);
+      } else if (!group.models.some((model) => model.id === ref.modelId)) {
+        listed[at] = { ...group, models: [...group.models, gone(ref.modelId, [ref])] };
       }
     }
+    listed.push({
+      id: REMOVED_PROVIDERS,
+      name: "Removed providers",
+      models: [...removed].map(([id, refs]) => gone(id, refs)),
+    });
     return listed.filter((group) => group.models.length > 0);
   }, [props.agentEligibleModels, props.instances, props.observedByInstance]);
 
-  function toggle(ref: AgentEligibleModelRef, enabled: boolean) {
-    const next = enabled
-      ? [...selected, ref]
-      : selected.filter((value) => agentEligibleModelKey(value) !== agentEligibleModelKey(ref));
-    void props.onAgentEligibleModelsChange(next);
+  function toggle(refs: ReadonlyArray<AgentEligibleModelRef>, enabled: boolean) {
+    const named = new Set(refs.map(agentEligibleModelKey));
+    const others = selected.filter((value) => !named.has(agentEligibleModelKey(value)));
+    void props.onAgentEligibleModelsChange(enabled ? [...others, ...refs] : others);
   }
 
   // The shared fold row in a group of its own: a card whose chevron sat on
@@ -819,22 +829,23 @@ function AgentEligibleModelsControls(props: {
         {groups.map((group) => (
           <SettingGroup key={group.id} label={group.name} mark={group.mark}>
             {group.models.map((model) => {
-              const ref = { providerInstanceId: group.id, modelId: model.id };
-              const key = agentEligibleModelKey(ref);
-              const name = `${model.name} from ${group.name}`;
+              const key = `${group.id}:${model.id}`;
+              const provider = group.id === REMOVED_PROVIDERS ? "a removed provider" : group.name;
+              const name = `${model.name} from ${provider}`;
               return (
                 <SettingsCompactRow
                   key={key}
                   label={model.name}
+                  labelWraps
                   meta={model.offered ? undefined : "No longer offered"}
                   settingId={`agent-eligible-${key}`}
                   tooltip={String(model.id)}
                 >
                   <OctantSwitch
-                    checked={selectedKeys.has(key)}
+                    checked={model.refs.some((ref) => selectedKeys.has(agentEligibleModelKey(ref)))}
                     disabled={props.busy}
                     label={model.offered ? name : `${name}, no longer offered`}
-                    onCheckedChange={(checked) => toggle(ref, checked)}
+                    onCheckedChange={(checked) => toggle(model.refs, checked)}
                   />
                 </SettingsCompactRow>
               );
