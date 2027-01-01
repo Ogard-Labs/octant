@@ -2,6 +2,7 @@ import type {
   ThreadPendingRequest,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
+import { toolKind } from "@octant/domain/tool-kinds";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import type { workflowQuestionCommands } from "./workflowQuestionCommands";
@@ -61,13 +62,29 @@ export interface NeedsYouWorkflowQuestions {
   readonly commands: typeof workflowQuestionCommands;
 }
 
-/** A palette row is one line; the full request stays in the thread. */
+/** The longest ask a row says whole. A longer one is shortened, and only its thread allows it. */
 const MAX_TEXT_CHARACTERS = 64;
 
+/** What the host writes before a call it names: the tool, and whether the call leaves the sandbox. */
+const NAMED_CALL = /^(File change|\S+)(?: outside the sandbox)? · \S/;
+
 /**
- * One row per waiting thread, oldest wait first, plus an Approve and a Deny
- * command for each approval and one command per option of a decision, so
- * typing an option's words finds it. A question's choices are not listed:
+ * Whether a row may allow this approval: its one line says all its card would.
+ * A sentence or an agent's own title is not enough. The Code card may then read
+ * the call from the turn, and the Work card says the act before the title; this
+ * list has neither.
+ */
+function approvedInRow(request: ThreadPendingRequest): boolean {
+  if (request.kind !== "approval" || approvedOnlyInThread(request)) return false;
+  const tool = NAMED_CALL.exec(request.text)?.[1];
+  return tool !== undefined && toolKind(tool) !== "other" && shorten(request.text) === request.text;
+}
+
+/**
+ * One row per waiting thread, oldest wait first, plus a Deny command for each
+ * approval, an Approve command where the row says the whole ask, and one
+ * command per option of a decision, so typing an option's words finds it. An
+ * approval without Approve is allowed in its thread, which its row opens. A question's choices are not listed:
  * answering one needs the whole question on screen, so its row opens the
  * thread instead. A decision's options are short words the agent offered for
  * its next turn, and its row says the ask. A waiting subagent gets one Review
@@ -115,6 +132,10 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
         "decision",
         first.threadTitle,
         ...requests.flatMap((request) => (request.kind === "decision" ? [request.text] : [])),
+        // An approval with no Approve command is found by that word on its thread's row.
+        ...(requests.some((request) => request.kind === "approval" && !approvedInRow(request))
+          ? ["approve"]
+          : []),
       ],
       action: {
         kind: "run",
@@ -168,13 +189,17 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       // agent's own approval: its card shows the plan and the level it sets.
       if (request.kind !== "approval" || approvedOnlyInThread(request)) continue;
       const detail = `${project} · ${shorten(request.text)}`;
-      for (const decision of ["approved", "denied"] as const) {
+      const decisions: ReadonlyArray<"approved" | "denied"> = approvedInRow(request)
+        ? ["approved", "denied"]
+        : ["denied"];
+      for (const decision of decisions) {
         const verb = decision === "approved" ? "Approve" : "Deny";
         commands.push({
           id: `needs-you:${decision}:${request.mode}:${approvalKey(request)}`,
           title: `${verb}: ${request.threadTitle}`,
           group: "Needs you",
           detail,
+          ...(decision === "approved" ? { wholeDetail: true as const } : {}),
           keywords: [verb, "approval", request.threadTitle],
           action: { kind: "run", run: () => sources.onAnswerApproval(request, decision) },
         });

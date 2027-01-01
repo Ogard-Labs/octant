@@ -142,8 +142,8 @@ describe("the Needs you commands", () => {
 
   it("offers Approve and Deny for an approval and hands the command its handle", () => {
     const onAnswerApproval = vi.fn();
-    const work = workApproval();
-    const code = codeApproval();
+    const work = { ...workApproval(), text: "Bash · bun install" };
+    const code = { ...codeApproval(), text: "Bash · bun test" };
     const commands = buildNeedsYouCommands(sources({ requests: [work, code], onAnswerApproval }));
 
     run(commands.find((command) => command.title === "Approve: Quarterly report"));
@@ -152,8 +152,52 @@ describe("the Needs you commands", () => {
     expect(onAnswerApproval).toHaveBeenNthCalledWith(1, work, "approved");
     expect(onAnswerApproval).toHaveBeenNthCalledWith(2, code, "denied");
     expect(commands.find((command) => command.title === "Approve: Fix the parser")?.detail).toBe(
-      "Library · Allow `bun test`?",
+      "Library · Bash · bun test",
     );
+  });
+
+  it.each([
+    { name: "a long command", text: `Bash · ${"cd app && ".repeat(20)}rm -rf dist` },
+    { name: "a command of two lines", text: "Bash · # tidy\nrm -rf dist" },
+    {
+      name: "a sentence that names no call",
+      text: "Claude requests permission to use Write.",
+    },
+    { name: "an agent's own title that asks", text: "execute: Tidy up?" },
+    { name: "an agent's own title over a file", text: "Tidy up · report.docx" },
+  ])("opens the thread instead of approving $name", ({ text }) => {
+    const onOpenThread = vi.fn();
+    const onAnswerApproval = vi.fn();
+    const request = { ...codeApproval(), text };
+    const commands = buildNeedsYouCommands(
+      sources({ requests: [request], onOpenThread, onAnswerApproval }),
+    );
+
+    expect(commands.map((command) => command.title)).toEqual([
+      "Fix the parser",
+      "Deny: Fix the parser",
+    ]);
+    run(filterOctantCommands(commands, "approve")[0]);
+    expect(onOpenThread).toHaveBeenCalledOnce();
+    expect(onAnswerApproval).not.toHaveBeenCalled();
+    run(commands[1]);
+    expect(onAnswerApproval).toHaveBeenCalledExactlyOnceWith(request, "denied");
+  });
+
+  it("never approves an ask one character longer than its row holds", () => {
+    const listed = (characters: number) => {
+      const text = `Bash · ${"a".repeat(characters - "Bash · ".length)}`;
+      const commands = buildNeedsYouCommands(sources({ requests: [{ ...codeApproval(), text }] }));
+      const titled = (verb: string) =>
+        commands.find((command) => command.title.startsWith(`${verb}: `));
+      return { text, approve: titled("Approve"), deny: titled("Deny") };
+    };
+
+    const whole = listed(64);
+    expect(whole.approve).toMatchObject({ detail: `Library · ${whole.text}`, wholeDetail: true });
+    expect(whole.deny).not.toHaveProperty("wholeDetail");
+    expect(listed(65).approve).toBeUndefined();
+    expect(listed(65).deny).toBeDefined();
   });
 
   it("lists a question's row but never its choices as commands", () => {
@@ -316,7 +360,8 @@ describe("the Needs you commands", () => {
         action: { kind: "run", run: vi.fn() },
       },
     ];
-    const all = [...buildNeedsYouCommands(sources({ requests: [codeApproval()] })), ...others];
+    const request = { ...codeApproval(), text: "Bash · bun test" };
+    const all = [...buildNeedsYouCommands(sources({ requests: [request] })), ...others];
 
     expect(groupOctantCommands(filterOctantCommands(all, "")).map((group) => group.group)).toEqual([
       "Needs you",
