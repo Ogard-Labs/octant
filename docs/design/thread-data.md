@@ -262,8 +262,8 @@
   those records or the thread's kept context ledger name, when no other thread
   uses it. A thread whose own records are still here is left alone, and so is
   any record or text in doubt. It asks nobody, because it finishes purges that
-  were already confirmed. An import from Octant erases it from the copy it reads,
-  so it does not reach Nightly. Not built: erasing the older Code text
+  were already confirmed. An import from Octant erases it from its own copies of
+  both stores, so what Octant's purges left does not reach Nightly. Not built: erasing the older Code text
   that no such record names, which is most of it. Nothing ties it to its
   thread, and nothing in Octant can open it. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the

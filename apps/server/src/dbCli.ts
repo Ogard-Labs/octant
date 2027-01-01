@@ -275,7 +275,7 @@ function redactOperationalError(error: unknown): {
   if (error instanceof ProjectionQuarantined) {
     return failure(
       "recovery-required",
-      "Octant stopped at a quarantined event; the journal was not changed.",
+      "Octant stopped at a quarantined event and did not rebuild.",
     );
   }
   if (error instanceof ProjectionStorageFailed) {
@@ -507,11 +507,6 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
       recoveryInput ??= buildRecoveryInput(activeConnection, clock);
       return recoveryInput;
     };
-    // No rebuild can replay what an earlier purge left of a thread that is gone.
-    const rebuildable = () => {
-      sweepPurgeLeftovers(activeConnection);
-      return recovery();
-    };
 
     // Non-remove handlers stay synchronous and do not cross the credential boundary.
     const credentialPurgeAttempt: CredentialPurgeAttempt = {
@@ -521,9 +516,19 @@ export async function runDatabaseCli(args: ReadonlyArray<string>): Promise<numbe
     const result = runDatabaseCommand(args, {
       status: () => databaseStatus(recovery()),
       verify: () => verifyDatabase(recovery()),
-      rebuildAll: () => rebuildAll(rebuildable()),
-      rebuildProjection: (projectionName) =>
-        rebuildProjectionByName({ ...rebuildable(), projectionName }),
+      // No rebuild can replay what an earlier purge left of a thread that is gone.
+      rebuildAll: () => {
+        sweepPurgeLeftovers(activeConnection);
+        return rebuildAll(recovery());
+      },
+      rebuildProjection: (projectionName) => {
+        const input = { ...recovery(), projectionName };
+        // A name no projection has rebuilds nothing, so nothing is erased for it.
+        if (input.projections.get(projectionName) !== undefined) {
+          sweepPurgeLeftovers(activeConnection);
+        }
+        return rebuildProjectionByName(input);
+      },
       backup: () =>
         createStoreBackup({
           connection: activeConnection,

@@ -489,6 +489,9 @@ function buildMergedStore(input: {
     const runtime = createPhase1RuntimeRegistries();
     let result;
     try {
+      // Nightly's own start may not have run it yet, and the rebuild below
+      // cannot replay what its purges left.
+      sweepPurgeLeftovers(merged);
       merged.exec(`ATTACH DATABASE '${escapeSqlPath(input.snapshotPath)}' AS octant`);
       // Replacing a setting's stream deletes rows that aggregate heads and
       // quarantine rows still name; the rebuild below rewrites both, and the
