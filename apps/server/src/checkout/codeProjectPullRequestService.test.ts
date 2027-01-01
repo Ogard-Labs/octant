@@ -2684,6 +2684,35 @@ describe("CodeProjectPullRequestService", () => {
       expect(rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
     });
 
+    it("keeps them though the folder answers another window while the list still waits", async () => {
+      const waiting = Promise.withResolvers<void>();
+      let later = false;
+      let looks = 0;
+      const { service, clock } = openedFixture({
+        ...twoProjects,
+        remoteLookup: async (root) => {
+          if (root === "/repos/octant") {
+            if (later) await waiting.promise;
+            return remoteOf("octant");
+          }
+          if (!later) return remoteOf("docs");
+          looks += 1;
+          return looks === 1 ? undefined : remoteOf("docs");
+        },
+      });
+      await service.refresh(windowId, opened, signal);
+      later = true;
+      clock.seconds = 70;
+      const opening = service.refresh(windowId, opened, signal);
+      await vi.waitFor(() => expect(looks).toBe(1));
+      const elsewhere = service.query(windowId, { version: 1 });
+      await vi.waitFor(() => expect(looks).toBe(2));
+      waiting.resolve();
+      await Promise.all([opening, elsewhere]);
+      const { rows } = await service.query(windowId, { version: 1 });
+      expect(rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+    });
+
     it("reads a Project at once when it is back in the list after being archived", async () => {
       const active = [...twoProjects.projects];
       const { service, clock, asked } = openedFixture({

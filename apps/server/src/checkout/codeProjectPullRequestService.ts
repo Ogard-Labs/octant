@@ -442,8 +442,8 @@ export class CodeProjectPullRequestService {
     ProjectId,
     { readonly remotes: string; readonly backoff: CacheBackoff }
   >();
-  /** Projects whose folder did not say its remotes when it was last asked. */
-  readonly #unreadable = new Set<string>();
+  /** What was resolved of Projects whose folder did not say its remotes when it was asked. */
+  readonly #unreadable = new WeakSet<CodeProjectPullRequestConnection>();
   /** Projects with open pull requests the list had no room for when they were last read. */
   #cutProjects: ReadonlySet<string> = new Set<string>();
   /** Tail of the serialized refresh chain; see `#refreshCore`. */
@@ -2205,7 +2205,9 @@ export class CodeProjectPullRequestService {
     await this.#admittedHostsRead?.();
     const projects = await this.#resolveProjects(windowId, { forgeLookup: "when-due", signal });
     const unreadable = new Set(
-      projects.map(({ projectId }) => String(projectId)).filter((id) => this.#unreadable.has(id)),
+      projects
+        .filter((project) => this.#unreadable.has(project))
+        .map(({ projectId }) => String(projectId)),
     );
     const revocationGeneration = this.#revocationGeneration;
     const selected =
@@ -2874,8 +2876,6 @@ export class CodeProjectPullRequestService {
           remotes = read ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
         }
-        if (unread) this.#unreadable.add(String(project.id));
-        else this.#unreadable.delete(String(project.id));
         // The folder Octant made for a thread without a Project is no
         // repository until the thread's work gives it a remote.
         if (
@@ -2923,16 +2923,23 @@ export class CodeProjectPullRequestService {
             host: placed,
           });
         }
-        return identity === undefined
-          ? { kind: "unconnected", projectId: project.id, projectName: listedName(project) }
-          : {
-              kind: "connected",
-              projectId: project.id,
-              projectName: listedName(project),
-              repositoryOwner: decodeRepositoryOwner(identity.owner),
-              repositoryName: decodeRepositoryName(identity.name),
-              ...(identity.host === "github.com" ? {} : { host: identity.host }),
-            };
+        if (identity === undefined) {
+          const unconnected = {
+            kind: "unconnected",
+            projectId: project.id,
+            projectName: listedName(project),
+          } as const;
+          if (unread) this.#unreadable.add(unconnected);
+          return unconnected;
+        }
+        return {
+          kind: "connected",
+          projectId: project.id,
+          projectName: listedName(project),
+          repositoryOwner: decodeRepositoryOwner(identity.owner),
+          repositoryName: decodeRepositoryName(identity.name),
+          ...(identity.host === "github.com" ? {} : { host: identity.host }),
+        };
       },
     );
     const connections = resolved.filter(
