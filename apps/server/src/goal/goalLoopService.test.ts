@@ -2,14 +2,19 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentRunAuthority, ThreadGoal } from "@octant/contracts";
+import {
+  MAX_GOAL_LOOP_ROUNDS_RETURNED,
+  type AgentRunAuthority,
+  type ThreadGoal,
+} from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WORK_GOAL_LOOP_CEILING } from "@octant/domain";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { GoalLoopEventStore } from "./goalLoopEventStore";
+import { GoalLoopEventStore, type GoalLoopFrame } from "./goalLoopEventStore";
 import { chargeGoalForRound } from "./goalLoopCharge";
 import { GoalService } from "./goalService";
 import { JournalGoalStore } from "./journalGoalStore";
@@ -51,6 +56,7 @@ function harness(
   options: {
     readonly goal?: ThreadGoal | null;
     readonly authority?: AgentRunAuthority | undefined;
+    readonly accountRefusal?: () => string | undefined;
     readonly pendingApproval?: GoalLoopDependencies["pendingApproval"] extends (
       threadId: string,
     ) => infer R
@@ -60,6 +66,7 @@ function harness(
     readonly modePosture?: AgentRunAuthority;
     readonly round?: Partial<Awaited<ReturnType<GoalLoopDependencies["runRound"]>>>;
     readonly scheduleNextRound?: GoalLoopDependencies["scheduleNextRound"];
+    readonly dropWaitingRound?: GoalLoopDependencies["dropWaitingRound"];
     readonly scheduleFirstRound?: GoalLoopDependencies["scheduleFirstRound"];
   } = {},
 ) {
@@ -101,6 +108,7 @@ function harness(
     readGoal: () => current,
     recordUsage,
     threadAuthority: () => liveAuthority,
+    accountRefusal: options.accountRefusal ?? (() => undefined),
     modePosture: () => options.modePosture,
     pendingApproval: () => options.pendingApproval,
     markCheckpoint,
@@ -109,6 +117,9 @@ function harness(
     ...(options.scheduleNextRound === undefined
       ? {}
       : { scheduleNextRound: options.scheduleNextRound }),
+    ...(options.dropWaitingRound === undefined
+      ? {}
+      : { dropWaitingRound: options.dropWaitingRound }),
     ...(options.scheduleFirstRound === undefined
       ? {}
       : { scheduleFirstRound: options.scheduleFirstRound }),
@@ -140,6 +151,18 @@ async function started(h: ReturnType<typeof harness>) {
     trigger: { kind: "continuous" },
   });
   return result;
+}
+
+/** A person's command on the loop as it stands now. */
+function command(
+  h: Pick<ReturnType<typeof harness>, "service">,
+  kind: "pause-goal-loop" | "resume-goal-loop" | "stop-goal-loop",
+) {
+  return h.service.execute({
+    kind,
+    threadId,
+    expectedVersion: h.service.read(threadId).loop?.version ?? 0,
+  });
 }
 
 function journaled(journal: { append: ReturnType<typeof vi.fn> }): ReadonlyArray<string> {
@@ -465,6 +488,244 @@ describe("scheduling the next round", () => {
   });
 });
 
+describe("a loop whose account runs no threads while Octant Harness is off", () => {
+  it("pauses before its next round, takes none and charges nothing", async () => {
+    let refusal: string | undefined;
+    const scheduleNextRound = vi.fn();
+    const h = harness({ accountRefusal: () => refusal, scheduleNextRound });
+    await started(h);
+    await h.service.advance(threadId);
+    const charged = h.goalNow()?.usage;
+    scheduleNextRound.mockClear();
+
+    refusal = OCTANT_HARNESS_OFF_MESSAGE;
+    const outcome = await h.service.advance(threadId);
+
+    expect(outcome).toEqual({ paused: "paused-by-user" });
+    expect(h.runRound).toHaveBeenCalledOnce();
+    expect(h.goalNow()?.usage).toEqual(charged);
+    expect(h.service.read(threadId).loop).toMatchObject({ status: "paused", roundsRun: 1 });
+    expect(scheduleNextRound).not.toHaveBeenCalled();
+  });
+
+  it("refuses to start or resume with the sentence that says why, until the harness is on", async () => {
+    let refusal: string | undefined = OCTANT_HARNESS_OFF_MESSAGE;
+    const scheduleFirstRound = vi.fn();
+    const h = harness({ accountRefusal: () => refusal, scheduleFirstRound });
+    const refused = {
+      kind: "goal-loop-refused",
+      reason: "not-authorized",
+      message: OCTANT_HARNESS_OFF_MESSAGE,
+    };
+
+    expect(await started(h)).toEqual(refused);
+    expect(h.service.read(threadId).loop).toBeNull();
+    expect(h.journal.append).not.toHaveBeenCalled();
+
+    refusal = undefined;
+    await started(h);
+    await command(h, "pause-goal-loop");
+    scheduleFirstRound.mockClear();
+
+    refusal = OCTANT_HARNESS_OFF_MESSAGE;
+    expect(await command(h, "resume-goal-loop")).toEqual(refused);
+    expect(h.service.read(threadId).loop?.status).toBe("paused");
+    expect(scheduleFirstRound).not.toHaveBeenCalled();
+
+    refusal = undefined;
+    expect(await command(h, "resume-goal-loop")).toMatchObject({ loop: { status: "running" } });
+    expect(scheduleFirstRound).toHaveBeenCalledExactlyOnceWith(threadId);
+  });
+});
+
+describe("a round the host refused to start", () => {
+  const refusedRound = {
+    outcome: "failed" as const,
+    tokensSpent: 0,
+    elapsedMs: 4,
+    detail: "This thread already has a running turn.",
+    notStarted: true as const,
+  };
+
+  it("costs the goal nothing, says why, and waits longer before each new try", async () => {
+    const scheduleNextRound = vi.fn();
+    const h = harness({ scheduleNextRound, round: refusedRound });
+    await started(h);
+
+    // More tries than the goal has turns to spend.
+    for (let tries = 0; tries < 8; tries += 1) await h.service.advance(threadId);
+
+    expect(h.recordUsage).not.toHaveBeenCalled();
+    expect(scheduleNextRound.mock.calls.map((call) => call[1])).toEqual([
+      5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
+    ]);
+    const { loop, rounds } = h.service.read(threadId);
+    expect(loop).toMatchObject({ status: "running", roundsRun: 8 });
+    expect(rounds.at(-1)).toMatchObject({
+      outcome: "failed",
+      detail: "This thread already has a running turn.",
+      tokensSpent: 0,
+    });
+  });
+
+  it("waits from the shortest again after a round that ran", async () => {
+    const scheduleNextRound = vi.fn();
+    const h = harness({ scheduleNextRound });
+    await started(h);
+
+    h.runRound.mockResolvedValueOnce(refusedRound).mockResolvedValueOnce(refusedRound);
+    for (let tries = 0; tries < 3; tries += 1) await h.service.advance(threadId);
+    h.runRound.mockResolvedValueOnce(refusedRound);
+    await h.service.advance(threadId);
+
+    expect(scheduleNextRound.mock.calls).toEqual([
+      [threadId, 5_000],
+      [threadId, 10_000],
+      [threadId],
+      [threadId, 5_000],
+    ]);
+  });
+
+  it.each(["pause-goal-loop", "stop-goal-loop"] as const)(
+    "has the host forget the waiting try on %s, so the loop stays as the person left it",
+    async (kind) => {
+      const dropWaitingRound = vi.fn();
+      const h = harness({ dropWaitingRound, round: refusedRound });
+      await started(h);
+      await h.service.advance(threadId);
+
+      await command(h, kind);
+
+      expect(dropWaitingRound).toHaveBeenCalledExactlyOnceWith(threadId);
+    },
+  );
+});
+
+describe("what a person does while a round runs", () => {
+  /** A running loop in the middle of a round, which ends when the test says so. */
+  async function midRound() {
+    const scheduleNextRound = vi.fn();
+    const scheduleFirstRound = vi.fn();
+    const h = harness({ scheduleNextRound, scheduleFirstRound });
+    await started(h);
+    const ended = Promise.withResolvers<void>();
+    h.runRound.mockImplementationOnce(async () => {
+      await ended.promise;
+      return { outcome: "ran", tokensSpent: 120, elapsedMs: 900 };
+    });
+    const round = h.service.advance(threadId);
+    await vi.waitFor(() => expect(h.runRound).toHaveBeenCalledOnce());
+    scheduleFirstRound.mockClear();
+    const endRound = async () => {
+      ended.resolve();
+      await round;
+    };
+    return { h, endRound, scheduleNextRound, scheduleFirstRound };
+  }
+
+  it.each([
+    ["pause-goal-loop", "paused"],
+    ["stop-goal-loop", "stopped"],
+  ] as const)(
+    "keeps a %s when the round ends, counts the round and takes no other",
+    async (kind, status) => {
+      const { h, endRound, scheduleNextRound } = await midRound();
+
+      await command(h, kind);
+      await endRound();
+
+      expect(h.service.read(threadId)).toMatchObject({
+        loop: { status, roundsRun: 1 },
+        rounds: [{ outcome: "ran", tokensSpent: 120 }],
+      });
+      expect(h.goalNow()?.usage.tokensUsed).toBe(120);
+      expect(scheduleNextRound).not.toHaveBeenCalled();
+    },
+  );
+
+  it("goes on after a pause and a resume in the same round", async () => {
+    const { h, endRound, scheduleNextRound } = await midRound();
+
+    await command(h, "pause-goal-loop");
+    await command(h, "resume-goal-loop");
+    await endRound();
+
+    expect(h.service.read(threadId).loop).toMatchObject({ status: "running", roundsRun: 1 });
+    expect(scheduleNextRound).toHaveBeenCalledExactlyOnceWith(threadId);
+  });
+
+  it("runs the next round under a ceiling narrowed meanwhile", async () => {
+    const { h, endRound } = await midRound();
+
+    await h.service.execute({
+      kind: "narrow-goal-loop-ceiling",
+      threadId,
+      expectedVersion: h.service.read(threadId).loop?.version ?? 0,
+      ceiling: { ...ceiling, tools: false },
+    });
+    await endRound();
+    await h.service.advance(threadId);
+
+    expect(h.service.read(threadId).loop?.ceiling.tools).toBe(false);
+    expect(h.runRound.mock.calls.at(-1)?.[0].authority.tools).toBe(false);
+  });
+
+  it("starts a loop begun in a stopped one's place once the old round ends, with its own count", async () => {
+    const { h, endRound, scheduleFirstRound } = await midRound();
+    const nextLoopId = "11111111-0000-4000-8000-000000000002";
+
+    await command(h, "stop-goal-loop");
+    await h.service.execute({
+      kind: "start-goal-loop",
+      threadId,
+      expectedVersion: h.service.read(threadId).loop?.version ?? 0,
+      loopId: nextLoopId,
+      goalId,
+      ceiling,
+      trigger: { kind: "continuous" },
+    });
+    scheduleFirstRound.mockClear();
+    await endRound();
+
+    expect(h.service.read(threadId).loop).toMatchObject({
+      id: nextLoopId,
+      status: "running",
+      roundsRun: 0,
+    });
+    expect(scheduleFirstRound).toHaveBeenCalledExactlyOnceWith(threadId);
+  });
+});
+
+describe("a loop with more rounds than one answer holds", () => {
+  it("still answers a read and a Pause, with the newest rounds, and after a restart too", async () => {
+    const taken = MAX_GOAL_LOOP_ROUNDS_RETURNED + 5;
+    const h = harness({ goal: goal({ budget: { turnBudget: taken + 1 } }) });
+    await started(h);
+    for (let round = 0; round < taken; round += 1) await h.service.advance(threadId);
+
+    const frames = h.journal.append.mock.calls.flatMap(([event]): ReadonlyArray<GoalLoopFrame> => {
+      const occurredAt = "2026-08-19T09:00:00.000Z" as never;
+      if (event.eventName === "goal-loop-started@1")
+        return [{ kind: "started", occurredAt, payload: event.payload }];
+      if (event.eventName === "goal-loop-round-recorded@1")
+        return [{ kind: "round-recorded", occurredAt, payload: event.payload }];
+      return [];
+    });
+    const restarted = harness();
+    restarted.service.replay(frames);
+
+    for (const host of [h, restarted]) {
+      const { rounds } = host.service.read(threadId);
+      expect(rounds).toHaveLength(MAX_GOAL_LOOP_ROUNDS_RETURNED);
+      expect(rounds.at(-1)?.sequence).toBe(taken);
+      expect(await command(host, "pause-goal-loop")).toMatchObject({
+        kind: "goal-loop",
+        loop: { status: "paused", roundsRun: taken },
+      });
+    }
+  });
+});
+
 describe("completing a goal from a loop", () => {
   it("will not complete on the provider's word without evidence", async () => {
     const h = harness({ round: { providerReportsComplete: true, evidence: [] } });
@@ -631,6 +892,7 @@ describe("a goal loop across a restart", () => {
       readGoal: (id) => goals.read(id).goal,
       recordUsage,
       threadAuthority: () => ceiling,
+      accountRefusal: () => undefined,
       modePosture: () => undefined,
       pendingApproval: () => undefined,
       markCheckpoint: async () => "checkpoint-1",

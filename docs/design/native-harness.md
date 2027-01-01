@@ -63,12 +63,14 @@ and remove the endpoints.
 - **What was chosen stays.** A default or a fallback already on an endpoint is
   kept, and what is saved together with it can still be saved. Only choosing an
   endpoint's model anew is refused.
-- **What starts by itself says why it did not.** A routine's occurrence is
-  blocked with the sentence and the routine stays on. A workflow with a step on
-  an endpoint is not approved, and one already running pauses at that step with
-  the sentence and goes on from there. A helper or worker named to run on an
-  endpoint is refused with it, and a model role steps past the endpoint's
-  models.
+- **What starts by itself says why it did not.** A routine's due run fails with
+  the sentence before it has a thread. The routine stays on and keeps watching
+  its files and events, so nobody has to resume it. A workflow with a step on an
+  endpoint is not approved, and one already running pauses at that step with the
+  sentence and goes on from there. A goal loop pauses before its next round, so
+  its budget is not spent on refusals; Start and Resume answer with the sentence,
+  and only the person's Resume takes it on. A helper or worker named to run on an
+  endpoint is refused with it, and a model role steps past the endpoint's models.
 - **What keeps working.** A feature that asks an endpoint for one answer,
   without Octant Harness's loop or tools, follows the endpoint's own switch and
   not this one: dictation, read-aloud, images, thread titles, summaries, memory,
@@ -1109,7 +1111,11 @@ the model at another size.
   to start on a goal with none. An unattended iteration runs under a ceiling
   declared at loop start, clamped to the thread's authority, and an effect
   needing an approval no person can give suspends the loop, never
-  auto-approved. The session view still
+  auto-approved. A round whose turn the host refuses ran nothing, so it is
+  recorded with the reason and charges nothing, and the next try waits five
+  seconds, twice as long after each refusal in a row, and at most five minutes.
+  A pause, a stop or a narrowed ceiling given while a round runs holds when that
+  round ends. The session view still
   carries the thread's follow-up suggestions for the surfaces that read it,
   joined in from their own store (below).
 - **Terminal.** `octant agent` in `packages/cli` is the same thread on a

@@ -9730,6 +9730,7 @@ describe("continuing a folder turn a restart cut off", () => {
       readThread: () => thread(),
       enabled: () => true,
       modeEnabled: () => true,
+      accountRefusal: () => undefined,
       connection,
       liftHarnessRecovery: async () => ({ kind: "none" as const }),
       uncertainToolCall: () => undefined,
@@ -10028,6 +10029,7 @@ describe("continuing a folder turn a restart cut off", () => {
       readThread: (threadId) => ({ ...thread(), id: threadId }),
       enabled: () => true,
       modeEnabled: () => true,
+      accountRefusal: () => undefined,
       connection,
       liftHarnessRecovery,
       uncertainToolCall: () => undefined,
@@ -10122,6 +10124,29 @@ describe("continuing a folder turn a restart cut off", () => {
         },
       ],
     });
+  });
+
+  it("holds a goal loop the restart caught between rounds while Octant Harness is off, and says so", async () => {
+    const connection = await hostStore();
+    const goalLoops = runningGoalLoop(0);
+
+    const { recovery } = await hostStart([], connection, {
+      recovery: { goalLoops, accountRefusal: () => OCTANT_HARNESS_OFF_MESSAGE },
+    });
+
+    expect(recovery).toEqual({
+      continued: [],
+      held: [
+        {
+          mode: "work",
+          threadId: String(ids.thread),
+          reason: "refused",
+          detail: OCTANT_HARNESS_OFF_MESSAGE,
+        },
+      ],
+    });
+    expect(goalLoops.holdAfterRestart).toHaveBeenCalledExactlyOnceWith(String(ids.thread));
+    expect(goalLoops.continueAfterRestart).not.toHaveBeenCalled();
   });
 
   it("holds a goal loop whose rounds restarts cut off three times in a row, with no turn or round started", async () => {

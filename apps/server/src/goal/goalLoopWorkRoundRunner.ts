@@ -92,6 +92,8 @@ export function createGoalLoopWorkRoundRunner(
     let settled: Extract<FolderTurnLookupResult, { kind: "accepted" }> | undefined;
     let requestId: ReturnType<typeof decodeFolderTurnRequestId> | undefined;
     let charged: { readonly tokens: number } | undefined;
+    // Whether the host took the round's turn. One it refused ran nothing.
+    let accepted: FolderTurnLookupResult | undefined;
     try {
       const command = options.command(input);
       requestId = decodeFolderTurnRequestId(command.requestId);
@@ -108,7 +110,7 @@ export function createGoalLoopWorkRoundRunner(
       // A round runs under the loop's effective authority. The thread's
       // auto-accept reaches it only when the loop's ceiling allows it too;
       // otherwise the round asks first, as every Work round did before.
-      const accepted = await options.turns.startFirstTurn(scopeId, command, {
+      accepted = await options.turns.startFirstTurn(scopeId, command, {
         accessCeiling:
           input.authority?.executionPolicy === "auto-accept-edits"
             ? "auto-accept-edits"
@@ -124,7 +126,9 @@ export function createGoalLoopWorkRoundRunner(
             accepted.kind === "not-created" || accepted.kind === "ambiguous"
               ? accepted.message
               : "Turn was not accepted.",
-          usageReported: false,
+          ...(accepted.kind === "not-created"
+            ? { notStarted: true as const }
+            : { usageReported: false }),
         };
       }
       if (TERMINAL_TURN_STATUSES.has(accepted.turn.status)) {
@@ -155,7 +159,9 @@ export function createGoalLoopWorkRoundRunner(
         tokensSpent: charged?.tokens ?? 0,
         elapsedMs: now() - startedAt,
         detail: error instanceof Error ? error.message : "The goal-loop round failed.",
-        usageReported: charged !== undefined,
+        ...(accepted === undefined && charged === undefined
+          ? { notStarted: true as const }
+          : { usageReported: charged !== undefined }),
       };
     } finally {
       controller.abort();

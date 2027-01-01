@@ -49,6 +49,7 @@ import {
   restartContinuationId,
 } from "../harness/restartContinuation";
 import { QUIT_HOLD_DETAIL } from "../checkout/checkoutThreadRestartContinuation";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 import {
   continueThreadTurnsCutOffByRestart,
   HOLD_DETAIL,
@@ -990,6 +991,11 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           enabledModes(
             deps.persistence.readShellSettings()?.settings ?? defaultShellSettings(),
           ).includes(THREAD_ROUTE.folder),
+        accountRefusal: (thread) =>
+          harnessOffRefusal(
+            deps.persistence,
+            deps.persistence.readProviderInstance(thread.providerInstanceId),
+          ),
         connection: deps.persistence.connection,
         liftHarnessRecovery: (threadId) => deps.liftRestartRecovery(threadId),
         uncertainToolCall,
@@ -1179,6 +1185,8 @@ export interface FolderThreadRestartContinuationDependencies {
   readonly enabled: () => boolean;
   /** Whether Work is on at all; the folder turn path does not read the mode switch. */
   readonly modeEnabled: () => boolean;
+  /** Why the thread's account, though set up, runs no threads now: Octant Harness is off. */
+  readonly accountRefusal: (thread: ThreadWithFolderGrant) => string | undefined;
   /** The store the crash-loop guard counts in. */
   readonly connection: SqliteConnection;
   /** Lifts the thread's harness session out of its restart recovery (threadRestartContinuation.ts). */
@@ -1202,8 +1210,9 @@ export interface FolderThreadRestartContinuationDependencies {
  * restart cut off, the loop's next round is the continuation, through the same
  * holds a cut-off turn passes, so the thread never gets a continuation turn and
  * a round at once. A loop found running with no cut-off turn (stopped between
- * rounds) continues unless the setting, the thread's switch, Work itself or a
- * person's quit holds it. A held loop is paused with `held-after-restart`.
+ * rounds) continues unless the setting, the thread's switch, Work itself,
+ * Octant Harness being off or a person's quit holds it. A held loop is paused
+ * with `held-after-restart`.
  */
 export async function continueFolderTurns(deps: FolderThreadRestartContinuationDependencies) {
   const { goalLoops } = deps;
@@ -1234,7 +1243,8 @@ export async function continueFolderTurns(deps: FolderThreadRestartContinuationD
     if (deps.quitByPerson) return held("quit", QUIT_HOLD_DETAIL);
     if (crashLooping.has(threadId)) return held("crash-loop", LOOP_CRASH_LOOP_DETAIL);
     if (!deps.modeEnabled()) return held("refused", "Folder threads are turned off on this host.");
-    return undefined;
+    const withheld = thread === undefined ? undefined : deps.accountRefusal(thread);
+    return withheld === undefined ? undefined : held("refused", withheld);
   };
   const continued: Array<HostRestartRecovery["continued"][number]> = [];
   const held: Array<HostRestartRecovery["held"][number]> = [];

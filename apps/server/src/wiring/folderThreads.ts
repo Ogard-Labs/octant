@@ -3361,6 +3361,15 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return undefined;
         }
       },
+      accountRefusal: (threadId) => {
+        const thread = folderThreadProjection.read(threadId as never);
+        return thread === undefined
+          ? undefined
+          : harnessOffRefusal(
+              persistence,
+              persistence.readProviderInstance(thread.providerInstanceId),
+            );
+      },
       // What a folder turn is fixed at. There is no per-turn grant to narrow, so
       // a ceiling asking for less than this is refused when the loop starts
       // rather than quietly ignored on every round.
@@ -3397,7 +3406,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
         uuid: randomUUID,
       }),
-      scheduleNextRound: (threadId) => goalLoopScheduler.schedule(threadId),
+      scheduleNextRound: (threadId, afterMs) => goalLoopScheduler.schedule(threadId, afterMs),
+      dropWaitingRound: (threadId) => goalLoopScheduler.dropWait(threadId),
       scheduleFirstRound: (threadId) => goalLoopScheduler.schedule(threadId),
       journal: goalLoopEvents,
       uuid: randomUUID,
