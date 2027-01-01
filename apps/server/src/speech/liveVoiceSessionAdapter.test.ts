@@ -179,22 +179,39 @@ describe("liveVoiceSessionAdapter (GPT-Live and Gemini Live)", () => {
       const events: Array<LiveVoiceSessionEvent> = [];
       started.session.subscribe((ev) => events.push(ev));
 
+      // Verify Gemini GA realtimeInput.audio payload (never deprecated mediaChunks)
+      // and binary WebSocket message decoding.
+      expect(started.session.sendAudioPcm(new Uint8Array(320))).toEqual({ accepted: true });
+      const sentAudio = JSON.parse(String(socket.sent[1])) as {
+        readonly realtimeInput?: {
+          readonly audio?: { readonly mimeType?: string; readonly data?: string };
+          readonly mediaChunks?: unknown;
+        };
+      };
+      expect(sentAudio.realtimeInput?.audio?.mimeType).toBe("audio/pcm;rate=16000");
+      expect(sentAudio.realtimeInput?.mediaChunks).toBeUndefined();
+
       socket.emit("message", {
-        data: JSON.stringify({
-          toolCall: {
-            functionCalls: [
-              {
-                id: "gem-fn-1",
-                name: "delegate_to_octant_agent",
-                args: { instruction: "Summarize milestone 2", scope_changed: true },
-              },
-            ],
-          },
-        }),
+        data: new TextEncoder().encode(
+          JSON.stringify({
+            toolCall: {
+              functionCalls: [
+                {
+                  id: "gem-fn-1",
+                  name: "delegate_to_octant_agent",
+                  args: { instruction: "Summarize milestone 2", scope_changed: false },
+                },
+              ],
+            },
+          }),
+        ),
       });
       const delegated = events.find((e) => e.kind === "delegated-request");
       expect(delegated?.kind).toBe("delegated-request");
       if (delegated?.kind === "delegated-request") {
+        // Missing correlated user caption MUST force explicit on-screen review.
+        expect(delegated.request.spokenText).toBe("");
+        expect(delegated.request.reformulatedText).toBe("Summarize milestone 2");
         expect(delegated.request.requiresReview).toBe(true);
       }
 

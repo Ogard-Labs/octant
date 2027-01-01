@@ -115,7 +115,11 @@ export interface CoordinatorVoiceRoutePort {
     readonly projectId: string;
     readonly text: string;
     readonly utteranceId: string;
-  }) => Promise<{ readonly receiptId: string } | { readonly status: "uncertain" }>;
+  }) => Promise<
+    | { readonly receiptId: string }
+    | { readonly status: "uncertain" }
+    | { readonly status: "refused"; readonly message: string }
+  >;
 }
 
 export interface SpeechRouteDependencies {
@@ -212,16 +216,20 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
   interface ManagedLiveSession {
     readonly sessionId: string;
     readonly ownerKey: string;
+    readonly startedAtMs: number;
     readonly session: LiveVoiceSession;
     readonly bufferedEvents: Array<LiveVoiceSessionEvent>;
     unsubscribe: () => void;
     ssePush: ((event: LiveVoiceSessionEvent) => void) | undefined;
     sseClose: (() => void) | undefined;
+    sseKeepaliveTimer: ReturnType<typeof setInterval> | undefined;
     idleTimer: ReturnType<typeof setTimeout> | undefined;
+    lastAudioSeq: number;
     closed: boolean;
   }
   const activeStreams = new Map<string, ManagedStream>();
   const activeLiveSessions = new Map<string, ManagedLiveSession>();
+  let liveSessionStarting = false;
   const liveIdleTimeoutMs = dependencies.liveSessionIdleTimeoutMs ?? 60_000;
   interface ManagedCoordinatorVoice {
     latestItems: ReadonlyArray<CoordinatorVoiceEvidenceItem>;
@@ -275,7 +283,21 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       clearTimeout(managed.idleTimer);
       managed.idleTimer = undefined;
     }
+    if (managed.sseKeepaliveTimer !== undefined) {
+      clearInterval(managed.sseKeepaliveTimer);
+      managed.sseKeepaliveTimer = undefined;
+    }
     activeLiveSessions.delete(managed.sessionId);
+    // Notify any attached SSE listener of the terminal "ended" event BEFORE
+    // unsubscribing and closing the stream so the client immediately stops capture.
+    if (endReason !== undefined && managed.ssePush !== undefined) {
+      managed.ssePush({
+        kind: "ended",
+        reason: endReason,
+        connectedSeconds: Math.max(0, Math.round((now() - managed.startedAtMs) / 1_000)),
+        mediaUsageKnown: false,
+      });
+    }
     managed.unsubscribe();
     if (endReason !== undefined) {
       managed.session.end(endReason);
@@ -590,7 +612,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       : [];
     const briefing = managed.controller.brief({
       nowMs: now(),
-      extraAnnouncedKeys,
+      callerAnnouncedKeys: extraAnnouncedKeys,
     });
     return json(
       {
@@ -771,7 +793,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       return refuse("Live voice session request is invalid.", "invalid", 400, origin);
     }
 
-    if (activeLiveSessions.size >= 1) {
+    if (activeLiveSessions.size >= 1 || liveSessionStarting) {
       return refuse(
         "Another live voice session is already active on this host. End it before starting a new one.",
         "unavailable",
@@ -780,80 +802,95 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
       );
     }
 
-    if (dependencies.verifyCallTarget !== undefined) {
-      const admitted = await dependencies.verifyCallTarget({ principal, target: body.target });
-      if (!admitted.ok) {
-        return refuse(admitted.message, "unsupported", admitted.status ?? 403, origin);
+    // Reserve the single host slot synchronously BEFORE any await so concurrent
+    // start requests cannot race past the one-session limit.
+    liveSessionStarting = true;
+    try {
+      if (dependencies.verifyCallTarget !== undefined) {
+        const admitted = await dependencies.verifyCallTarget({ principal, target: body.target });
+        if (!admitted.ok) {
+          return refuse(admitted.message, "unsupported", admitted.status ?? 403, origin);
+        }
       }
-    }
 
-    const instance = dependencies
-      .listInstances()
-      .find((candidate) => String(candidate.id) === String(body.providerInstanceId));
-    if (instance === undefined || instance.driverKind !== "openai-compatible") {
-      return refuse("The requested live voice endpoint was not found.", "unavailable", 412, origin);
-    }
-
-    const sessionId = randomUUID();
-    const started = await startLiveVoiceSession({
-      callId: sessionId,
-      backend: body.backend,
-      instance,
-      modelId: body.modelId,
-      target: body.target,
-      billingConsentAccepted: body.billingConsentAccepted,
-      ...(body.language === undefined ? {} : { language: body.language }),
-      ...(body.maxDurationMs === undefined ? {} : { maxDurationMs: body.maxDurationMs }),
-      ...(dependencies.credentialResolver === undefined
-        ? {}
-        : { credentialResolver: dependencies.credentialResolver }),
-      ...(dependencies.createWebSocket === undefined
-        ? {}
-        : { createWebSocket: dependencies.createWebSocket }),
-      now,
-    });
-
-    if (started.status !== "ready") {
-      return providerFailure(started.providerFailure, origin);
-    }
-
-    const managed: ManagedLiveSession = {
-      sessionId,
-      ownerKey: principalOwnerKey(principal),
-      session: started.session,
-      bufferedEvents: [],
-      unsubscribe: () => undefined,
-      ssePush: undefined,
-      sseClose: undefined,
-      idleTimer: undefined,
-      closed: false,
-    };
-    managed.unsubscribe = started.session.subscribe((event) => {
-      if (managed.closed) return;
-      bumpLiveSessionIdle(managed);
-      if (managed.ssePush !== undefined) {
-        managed.ssePush(event);
-      } else if (managed.bufferedEvents.length < 128) {
-        managed.bufferedEvents.push(event);
+      const instance = dependencies
+        .listInstances()
+        .find((candidate) => String(candidate.id) === String(body.providerInstanceId));
+      if (instance === undefined || instance.driverKind !== "openai-compatible") {
+        return refuse(
+          "The requested live voice endpoint was not found.",
+          "unavailable",
+          412,
+          origin,
+        );
       }
-      if (event.kind === "ended") {
-        teardownLiveSession(managed);
-      }
-    });
-    activeLiveSessions.set(sessionId, managed);
-    bumpLiveSessionIdle(managed);
 
-    return json(
-      decodeLiveVoiceSessionStartResponse({
+      const sessionId = randomUUID();
+      const started = await startLiveVoiceSession({
+        callId: sessionId,
+        backend: body.backend,
+        instance,
+        modelId: body.modelId,
+        target: body.target,
+        billingConsentAccepted: body.billingConsentAccepted,
+        ...(body.language === undefined ? {} : { language: body.language }),
+        ...(body.maxDurationMs === undefined ? {} : { maxDurationMs: body.maxDurationMs }),
+        ...(dependencies.credentialResolver === undefined
+          ? {}
+          : { credentialResolver: dependencies.credentialResolver }),
+        ...(dependencies.createWebSocket === undefined
+          ? {}
+          : { createWebSocket: dependencies.createWebSocket }),
+        now,
+      });
+
+      if (started.status !== "ready") {
+        return providerFailure(started.providerFailure, origin);
+      }
+
+      const managed: ManagedLiveSession = {
         sessionId,
-        backend: started.session.backend,
-        modelId: started.session.modelId,
-        expiresAtMs: started.session.expiresAtMs,
-        billingDisclosure: started.session.billingDisclosure,
-      }),
-      201,
-      origin,
-    );
+        ownerKey: principalOwnerKey(principal),
+        startedAtMs: now(),
+        session: started.session,
+        bufferedEvents: [],
+        unsubscribe: () => undefined,
+        ssePush: undefined,
+        sseClose: undefined,
+        sseKeepaliveTimer: undefined,
+        idleTimer: undefined,
+        lastAudioSeq: 0,
+        closed: false,
+      };
+      managed.unsubscribe = started.session.subscribe((event) => {
+        if (managed.closed) return;
+        bumpLiveSessionIdle(managed);
+        if (managed.ssePush !== undefined) {
+          managed.ssePush(event);
+        } else if (managed.bufferedEvents.length < 128) {
+          managed.bufferedEvents.push(event);
+        }
+        if (event.kind === "ended" || event.kind === "failed") {
+          teardownLiveSession(managed);
+        }
+      });
+      activeLiveSessions.set(sessionId, managed);
+      bumpLiveSessionIdle(managed);
+
+      return json(
+        decodeLiveVoiceSessionStartResponse({
+          sessionId,
+          backend: started.session.backend,
+          modelId: started.session.modelId,
+          expiresAtMs: started.session.expiresAtMs,
+          billingDisclosure: started.session.billingDisclosure,
+        }),
+        201,
+        origin,
+      );
+    } finally {
+      liveSessionStarting = false;
+    }
   }
 
   async function handleLiveSessionSubroute(
@@ -883,6 +920,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     if (action === "events" && request.method === "GET") {
       bumpLiveSessionIdle(managed);
       const encoder = new TextEncoder();
+      const keepaliveMs = Math.max(5_000, Math.floor(liveIdleTimeoutMs / 3));
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           const push = (event: LiveVoiceSessionEvent) => {
@@ -902,6 +940,20 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
               // Already closed.
             }
           };
+          // Keep an attached SSE call (including while muted) alive up to its
+          // session expiry while still tearing down immediately on disconnect.
+          if (managed.sseKeepaliveTimer !== undefined) {
+            clearInterval(managed.sseKeepaliveTimer);
+          }
+          managed.sseKeepaliveTimer = setInterval(() => {
+            if (managed.closed) return;
+            try {
+              controller.enqueue(encoder.encode(": keepalive\n\n"));
+              bumpLiveSessionIdle(managed);
+            } catch {
+              teardownLiveSession(managed, "Live voice event client disconnected.");
+            }
+          }, keepaliveMs);
           if (managed.closed) managed.sseClose();
         },
         cancel() {
@@ -920,6 +972,14 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
 
     if (action === "audio" && request.method === "POST") {
       bumpLiveSessionIdle(managed);
+      const rawSeq = request.headers.get("x-octant-frame-seq");
+      if (rawSeq !== null) {
+        const seq = Number(rawSeq);
+        if (!Number.isInteger(seq) || seq <= managed.lastAudioSeq) {
+          return refuse("Out-of-order live audio frame rejected.", "invalid", 409, origin);
+        }
+        managed.lastAudioSeq = seq;
+      }
       if (exceedsDeclaredLength(request, SPEECH_STREAM_MAX_FRAME_BYTES)) {
         return refuse("Live audio frame exceeds the maximum frame size.", "invalid", 413, origin);
       }

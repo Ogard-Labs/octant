@@ -110,6 +110,7 @@ export interface SpeechCapabilityProviderProps {
   readonly settings: VoiceSettings;
   readonly instances: ReadonlyArray<ProviderInstance>;
   readonly onOpenSettings?: (target: SettingsDeepLink) => void;
+  readonly onInspectThread?: ((mode: string, threadId: string, label?: string) => void) | undefined;
   readonly children: ReactNode;
 }
 
@@ -246,6 +247,8 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
       <ReadAloudProvider>
         <VoiceCallProvider
           instances={props.instances}
+          onInspectThread={props.onInspectThread}
+          preferWavClip={props.settings.transcriptionEngine === "apple-speech"}
           preferredLanguage={value.preferredLanguage}
           speechClient={value.client}
           streamingSupported={value.streamingSupported === true}

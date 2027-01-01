@@ -180,6 +180,7 @@ export class MobileVoiceCall {
   #cancelClipTimer: (() => void) | undefined;
   #abortController: AbortController | undefined;
   #lastAgentSpoken = "";
+  #deferredReply: string | undefined;
 
   constructor(options: MobileVoiceCallOptions) {
     this.#options = options;
@@ -247,6 +248,7 @@ export class MobileVoiceCall {
     this.#sessionToken += 1;
     this.#active = true;
     this.#muted = false;
+    this.#deferredReply = undefined;
     this.#captions = [];
     this.#notice = "Foreground call active. Tap Talk or Hold to talk for each turn.";
     this.#phase = this.#pendingDecisions > 0 ? "needs-you" : "idle";
@@ -333,6 +335,7 @@ export class MobileVoiceCall {
       this.#notice = "Hold a moment longer to record a turn.";
       this.#phase = "idle";
       this.#emit();
+      this.#drainDeferredReply(token);
       return;
     }
 
@@ -340,7 +343,11 @@ export class MobileVoiceCall {
     this.#phase = "listening";
     const startTimer = this.#options.startTimer ?? defaultStartTimer;
     this.#cancelClipTimer = startTimer(REMOTE_TRANSCRIPTION_MAX_CLIP_MS, () => {
-      void this.finishTurn();
+      if (this.#phase === "listening") {
+        void this.finishTurn();
+      } else if (this.#recorderOwned) {
+        void this.#releaseCaptureOnly();
+      }
     });
     this.#emit();
   }
@@ -449,8 +456,13 @@ export class MobileVoiceCall {
       this.#phase = "idle";
     } finally {
       if (this.#abortController === controller) this.#abortController = undefined;
-      await this.#safeDiscard();
-      if (token === this.#sessionToken && this.#active) this.#emit();
+      if (token === this.#sessionToken && attempt === this.#turnAttempt) {
+        await this.#safeDiscard();
+      }
+      if (token === this.#sessionToken && this.#active) {
+        this.#emit();
+        this.#drainDeferredReply(token);
+      }
     }
   }
 
@@ -492,6 +504,15 @@ export class MobileVoiceCall {
   /** Speaks a concise agent reply over the paired host's bounded read-aloud pieces. */
   async speakReply(rawText: string): Promise<void> {
     if (!this.#active || !this.#eligible) return;
+    // Never clobber an active or starting recording turn: defer until the turn finishes
+    // so the microphone is never stranded open while phase switches to speaking.
+    if (this.#phase === "listening" || this.#startingTurnAttempt !== undefined) {
+      this.#deferredReply = rawText;
+      return;
+    }
+    if (this.#recorderOwned) {
+      await this.#releaseCaptureOnly();
+    }
     const concise = formatCallSpokenUpdate(rawText);
     const pieces = readAloudPieces(concise);
     if (pieces.length === 0) return;
@@ -561,6 +582,7 @@ export class MobileVoiceCall {
     this.#turnAttempt += 1;
     this.#startingTurnAttempt = undefined;
     this.#earlyFinishAttempt = undefined;
+    this.#deferredReply = undefined;
     this.#active = false;
     this.#muted = false;
     this.#clearTimer();
@@ -581,6 +603,21 @@ export class MobileVoiceCall {
   async cleanupOnRelaunch(): Promise<void> {
     this.#recorderOwned = true;
     await this.#safeDiscard();
+  }
+
+  #drainDeferredReply(token: number): void {
+    const pending = this.#deferredReply;
+    if (
+      pending === undefined ||
+      token !== this.#sessionToken ||
+      !this.#active ||
+      this.#phase === "listening" ||
+      this.#startingTurnAttempt !== undefined
+    ) {
+      return;
+    }
+    this.#deferredReply = undefined;
+    void this.speakReply(pending);
   }
 
   #remainingClips(): number {

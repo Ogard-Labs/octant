@@ -374,4 +374,73 @@ describe("MobileVoiceCall eligibility, budgets, and foreground capture lifecycle
     expect(unreachableFx.call.view().notice).toContain("Could not reach");
     expect(unreachableFx.call.view().captions).toHaveLength(0);
   });
+
+  it("defers incoming agent replies while recording so the mic never strands open, and never lets a superseded turn discard a newer recording", async () => {
+    // 1. Reply arriving while recording (even with refused synthesis) must NOT strand the mic.
+    {
+      const fx = makeFixture({
+        synthesize: async () => ({
+          status: "refused",
+          category: "provider-failed",
+          message: "Voice route busy.",
+        }),
+      });
+      await fx.call.startCall();
+      await fx.call.startTurn();
+      expect(fx.isRecorderActive()).toBe(true);
+      expect(fx.call.view().kind).toBe("listening");
+
+      // Agent reply arrives mid-recording -> deferred until turn ends!
+      await fx.call.speakReply("Earlier task completed.");
+      expect(fx.call.view().kind).toBe("listening");
+      expect(fx.isRecorderActive()).toBe(true);
+      expect(fx.synthesize).not.toHaveBeenCalled();
+
+      // Finishing the turn stops/discards the mic cleanly, submits the turn, then plays deferred reply.
+      await fx.call.finishTurn();
+      expect(fx.isRecorderActive()).toBe(false);
+      expect(fx.submitTurn).toHaveBeenCalledTimes(1);
+      await Promise.resolve();
+      expect(fx.synthesize).toHaveBeenCalledTimes(1);
+    }
+
+    // 2. A superseded turn's late finally must NOT discard a newly started turn's recording.
+    {
+      let resolveFirstTranscribe!: (result: MobileTranscriptionResult) => void;
+      let callCount = 0;
+      const fx = makeFixture({
+        transcribe: () => {
+          callCount += 1;
+          if (callCount === 1) {
+            return new Promise<MobileTranscriptionResult>((resolve) => {
+              resolveFirstTranscribe = resolve;
+            });
+          }
+          return Promise.resolve({ status: "transcribed", text: "Second turn" });
+        },
+      });
+      await fx.call.startCall();
+      await fx.call.startTurn();
+      const firstFinish = fx.call.finishTurn();
+      await Promise.resolve();
+      // Mute then unmute supersedes turn 1 while transcribe #1 is still pending.
+      fx.call.toggleMute();
+      fx.call.toggleMute();
+
+      // Start a fresh turn #2 — mic is now active for turn #2.
+      await fx.call.startTurn();
+      expect(fx.isRecorderActive()).toBe(true);
+      const discardsBefore = (fx.recorder.discard as ReturnType<typeof vi.fn>).mock.calls.length;
+
+      // Turn #1's late transcribe resolves and its finally runs: must NOT touch turn #2's mic!
+      resolveFirstTranscribe({ status: "transcribed", text: "Stale first turn" });
+      await firstFinish;
+      expect(fx.isRecorderActive()).toBe(true);
+      expect((fx.recorder.discard as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+        discardsBefore,
+      );
+      await fx.call.endCall();
+      expect(fx.isRecorderActive()).toBe(false);
+    }
+  });
 });

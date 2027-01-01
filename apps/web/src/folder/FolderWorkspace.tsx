@@ -4044,7 +4044,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           projectId === undefined ||
           thread.bindingRevisionId === undefined
         ) {
-          return { ok: false, message: "This Work thread cannot accept voice turns right now." };
+          return { ok: false, message: "This thread cannot accept voice turns right now." };
         }
         const trimmedText = text.trim();
         if (trimmedText.length === 0) {
@@ -4060,7 +4060,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               fileMentionPaths: [],
               extensionSelections: [],
             });
-            return enqueued
+            return enqueued === "accepted"
               ? { ok: true }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
@@ -4084,7 +4084,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             },
           });
           if (started.kind !== "accepted") {
-            return { ok: false, message: "The Work turn could not be started." };
+            return { ok: false, message: "The turn could not be started." };
           }
           setTurns((current) =>
             current.some((t) => String(t.requestId) === String(started.turn.requestId))

@@ -1834,6 +1834,22 @@ describe("streaming dictation routes", () => {
     expect(brief.sources.some((s) => s.threadId === "work-1" && s.mode === "work")).toBe(true);
     expect(brief.sources.some((s) => s.threadId === "offline-2")).toBe(true);
 
+    // Second on-demand "Brief me" with unchanged evidence still replies concisely instead of going silent.
+    const briefRepeatRes = await handler(
+      request("/api/speech/coordinator/briefing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "folder",
+          coordinatorThreadId: "coord-work-1",
+          announcedEvidenceKeys: brief.evidenceKeys,
+        }),
+      }),
+    );
+    expect(briefRepeatRes?.status).toBe(200);
+    const briefRepeat = (await briefRepeatRes?.json()) as { readonly spokenText: string };
+    expect(briefRepeat.spokenText).toContain("No new changes");
+
     // Follow-up dispatches strictly once across retries with the same utteranceId.
     const follow1 = await handler(
       request("/api/speech/coordinator/follow-up", {
@@ -1867,5 +1883,124 @@ describe("streaming dictation routes", () => {
     expect(followDup?.status).toBe(200);
     expect(await followDup?.json()).toMatchObject({ status: "duplicate-ignored" });
     expect(sendToWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it("prevents concurrent live-session admission races, enforces ordered audio seq, and emits ended before closing SSE", async () => {
+    let releaseVerify!: () => void;
+    const verifyGate = new Promise<void>((resolve) => {
+      releaseVerify = resolve;
+    });
+    const makeSocket = () => {
+      const listeners = new Map<string, Array<(arg: { readonly data?: unknown }) => void>>();
+      const sock = {
+        readyState: 0,
+        addEventListener(event: string, cb: (arg: { readonly data?: unknown }) => void) {
+          listeners.set(event, [...(listeners.get(event) ?? []), cb]);
+        },
+        send() {},
+        close() {
+          this.readyState = 3;
+        },
+      };
+      queueMicrotask(() => {
+        sock.readyState = 1;
+        for (const cb of listeners.get("open") ?? []) cb({});
+      });
+      return sock;
+    };
+
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => configured,
+      listInstances: () => [compatible()],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => "sk-live-race" },
+      createWebSocket: makeSocket,
+      verifyCallTarget: async () => {
+        await verifyGate;
+        return { ok: true };
+      },
+      now: () => nowMs,
+    });
+
+    const payload = JSON.stringify({
+      backend: "gpt-live",
+      providerInstanceId: compatibleId,
+      modelId: "gpt-realtime-2.1-mini",
+      target: {
+        mode: "code",
+        threadId: "11111111-1111-4111-8111-111111111111",
+        title: "Race check",
+        agentLabel: "Claude Code",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+    });
+
+    const firstStart = handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: payload,
+      }),
+    );
+    const secondStart = handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: payload,
+      }),
+    );
+    releaseVerify();
+    const [res1, res2] = await Promise.all([firstStart, secondStart]);
+    expect([res1?.status, res2?.status].sort()).toEqual([201, 409]);
+
+    const winner = res1?.status === 201 ? res1 : res2;
+    const { sessionId } = (await winner?.json()) as { readonly sessionId: string };
+
+    // Attach SSE events before teardown and verify monotonic audio sequence check.
+    const sseRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/events`, { method: "GET" }),
+    );
+    expect(sseRes?.status).toBe(200);
+    const reader = sseRes?.body?.getReader();
+
+    const seq1 = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/audio`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream", "x-octant-frame-seq": "2" },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(seq1?.status).toBe(204);
+
+    const outOfOrder = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/audio`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream", "x-octant-frame-seq": "1" },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(outOfOrder?.status).toBe(409);
+
+    // Deleting the session MUST push an "ended" SSE event BEFORE closing the stream.
+    const del = await handler(
+      request(`/api/speech/live-sessions/${sessionId}`, { method: "DELETE" }),
+    );
+    expect(del?.status).toBe(204);
+
+    let sseText = "";
+    if (reader !== undefined) {
+      const dec = new TextDecoder();
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        sseText += dec.decode(chunk.value, { stream: true });
+      }
+    }
+    expect(sseText).toContain('"kind":"ended"');
   });
 });

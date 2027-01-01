@@ -131,6 +131,37 @@ describe("coordinatorVoicePolicy", () => {
     const roster = sampleRoster();
     const dedupe = new CallUtteranceDeduplicator();
 
+    // Spoken natural phrasing like "the build worker" matches a worker titled "Build".
+    const singleBuildRoster = [
+      {
+        workerId: "worker-build-only",
+        workerTitle: "Build",
+        projectId: "proj-octant",
+        projectName: "Octant",
+        mode: "checkout" as const,
+        linked: true,
+        grantActive: true,
+        visibleToCaller: true,
+        hostReachable: true,
+        status: "running" as const,
+        summary: "Running checks",
+        updatedAtMs: NOW,
+        stale: false,
+        evidenceKey: "ev-build-only",
+      },
+    ];
+    const naturalMatch = resolveCoordinatorVoiceFollowUp({
+      spokenTarget: "the build worker",
+      instruction: "Re-run the unit tests",
+      utteranceId: "u-natural",
+      roster: singleBuildRoster,
+      receiptTracker: new CallUtteranceDeduplicator(),
+    });
+    expect(naturalMatch.status).toBe("dispatch");
+    if (naturalMatch.status === "dispatch") {
+      expect(naturalMatch.target.workerId).toBe("worker-build-only");
+    }
+
     // Ambiguous duplicate worker name -> clarification, zero side effects.
     const ambiguous = resolveCoordinatorVoiceFollowUp({
       spokenTarget: "Build worker",

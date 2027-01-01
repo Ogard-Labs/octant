@@ -1837,20 +1837,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (selected === undefined || historyOnly || offlineDemo) return undefined;
     if (selected.mode === THREAD_ROUTE.text) {
       if (shownFolderlessThread === undefined) return undefined;
-      for (let i = shownFolderlessThread.turns.length - 1; i >= 0; i -= 1) {
-        const turn = shownFolderlessThread.turns[i];
-        if (turn === undefined) continue;
-        for (let j = turn.attempts.length - 1; j >= 0; j -= 1) {
-          const attempt = turn.attempts[j];
-          if (
-            attempt === undefined ||
-            attempt.outcome !== "completed" ||
-            attempt.responseRefs.length === 0
-          ) {
+      const turns = shownFolderlessThread.turns ?? [];
+      for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const turn = turns[i];
+        const attempts = turn?.attempts ?? [];
+        for (let j = attempts.length - 1; j >= 0; j -= 1) {
+          const attempt = attempts[j];
+          const refs = attempt?.responseRefs ?? [];
+          if (attempt === undefined || attempt.outcome !== "completed" || refs.length === 0) {
             continue;
           }
           const messages = folderlessTranscriptMessages(shownFolderlessThread);
-          const firstRefId = attempt.responseRefs[0]?.contentId;
+          const firstRefId = refs[0]?.contentId;
           const entry = messages.find((item) => item.content.contentId === firstRefId);
           const text = (entry?.reply?.body ?? entry?.content.body ?? "").trim();
           if (text.length > 0) {
@@ -1871,12 +1869,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
       return undefined;
     }
     const conversation = checkoutState.conversation;
+    const checkoutTurns = conversation?.turns ?? [];
     if (conversation === undefined) return undefined;
-    for (let i = conversation.turns.length - 1; i >= 0; i -= 1) {
-      const turn = conversation.turns[i];
+    for (let i = checkoutTurns.length - 1; i >= 0; i -= 1) {
+      const turn = checkoutTurns[i];
       if (
         turn?.status === "completed" &&
         !isCheckoutTurnUnderWay(conversation, turn) &&
+        typeof turn.reply === "string" &&
         turn.reply.trim().length > 0
       ) {
         return { key: `checkout:${turn.operationId}`, text: turn.reply.trim() };

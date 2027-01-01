@@ -462,13 +462,24 @@ export function resolveCoordinatorVoiceFollowUp(input: {
   }
 
   const exactIdMatches = permitted.filter((item) => item.workerId.toLowerCase() === needle);
+  const normalizedNeedle = normalizeSpokenWorkerName(needle);
   const matches =
     exactIdMatches.length > 0
       ? exactIdMatches
       : permitted.filter((item) => {
           const title = item.workerTitle.toLowerCase();
           const withProject = `${title} ${item.projectName.toLowerCase()}`;
-          return title === needle || title.includes(needle) || withProject.includes(needle);
+          if (title === needle || title.includes(needle) || withProject.includes(needle)) {
+            return true;
+          }
+          if (normalizedNeedle.length === 0) return false;
+          const normTitle = normalizeSpokenWorkerName(title);
+          const normWithProject = normalizeSpokenWorkerName(withProject);
+          return (
+            normTitle === normalizedNeedle ||
+            normTitle.includes(normalizedNeedle) ||
+            normWithProject.includes(normalizedNeedle)
+          );
         });
 
   if (matches.length === 0) {
@@ -556,4 +567,15 @@ function finalizeTargetDecision(
     requiresConfirmation: !target.hostReachable || target.stale === true,
     sideEffects: "ready",
   };
+}
+
+const WORKER_STOP_WORDS = new Set(["the", "my", "a", "an", "worker", "agent", "thread"]);
+
+function normalizeSpokenWorkerName(raw: string): string {
+  const tokens = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 0 && !WORKER_STOP_WORDS.has(token));
+  return tokens.join(" ");
 }

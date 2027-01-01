@@ -246,10 +246,7 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
           };
         }
         if (gate.kind === "oauth") {
-          const scopes =
-            options.grantedOAuthScopes ??
-            gate.grantedScopes ??
-            (gate.subscriptionUsageGranted === true ? [HUGGING_FACE_INFERENCE_SCOPE] : []);
+          const scopes = options.grantedOAuthScopes ?? gate.grantedScopes ?? [];
           const check = isHuggingFaceOAuthGrantSufficientForSpeech({
             descriptorId: gate.credential.descriptorId,
             baseUrl: options.instance.configuration.baseUrl,

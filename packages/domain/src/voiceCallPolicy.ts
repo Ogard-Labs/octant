@@ -480,6 +480,7 @@ export function buildDelegatedCallRequest(input: {
 }): VoiceCallDelegatedRequest {
   const spoken = input.spokenText.trim();
   const reformulated = input.reformulatedText?.trim();
+  const missingOriginalTranscript = spoken.length === 0;
   const altered =
     reformulated !== undefined &&
     reformulated.length > 0 &&
@@ -491,6 +492,7 @@ export function buildDelegatedCallRequest(input: {
     spokenText: spoken,
     ...(altered && reformulated !== undefined ? { reformulatedText: reformulated } : {}),
     scopeChanged,
-    requiresReview: input.reviewBeforeSend === true || altered || scopeChanged,
+    requiresReview:
+      input.reviewBeforeSend === true || missingOriginalTranscript || altered || scopeChanged,
   };
 }

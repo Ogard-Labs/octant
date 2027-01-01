@@ -16,7 +16,11 @@ export interface CoordinatorVoiceDispatchPort {
     readonly mode: "checkout" | "folder";
     readonly text: string;
     readonly utteranceId: string;
-  }) => Promise<{ readonly receiptId: string } | { readonly status: "uncertain" }>;
+  }) => Promise<
+    | { readonly receiptId: string }
+    | { readonly status: "uncertain" }
+    | { readonly status: "refused"; readonly message: string }
+  >;
 }
 
 /**
@@ -45,12 +49,15 @@ export class CoordinatorVoiceBriefingController {
 
   /**
    * Produces a spoken briefing grounded strictly in current visible, linked,
-   * active-grant evidence. Never marks items read.
+   * active-grant evidence. Never marks items read. When `callerAnnouncedKeys`
+   * is supplied (e.g., per-call HTTP briefings), duplicate suppression stays
+   * scoped to that call rather than mutating cross-call host state.
    */
   brief(options?: {
     readonly nowMs?: number;
     readonly includeAlreadyAnnounced?: boolean;
     readonly extraAnnouncedKeys?: ReadonlyArray<string>;
+    readonly callerAnnouncedKeys?: ReadonlyArray<string>;
   }): CoordinatorSpokenBriefing {
     if (!this.#active) {
       return {
@@ -69,16 +76,49 @@ export class CoordinatorVoiceBriefingController {
         marksRead: false,
       };
     }
-    const mergedAnnounced = new Set(this.#announcedKeys);
-    for (const key of options?.extraAnnouncedKeys ?? []) mergedAnnounced.add(key);
+    const items = this.#port.readEvidence();
+    const useCallerScope = options?.callerAnnouncedKeys !== undefined;
+    const mergedAnnounced = useCallerScope
+      ? new Set(options.callerAnnouncedKeys)
+      : new Set(this.#announcedKeys);
+    if (!useCallerScope) {
+      for (const key of options?.extraAnnouncedKeys ?? []) mergedAnnounced.add(key);
+    }
     const briefing = buildCoordinatorSpokenBriefing({
-      items: this.#port.readEvidence(),
+      items,
       announcedKeys: mergedAnnounced,
       nowMs: options?.nowMs,
       includeAlreadyAnnounced: options?.includeAlreadyAnnounced,
     });
-    for (const key of briefing.newlyAnnouncedKeys) {
-      this.#announcedKeys.add(key);
+    if (!useCallerScope) {
+      for (const key of briefing.newlyAnnouncedKeys) {
+        this.#announcedKeys.add(key);
+      }
+    }
+    // On-demand repeat briefing ("Brief me"): if nothing changed since the last
+    // announcement in this call, answer concisely with the current state rather
+    // than going silent.
+    if (
+      options?.includeAlreadyAnnounced !== true &&
+      !briefing.hasNewAnnouncements &&
+      useCallerScope
+    ) {
+      const full = buildCoordinatorSpokenBriefing({
+        items,
+        announcedKeys: new Set(),
+        nowMs: options?.nowMs,
+        includeAlreadyAnnounced: true,
+      });
+      const summary =
+        full.spokenText.trim().length > 0
+          ? `No new changes since the last briefing. ${full.spokenText}`
+          : "No new changes across your permitted Projects.";
+      return {
+        ...full,
+        spokenText: summary,
+        hasNewAnnouncements: false,
+        newlyAnnouncedKeys: [],
+      };
     }
     return briefing;
   }
@@ -150,6 +190,15 @@ export class CoordinatorVoiceBriefingController {
         return {
           ...decision,
           delivery: { status: "delivered", receiptId: outcome.receiptId },
+        };
+      }
+
+      if (outcome.status === "refused") {
+        return {
+          status: "refused",
+          reason: "out-of-scope",
+          message: outcome.message,
+          sideEffects: "none",
         };
       }
 

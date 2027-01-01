@@ -693,4 +693,58 @@ describe("OpenAI gpt-transcribe wire contract and retirement enforcement", () =>
     }
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("enforces Hugging Face inference-api scope via real subscriptionOAuthHostFromBroker and refuses even when subscriptionUsageGranted is true", async () => {
+    const { subscriptionOAuthHostFromBroker } =
+      await import("../providers/oauth/subscriptionOAuthHost");
+    let brokerScopes: ReadonlyArray<string> = ["openid", "profile"];
+    const subscriptionOAuthHost = subscriptionOAuthHostFromBroker({
+      access: async () => ({
+        kind: "granted",
+        accessToken: "hf_oauth_token",
+        subscriptionUsageGranted: true,
+        grantedScopes: brokerScopes,
+      }),
+      refresh: async () => ({ kind: "refreshed" }),
+    });
+    const fetch = vi.fn(
+      async () => new Response(JSON.stringify({ text: "hello" }), { status: 200 }),
+    );
+    const hfInstance = instance({
+      baseUrl: "https://router.huggingface.co/v1",
+      oauthDescriptorId: "huggingface",
+    });
+    const pointer = JSON.stringify({
+      kind: "subscription-oauth",
+      credentialRef: "00000000-0000-4000-8000-000000000099",
+      descriptorId: "huggingface",
+      accountLabel: "Hugging Face account",
+    });
+
+    const adapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: hfInstance,
+      credentialResolver: { has: async () => true, resolve: async () => pointer },
+      subscriptionOAuthHost,
+      fetch,
+    });
+
+    // Without inference-api scope: MUST fail closed even with subscriptionUsageGranted: true.
+    const refused = await adapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "whisper-large-v3" as never,
+    });
+    expect(refused.status).toBe("failed");
+    expect(fetch).not.toHaveBeenCalled();
+
+    // With inference-api scope returned by broker: succeeds!
+    brokerScopes = ["openid", "profile", "inference-api"];
+    const allowed = await adapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "whisper-large-v3" as never,
+    });
+    expect(allowed).toEqual({ status: "completed", text: "hello" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

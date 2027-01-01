@@ -369,14 +369,16 @@ Live streaming dictation upgrades composer recording when the active route
 supports streaming (`Apple Speech` helper protocol v2 `transcribe-stream` on
 macOS 26+ or an authorized cloud live transcription model such as
 `voxtral-mini-transcribe-realtime-3-0`, `gpt-live-transcribe`, `scribe_v3_live`,
-or `gemini-transcribe-live-1`). Audio frames buffer from microphone start, upload
-serially in monotonic sequence order (`x-octant-frame-seq`), fall back cleanly
-to the recorded clip if stream setup fails or ends empty, and never mask a
-timeout or dropped connection as completed. Provisional hypotheses render
-separately from the editable draft, finalized spans merge once by monotonic
-revision into the matching draft scope without duplicating words or touching
-other drafts, and interruptions offer explicit recovery of already-confirmed
-text without sending. Ordinary Send remains disabled until dictation stops.
+or `gemini-transcribe-live-1`). Audio frames buffer from microphone start, abort
+stream setup cleanly to bounded clip mode if the pre-connect buffer fills, upload
+serially in monotonic sequence order (`x-octant-frame-seq`), never silently
+re-upload audio after an active stream fails (offering confirmed-text recovery
+instead), and never mask a timeout or dropped connection as completed.
+Provisional hypotheses render separately from the editable draft, finalized
+spans merge once by monotonic revision into the matching draft scope without
+duplicating words or touching other drafts, and interruptions offer explicit
+recovery of already-confirmed text without sending. Ordinary Send remains
+disabled until dictation stops.
 
 Hands-free agent calls start only on an explicit **Call agent…** action from a
 supported Chat, Work, or Code thread header (never enabling an idle microphone)
@@ -384,21 +386,24 @@ and disclose audio destination, transcript recipient, agent identity, submission
 behavior, and any billing before first use. A collapsible foreground call panel
 in `.toast-stack` keeps Mute and End reachable when collapsed, never covers
 decision cards above the composer, leaves unsent composer drafts untouched, and
-stays pinned to its original thread and agent when navigating away (with a
-Return action). One foreground call owner silences read-aloud immediately on
-start or barge-in without cancelling background agent work, captures real
-microphone audio via turn-by-turn transcription (with automatic end-of-speech,
+stays pinned to its original thread and agent when navigating away—pausing
+capture while viewing another thread so turns never cross threads and offering a
+Return action to resume. One foreground call owner silences read-aloud
+immediately on start or barge-in without cancelling background agent work,
+captures real microphone audio via a local voice-activity gate (never streaming
+quiet silence) for turn-by-turn transcription (with automatic end-of-speech,
 **Finish now**, or Hold to talk) or optional host-brokered bidirectional
 **GPT-Live** / **Gemini Live** sessions (`POST /api/speech/live-sessions`,
-events, audio, interrupt, tool-result, and DELETE routes with a one-session cap
-and idle/disconnect teardown), submits each accepted final utterance once
-through the thread's normal send/queue path, speaks committed assistant replies,
-forces review if a live voice model reformulates instructions or changes scope,
-pauses capture and stops microphone tracks on pending
+events, audio, interrupt, tool-result, and DELETE routes with synchronous
+one-session reservation, SSE keepalive for muted calls, and terminal ended/idle
+teardown), submits each accepted final utterance once through the thread's
+normal send/queue path, speaks committed assistant replies, forces review if a
+live voice model reformulates instructions, changes scope, or lacks a correlated
+user speech transcript, pauses capture and stops microphone tracks on pending
 approvals/questions/sensitive entry/Done, ignores spoken approval phrases for
 pending cards, ignores Escape while another dialog or menu is open, and closes
-microphone tracks, playback, and live sessions on End, Escape, page hide, or
-access loss.
+microphone tracks, playback, and live sessions on End, Escape, server session
+end, page hide, or access loss.
 
 ## Transcript
 

@@ -209,4 +209,18 @@ describe("system voice selection and local verification", () => {
     expect(sampleTextForLanguage("nb-NO")).toContain("prøve på stemmen");
     expect(sampleTextForLanguage("en-US")).toContain("sample of the voice");
   });
+
+  it("handles 80,000 malformed bracket/link characters in strictly linear time", () => {
+    const startBrackets = performance.now();
+    const out1 = briefSpokenReply("[".repeat(80_000));
+    const bracketMs = performance.now() - startBrackets;
+    expect(out1.length).toBeGreaterThan(0);
+    expect(bracketMs).toBeLessThan(150);
+
+    const startParens = performance.now();
+    const out2 = briefSpokenReply("[a](".repeat(20_000));
+    const parenMs = performance.now() - startParens;
+    expect(out2.length).toBeGreaterThan(0);
+    expect(parenMs).toBeLessThan(150);
+  });
 });

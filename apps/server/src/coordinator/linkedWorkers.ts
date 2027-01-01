@@ -179,8 +179,10 @@ export class LinkedWorkers {
             memberName !== undefined ? `${row.projectId} @ ${memberName}` : String(row.projectId),
           mode,
           linked: true,
-          grantActive: row.outcome !== "refused",
-          visibleToCaller: true,
+          // Live reachability and non-refused grant required; never claim active
+          // authority for disconnected or refused remote workers.
+          grantActive: reachable && row.outcome !== "refused",
+          visibleToCaller: reachable && row.outcome !== "refused",
           hostReachable: reachable,
           status,
           summary: reachable ? (workerState ?? "linked") : "Linked computer is offline.",

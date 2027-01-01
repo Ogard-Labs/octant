@@ -254,17 +254,71 @@ export async function startLiveVoiceSessionImpl(
     sseAbort.abort();
   };
 
+  let nextAudioSeq = 1;
+  let queuedAudioFrames = 0;
+  const MAX_QUEUED_AUDIO_FRAMES = 32;
+  let audioUploadChain: Promise<void> = Promise.resolve();
+  let audioUploadFailure: SpeechClientFailure | undefined;
+
   return {
     ...started,
-    async sendAudio(pcm) {
-      if (closed) return;
-      const res = await sendSpeechRequest(options, `${base}/audio`, {
-        method: "POST",
-        headers: { ...headers, "content-type": "application/octet-stream" },
-        body: Uint8Array.from(pcm),
-        signal: sseAbort.signal,
-      });
-      if (!res.ok) throw await speechFailureOf(res, sseAbort.signal);
+    sendAudio(pcm) {
+      if (closed) return Promise.resolve();
+      if (audioUploadFailure !== undefined) return Promise.reject(audioUploadFailure);
+      if (queuedAudioFrames >= MAX_QUEUED_AUDIO_FRAMES) {
+        const overflow = new SpeechClientFailure({
+          message: "Live audio upload queue overflowed.",
+          status: 429,
+          category: "rate-limited",
+        });
+        audioUploadFailure = overflow;
+        input.onEvent?.({
+          kind: "failed",
+          failure: { category: overflow.category, message: overflow.message },
+        });
+        return Promise.reject(overflow);
+      }
+      const payload = Uint8Array.from(pcm);
+      const seq = nextAudioSeq++;
+      queuedAudioFrames += 1;
+      const runUpload = async () => {
+        queuedAudioFrames = Math.max(0, queuedAudioFrames - 1);
+        if (closed) return;
+        if (audioUploadFailure !== undefined) throw audioUploadFailure;
+        try {
+          const res = await sendSpeechRequest(options, `${base}/audio`, {
+            method: "POST",
+            headers: {
+              ...headers,
+              "content-type": "application/octet-stream",
+              "x-octant-frame-seq": String(seq),
+            },
+            body: payload,
+            signal: sseAbort.signal,
+          });
+          if (!res.ok) throw await speechFailureOf(res, sseAbort.signal);
+        } catch (error) {
+          const failure =
+            error instanceof SpeechClientFailure
+              ? error
+              : new SpeechClientFailure({
+                  message: "Could not deliver live voice audio to the host.",
+                  status: 0,
+                  category: "unavailable",
+                });
+          if (audioUploadFailure === undefined && !closed && !sseAbort.signal.aborted) {
+            audioUploadFailure = failure;
+            input.onEvent?.({
+              kind: "failed",
+              failure: { category: failure.category, message: failure.message },
+            });
+          }
+          throw failure;
+        }
+      };
+      const step = audioUploadChain.then(runUpload, runUpload);
+      audioUploadChain = step.catch(() => undefined);
+      return step;
     },
     async interrupt() {
       if (closed) return;

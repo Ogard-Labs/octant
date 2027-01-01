@@ -341,20 +341,33 @@ function stripMarkdownLinksAndImages(line: string): string {
     }
     const labelStart = isImage ? i + 2 : i + 1;
     const closeBracket = line.indexOf("]", labelStart);
-    if (
-      closeBracket === -1 ||
-      closeBracket + 1 >= len ||
-      line.charCodeAt(closeBracket + 1) !== 40 // (
-    ) {
-      out.push(line.charAt(i));
-      i += 1;
+    if (closeBracket === -1) {
+      // No closing ']' remains anywhere in the line — emit tail in O(n) and stop.
+      out.push(line.slice(i));
+      break;
+    }
+    // If another '[' appears before ']', skip straight to that inner bracket so
+    // adversarial sequences like "[[[[...](url)" never rescan the gap.
+    const innerBracket = line.indexOf("[", labelStart);
+    if (innerBracket !== -1 && innerBracket < closeBracket) {
+      const nextStart =
+        innerBracket > labelStart && line.charCodeAt(innerBracket - 1) === 33
+          ? innerBracket - 1
+          : innerBracket;
+      out.push(line.slice(i, nextStart));
+      i = nextStart;
+      continue;
+    }
+    if (closeBracket + 1 >= len || line.charCodeAt(closeBracket + 1) !== 40) {
+      out.push(line.slice(i, closeBracket + 1));
+      i = closeBracket + 1;
       continue;
     }
     const closeParen = line.indexOf(")", closeBracket + 2);
     if (closeParen === -1) {
-      out.push(line.charAt(i));
-      i += 1;
-      continue;
+      // No closing ')' remains anywhere in the line — emit tail in O(n) and stop.
+      out.push(line.slice(i));
+      break;
     }
     if (!isImage) {
       const label = line.slice(labelStart, closeBracket).trim();

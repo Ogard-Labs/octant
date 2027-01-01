@@ -280,18 +280,20 @@ describe("streaming dictation in the composer", () => {
     );
   });
 
-  it("buffers opening PCM frames before stream startup finishes and falls back to full clip transcription if stream finish fails", async () => {
+  it("buffers opening PCM frames before stream startup finishes and never silently re-uploads audio when an active stream fails on finish", async () => {
     let resolveStart!: () => void;
     const startGate = new Promise<void>((resolve) => {
       resolveStart = resolve;
     });
+    let emitEvent!: (event: SpeechStreamEvent) => void;
     const sentFrames: Array<Uint8Array> = [];
     const fake = fakeSpeechClient();
-    const transcribe = vi.fn(async () => ({ text: "Recovered full recording." }));
+    const transcribe = vi.fn(async () => ({ text: "Should not auto-resend." }));
     const client: SpeechClient = {
       ...fake.client,
       transcribe,
-      startTranscriptionStream: vi.fn(async ({ captureRevision }) => {
+      startTranscriptionStream: vi.fn(async ({ captureRevision, onEvent }) => {
+        emitEvent = onEvent;
         await startGate;
         return {
           sessionId: "stream-fallback",
@@ -324,11 +326,68 @@ describe("streaming dictation in the composer", () => {
     await waitFor(() => expect(sentFrames.length).toBe(1));
     expect(sentFrames[0]!.byteLength).toBe(8);
 
-    // Stopping when stream finish fails recovers the full recording via clip transcription.
+    act(() => {
+      emitEvent({
+        kind: "final",
+        segmentId: "seg-1",
+        revision: 1,
+        text: "Confirmed opening phrase.",
+        timestampMs: 120,
+      });
+    });
+
+    // Stopping when stream finish fails surfaces confirmed-text recovery and NEVER silently re-uploads.
+    await user.click(screen.getByRole("button", { name: "Stop dictating" }));
+    await user.click(await screen.findByRole("button", { name: "Keep words" }));
+    expect((screen.getByLabelText("Message draft") as HTMLTextAreaElement).value).toBe(
+      "Existing draft. Confirmed opening phrase.",
+    );
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it("aborts stream setup to bounded clip mode when the early pre-connect PCM buffer overflows", async () => {
+    let resolveStart!: () => void;
+    const startGate = new Promise<void>((resolve) => {
+      resolveStart = resolve;
+    });
+    const cancel = vi.fn(async () => undefined);
+    const fake = fakeSpeechClient();
+    const transcribe = vi.fn(async () => ({ text: "Full bounded clip." }));
+    const client: SpeechClient = {
+      ...fake.client,
+      transcribe,
+      startTranscriptionStream: vi.fn(async ({ captureRevision }) => {
+        await startGate;
+        return {
+          sessionId: "stream-overflow",
+          route: "cloud" as const,
+          captureRevision,
+          sendFrame: vi.fn(async () => undefined),
+          finish: vi.fn(async () => ({ text: "Truncated stream" })),
+          cancel,
+        };
+      }),
+    };
+
+    render(<StreamingComposerHarness client={client} scope="thread:overflow-1" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Dictate message" }));
+    await waitFor(() => expect(audioCallback).toBeDefined());
+
+    // Push > 256 KB of PCM before the stream connects so opening words cannot be dropped.
+    act(() => {
+      const bigChunk = new Float32Array(70_000).fill(0.25);
+      audioCallback?.({ inputBuffer: { getChannelData: () => bigChunk } });
+      audioCallback?.({ inputBuffer: { getChannelData: () => bigChunk } });
+    });
+
+    resolveStart();
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+
     await user.click(screen.getByRole("button", { name: "Stop dictating" }));
     await waitFor(() =>
       expect((screen.getByLabelText("Message draft") as HTMLTextAreaElement).value).toBe(
-        "Existing draft. Recovered full recording.",
+        "Existing draft. Full bounded clip.",
       ),
     );
     expect(transcribe).toHaveBeenCalledTimes(1);

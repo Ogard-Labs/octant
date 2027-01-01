@@ -14659,6 +14659,29 @@ function LaunchedShell(
                                       providerController.snapshot?.instances ??
                                       NO_PROVIDER_INSTANCES
                                     }
+                                    onInspectThread={(mode, threadId, label) => {
+                                      const normalizedMode =
+                                        mode === THREAD_ROUTE.folder || mode === "work"
+                                          ? THREAD_ROUTE.folder
+                                          : mode === THREAD_ROUTE.text ||
+                                              mode === "chat" ||
+                                              mode === "folderless"
+                                            ? THREAD_ROUTE.text
+                                            : THREAD_ROUTE.checkout;
+                                      const match = navigationThreads.find(
+                                        (entry) =>
+                                          entry.threadId === threadId &&
+                                          entry.mode === normalizedMode,
+                                      );
+                                      openCommandThread({
+                                        threadId,
+                                        title: match?.title ?? label ?? "Thread",
+                                        mode: normalizedMode,
+                                        ...(match?.projectId === undefined
+                                          ? {}
+                                          : { projectId: match.projectId }),
+                                      });
+                                    }}
                                     onOpenSettings={openNavigatorSettings}
                                     settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                   >

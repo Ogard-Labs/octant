@@ -46,6 +46,10 @@ export interface VoiceCallAudioDriverOptions {
   readonly language?: string | undefined;
   readonly streamingSupported: boolean;
   readonly holdToTalk: boolean;
+  readonly initiallyMuted?: boolean | undefined;
+  readonly initiallyPaused?: boolean | undefined;
+  readonly preferWavClip?: boolean | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly endOfSpeechPauseMs?: number | undefined;
   readonly onTranscript: (utteranceId: string, text: string) => void;
   readonly onLiveCaption?: (speaker: "person" | "agent", text: string, final: boolean) => void;
@@ -54,9 +58,11 @@ export interface VoiceCallAudioDriverOptions {
     readonly spokenText: string;
     readonly reformulatedText?: string | undefined;
     readonly scopeChanged: boolean;
+    readonly requiresReview?: boolean | undefined;
   }) => void;
   readonly onStatusNote: (note: string) => void;
   readonly onError: (message: string) => void;
+  readonly onTerminalEnd?: (reason: string) => void;
 }
 
 export interface VoiceCallAudioDriver {
@@ -72,6 +78,7 @@ export interface VoiceCallAudioDriver {
 
 const SPEECH_RMS_THRESHOLD = 0.015;
 const MAX_EARLY_BUFFER_BYTES = 256 * 1024;
+const MAX_PRE_SPEECH_BYTES = SPEECH_LOCAL_SAMPLE_RATE * 2;
 const MAX_CLIP_PCM_BYTES = SPEECH_LOCAL_SAMPLE_RATE * 2 * 60;
 
 function makeUtteranceId(): string {
@@ -172,19 +179,19 @@ class LivePcmPlayer {
 }
 
 /**
- * Lazy-loaded desktop call audio driver. Owns the real browser microphone,
- * PCM/clip capture, streaming/clip transcription, optional bidirectional live
- * session transport, and immediate hardware teardown on Mute, Needs-you,
- * Escape, pagehide, or End call.
+ * Lazy-loaded desktop call audio driver. Returns its control handle
+ * synchronously so Mute, Hold-to-Talk release, Needs-you, Escape, pagehide,
+ * and End call can always tear down capture immediately — even while
+ * `getUserMedia` or a live session handshake is still in flight.
  */
-export async function startVoiceCallAudioDriver(
+export function createVoiceCallAudioDriver(
   options: VoiceCallAudioDriverOptions,
-): Promise<VoiceCallAudioDriver> {
+): VoiceCallAudioDriver {
   const endOfSpeechMs = options.endOfSpeechPauseMs ?? VOICE_CALL_DEFAULT_END_OF_SPEECH_MS;
   const livePlayer = new LivePcmPlayer();
-  let disposed = false;
-  let muted = false;
-  let paused = false;
+  let disposed = options.signal?.aborted === true;
+  let muted = options.initiallyMuted === true;
+  let paused = options.initiallyPaused === true;
   let holdToTalk = options.holdToTalk;
   let captureRevision = 0;
 
@@ -201,6 +208,10 @@ export async function startVoiceCallAudioDriver(
   let heardSpeech = false;
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let captureToken = 0;
+  let startingMicToken: number | undefined;
+  let earlyReleaseToken: number | undefined;
+
+  const isAborted = () => disposed || options.signal?.aborted === true;
 
   const clearSilenceTimer = () => {
     if (silenceTimer !== undefined) {
@@ -241,7 +252,23 @@ export async function startVoiceCallAudioDriver(
     }
   };
 
+  const terminateFromLiveEvent = (reason: string, isFailure: boolean) => {
+    if (disposed) return;
+    disposed = true;
+    captureToken += 1;
+    releaseMicrophone();
+    livePlayer.dispose();
+    liveHandle = undefined;
+    if (isFailure) {
+      options.onError(reason);
+    } else {
+      options.onStatusNote(reason);
+    }
+    options.onTerminalEnd?.(reason);
+  };
+
   const acquireMicStream = async (): Promise<MediaStream | undefined> => {
+    if (isAborted()) return undefined;
     if (typeof navigator === "undefined" || navigator.mediaDevices?.getUserMedia === undefined) {
       options.onError("Microphone access is not supported in this browser.");
       return undefined;
@@ -252,13 +279,16 @@ export async function startVoiceCallAudioDriver(
     try {
       return await navigator.mediaDevices.getUserMedia({ audio: audioConstraint });
     } catch {
-      options.onError("Microphone permission was denied or no microphone is available.");
+      if (!isAborted()) {
+        options.onError("Microphone permission was denied or no microphone is available.");
+      }
       return undefined;
     }
   };
 
   const startLiveBackendSession = async (): Promise<boolean> => {
     if (
+      isAborted() ||
       options.backend === "turn-by-turn" ||
       options.client.startLiveVoiceSession === undefined ||
       options.liveProviderInstanceId === undefined ||
@@ -267,7 +297,7 @@ export async function startVoiceCallAudioDriver(
       return false;
     }
     try {
-      liveHandle = await options.client.startLiveVoiceSession({
+      const handle = await options.client.startLiveVoiceSession({
         request: {
           backend: options.backend,
           providerInstanceId: options.liveProviderInstanceId,
@@ -277,7 +307,7 @@ export async function startVoiceCallAudioDriver(
           ...(options.language === undefined ? {} : { language: options.language }),
         },
         onEvent: (event: LiveVoiceClientEvent) => {
-          if (disposed) return;
+          if (isAborted()) return;
           if (event.kind === "caption") {
             options.onLiveCaption?.(event.speaker, event.text, event.final);
           } else if (event.kind === "audio-out") {
@@ -290,31 +320,49 @@ export async function startVoiceCallAudioDriver(
                 ? {}
                 : { reformulatedText: event.request.reformulatedText }),
               scopeChanged: event.request.scopeChanged,
+              ...(event.request.requiresReview === undefined
+                ? {}
+                : { requiresReview: event.request.requiresReview }),
             });
           } else if (event.kind === "failed") {
-            options.onError(event.failure.message);
+            terminateFromLiveEvent(event.failure.message, true);
           } else if (event.kind === "ended") {
-            options.onStatusNote(event.reason);
+            terminateFromLiveEvent(event.reason, false);
           }
         },
       });
+      if (isAborted()) {
+        await handle.close().catch(() => undefined);
+        return false;
+      }
+      liveHandle = handle;
       return true;
     } catch (error) {
-      options.onError(
+      terminateFromLiveEvent(
         error instanceof Error ? error.message : "Could not open live voice session.",
+        true,
       );
       return false;
     }
   };
 
   const startCapture = async () => {
-    if (disposed || muted || paused || finishingTurn) return;
-    if (mediaStream !== undefined) return;
+    if (isAborted() || muted || paused || finishingTurn) return;
+    if (mediaStream !== undefined || startingMicToken !== undefined) return;
+    if (options.backend !== "turn-by-turn" && liveHandle === undefined) return;
     const token = ++captureToken;
+    startingMicToken = token;
+    earlyReleaseToken = undefined;
     const acquired = await acquireMicStream();
+    if (startingMicToken === token) startingMicToken = undefined;
+    const releasedEarly = earlyReleaseToken === token;
+    if (releasedEarly) earlyReleaseToken = undefined;
     if (acquired === undefined) return;
-    if (disposed || muted || paused || token !== captureToken) {
+    if (isAborted() || muted || paused || token !== captureToken || releasedEarly) {
       for (const track of acquired.getTracks()) track.stop();
+      if (releasedEarly && !isAborted()) {
+        options.onStatusNote("Hold a moment longer to record a turn.");
+      }
       return;
     }
     mediaStream = acquired;
@@ -323,7 +371,19 @@ export async function startVoiceCallAudioDriver(
     recordedPcmBytes = 0;
     heardSpeech = false;
 
-    if (typeof MediaRecorder !== "undefined") {
+    if (options.backend !== "turn-by-turn" && liveHandle !== undefined) {
+      const handle = liveHandle;
+      stopPcmTap = startPcmFrameCapture(acquired, (pcm) => {
+        if (isAborted() || muted || paused || token !== captureToken) return;
+        void handle.sendAudio(pcm).catch(() => undefined);
+      });
+      options.onStatusNote("Live voice connected — listening.");
+      return;
+    }
+
+    const startFallbackMediaRecorder = () => {
+      if (options.preferWavClip === true || mediaRecorder !== undefined) return;
+      if (typeof MediaRecorder === "undefined") return;
       try {
         const recorder = new MediaRecorder(acquired);
         recorder.ondataavailable = (ev) => {
@@ -334,80 +394,121 @@ export async function startVoiceCallAudioDriver(
       } catch {
         mediaRecorder = undefined;
       }
-    }
+    };
 
-    if (options.backend !== "turn-by-turn" && liveHandle !== undefined) {
-      const handle = liveHandle;
-      stopPcmTap = startPcmFrameCapture(acquired, (pcm) => {
-        if (disposed || muted || paused || token !== captureToken) return;
-        void handle.sendAudio(pcm).catch(() => undefined);
-      });
-      options.onStatusNote("Live voice connected — listening.");
-      return;
-    }
-
+    const preSpeechFrames: Array<Uint8Array> = [];
+    let preSpeechBytes = 0;
     const earlyFrames: Array<Uint8Array> = [];
     let earlyBytes = 0;
     let readyStream: SpeechTranscriptionStreamHandle | undefined;
+    let streamOpening = false;
+    let utteranceActive = holdToTalk;
 
-    const handlePcmFrame = (pcm: Uint8Array) => {
-      if (disposed || muted || paused || finishingTurn || token !== captureToken) return;
-      if (recordedPcmBytes + pcm.byteLength <= MAX_CLIP_PCM_BYTES) {
-        recordedPcmChunks.push(Uint8Array.from(pcm));
-        recordedPcmBytes += pcm.byteLength;
+    const openStreamingIfSupported = () => {
+      if (
+        streamOpening ||
+        readyStream !== undefined ||
+        !options.streamingSupported ||
+        options.client.startTranscriptionStream === undefined
+      ) {
+        return;
+      }
+      streamOpening = true;
+      const rev = ++captureRevision;
+      const abortController = new AbortController();
+      streamAbort = abortController;
+      void options.client
+        .startTranscriptionStream({
+          captureRevision: rev,
+          ...(options.language === undefined ? {} : { language: options.language }),
+          onEvent: () => undefined,
+          signal: abortController.signal,
+        })
+        .then((handle) => {
+          if (isAborted() || muted || paused || finishingTurn || token !== captureToken) {
+            void handle.cancel();
+            return;
+          }
+          streamHandle = handle;
+          readyStream = handle;
+          for (const frame of earlyFrames.splice(0)) {
+            void handle.sendFrame(frame).catch(() => undefined);
+          }
+        })
+        .catch(() => {
+          // Stay on bounded clip transcription fallback cleanly.
+        });
+    };
+
+    const pushActiveFrame = (frame: Uint8Array) => {
+      if (recordedPcmBytes + frame.byteLength <= MAX_CLIP_PCM_BYTES) {
+        recordedPcmChunks.push(frame);
+        recordedPcmBytes += frame.byteLength;
       }
       if (readyStream !== undefined) {
-        void readyStream.sendFrame(pcm).catch(() => undefined);
-      } else if (earlyBytes + pcm.byteLength <= MAX_EARLY_BUFFER_BYTES) {
-        earlyFrames.push(Uint8Array.from(pcm));
-        earlyBytes += pcm.byteLength;
+        void readyStream.sendFrame(frame).catch(() => undefined);
+      } else if (earlyBytes + frame.byteLength <= MAX_EARLY_BUFFER_BYTES) {
+        earlyFrames.push(frame);
+        earlyBytes += frame.byteLength;
       }
+    };
+
+    const handlePcmFrame = (pcm: Uint8Array) => {
+      if (isAborted() || muted || paused || finishingTurn || token !== captureToken) return;
+      const copy = Uint8Array.from(pcm);
 
       if (!holdToTalk) {
-        const rms = pcmRms(pcm);
+        const rms = pcmRms(copy);
+        if (!utteranceActive) {
+          if (rms >= SPEECH_RMS_THRESHOLD) {
+            // Speech crossed the local voice-activity gate: flush pre-speech ring buffer
+            // and open streaming only now, so quiet waits never stream silence or hit caps.
+            utteranceActive = true;
+            heardSpeech = true;
+            clearSilenceTimer();
+            startFallbackMediaRecorder();
+            openStreamingIfSupported();
+            for (const buffered of preSpeechFrames.splice(0)) {
+              pushActiveFrame(buffered);
+            }
+            preSpeechBytes = 0;
+            pushActiveFrame(copy);
+          } else {
+            preSpeechFrames.push(copy);
+            preSpeechBytes += copy.byteLength;
+            while (preSpeechBytes > MAX_PRE_SPEECH_BYTES && preSpeechFrames.length > 0) {
+              const dropped = preSpeechFrames.shift();
+              if (dropped !== undefined) preSpeechBytes -= dropped.byteLength;
+            }
+          }
+          return;
+        }
+
+        pushActiveFrame(copy);
         if (rms >= SPEECH_RMS_THRESHOLD) {
           heardSpeech = true;
           clearSilenceTimer();
         } else if (heardSpeech && silenceTimer === undefined) {
           silenceTimer = setTimeout(() => {
             silenceTimer = undefined;
-            if (!disposed && !muted && !paused && !holdToTalk && !finishingTurn) {
+            if (!isAborted() && !muted && !paused && !holdToTalk && !finishingTurn) {
               void finishTurnNow();
             }
           }, endOfSpeechMs);
         }
+        return;
       }
+
+      pushActiveFrame(copy);
     };
 
     stopPcmTap = startPcmFrameCapture(acquired, handlePcmFrame);
-
-    if (
-      stopPcmTap !== undefined &&
-      options.streamingSupported &&
-      options.client.startTranscriptionStream !== undefined
-    ) {
-      const rev = ++captureRevision;
-      const abortController = new AbortController();
-      streamAbort = abortController;
-      try {
-        const handle = await options.client.startTranscriptionStream({
-          captureRevision: rev,
-          ...(options.language === undefined ? {} : { language: options.language }),
-          onEvent: () => undefined,
-          signal: abortController.signal,
-        });
-        if (disposed || muted || paused || token !== captureToken) {
-          void handle.cancel();
-          return;
-        }
-        streamHandle = handle;
-        readyStream = handle;
-        for (const frame of earlyFrames.splice(0)) {
-          void handle.sendFrame(frame).catch(() => undefined);
-        }
-      } catch {
-        // Stay on bounded clip transcription fallback cleanly.
-      }
+    if (stopPcmTap === undefined) {
+      // Web Audio PCM tap unavailable (e.g. headless browser): record clip via MediaRecorder.
+      startFallbackMediaRecorder();
+    } else if (holdToTalk) {
+      startFallbackMediaRecorder();
+      openStreamingIfSupported();
     }
   };
 
@@ -428,6 +529,10 @@ export async function startVoiceCallAudioDriver(
         }
       });
     }
+    if (options.preferWavClip === true && recordedPcmChunks.length > 0) {
+      const wav = encodePcm16kWav(concatPcm(recordedPcmChunks));
+      return new Blob([Uint8Array.from(wav)], { type: "audio/wav" });
+    }
     if (recordedBlobs.length > 0) {
       return new Blob(recordedBlobs, { type: recordedBlobs[0]?.type || "audio/webm" });
     }
@@ -439,9 +544,21 @@ export async function startVoiceCallAudioDriver(
   };
 
   const finishTurnNow = async (): Promise<void> => {
-    if (disposed || finishingTurn) return;
+    if (isAborted() || finishingTurn) return;
+    // Handle quick Hold-to-Talk release while getUserMedia is still resolving.
+    if (startingMicToken !== undefined && mediaStream === undefined) {
+      earlyReleaseToken = startingMicToken;
+      captureToken += 1;
+      options.onStatusNote("Hold a moment longer to record a turn.");
+      return;
+    }
     if (options.backend !== "turn-by-turn") {
-      // Live session handles end-of-turn directly on the provider connection.
+      // On a live backend in Hold-to-Talk mode, releasing stops the mic cleanly.
+      if (holdToTalk) {
+        captureToken += 1;
+        releaseMicrophone();
+        options.onStatusNote("Live turn finished — hold to talk again.");
+      }
       return;
     }
     if (mediaStream === undefined && streamHandle === undefined && mediaRecorder === undefined) {
@@ -466,12 +583,8 @@ export async function startVoiceCallAudioDriver(
     try {
       let transcriptText = "";
       if (activeStream !== undefined) {
-        try {
-          const result = await activeStream.finish();
-          transcriptText = result.text.trim();
-        } catch {
-          transcriptText = "";
-        }
+        const result = await activeStream.finish();
+        transcriptText = result.text.trim();
       }
       if (transcriptText.length === 0 && clip !== undefined && clip.size > 0) {
         const fallback = await options.client.transcribe({
@@ -480,7 +593,7 @@ export async function startVoiceCallAudioDriver(
         });
         transcriptText = fallback.text.trim();
       }
-      if (!disposed) {
+      if (!isAborted()) {
         if (transcriptText.length > 0) {
           options.onTranscript(makeUtteranceId(), transcriptText);
         } else {
@@ -488,47 +601,45 @@ export async function startVoiceCallAudioDriver(
         }
       }
     } catch (error) {
-      if (!disposed) {
+      if (!isAborted()) {
         options.onError(error instanceof Error ? error.message : "Could not transcribe that turn.");
       }
     } finally {
       activeAbort?.abort();
       finishingTurn = false;
-      if (!disposed && !muted && !paused && !holdToTalk) {
+      if (!isAborted() && !muted && !paused && !holdToTalk) {
         void startCapture();
       }
     }
   };
 
-  if (options.backend !== "turn-by-turn") {
-    const ok = await startLiveBackendSession();
-    if (!ok) {
-      disposed = true;
-      livePlayer.dispose();
-      return {
-        setMuted: () => undefined,
-        setPaused: () => undefined,
-        setHoldToTalk: () => undefined,
-        beginHoldToTalk: async () => undefined,
-        finishTurnNow: async () => undefined,
-        bargeIn: () => undefined,
-        reportToolResult: async () => undefined,
-        dispose: async () => undefined,
-      };
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
+    captureToken += 1;
+    startingMicToken = undefined;
+    earlyReleaseToken = undefined;
+    releaseMicrophone();
+    livePlayer.dispose();
+    const live = liveHandle;
+    liveHandle = undefined;
+    if (live !== undefined) {
+      await live.close().catch(() => undefined);
     }
-  }
+  };
 
-  if (!holdToTalk) {
-    await startCapture();
-  }
+  const onSignalAbort = () => {
+    void dispose();
+  };
+  options.signal?.addEventListener("abort", onSignalAbort, { once: true });
 
-  return {
+  const driver: VoiceCallAudioDriver = {
     setMuted(nextMuted) {
       muted = nextMuted;
       if (muted) {
         captureToken += 1;
         releaseMicrophone();
-      } else if (!paused && !holdToTalk && !disposed) {
+      } else if (!paused && !holdToTalk && !isAborted()) {
         void startCapture();
       }
     },
@@ -537,7 +648,7 @@ export async function startVoiceCallAudioDriver(
       if (paused) {
         captureToken += 1;
         releaseMicrophone();
-      } else if (!muted && !holdToTalk && !disposed) {
+      } else if (!muted && !holdToTalk && !isAborted()) {
         void startCapture();
       }
     },
@@ -546,12 +657,12 @@ export async function startVoiceCallAudioDriver(
       if (enabled) {
         captureToken += 1;
         releaseMicrophone();
-      } else if (!muted && !paused && !disposed) {
+      } else if (!muted && !paused && !isAborted()) {
         void startCapture();
       }
     },
     async beginHoldToTalk() {
-      if (disposed || muted || paused) return;
+      if (isAborted() || muted || paused) return;
       await startCapture();
     },
     finishTurnNow,
@@ -567,16 +678,28 @@ export async function startVoiceCallAudioDriver(
       }
     },
     async dispose() {
-      if (disposed) return;
-      disposed = true;
-      captureToken += 1;
-      releaseMicrophone();
-      livePlayer.dispose();
-      const live = liveHandle;
-      liveHandle = undefined;
-      if (live !== undefined) {
-        await live.close();
-      }
+      options.signal?.removeEventListener("abort", onSignalAbort);
+      await dispose();
     },
   };
+
+  if (!isAborted()) {
+    if (options.backend !== "turn-by-turn") {
+      void startLiveBackendSession().then((ok) => {
+        if (ok && !isAborted() && !muted && !paused && !holdToTalk) {
+          void startCapture();
+        }
+      });
+    } else if (!muted && !paused && !holdToTalk) {
+      void startCapture();
+    }
+  }
+
+  return driver;
+}
+
+export async function startVoiceCallAudioDriver(
+  options: VoiceCallAudioDriverOptions,
+): Promise<VoiceCallAudioDriver> {
+  return createVoiceCallAudioDriver(options);
 }

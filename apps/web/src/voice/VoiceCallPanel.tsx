@@ -288,6 +288,20 @@ export function VoiceCallPanel() {
             {call.holdToTalk ? (
               <OctantButton
                 disabled={call.muted || call.state === "needs-you"}
+                onBlur={callCtx.endHoldToTalkTurn}
+                onKeyDown={(event) => {
+                  if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+                    event.preventDefault();
+                    callCtx.beginHoldToTalkTurn();
+                  }
+                }}
+                onKeyUp={(event) => {
+                  if (event.key === " " || event.key === "Enter") {
+                    event.preventDefault();
+                    callCtx.endHoldToTalkTurn();
+                  }
+                }}
+                onLostPointerCapture={callCtx.endHoldToTalkTurn}
                 onPointerCancel={callCtx.endHoldToTalkTurn}
                 onPointerDown={callCtx.beginHoldToTalkTurn}
                 onPointerUp={callCtx.endHoldToTalkTurn}

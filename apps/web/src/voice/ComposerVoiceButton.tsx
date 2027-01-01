@@ -76,6 +76,8 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
   }>({ confirmedText: "", provisionalText: "" });
   const requestId = useRef(0);
   const captureRevisionRef = useRef(0);
+  const currentRouteKey = JSON.stringify(speech.status.transcription);
+  const captureRouteKeyRef = useRef(currentRouteKey);
   const activeStreamRef = useRef<ActiveStreamSession | undefined>(undefined);
   const pendingStartupCleanupRef = useRef<(() => void) | undefined>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
@@ -147,24 +149,12 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
           commitTranscriptText(finalText);
           return;
         }
-        // Empty stream result while a recorded clip exists: try bounded clip transcription.
-        if (fallbackClip !== undefined && client !== undefined) {
-          const clipTranscript = await client.transcribe({
-            audio: fallbackClip.audio,
-            ...(props.language === undefined ? {} : { language: props.language }),
-          });
-          if (id !== requestId.current) return;
-          if (clipTranscript.text.trim().length > 0) {
-            commitTranscriptText(clipTranscript.text);
-            return;
-          }
-        }
-        setPhase({ kind: "failed", message: "Nothing was heard in that recording." });
-      } catch (error) {
-        if (id !== requestId.current) return;
-        // Prefer full recorded clip transcription if live streaming failed mid-way
-        // so early or unconfirmed words are never lost silently.
-        if (fallbackClip !== undefined && client !== undefined) {
+        // Empty completed stream with a recorded clip on the same route: one single bounded clip attempt.
+        if (
+          fallbackClip !== undefined &&
+          client !== undefined &&
+          captureRouteKeyRef.current === currentRouteKey
+        ) {
           try {
             const clipTranscript = await client.transcribe({
               audio: fallbackClip.audio,
@@ -175,10 +165,21 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
               commitTranscriptText(clipTranscript.text);
               return;
             }
-          } catch {
-            // Fall through to confirmed-text recovery or error notice.
+          } catch (clipError) {
+            if (id !== requestId.current) return;
+            const clipMessage =
+              clipError instanceof SpeechClientFailure
+                ? clipError.message
+                : "Could not transcribe that recording.";
+            setPhase({ kind: "failed", message: clipMessage });
+            return;
           }
         }
+        setPhase({ kind: "failed", message: "Nothing was heard in that recording." });
+      } catch (error) {
+        if (id !== requestId.current) return;
+        // Never silently re-upload audio to a paid endpoint after a live stream failed;
+        // surface confirmed-text recovery or the error so the person decides.
         const confirmed = streamSession.helpers.recoverableConfirmedTranscript(
           streamSession.state,
           props.scope,
@@ -313,6 +314,7 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
     teardownStream(true);
     const id = ++requestId.current;
     const captureRevision = ++captureRevisionRef.current;
+    captureRouteKeyRef.current = currentRouteKey;
 
     void (async () => {
       await recorder.start();
@@ -335,17 +337,26 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
         // streaming connection opens so opening words are never dropped.
         const earlyFrames: Array<Uint8Array> = [];
         let earlyBytes = 0;
+        let earlyBufferOverflowed = false;
         const MAX_EARLY_BUFFER_BYTES = 256 * 1024;
         let readyHandle: SpeechTranscriptionStreamHandle | undefined;
+        let startupAbortRef: AbortController | undefined;
         earlyStopPcm = helpers.startPcmFrameCapture(mediaStream, (pcm) => {
           if (id !== requestId.current) return;
           if (readyHandle !== undefined) {
             void readyHandle.sendFrame(pcm).catch(() => undefined);
             return;
           }
+          if (earlyBufferOverflowed) return;
           if (earlyBytes + pcm.byteLength <= MAX_EARLY_BUFFER_BYTES) {
             earlyFrames.push(Uint8Array.from(pcm));
             earlyBytes += pcm.byteLength;
+          } else {
+            // Never silently drop early speech and commit an incomplete stream:
+            // abort stream setup so the full local recording uses bounded clip mode.
+            earlyBufferOverflowed = true;
+            earlyFrames.length = 0;
+            startupAbortRef?.abort();
           }
         });
         if (earlyStopPcm === undefined) {
@@ -353,6 +364,7 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
           return;
         }
         const abortController = new AbortController();
+        startupAbortRef = abortController;
         const stopEarly = earlyStopPcm;
         pendingStartupCleanupRef.current = () => {
           stopEarly();
@@ -391,7 +403,7 @@ function VoiceButton(props: ComposerVoiceButtonProps) {
           signal: abortController.signal,
         });
         pendingStartupCleanupRef.current = undefined;
-        if (id !== requestId.current) {
+        if (id !== requestId.current || earlyBufferOverflowed) {
           earlyStopPcm();
           void handle.cancel();
           return;

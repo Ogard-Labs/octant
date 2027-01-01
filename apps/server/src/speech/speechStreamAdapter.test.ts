@@ -78,9 +78,24 @@ describe("cloud streaming speech-to-text adapters", () => {
     if (started.status !== "ready") return;
     expect(seenUrl).toBe("wss://api.openai.com/v1/realtime?intent=transcription");
     expect(seenHeaders.Authorization).toBe("Bearer sk-test-secret");
-    // Session setup configures dedicated transcription with turn_detection disabled (no conversational agent).
-    const setupFrame = JSON.parse(String(socket.sent[0])) as Record<string, unknown>;
-    expect(setupFrame.type).toBe("transcription_session.update");
+    expect(seenHeaders["OpenAI-Beta"]).toBeUndefined();
+    // Session setup configures OpenAI GA transcription session with turn_detection disabled.
+    const setupFrame = JSON.parse(String(socket.sent[0])) as {
+      readonly type?: string;
+      readonly session?: {
+        readonly type?: string;
+        readonly audio?: {
+          readonly input?: {
+            readonly format?: { readonly type?: string; readonly rate?: number };
+            readonly transcription?: { readonly model?: string; readonly language?: string };
+          };
+        };
+      };
+    };
+    expect(setupFrame.type).toBe("session.update");
+    expect(setupFrame.session?.type).toBe("transcription");
+    expect(setupFrame.session?.audio?.input?.format).toEqual({ type: "audio/pcm", rate: 24_000 });
+    expect(setupFrame.session?.audio?.input?.transcription?.model).toBe("gpt-live-transcribe");
 
     const received: Array<SpeechStreamEvent> = [];
     started.session.subscribe((ev) => received.push(ev));
@@ -113,6 +128,12 @@ describe("cloud streaming speech-to-text adapters", () => {
       }),
     });
     const finishPromise = started.session.finish();
+    socket.emit("message", {
+      data: JSON.stringify({
+        type: "input_audio_buffer.committed",
+        item_id: "item-1",
+      }),
+    });
     socket.emit("message", {
       data: JSON.stringify({
         type: "conversation.item.input_audio_transcription.completed",

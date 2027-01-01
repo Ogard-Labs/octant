@@ -152,6 +152,7 @@ export function MobileVoiceCallBar(props: {
             onPress={view.holdToTalk ? undefined : call.startTurn}
             onPressIn={view.holdToTalk ? call.startTurn : undefined}
             onPressOut={view.holdToTalk ? call.finishTurn : undefined}
+            onTouchCancel={view.holdToTalk ? call.finishTurn : undefined}
             style={[styles.button, { borderColor: colors.accent }]}
           >
             <Text style={[styles.buttonLabel, { color: colors.accent }]}>

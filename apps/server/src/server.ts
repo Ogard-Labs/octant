@@ -2882,6 +2882,7 @@ export function startOctantServer(
       folderTurnProjection,
       workCoordinatorService,
       sendThreadTurn,
+      threadMessageQueue,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
     const {

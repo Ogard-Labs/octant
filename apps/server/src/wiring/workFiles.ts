@@ -6,6 +6,8 @@ import type { ProjectTerminalService } from "../checkout/projectTerminalService"
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
   decodeThreadId,
+  decodeThreadMessageQueueCommand,
+  decodeThreadMessageQueueScope,
   decodeWindowId,
   IMAGE_LIBRARY_SCOPE_ID,
   type ImageGenerationSaveResult,
@@ -108,6 +110,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
     | "canOpenWorkspaceThread"
     | "workCoordinatorService"
     | "sendThreadTurn"
+    | "threadMessageQueue"
   > &
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
@@ -348,17 +351,38 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
           };
         }
         if (mode === "folder") {
+          const rawWorkItems = deps.workCoordinatorService.readVoiceEvidence(
+            coordinatorThreadId,
+            winId,
+          );
+          const visibleWorkIds = new Set<string>();
+          for (const item of rawWorkItems) {
+            if (item.evidenceKey.startsWith("linked:")) {
+              if (item.grantActive && item.visibleToCaller) visibleWorkIds.add(item.workerId);
+              continue;
+            }
+            const allowed = await windowCanOpenThread(
+              winId,
+              "thread.folder",
+              item.workerId,
+              principal,
+            );
+            if (allowed) visibleWorkIds.add(item.workerId);
+          }
           return {
             ok: true,
-            items: deps.workCoordinatorService.readVoiceEvidence(coordinatorThreadId, winId),
+            items: rawWorkItems.map((item) => ({
+              ...item,
+              visibleToCaller: item.visibleToCaller && visibleWorkIds.has(item.workerId),
+            })),
           };
         }
-        // Pre-verify caller visibility on every local Code worker in this coordinator's roster.
+        // Pre-verify caller visibility on every local Code worker and active grant on linked workers.
         const rawItems = deps.coordinatorService.readVoiceEvidence(coordinatorThreadId);
         const visibleIds = new Set<string>();
         for (const item of rawItems) {
           if (item.evidenceKey.startsWith("linked:")) {
-            visibleIds.add(item.workerId);
+            if (item.grantActive && item.visibleToCaller) visibleIds.add(item.workerId);
             continue;
           }
           const allowed = await windowCanOpenThread(
@@ -377,21 +401,93 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
           })),
         };
       },
-      sendToWorker: async ({ principal, mode, workerId, text, utteranceId }) => {
-        if (principal.kind !== "local-window") return { status: "uncertain" };
+      sendToWorker: async ({
+        principal,
+        mode,
+        coordinatorThreadId,
+        workerId,
+        text,
+        utteranceId,
+      }) => {
+        if (principal.kind !== "local-window") {
+          return {
+            status: "refused",
+            message: "Coordinator voice follow-ups require a local host window.",
+          };
+        }
         const winId = decodeWindowId(principal.windowId);
+        // Revalidate live coordinator membership immediately before dispatch.
+        const liveRoster =
+          mode === "folder"
+            ? deps.workCoordinatorService.readVoiceEvidence(coordinatorThreadId, winId)
+            : deps.coordinatorService.readVoiceEvidence(coordinatorThreadId);
+        const member = liveRoster.find((item) => item.workerId === workerId);
+        if (member === undefined || !member.linked || !member.grantActive) {
+          return {
+            status: "refused",
+            message:
+              "That worker is no longer in this coordinator's active scope. Nothing was sent.",
+          };
+        }
+        if (member.evidenceKey.startsWith("linked:")) {
+          return {
+            status: "refused",
+            message:
+              "Cross-computer spoken follow-ups are not dispatched locally. Open that linked worker directly.",
+          };
+        }
         const threadKind =
           mode === "checkout" ? ("thread.checkout" as const) : ("thread.folder" as const);
         const canOpen = await windowCanOpenThread(winId, threadKind, workerId, principal);
-        if (!canOpen) return { status: "uncertain" };
+        if (!canOpen) {
+          return {
+            status: "refused",
+            message: "This window cannot access that worker thread. Nothing was sent.",
+          };
+        }
+        const routeMode = mode === "checkout" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
         try {
           const accepted = await deps.sendThreadTurn({
             windowId: principal.windowId,
-            mode: mode === "checkout" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+            mode: routeMode,
             threadId: workerId,
             prompt: text,
           });
-          return accepted ? { receiptId: utteranceId } : { status: "uncertain" };
+          if (accepted) return { receiptId: utteranceId };
+          // If the worker is currently busy, enqueue via the thread message queue with
+          // idempotent utteranceId instead of reporting an uncertain receipt.
+          const scope = decodeThreadMessageQueueScope({ mode: routeMode, threadId: workerId });
+          const read = await deps.threadMessageQueue.read(winId, scope);
+          if (read.status !== "ready") {
+            return {
+              status: "refused",
+              message: "That worker cannot accept queued follow-ups right now.",
+            };
+          }
+          const queued = await deps.threadMessageQueue.execute(
+            winId,
+            decodeThreadMessageQueueCommand({
+              kind: "enqueue",
+              scope,
+              requestId: randomUUID(),
+              expectedVersion: read.snapshot.version,
+              messageId: utteranceId,
+              payload: {
+                mode: routeMode,
+                prompt: text,
+              },
+            }),
+          );
+          if (queued.status === "applied" || queued.status === "duplicate") {
+            return { receiptId: utteranceId };
+          }
+          if (queued.status === "refused") {
+            return {
+              status: "refused",
+              message: queued.message ?? "Could not queue follow-up for that busy worker.",
+            };
+          }
+          return { status: "uncertain" };
         } catch {
           return { status: "uncertain" };
         }

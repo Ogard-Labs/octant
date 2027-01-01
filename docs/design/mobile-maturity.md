@@ -2276,17 +2276,19 @@ added.
   a time; 120,000 characters/hour under Strict in 4,096-character pieces), warn
   before exhaustion, never disguise streaming as many clips, take recorder
   ownership before awaiting start (always discarding late starts on end, mute,
-  interruption, pending decisions, or quick hold-to-talk release), generate
-  globally unique utterance IDs, check `queueMobileMessage` outcomes before
-  reporting sent (`typedByPerson: false`) without touching the keyboard draft,
-  speak newly committed assistant replies, translate call-bar labels through the
-  mobile catalogue layer, and pause capture while blocking spoken approval
-  phrases whenever decision cards wait on screen.
-- Leaving the thread, backgrounding, locking, phone calls, audio/Bluetooth
-  route changes, host changes, expired proofs, or revoked access end capture
-  immediately, discard temporary audio, and require a fresh explicit user action
-  to start again while leaving independent read-aloud lock-screen controls
-  undisturbed when no call is active.
+  interruption, pending decisions, or quick hold-to-talk release), defer
+  incoming assistant replies while recording so capture is never stranded open,
+  generate globally unique utterance IDs, check `queueMobileMessage` outcomes
+  before reporting sent (`typedByPerson: false`) without touching the keyboard
+  draft, speak newly committed assistant replies, translate call-bar labels
+  through the mobile catalogue layer, and pause capture while blocking spoken
+  approval phrases whenever decision cards wait on screen.
+- Leaving the thread, app backgrounding, locking, host changes, expired proofs,
+  or revoked access end the call and capture immediately in the app, and OS
+  audio session interruptions stop recording; temporary audio is discarded and
+  a fresh explicit user action is required to start again while leaving
+  independent read-aloud lock-screen controls undisturbed when no call is
+  active.
 
 #### How the phone records
 

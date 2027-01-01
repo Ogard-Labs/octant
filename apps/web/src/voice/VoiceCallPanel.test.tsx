@@ -456,4 +456,375 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     );
     expect(screen.getByText(/Sent to Build worker/i)).toBeVisible();
   });
+
+  it("stops late getUserMedia tracks on early Hold-to-Talk release and End call, and gates hands-free silence before opening any stream", async () => {
+    const { createVoiceCallAudioDriver } = await import("./voiceCallAudioDriver");
+    let resolveMic!: (stream: MediaStream) => void;
+    const stopTrack = vi.fn();
+    const getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          resolveMic = resolve;
+        }),
+    );
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      mediaDevices: { getUserMedia },
+    });
+
+    const startTranscriptionStream = vi.fn();
+    const fake = fakeSpeechClient();
+    const client: SpeechClient = {
+      ...fake.client,
+      startTranscriptionStream,
+    };
+
+    try {
+      // 1. Hold-to-Talk released BEFORE getUserMedia resolves stops the late track immediately.
+      const driver = createVoiceCallAudioDriver({
+        client,
+        target: {
+          mode: "code" as never,
+          threadId: "code-race",
+          title: "Race check",
+          agentLabel: "Claude Code",
+          hostLabel: "This computer",
+        },
+        backend: "turn-by-turn",
+        streamingSupported: true,
+        holdToTalk: true,
+        onTranscript: vi.fn(),
+        onStatusNote: vi.fn(),
+        onError: vi.fn(),
+      });
+      const holdPromise = driver.beginHoldToTalk();
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+      await driver.finishTurnNow();
+      resolveMic({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream);
+      await holdPromise;
+      expect(stopTrack).toHaveBeenCalledTimes(1);
+      await driver.dispose();
+
+      // 2. Hands-free silence frames never open any cloud transcription stream.
+      let pcmHandler:
+        | ((event: { readonly inputBuffer: { getChannelData: () => Float32Array } }) => void)
+        | undefined;
+      class QuietAudioContext {
+        sampleRate = 16_000;
+        destination = {};
+        createMediaStreamSource() {
+          return { connect: vi.fn(), disconnect: vi.fn() };
+        }
+        createScriptProcessor() {
+          return {
+            connect: vi.fn(),
+            disconnect: vi.fn(),
+            set onaudioprocess(
+              cb:
+                | ((event: {
+                    readonly inputBuffer: { getChannelData: () => Float32Array };
+                  }) => void)
+                | null,
+            ) {
+              pcmHandler = cb ?? undefined;
+            },
+          };
+        }
+        close = vi.fn(async () => undefined);
+      }
+      vi.stubGlobal("AudioContext", QuietAudioContext);
+      const quietStop = vi.fn();
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        mediaDevices: {
+          getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: quietStop }] })),
+        },
+      });
+      const silenceDriver = createVoiceCallAudioDriver({
+        client,
+        target: {
+          mode: "code" as never,
+          threadId: "code-quiet",
+          title: "Quiet wait",
+          agentLabel: "Claude Code",
+          hostLabel: "This computer",
+        },
+        backend: "turn-by-turn",
+        streamingSupported: true,
+        holdToTalk: false,
+        onTranscript: vi.fn(),
+        onStatusNote: vi.fn(),
+        onError: vi.fn(),
+      });
+      await waitFor(() => expect(pcmHandler).toBeDefined());
+      for (let i = 0; i < 20; i += 1) {
+        pcmHandler?.({ inputBuffer: { getChannelData: () => new Float32Array(1600).fill(0) } });
+      }
+      expect(startTranscriptionStream).not.toHaveBeenCalled();
+      await silenceDriver.dispose();
+      expect(quietStop).toHaveBeenCalledTimes(1);
+
+      // 3. Terminal live-session "ended" event stops mic tracks immediately and invokes onTerminalEnd.
+      let emitLiveEvent!: (event: { readonly kind: "ended"; readonly reason: string }) => void;
+      const liveStop = vi.fn();
+      const liveClose = vi.fn(async () => undefined);
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        mediaDevices: {
+          getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: liveStop }] })),
+        },
+      });
+      const liveClient: SpeechClient = {
+        ...fake.client,
+        startLiveVoiceSession: vi.fn(async ({ onEvent }) => {
+          emitLiveEvent = onEvent as typeof emitLiveEvent;
+          return {
+            sessionId: "live-term-1",
+            backend: "gpt-live" as const,
+            modelId: "gpt-realtime-2.1" as never,
+            expiresAtMs: Date.now() + 60_000,
+            billingDisclosure: "Metered live session.",
+            sendAudio: vi.fn(async () => undefined),
+            interrupt: vi.fn(async () => undefined),
+            reportToolResult: vi.fn(async () => undefined),
+            close: liveClose,
+          };
+        }),
+      };
+      const onTerminalEnd = vi.fn();
+      const liveDriver = createVoiceCallAudioDriver({
+        client: liveClient,
+        target: {
+          mode: "code" as never,
+          threadId: "code-live-term",
+          title: "Live terminal end",
+          agentLabel: "Claude Code",
+          hostLabel: "This computer",
+        },
+        backend: "gpt-live",
+        liveProviderInstanceId: "openai-1" as never,
+        liveModelId: "gpt-realtime-2.1" as never,
+        streamingSupported: true,
+        holdToTalk: false,
+        onTranscript: vi.fn(),
+        onStatusNote: vi.fn(),
+        onError: vi.fn(),
+        onTerminalEnd,
+      });
+      await waitFor(() => expect(emitLiveEvent).toBeDefined());
+      await waitFor(() => expect(liveClient.startLiveVoiceSession).toHaveBeenCalledTimes(1));
+      emitLiveEvent({ kind: "ended", reason: "Session timed out." });
+      expect(onTerminalEnd).toHaveBeenCalledWith("Session timed out.");
+      expect(liveStop).toHaveBeenCalledTimes(1);
+      await liveDriver.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("never leaks turns across threads on navigation, pauses away and resumes on return, blocks refused coordinator fallthrough, forces review on missing live transcript, and wires briefing links and repeat briefings", async () => {
+    const submitA = vi.fn(async () => ({ ok: true as const }));
+    const submitB = vi.fn(async () => ({ ok: true as const }));
+    const onInspectThread = vi.fn();
+    let briefingCount = 0;
+    const fake = fakeSpeechClient();
+    const coordinatorBriefing = vi.fn(async () => {
+      briefingCount += 1;
+      return briefingCount === 1
+        ? {
+            spokenText: "Across 1 Project: 1 decision waiting on screen.",
+            evidenceKeys: ["ev-1"],
+            sources: [
+              {
+                id: "w-1",
+                mode: "checkout" as const,
+                threadId: "worker-build",
+                label: "Build worker",
+                projectName: "Octant",
+                freshnessLabel: "1m ago",
+                needsCardAction: true,
+                evidenceKey: "ev-1",
+              },
+            ],
+          }
+        : {
+            spokenText: "No new changes since the last briefing; 1 decision still waiting.",
+            evidenceKeys: [],
+            sources: [],
+          };
+    });
+    const coordinatorFollowUp = vi.fn(async () => ({
+      status: "refused" as const,
+      spokenReply: "Worker thread is unreachable right now. Nothing was sent.",
+    }));
+    const client: SpeechClient = {
+      ...fake.client,
+      coordinatorBriefing,
+      coordinatorFollowUp,
+    };
+
+    function NavigationAndPolicyHarness() {
+      const call = useVoiceCall()!;
+      const [activeThread, setActiveThread] = useState<"A" | "B">("A");
+      const [canSubmitA, setCanSubmitA] = useState(true);
+
+      useRegisterVoiceCallTarget(
+        activeThread === "A"
+          ? {
+              target: {
+                mode: "code" as never,
+                threadId: "thread-A",
+                title: "Coordinator A",
+                agentLabel: "Coordinator",
+                hostLabel: "This computer",
+              },
+              canSubmit: canSubmitA,
+              isCoordinator: true,
+              pendingDecisions: 0,
+              submitUtterance: submitA,
+              onReturn: () => setActiveThread("A"),
+            }
+          : {
+              target: {
+                mode: "code" as never,
+                threadId: "thread-B",
+                title: "Other thread B",
+                agentLabel: "Claude Code",
+                hostLabel: "This computer",
+              },
+              canSubmit: true,
+              pendingDecisions: 0,
+              submitUtterance: submitB,
+            },
+      );
+
+      const bridgeA = call.getTargetBridge("code", "thread-A");
+      return (
+        <div>
+          <button
+            onClick={() =>
+              bridgeA !== undefined &&
+              call.requestStartCall({
+                target: bridgeA.target,
+                isCoordinator: true,
+                consent: {
+                  audioDestination: "This Mac",
+                  transcriptRecipient: bridgeA.target.title,
+                  agentLabel: bridgeA.target.agentLabel,
+                  submissionBehavior: "Pinned to Coordinator A.",
+                  billingDisclosure: "Standard.",
+                },
+                onSubmitUtterance: bridgeA.submitUtterance,
+                onReturn: bridgeA.onReturn,
+              })
+            }
+            type="button"
+          >
+            Start pinned call
+          </button>
+          <button onClick={() => setActiveThread("B")} type="button">
+            Switch to B
+          </button>
+          <button onClick={() => setActiveThread("A")} type="button">
+            Switch to A
+          </button>
+          <button onClick={() => setCanSubmitA((v) => !v)} type="button">
+            Toggle A open
+          </button>
+          <button
+            onClick={() =>
+              void call.receiveFinalUtterance({
+                utteranceId: "u-refused-worker",
+                spokenText: "tell Build worker to run lint",
+              })
+            }
+            type="button"
+          >
+            Speak refused worker
+          </button>
+          <button
+            onClick={() =>
+              void call.receiveFinalUtterance({
+                utteranceId: "u-missing-transcript",
+                spokenText: "",
+                reformulatedText: "Deploy production now",
+                requiresReview: true,
+              })
+            }
+            type="button"
+          >
+            Emit unverified live tool
+          </button>
+          <button
+            onClick={() =>
+              void call.receiveFinalUtterance({
+                utteranceId: "u-while-away",
+                spokenText: "Run tests on A",
+              })
+            }
+            type="button"
+          >
+            Speak while away
+          </button>
+          <VoiceCallPanel />
+        </div>
+      );
+    }
+
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={speechTestInstances()}
+        onInspectThread={onInspectThread}
+        settings={speechTestSettings({ transcription: true })}
+      >
+        <NavigationAndPolicyHarness />
+      </SpeechCapabilityProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Start pinned call" }));
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+
+    // 1. First Brief me -> shows worker source link; clicking opens worker via app onInspectThread.
+    await user.click(screen.getByRole("button", { name: "Brief me" }));
+    await waitFor(() => expect(screen.getByText(/Across 1 Project/i)).toBeVisible());
+    await user.click(screen.getByRole("button", { name: /Octant: Build worker/i }));
+    expect(onInspectThread).toHaveBeenCalledWith("checkout", "worker-build", "Build worker");
+
+    // 2. Second Brief me -> still speaks the "No new changes..." answer instead of staying silent.
+    await user.click(screen.getByRole("button", { name: "Brief me" }));
+    await waitFor(() =>
+      expect(screen.getByText(/No new changes since the last briefing/i)).toBeVisible(),
+    );
+
+    // 3. Refused coordinator worker follow-up MUST NOT fall through to Coordinator A's submitUtterance.
+    await user.click(screen.getByRole("button", { name: "Speak refused worker" }));
+    await waitFor(() => expect(coordinatorFollowUp).toHaveBeenCalledTimes(1));
+    expect(submitA).not.toHaveBeenCalled();
+    expect(screen.getAllByText(/unreachable right now/i).length).toBeGreaterThan(0);
+
+    // 4. Live model delegated request with missing user transcript MUST open review card, never auto-send.
+    await user.click(screen.getByRole("button", { name: "Emit unverified live tool" }));
+    await waitFor(() => expect(screen.getByText(/Deploy production now/i)).toBeVisible());
+    expect(submitA).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+
+    // 5. Navigating away to B pauses capture and refuses any turn so NOTHING leaks to B.
+    await user.click(screen.getByRole("button", { name: "Switch to B" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Paused while viewing another thread/i)).toBeVisible(),
+    );
+    await user.click(screen.getByRole("button", { name: "Speak while away" }));
+    expect(submitB).not.toHaveBeenCalled();
+    expect(submitA).not.toHaveBeenCalled();
+
+    // 6. Returning to A resumes Listening; toggling canSubmit off & back on unpauses cleanly.
+    await user.click(screen.getByRole("button", { name: "Switch to A" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Listening"));
+    await user.click(screen.getByRole("button", { name: "Toggle A open" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Needs you"));
+    await user.click(screen.getByRole("button", { name: "Toggle A open" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Listening"));
+  });
 });

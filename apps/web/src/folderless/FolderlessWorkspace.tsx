@@ -1927,26 +1927,22 @@ function OrdinaryFolderlessWorkspace(
 
   const voiceLatestCommittedReply = useMemo(() => {
     const assistantContent = new Map<string, string>();
-    for (const content of view.contents) {
+    for (const content of view.contents ?? []) {
       if (content.role === "assistant") {
         assistantContent.set(String(content.contentId), content.body);
       }
     }
-    for (let i = view.turns.length - 1; i >= 0; i -= 1) {
-      const turn = view.turns[i];
-      if (turn === undefined) continue;
-      for (let j = turn.attempts.length - 1; j >= 0; j -= 1) {
-        const attempt = turn.attempts[j];
-        if (
-          attempt === undefined ||
-          attempt.outcome === "streaming" ||
-          attempt.outcome === "queued" ||
-          attempt.outcome === "waiting" ||
-          attempt.responseRefs.length === 0
-        ) {
+    const turns = view.turns ?? [];
+    for (let i = turns.length - 1; i >= 0; i -= 1) {
+      const turn = turns[i];
+      const attempts = turn?.attempts ?? [];
+      for (let j = attempts.length - 1; j >= 0; j -= 1) {
+        const attempt = attempts[j];
+        const refs = attempt?.responseRefs ?? [];
+        if (attempt === undefined || attempt.outcome !== "completed" || refs.length === 0) {
           continue;
         }
-        const text = attempt.responseRefs
+        const text = refs
           .map((ref) => assistantContent.get(String(ref.contentId)) ?? "")
           .join("\n")
           .trim();
@@ -1957,8 +1953,8 @@ function OrdinaryFolderlessWorkspace(
   }, [view.turns, view.contents]);
   const voicePendingQuestions = useMemo(
     () =>
-      view.turns.filter((turn) =>
-        turn.attempts.some((attempt) => attempt.pendingQuestion !== undefined),
+      (view.turns ?? []).filter((turn) =>
+        (turn.attempts ?? []).some((attempt) => attempt.pendingQuestion !== undefined),
       ).length,
     [view.turns],
   );
@@ -1983,17 +1979,37 @@ function OrdinaryFolderlessWorkspace(
         : { latestCommittedReply: voiceLatestCommittedReply }),
       submitUtterance: async (_utteranceId, text) => {
         if (!voiceCanSubmit) {
-          return { ok: false, message: "This chat thread cannot accept voice turns right now." };
+          return { ok: false, message: "This thread cannot accept voice turns right now." };
         }
         const trimmedText = text.trim();
         if (trimmedText.length === 0) {
           return { ok: false, message: "Nothing was heard in that turn." };
         }
         try {
-          const ok = await props.controller.sendTurn(trimmedText);
+          if (queueFollowUp) {
+            if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain) {
+              return { ok: false, message: "Wait for the queue before sending another turn." };
+            }
+            const enqueued = await messageQueue.enqueue({
+              mode: THREAD_ROUTE.text,
+              prompt: trimmedText,
+              attachmentIds: [],
+              previewSelections: [],
+              canvasSelections: [],
+              extensionSelections: [],
+              threadMentionIds: [],
+            });
+            return enqueued === "accepted"
+              ? { ok: true }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          // Preserve any unsent typed composer draft while sending the spoken turn.
+          const ok = await props.controller.sendTurn(trimmedText, [], [], [], [], [], undefined, {
+            composerDraft: "keep",
+          });
           return ok
             ? { ok: true }
-            : { ok: false, message: "This chat thread did not accept that spoken turn." };
+            : { ok: false, message: "This thread did not accept that spoken turn." };
         } catch (error) {
           return {
             ok: false,
@@ -2011,6 +2027,8 @@ function OrdinaryFolderlessWorkspace(
       browserApprovals.length,
       voicePendingQuestions,
       voiceLatestCommittedReply,
+      queueFollowUp,
+      messageQueue,
       props.controller,
     ],
   );

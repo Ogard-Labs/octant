@@ -260,11 +260,11 @@ export async function startLiveVoiceSession(
     ),
   );
 
-  socket.addEventListener("message", ({ data }) => {
-    if (closed || typeof data !== "string" || data.length === 0) return;
+  const handleRawMessage = (rawText: string) => {
+    if (closed || rawText.length === 0) return;
     let payload: Record<string, unknown>;
     try {
-      const parsed: unknown = JSON.parse(data);
+      const parsed: unknown = JSON.parse(rawText);
       if (typeof parsed !== "object" || parsed === null) return;
       payload = parsed as Record<string, unknown>;
     } catch {
@@ -282,6 +282,7 @@ export async function startLiveVoiceSession(
 
     if (handled.usageReported) mediaUsageKnown = true;
     if (handled.spokenCaption !== undefined) lastSpokenCaption = handled.spokenCaption;
+    if (handled.consumedSpokenCaption) lastSpokenCaption = "";
 
     for (const event of handled.events) {
       if (event.kind === "failed") {
@@ -289,6 +290,34 @@ export async function startLiveVoiceSession(
         return;
       }
       emit(event);
+    }
+  };
+
+  socket.addEventListener("message", ({ data }) => {
+    if (closed) return;
+    if (typeof data === "string") {
+      handleRawMessage(data);
+      return;
+    }
+    if (data instanceof Uint8Array) {
+      handleRawMessage(new TextDecoder().decode(data));
+      return;
+    }
+    if (data instanceof ArrayBuffer) {
+      handleRawMessage(new TextDecoder().decode(new Uint8Array(data)));
+      return;
+    }
+    if (ArrayBuffer.isView(data)) {
+      handleRawMessage(
+        new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)),
+      );
+      return;
+    }
+    if (typeof Blob !== "undefined" && data instanceof Blob) {
+      void data
+        .text()
+        .then((text) => handleRawMessage(text))
+        .catch(() => undefined);
     }
   });
 
@@ -350,7 +379,7 @@ export async function startLiveVoiceSession(
           socket.send(
             JSON.stringify({
               realtimeInput: {
-                mediaChunks: [{ mimeType: "audio/pcm;rate=16000", data: audioBase64 }],
+                audio: { mimeType: "audio/pcm;rate=16000", data: audioBase64 },
               },
             }),
           );
@@ -445,7 +474,7 @@ function liveSocketUrlFor(
 
 function liveSocketHeadersFor(backend: LiveVoiceBackend, secret: string): Record<string, string> {
   if (backend === "gpt-live") {
-    return { Authorization: `Bearer ${secret}`, "OpenAI-Beta": "realtime=v1" };
+    return { Authorization: `Bearer ${secret}` };
   }
   return { "x-goog-api-key": secret };
 }
@@ -471,9 +500,20 @@ function initialLiveSetupPayload(
     return {
       type: "session.update",
       session: {
+        type: "realtime",
         instructions,
-        input_audio_format: "pcm16",
-        output_audio_format: "pcm16",
+        audio: {
+          input: {
+            format: { type: "audio/pcm", rate: 24_000 },
+            transcription: {
+              model: "gpt-transcribe",
+              ...(language === undefined ? {} : { language }),
+            },
+          },
+          output: {
+            format: { type: "audio/pcm", rate: 24_000 },
+          },
+        },
         tool_choice: "auto",
         tools: [
           {
@@ -536,10 +576,12 @@ function parseLiveProviderEvent(input: {
   readonly events: ReadonlyArray<LiveVoiceSessionEvent>;
   readonly usageReported: boolean;
   readonly spokenCaption?: string | undefined;
+  readonly consumedSpokenCaption?: boolean | undefined;
 } {
   const events: Array<LiveVoiceSessionEvent> = [];
   let usageReported = false;
   let spokenCaption: string | undefined;
+  let consumedSpokenCaption = false;
 
   if (input.payload.error !== undefined || input.payload.type === "error") {
     const err = input.payload.error as { readonly code?: unknown } | undefined;
@@ -572,15 +614,21 @@ function parseLiveProviderEvent(input: {
         spokenCaption = text;
         events.push({ kind: "caption", speaker: "person", text, final: true });
       }
-    } else if (type === "response.audio_transcript.delta") {
+    } else if (
+      type === "response.output_audio_transcript.delta" ||
+      type === "response.audio_transcript.delta"
+    ) {
       const delta = typeof input.payload.delta === "string" ? input.payload.delta : "";
       if (delta.length > 0)
         events.push({ kind: "caption", speaker: "agent", text: delta, final: false });
-    } else if (type === "response.audio_transcript.done") {
+    } else if (
+      type === "response.output_audio_transcript.done" ||
+      type === "response.audio_transcript.done"
+    ) {
       const text =
         typeof input.payload.transcript === "string" ? input.payload.transcript.trim() : "";
       if (text.length > 0) events.push({ kind: "caption", speaker: "agent", text, final: true });
-    } else if (type === "response.audio.delta") {
+    } else if (type === "response.output_audio.delta" || type === "response.audio.delta") {
       const pcmBase64 = typeof input.payload.delta === "string" ? input.payload.delta : "";
       if (pcmBase64.length > 0) {
         events.push({ kind: "audio-out", pcmBase64, sampleRate: 24_000 });
@@ -602,12 +650,15 @@ function parseLiveProviderEvent(input: {
           const instruction =
             typeof parsedArgs.instruction === "string" ? parsedArgs.instruction.trim() : "";
           if (instruction.length > 0) {
+            // Never manufacture spokenText from the model's generated instruction when
+            // no correlated user transcript arrived; empty spokenText forces review.
+            consumedSpokenCaption = true;
             events.push({
               kind: "delegated-request",
               request: buildDelegatedCallRequest({
                 callId: input.callId,
                 utteranceId: callId,
-                spokenText: input.lastSpokenCaption || instruction,
+                spokenText: input.lastSpokenCaption,
                 reformulatedText: instruction,
                 scopeChanged: parsedArgs.scope_changed === true,
               }),
@@ -618,7 +669,7 @@ function parseLiveProviderEvent(input: {
         }
       }
     }
-    return { events, usageReported, spokenCaption };
+    return { events, usageReported, spokenCaption, consumedSpokenCaption };
   }
 
   // Gemini Live events
@@ -693,12 +744,13 @@ function parseLiveProviderEvent(input: {
       instruction.length > 0 &&
       input.dedupe.claim(id, id)
     ) {
+      consumedSpokenCaption = true;
       events.push({
         kind: "delegated-request",
         request: buildDelegatedCallRequest({
           callId: input.callId,
           utteranceId: id,
-          spokenText: input.lastSpokenCaption || instruction,
+          spokenText: input.lastSpokenCaption,
           reformulatedText: instruction,
           scopeChanged: call.args?.scope_changed === true,
         }),
@@ -706,7 +758,7 @@ function parseLiveProviderEvent(input: {
     }
   }
 
-  return { events, usageReported, spokenCaption };
+  return { events, usageReported, spokenCaption, consumedSpokenCaption };
 }
 
 interface LiveWebSocketCtor {
