@@ -196,6 +196,16 @@ export function NotesView(
     if (on === "row") document.getElementById(rowId(id))?.focus();
     else ({ title, text, page, make })[on].current?.focus();
   }, [focus]);
+  /** The last thing focused in the list or the open one. */
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (focused.current?.isConnected !== false || document.activeElement !== document.body) return;
+    // Deleted elsewhere, and the focus went with it. The page that takes its
+    // place has it as a whole: a key meant for the lost one writes in no other.
+    if (openId !== undefined) setFocus({ on: "page", id: openId });
+    else if (recent !== undefined) setFocus({ on: "row", id: recent.id });
+    else setFocus({ on: "make", id: "" });
+  }, [openId, recent, rows]);
   /** What the person pressed goes away with the press, so the hands go to the text. */
   const writeOn = (id: string) => setFocus({ on: "text", id });
 
@@ -401,7 +411,13 @@ export function NotesView(
           </div>
         )
       ) : (
-        <div className="notes-split" data-alone={alone ? "true" : undefined}>
+        <div
+          className="notes-split"
+          data-alone={alone ? "true" : undefined}
+          onFocus={(event) => {
+            focused.current = event.target;
+          }}
+        >
           {alone ? null : (
             <div
               className="notes-split__list oct-under-bar"

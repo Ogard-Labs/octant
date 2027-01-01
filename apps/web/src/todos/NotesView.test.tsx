@@ -372,6 +372,35 @@ describe("writing", () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it("keeps the focus on the page when the one in hand is deleted elsewhere", async () => {
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    const page = render(<Page host={host} />);
+    await row(/^Note 1/);
+    act(() => text().focus());
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    page.rerender(<Page host={host} revision={1} />);
+    // The whole of the next one, so what is typed on lands in no other note.
+    await waitFor(() => expect(screen.getByRole("article", { name: "Note 2" })).toHaveFocus());
+    act(() => text().focus());
+    host.apply({ kind: "delete-saved-note", noteId: noteId(2) });
+    page.rerender(<Page host={host} revision={2} />);
+    expect(await screen.findByText("No notes yet")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "New note" })).toHaveFocus());
+  });
+
+  it("leaves the focus alone when it is somewhere else", async () => {
+    const host = fakeNoteHost([fixtureNote(1), fixtureNote(2)]);
+    const page = render(<Page host={host} />);
+    await row(/^Note 1/);
+    act(() => text().focus());
+    const search = screen.getByRole("searchbox", { name: "Search notes" });
+    act(() => search.focus());
+    host.apply({ kind: "delete-saved-note", noteId: noteId(1) });
+    page.rerender(<Page host={host} revision={1} />);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(search).toHaveFocus();
+  });
+
   it("asks a prompt for its text", async () => {
     const user = userEvent.setup();
     const host = fakeNoteHost();

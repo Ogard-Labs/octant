@@ -345,7 +345,8 @@ A to-do may be started again; each start adds a link.
   written over: **Show it** takes the other text, **Keep mine** saves this one. Where
   it was deleted, Keep mine saves it as a new one. Each choice puts the focus back
   in the text. Deleting one puts it on the row beside it, or on New when none is
-  left.
+  left. When the open one is deleted elsewhere, the page that takes its place has the
+  focus as a whole, so what is typed on lands in no other note.
 - **Using one.** **Use** on a prompt and **Start** on a note open the ordinary
   new-thread draft as a to-do's Start does, with a prompt's text, or a note's title
   and text, in the message box. The draft has no source and the thread no link
