@@ -177,9 +177,13 @@ describe("a page that scrolls", () => {
     return size(scene()).height;
   };
 
+  /** The bar stands still, here for long enough to say how tall it is. */
+  const rests = (ms = 700) => act(() => void vi.advanceTimersByTime(ms));
+
   it("leaves the last line alone where the page begins behind the screen's bar", () => {
     // Where the title is a small one the bar says it is lower than was thought.
     expect(opened(116)).toBe(874 - 116 - 300);
+    rests(300);
     expect(opened(64)).toBe(874 - 64 - 300);
     // A large title, which the system keeps the rows below.
     expect(opened(168)).toBe(874 - 168 - 300);
@@ -187,16 +191,32 @@ describe("a page that scrolls", () => {
     expect(opened(168, false)).toBe(874 - 300);
   });
 
-  it("keeps to the open bar while the page scrolls, which folds it, until the page itself changes", () => {
+  it("leaves the last line alone while the page scrolls and while it is pulled down", () => {
     opened(116);
-    expect(opened(168)).toBe(874 - 168 - 300);
-    // The rows are back under all of it when the person lets go.
+    opened(168);
+    rests();
+    // It folds as the page scrolls. The rows are back under all of it when the person lets go.
     expect(opened(116)).toBe(874 - 168 - 300);
+    rests();
+    expect(opened(116)).toBe(874 - 168 - 300);
+    // It grows while the page is pulled down or refreshed. The rows go with it, and come back.
+    expect(opened(228)).toBe(874 - 228 - 300);
     expect(opened(168)).toBe(874 - 168 - 300);
+  });
+
+  it("asks the bar again when the page gets another height", () => {
+    opened(168);
+    rests();
     // A phone that is turned has a lower bar, which it says a moment later.
     state.tall = 760;
     expect(opened(168)).toBe(760 - 168 - 300);
     expect(opened(54)).toBe(760 - 54 - 300);
+    // A window that is made lower may keep its bar, which still folds.
+    rests();
+    state.tall = 700;
+    opened(54);
+    rests();
+    expect(opened(32)).toBe(700 - 54 - 300);
   });
 
   it("does not bring another page's picture before the bar has said how tall it is", () => {
@@ -214,8 +234,7 @@ describe("a page that scrolls", () => {
     act(() => void vi.advanceTimersByTime(100));
     expect(shows()).toBe("0");
     opened(200);
-    for (const done of unread.splice(0)) done();
-    act(() => void vi.advanceTimersByTime(400));
+    print();
     expect(shows()).toBe("1");
   });
 

@@ -1,4 +1,12 @@
-import { cloneElement, use, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  use,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   Platform,
   StyleSheet,
@@ -18,14 +26,37 @@ import { HIDDEN, LandscapePicture, LetsGo } from "../appearance/LandscapePicture
 import {
   coveredFoot,
   footRoom,
-  openBar,
   PageEdgeContext,
   PageFootContext,
-  type OpenBar,
+  type PageEdge,
   type PageFoot,
 } from "./pageFoot";
 import { PageScene, useStageScene, type Scene } from "./scene";
 import { CLEARS, sceneryPlan, startPicture, type StartWords } from "./sceneryPlan";
+
+/** How long a bar stands still before that is how tall it is with its page at the top. */
+const RESTS_MS = 700;
+
+/**
+ * What the screen's bar covers of a page that begins behind it. Once the bar
+ * has stood still it covers no less than that: it folds as the page scrolls,
+ * and the rows are back under all of it when the person lets go. It grows while
+ * the page is pulled down, and the rows go down with it.
+ */
+function usePageEdge(behindBar: boolean): PageEdge {
+  const bar = use(HeaderHeightContext) ?? 0;
+  const page = useFrameSize((frame) => frame.height, true);
+  const [rest, setRest] = useState<{ readonly bar: number; readonly page: number }>();
+  const rests = rest?.page === page;
+  useEffect(() => {
+    if (!behindBar || rests) return undefined;
+    const still = setTimeout(() => setRest({ bar, page }), RESTS_MS);
+    return () => clearTimeout(still);
+  }, [bar, behindBar, page, rests]);
+  const covered = behindBar ? Math.max(bar, rests ? rest.bar : 0) : 0;
+  const guess = behindBar && !rests;
+  return useMemo(() => ({ covered, guess }), [covered, guess]);
+}
 
 /** For a screen: the landscape shows where its page has nothing written. */
 export function PageSceneryProvider(props: {
@@ -36,18 +67,7 @@ export function PageSceneryProvider(props: {
 }) {
   const { behindBar, tabs } = props;
   const { landscape } = useTheme();
-  const bar = use(HeaderHeightContext) ?? 0;
-  const tall = useFrameSize((frame) => frame.height, true);
-  const [open, setOpen] = useState<OpenBar>({ height: bar });
-  const now = openBar(open, bar, tall);
-  if (now !== open) setOpen(now);
-  const edge = useMemo(
-    () => ({
-      covered: behindBar ? now.height : 0,
-      guess: behindBar && now.page === undefined,
-    }),
-    [behindBar, now],
-  );
+  const edge = usePageEdge(behindBar);
   const covered = coveredFoot(useSafeAreaInsets().bottom, tabs);
   const shows = landscape !== undefined;
   const foot = useMemo(() => (shows ? { tabs, covered } : undefined), [covered, shows, tabs]);
