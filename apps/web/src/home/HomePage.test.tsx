@@ -1,4 +1,6 @@
 import type { AutomationClient } from "@octant/client-runtime";
+import { decodeCanvasBlockId, decodeCanvasId } from "@octant/contracts/canvas";
+import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
 import {
   MAX_HOME_CARDS,
   type HomeCardCustomization,
@@ -7,7 +9,7 @@ import {
 import { homeSectionsOf } from "@octant/domain/home-sections";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { homeGreeting } from "./homeCounts";
@@ -21,6 +23,7 @@ import {
   todayAt,
   turnsReport,
 } from "./sections/HomeSectionsView.test-fixtures";
+import type { HomeReadSources } from "./sections/reads/sources";
 import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { HomePage, type HomePageProps } from "./HomePage";
 
@@ -250,47 +253,66 @@ describe("the Home page", () => {
     }
   });
 
-  it("is as old as the oldest it shows when coming back reads only pull requests again", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const visibility = vi.spyOn(document, "visibilityState", "get");
+  describe("once the window was away for hours", () => {
+    const visibility = () => vi.spyOn(document, "visibilityState", "get");
+    let seen: ReturnType<typeof visibility>;
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      seen = visibility();
+    });
+    afterEach(() => {
+      seen.mockRestore();
+      vi.useRealTimers();
+    });
     const show = async (state: DocumentVisibilityState) => {
-      visibility.mockReturnValue(state);
+      seen.mockReturnValue(state);
       await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     };
-    try {
-      const list = vi.fn(async () => ({ items: [] }));
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const HOUR = 60 * 60_000;
+    const refresh = () => screen.getByRole("button", { name: "Refresh Home" });
+    const isNew = () =>
+      waitFor(() => expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now"));
+    /** Home with pull requests and one section more, and what reads the two. */
+    const withPullRequests = (
+      other: string,
+      sources: Partial<HomeReadSources>,
+      customWidgets: HomeCardCustomization["customWidgets"] = [],
+    ) => {
       const load = vi.fn(homeSources().pullRequests.load);
+      const { pullRequests } = homeSources();
       renderHome({
         customization: {
           ...UNARRANGED,
+          customWidgets,
           sections: [
             { id: "pull-requests", column: "main" },
-            { id: "routines-due-today", column: "main" },
+            { id: other, column: "main" },
           ],
         },
         sources: homeSources({
-          pullRequests: {
-            ...homeSources().pullRequests,
-            load,
-            refresh: () => load({ version: 1 }),
-          },
-          automations: {
-            client: { list } as unknown as AutomationClient,
-            onOpen: vi.fn(),
-            onOpenAll: vi.fn(),
-          },
+          pullRequests: { ...pullRequests, load, refresh: () => load({ version: 1 }) },
+          ...sources,
         }),
       });
-      const refresh = () => screen.getByRole("button", { name: "Refresh Home" });
-      await waitFor(() =>
-        expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated just now"),
-      );
+      return load;
+    };
+    const routines = () => {
+      const list = vi.fn(async () => ({ items: [] }));
+      const client = { list } as unknown as AutomationClient;
+      return { list, sources: { automations: { client, onOpen: vi.fn(), onOpenAll: vi.fn() } } };
+    };
+
+    it("is as old as the oldest it shows when coming back reads only pull requests again", async () => {
+      const { list, sources } = routines();
+      const load = withPullRequests("routines-due-today", sources);
+      await isNew();
 
       await show("hidden");
-      await act(() => vi.advanceTimersByTimeAsync(3 * 60 * 60_000));
+      await pass(3 * HOUR);
       load.mockClear();
       await show("visible");
-      await act(() => vi.advanceTimersByTimeAsync(61_000));
+      await pass(61_000);
       expect(load).toHaveBeenCalled();
       expect(list).toHaveBeenCalledOnce();
       expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated 3h ago");
@@ -299,14 +321,75 @@ describe("the Home page", () => {
       load.mockRejectedValue(new Error("offline"));
       await show("hidden");
       await show("visible");
-      await act(() => vi.advanceTimersByTimeAsync(0));
+      await pass(0);
       expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
         "Couldn't refresh · Updated 3h ago",
       );
-    } finally {
-      visibility.mockRestore();
-      vi.useRealTimers();
-    }
+    });
+
+    it("is no older than the rows a failed refresh left, whichever list failed before", async () => {
+      const { list, sources } = routines();
+      const load = withPullRequests("routines-due-today", sources);
+      await isNew();
+
+      await pass(3 * HOUR);
+      load.mockRejectedValueOnce(new Error("offline"));
+      fireEvent.click(refresh());
+      await waitFor(() =>
+        expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
+          "Couldn't refresh · Updated 3h ago",
+        ),
+      );
+
+      // Now the pull requests come, and the routines kept are those of a while ago.
+      await pass(10 * 60_000);
+      list.mockRejectedValueOnce(new Error("offline"));
+      fireEvent.click(refresh());
+      // The page's clock goes a minute at a time.
+      await waitFor(() =>
+        expect(screen.getByText(/^Couldn't refresh/)).toHaveTextContent(
+          /^Couldn't refresh · Updated (9|10)m ago$/,
+        ),
+      );
+    });
+
+    it.each([
+      [
+        "counts of the person's own section",
+        { kind: "read", read: "activity", view: { piece: "figures" } },
+      ],
+      [
+        "a block pinned from an artifact",
+        {
+          kind: "canvas-block",
+          canvasId: decodeCanvasId("11111111-1111-4111-8111-111111111111"),
+          blockId: decodeCanvasBlockId("volume"),
+        },
+      ],
+    ] as const)("is as old as %s, which coming back does not read again", async (_, widget) => {
+      const id = "custom:own";
+      const own = {
+        ...widget,
+        id,
+        title: "My own",
+        icon: "gauge",
+        sizes: ["small"],
+        defaultSize: "small",
+      } as unknown as HomeCustomWidget;
+      const load = withPullRequests(id, {}, [own]);
+      await isNew();
+
+      await show("hidden");
+      await pass(3 * HOUR);
+      load.mockClear();
+      await show("visible");
+      await pass(61_000);
+      expect(load).toHaveBeenCalled();
+      expect(refresh()).toHaveAttribute("title", "Refresh Home · Updated 3h ago");
+
+      fireEvent.click(refresh());
+      await isNew();
+    });
   });
 
   it("says it too when the host's board stops answering under rows it filled in", async () => {
@@ -592,17 +675,95 @@ describe("arranging Home", () => {
     box.mockRestore();
   });
 
-  /** Says how many sections a line holds where the sections stand, as the stylesheet does for them alone. */
-  function drawToALine(holds: number) {
+  /**
+   * Says how many sections a line holds where the sections stand, as the stylesheet does for them
+   * alone, and how many it holds once nothing stands beside the main column.
+   */
+  function drawToALine(holds: number, alone = holds) {
     const real = window.getComputedStyle.bind(window);
     return vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
       const style = real(element, pseudo);
       if (element.closest(".home-columns__part") === null) return style;
       const read = style.getPropertyValue.bind(style);
-      style.getPropertyValue = (name) => (name === "--oct-home-line" ? String(holds) : read(name));
+      const said = new Map([
+        ["--oct-home-line", String(holds)],
+        ["--oct-home-line-alone", String(alone)],
+      ]);
+      style.getPropertyValue = (name) => said.get(name) ?? read(name);
       return style;
     });
   }
+
+  it("marks the edge a section will stand by where the lines close up, not the place it is held over", async () => {
+    const { onCustomizationChange, user } = renderArranging({
+      customization: {
+        ...UNARRANGED,
+        sections: [
+          { id: "recent-work", column: "main", width: "half" },
+          { id: "needs-you", column: "main", width: "full" },
+          { id: "new-issues", column: "main", width: "half" },
+        ],
+      },
+    });
+    await customize(user);
+    const box = layOut();
+    // The line over it has room for a half, which the lines fill first.
+    expect(dragTo("new-issues", sectionOf("needs-you"), 500)).toBe("recent-work after");
+    expect(widths(onCustomizationChange)).toBe("recent-work:half new-issues:half needs-you:full");
+    // A full line gets one of its own, over the half whose place it was let go on.
+    expect(dragTo("needs-you", sectionOf("new-issues"), 500)).toBe("new-issues above");
+    expect(widths(onCustomizationChange)).toBe("recent-work:half needs-you:full new-issues:half");
+    // The column's end is beside the last one while its line has room.
+    const end = document.querySelector<HTMLElement>(".home-columns__end") as HTMLElement;
+    expect(dragTo("recent-work", end, 500)).toBe("new-issues after");
+    expect(widths(onCustomizationChange)).toBe("needs-you:full new-issues:half recent-work:half");
+    box.mockRestore();
+  });
+
+  it.each([
+    ["the last section has left the side column, whose room goes too", ["activity"], "before"],
+    ["a section has left the side column, which has another", ["activity", "usage"], "place"],
+  ])("marks what the page draws once %s", async (_, side, at) => {
+    const { onCustomizationChange, user } = renderArranging({
+      customization: {
+        ...UNARRANGED,
+        sections: [
+          { id: "recent-work", column: "main", width: "quarter" },
+          { id: "new-issues", column: "main", width: "quarter" },
+          ...side.map((id) => ({ id, column: "side" }) as const),
+        ],
+      },
+    });
+    await customize(user);
+    const box = layOut();
+    // Two to a line beside the side column, and four without it.
+    const beside = drawToALine(2, 4);
+    expect(dragTo("activity", sectionOf("new-issues"), 500)).toBe(`new-issues ${at}`);
+    expect(widths(onCustomizationChange)).toMatch(
+      /^recent-work:quarter activity:quarter new-issues:quarter/,
+    );
+    beside.mockRestore();
+    box.mockRestore();
+  });
+
+  it("only takes its place where the page draws one to a line, and stays as wide as it was", async () => {
+    const { onCustomizationChange, user } = renderArranging({
+      customization: {
+        ...UNARRANGED,
+        sections: [
+          { id: "recent-work", column: "main", width: "half" },
+          { id: "new-issues", column: "main", width: "full" },
+        ],
+      },
+    });
+    await customize(user);
+    const box = layOut();
+    const one = drawToALine(1);
+    expect(dragTo("new-issues", sectionOf("recent-work"), 950)).toBe("recent-work place");
+    expect(widths(onCustomizationChange)).toBe("new-issues:full recent-work:half");
+    one.mockRestore();
+    box.mockRestore();
+  });
 
   it("fills that room as the page draws it, two to a line, and leaves it alone at one", async () => {
     const { onCustomizationChange, user } = renderArranging({
@@ -667,7 +828,10 @@ describe("arranging Home", () => {
         .getAllByRole("menuitemradio")
         .map((item) => item.textContent),
     ).toEqual(["Full line", "Half", "Quarter"]);
-    expect(within(menu).getByRole("menuitemradio", { name: "Full line" })).toBeChecked();
+    const chosen = within(menu).getByRole("menuitemradio", { name: "Full line" });
+    expect(chosen).toBeChecked();
+    // The menu takes the keyboard a moment after it opens.
+    await waitFor(() => expect(chosen).toHaveFocus());
     await user.keyboard("{ArrowDown}{Enter}");
 
     expect(storedSections(onCustomizationChange)).toEqual([

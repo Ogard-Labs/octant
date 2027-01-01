@@ -10,10 +10,13 @@ import type { HomeSectionColumn, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import {
   dropHomeSection,
+  dropHomeSectionAtEnd,
   hideHomeSection,
   moveHomeSection,
   setHomeSectionWidth,
+  type HomeDropMark,
   type HomeDropPart,
+  type HomeNarrowestWidth,
   type HomeSectionDrop,
 } from "@octant/domain";
 import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
@@ -71,10 +74,10 @@ export interface HomeSectionsProps {
   readonly onRefresh: () => void;
   /**
    * Told whenever Home's fetches have all come back, on opening and after a
-   * Refresh: when the oldest answer came, or nothing when a list still shows
-   * an answer from before.
+   * Refresh: when the oldest answer it shows came, and whether that is one a
+   * fetch that failed left standing.
    */
-  readonly onAnswered?: (at: number | undefined) => void;
+  readonly onAnswered?: (at: number, kept: boolean) => void;
   /** Told whether Home shows anything a later read could not bring up to date. */
   readonly onStale?: (stale: boolean) => void;
   /** The activity counts' timeframe, at their section's heading. */
@@ -274,7 +277,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
     return [...named];
   }, [placed]);
   const shared = useHomeSharedReads(props.sources, props.generation);
-  const staleFetch = useAnswered(shared, reads, props.onAnswered);
+  const readsItself =
+    reads.includes("activity") || placed.some(({ placed: found }) => found.kind === "canvas-block");
+  const staleFetch = useAnswered(shared, reads, readsItself, props.onAnswered);
   const arrangeOf = useSectionArrange(props.sections, props.arranging);
   // The read whose whole list is open over Home, for a list with no page.
   const [wholeList, setWholeList] = useState<
@@ -588,12 +593,15 @@ const STRAIGHT = 24;
 
 /** The part of a section the pointer is over: its two outer thirds are its sides. */
 function partUnder(event: DragEvent<HTMLElement>, hand: SectionInHand): HomeDropPart {
-  // A page that draws one section to a line has nowhere to stand beside.
-  if (homeLineHolds(event.currentTarget) === 1) return "middle";
   if (Math.abs(event.clientX - hand.from) < STRAIGHT) return "middle";
   const { left, width } = event.currentTarget.getBoundingClientRect();
   const along = (event.clientX - left) / width;
   return along < 1 / 3 ? "start" : along > 2 / 3 ? "end" : "middle";
+}
+
+/** The narrowest a line of so many sections draws. */
+function narrowestOf(holds: number): HomeNarrowestWidth {
+  return holds === 1 ? "full" : holds === 2 ? "half" : "quarter";
 }
 
 /**
@@ -620,9 +628,7 @@ function useSectionArrange(
   arranging: HomeArranging | undefined,
 ): SectionArranger {
   const [dragging, setDragging] = useState<SectionInHand | undefined>(undefined);
-  const [target, setTarget] = useState<
-    { readonly place: string; readonly lands: HomeSectionDrop["lands"] } | undefined
-  >(undefined);
+  const [target, setTarget] = useState<HomeDropMark | undefined>(undefined);
   /** What letting go does where the mark stands, also over the ground between the lines. */
   const marked = useRef<HomeSectionDrop | undefined>(undefined);
   const focusNext = useRef<string | null | undefined>(undefined);
@@ -646,7 +652,6 @@ function useSectionArrange(
   /** Marks where the section in hand would land, or drops it there. */
   const held = (
     event: DragEvent<HTMLElement>,
-    place: string,
     find: (hand: SectionInHand) => HomeSectionDrop | undefined,
   ) => {
     // Only a section of this page is taken here; text or a file dragged over
@@ -661,9 +666,16 @@ function useSectionArrange(
     }
     event.dataTransfer.dropEffect = "move";
     marked.current = found;
-    if (target?.place !== place || target.lands !== found?.lands) {
-      setTarget(found === undefined ? undefined : { place, lands: found.lands });
-    }
+    if (target?.by !== found?.mark.by || target?.at !== found?.mark.at) setTarget(found?.mark);
+  };
+  const inColumn = (column: HomeSectionColumn) =>
+    sections.filter((section) => section.column === column);
+  /** How many a line holds where this stands, now and once the one in hand is let go in the main column. */
+  const lineHolds = (within: HTMLElement, hand: SectionInHand) => {
+    const now = homeLineHolds(within);
+    // The last one out of the side column leaves its room to the main one.
+    const alone = inColumn("side").every(({ id }) => id === hand.id);
+    return { now, after: alone ? homeLineHolds(within, true) : now };
   };
   /** `section` says how many its line holds: the column around it does not know. */
   const heldOn = (
@@ -672,22 +684,18 @@ function useSectionArrange(
     id: string,
     part: HomeDropPart | undefined,
   ) =>
-    held(event, id, (hand) =>
-      dropHomeSection(
-        sections,
-        hand.id,
-        { id, part: part ?? partUnder(event, hand) },
-        homeLineHolds(section) === 2 ? "half" : "quarter",
-      ),
-    );
-  const inColumn = (column: HomeSectionColumn) =>
-    sections.filter((section) => section.column === column);
+    held(event, (hand) => {
+      const { now, after } = lineHolds(section, hand);
+      // A page that draws one section to a line has nowhere to stand beside.
+      const on = { id, part: after === 1 ? "middle" : (part ?? partUnder(event, hand)) } as const;
+      return dropHomeSection(sections, hand.id, on, narrowestOf(after), narrowestOf(now));
+    });
   const onGround = (event: DragEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
     const section = besideRoom(event);
     const id = section?.dataset.widget;
     if (section !== undefined && id !== undefined) heldOn(event, section, id, "end");
-    else if (target !== undefined) held(event, target.place, () => marked.current);
+    else if (target !== undefined) held(event, () => marked.current);
   };
   return Object.assign(
     (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined => {
@@ -725,7 +733,7 @@ function useSectionArrange(
         source,
         drag: {
           dragging: dragging?.id === id,
-          target: target?.place === id ? target.lands : undefined,
+          target: target?.by === id && target.at !== "end" ? target.at : undefined,
           onDragStart: (event: DragEvent<HTMLElement>) => {
             setDragging({ id, from: event.clientX });
             event.dataTransfer.effectAllowed = "move";
@@ -739,13 +747,20 @@ function useSectionArrange(
     },
     {
       columnEnd: (column: HomeSectionColumn): ColumnEndDrop => {
-        const place = `end:${column}`;
         const onEnd = (event: DragEvent<HTMLElement>) =>
-          held(event, place, ({ id }) => ({
-            sections: moveHomeSection(sections, id, { column, index: inColumn(column).length }),
-            lands: "place",
-          }));
-        return { target: target?.place === place, onDragOver: onEnd, onDrop: onEnd };
+          held(event, (hand) =>
+            dropHomeSectionAtEnd(
+              sections,
+              hand.id,
+              column,
+              narrowestOf(lineHolds(event.currentTarget, hand).after),
+            ),
+          );
+        return {
+          target: target?.at === "end" && target.by === column,
+          onDragOver: onEnd,
+          onDrop: onEnd,
+        };
       },
       ground: { onDragOver: onGround, onDrop: onGround },
     },
@@ -756,22 +771,27 @@ function useSectionArrange(
  * Says when Home's fetches have all answered, and when the oldest of those
  * answers came, so the page can say how old it is: coming back to the window
  * reads the pull requests again and nothing else. Reads that live in the
- * window's memory (what waits, what works) are current already. A fetch that
- * fails after it once answered leaves its old rows drawn: then the page is no
- * newer than it was, and this returns true. One that fails the first time says
- * so where its section stands.
+ * window's memory (what waits, what works) are current already. A section that
+ * reads for itself (the period's counts, a block of an artifact) does so with
+ * the page and on Refresh. A fetch that fails after it once answered leaves its
+ * old rows drawn: then the page is no newer than they are, and this returns
+ * true. One that fails the first time says so where its section stands.
  */
 function useAnswered(
   shared: HomeSharedReads,
   reads: ReadonlyArray<HomeWidgetRead>,
+  readsItself: boolean,
   onAnswered: HomeSectionsProps["onAnswered"],
 ): boolean {
   const told = useRef(onAnswered);
   told.current = onAnswered;
   const answers = useRef(new Map<string, { readonly fetch: unknown; readonly at: number }>());
   const [stale, setStale] = useState(false);
+  const { generation } = shared;
+  const withThePage = useMemo(() => async () => generation, [generation]);
   const shown = new Set(reads);
   const fetches = Object.entries({
+    sectionsOwn: readsItself ? withThePage : undefined,
     pullRequests:
       shown.has("pull-requests") || shown.has("failing-checks") ? shared.pullRequests : undefined,
     automations:
@@ -805,7 +825,7 @@ function useAnswered(
       const old = kept.includes(true);
       setStale(old);
       const times = latest.current.flatMap(([name]) => answers.current.get(name)?.at ?? []);
-      told.current?.(old ? undefined : Math.min(Date.now(), ...times));
+      told.current?.(Math.min(Date.now(), ...times), old);
     });
     return () => {
       active = false;

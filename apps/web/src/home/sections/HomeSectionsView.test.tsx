@@ -1409,10 +1409,8 @@ describe("Home's stylesheet", () => {
       /container:\s*home-page \/ inline-size/,
     );
     expect(rule(".home-columns")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    const from = surface.indexOf("@container home-page (width >= ");
-    expect(from).toBeGreaterThanOrEqual(0);
-    const wide = surface.slice(from, surface.indexOf("\n}", from));
-    expect(wide).toMatch(
+    const wide = surface.split("@container home-page (width >= ").slice(1);
+    expect(wide.map((from) => from.slice(0, from.indexOf("\n}"))).join("\n")).toMatch(
       /\.home-columns\[data-columns="both"\] \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(280px, 32%, 420px\)/,
     );
   });
@@ -1421,8 +1419,15 @@ describe("Home's stylesheet", () => {
     expect(rule(".home-columns__main")).toMatch(/container:\s*home-main \/ inline-size/);
     const holds = [...surface.matchAll(/--oct-home-line:\s*(\d)/g)].map(([, count]) => count);
     expect(holds).toEqual(["1", "2", "4"]);
-    const limits = [...surface.matchAll(/@container home-main \(width >= max\((\d+)px/g)];
-    expect(limits.map(([, limit]) => Number(limit))).toEqual([680, 1120]);
+    const limits = (container: string, property: string) =>
+      [...surface.matchAll(/@container (home-\w+) \(width >= max\((\d+)px[^{]*\{([\s\S]*?)\n\}/g)]
+        .filter(([, name, , rules = ""]) => name === container && rules.includes(`${property}:`))
+        .map(([, , limit]) => Number(limit));
+    expect(limits("home-main", "--oct-home-line")).toEqual([680, 1120]);
+    // With nothing beside it the main column has the page's width, and the same limits.
+    expect(limits("home-page", "--oct-home-line-alone")).toEqual([680, 1120]);
+    const alone = [...surface.matchAll(/--oct-home-line-alone:\s*(\d)/g)].map(([, count]) => count);
+    expect(alone).toEqual(["1", "2", "4"]);
   });
 
   it("draws a section as one slim heading bar over plain rows, never as a card", () => {

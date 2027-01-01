@@ -1,6 +1,6 @@
 import type { ActivityCardSource } from "@octant/contracts/code-home-activity";
 import type { HomeSectionColumn, HomeSectionWidth } from "@octant/contracts/shell";
-import type { HomeSectionDrop } from "@octant/domain";
+import type { HomeDropMark } from "@octant/domain";
 import { useRef, useState, type ComponentProps, type DragEvent } from "react";
 import { IconButton } from "../../shell/IconButton";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -52,8 +52,8 @@ export interface HomeSectionWidthChoice {
 /** A section is picked up whole and dropped on the place of another, in either column, or beside it. */
 export interface HomeSectionDrag {
   readonly dragging: boolean;
-  /** Where the one picked up would land by this one: on a side of it, or in its place. */
-  readonly target: HomeSectionDrop["lands"] | undefined;
+  /** Where the one picked up would land by this one: on a side of it, over or under it, or in its place. */
+  readonly target: Exclude<HomeDropMark["at"], "end"> | undefined;
   readonly onDragStart: (event: DragEvent<HTMLElement>) => void;
   readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
   readonly onDrop: (event: DragEvent<HTMLElement>) => void;
@@ -75,9 +75,11 @@ const WIDTHS: ReadonlyArray<{ readonly id: HomeSectionWidth; readonly label: str
  * How many sections a line holds where this one stands: four, two where the
  * page is too narrow for quarters, or one. The stylesheet decides it by the
  * column's own width and says it in one property, so the limits are kept once.
+ * `alone` is for the main column once nothing is left beside it.
  */
-export function homeLineHolds(within: Element): number {
-  return Number(getComputedStyle(within).getPropertyValue("--oct-home-line")) || 4;
+export function homeLineHolds(within: Element, alone = false): number {
+  const property = alone ? "--oct-home-line-alone" : "--oct-home-line";
+  return Number(getComputedStyle(within).getPropertyValue(property)) || 4;
 }
 
 /** What a width is drawn as where the page is too narrow for it. */

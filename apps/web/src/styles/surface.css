@@ -1569,7 +1569,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    order, and the first that does not fit starts the next line. What a line
    holds follows this column's own width: nothing stands beside another while a
    half would be under 320px, and a quarter is drawn as a half while it would be
-   under 250px. --oct-home-line says it to the page's own drag and menus. */
+   under 250px. --oct-home-line says it to the page's own drag and menus, and
+   --oct-home-line-alone what it holds once the side column has given up its
+   room: the whole page's width, by the same limits. */
 .home-columns__main {
   container: home-main / inline-size;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1577,6 +1579,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .home-columns__part {
   --oct-home-line: 1;
+  --oct-home-line-alone: 1;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -1606,6 +1609,18 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
   .home-columns__part[data-width="quarter"] {
     grid-column: span 1;
+  }
+}
+
+@container home-page (width >= max(680px, 42.5rem)) {
+  .home-columns__part {
+    --oct-home-line-alone: 2;
+  }
+}
+
+@container home-page (width >= max(1120px, 70rem)) {
+  .home-columns__part {
+    --oct-home-line-alone: 4;
   }
 }
 

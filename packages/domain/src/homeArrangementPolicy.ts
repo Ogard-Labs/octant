@@ -80,8 +80,8 @@ export function setHomeSectionWidth(
 const LINE = 4;
 const TRACKS: { readonly [Width in HomeSectionWidth]: number } = { full: 4, half: 2, quarter: 1 };
 
-/** The narrowest a page draws: a quarter, or a half where a quarter would be too narrow to read. */
-export type HomeNarrowestWidth = Exclude<HomeSectionWidth, "full">;
+/** The narrowest a page draws: a quarter, or a half or a full line where one would be too narrow to read. */
+export type HomeNarrowestWidth = HomeSectionWidth;
 
 function tracksOf(section: HomeSectionPlacement, narrowest: HomeNarrowestWidth): number {
   return Math.max(TRACKS[section.width ?? "full"], TRACKS[narrowest]);
@@ -113,10 +113,58 @@ export function homeSectionLines(
 /** The part of a section another one is held over. */
 export type HomeDropPart = "start" | "middle" | "end";
 
+/**
+ * Where a section lands once it is let go: in another one's place, by an edge
+ * of one (`above` and `below` for one that gets a line to itself), or at a
+ * column's end.
+ */
+export type HomeDropMark =
+  | { readonly at: "place" | "before" | "after" | "above" | "below"; readonly by: HomeWidgetId }
+  | { readonly at: "end"; readonly by: HomeSectionColumn };
+
 export interface HomeSectionDrop {
   readonly sections: HomeSections;
-  /** Where it lands: on one side of the section it is held over, or in its place. */
-  readonly lands: "before" | "after" | "place";
+  readonly mark: HomeDropMark;
+}
+
+/** Where the lines have a section: on which, as the how manieth, and how far along it. */
+function drawnAt(
+  lines: ReadonlyArray<HomeSections>,
+  id: HomeWidgetId,
+  narrowest: HomeNarrowestWidth,
+): { readonly line: number; readonly nth: number; readonly along: number } {
+  const line = lines.findIndex((each) => each.some((section) => section.id === id));
+  const nth = lines[line]?.findIndex((section) => section.id === id) ?? -1;
+  const before = lines[line]?.slice(0, nth) ?? [];
+  return { line, nth, along: before.reduce((sum, each) => sum + tracksOf(each, narrowest), 0) };
+}
+
+/**
+ * The edge a section stands by in the main column: of the one beside it, or for
+ * one alone on its line, of one it is under or over. The one it is held over
+ * comes before any other.
+ */
+function edgeBy(
+  sections: HomeSections,
+  id: HomeWidgetId,
+  onto: HomeWidgetId | undefined,
+  narrowest: HomeNarrowestWidth,
+): HomeDropMark | undefined {
+  const lines = homeSectionLines(sections, narrowest);
+  const { line, nth } = drawnAt(lines, id, narrowest);
+  const own = lines[line] ?? [];
+  const width = own.length === 1 ? tracksOf(own[0] as HomeSectionPlacement, narrowest) : 0;
+  const reached = (of: number) =>
+    (lines[of] ?? []).filter((each) => drawnAt(lines, each.id, narrowest).along < width);
+  const edges = (
+    [
+      ["after", own.slice(0, nth).slice(-1)],
+      ["before", own.slice(nth + 1, nth + 2)],
+      ["below", reached(line - 1)],
+      ["above", reached(line + 1)],
+    ] as const
+  ).flatMap(([at, those]) => those.map(({ id: by }) => ({ at, by })));
+  return edges.find(({ by }) => by === onto) ?? edges[0];
 }
 
 /** The widths two sections can have when they share one's room, widest first. */
@@ -152,24 +200,36 @@ function narrower(left: HomeSectionWidth, right: HomeSectionWidth): HomeSectionW
  * 4. A section that cannot be shared gives up its place, at its own width, and
  *    the others close up, as on the middle.
  *
- * A page that draws quarters as halves (`narrowest`) is shared as it is drawn,
- * so what the person sees marked is what they get. Undefined when the drop
- * changes nothing.
+ * The lines may close up so that a place taken is drawn elsewhere, so the mark is
+ * read from the lines as they will be. `narrowest` is what the page draws then,
+ * and `now` what it draws while the section is held: the side column leaves its
+ * room to the main one with its last section. Undefined when the drop changes
+ * nothing.
  */
 export function dropHomeSection(
   sections: HomeSections,
   id: HomeWidgetId,
   on: { readonly id: HomeWidgetId; readonly part: HomeDropPart },
   narrowest: HomeNarrowestWidth = "quarter",
+  now: HomeNarrowestWidth = narrowest,
 ): HomeSectionDrop | undefined {
   const moved = sections.find((section) => section.id === id);
   const onto = sections.find((section) => section.id === on.id);
   if (moved === undefined || onto === undefined || id === on.id) return undefined;
+  const inItsPlace = (next: HomeSections): HomeSectionDrop => {
+    const place = { at: "place", by: on.id } as const;
+    if (onto.column === "side") return { sections: next, mark: place };
+    const was = drawnAt(homeSectionLines(sections, now), on.id, now);
+    const is = drawnAt(homeSectionLines(next, narrowest), id, narrowest);
+    const stands = was.line === is.line && was.along === is.along;
+    const mark = stands ? place : (edgeBy(next, id, on.id, narrowest) ?? place);
+    return { sections: next, mark };
+  };
   if (on.part === "middle" || onto.column === "side") {
     const { column } = onto;
     const index = sections.filter((section) => section.column === column).indexOf(onto);
     const next = moveHomeSection(sections, id, { column, index });
-    return next === sections ? undefined : { sections: next, lands: "place" };
+    return next === sections ? undefined : inItsPlace(next);
   }
   const rest = sections.filter((section) => section.id !== id);
   const own = widthInMain(moved);
@@ -188,34 +248,48 @@ export function dropHomeSection(
     homeSectionLines(of, narrowest).find((line) => line.some((section) => section.id === on.id)) ??
     [];
   const shareLine = (of: HomeSections) => lineOf(of).some((section) => section.id === id);
+  const mark = { at: side, by: on.id } as const;
 
   if (shareLine(sections)) {
     const next = put(own, ontoWidth, side);
     if (next.every((section, index) => section.id === sections[index]?.id)) return undefined;
-    if (shareLine(next)) return { sections: next, lands: side };
+    if (shareLine(next)) return { sections: next, mark };
   }
   const room = lineOf(rest).reduce((left, section) => left - tracksOf(section, narrowest), LINE);
   const fits = room < TRACKS.half ? "quarter" : own === "full" ? "half" : own;
   const shares = SHARED[ontoWidth].filter(
     ({ moved: width, onto: other }) => Math.min(TRACKS[width], TRACKS[other]) >= TRACKS[narrowest],
   );
-  const inItsPlace = { moved: narrower(own, ontoWidth), onto: ontoWidth };
+  const ofItsWidth = { moved: narrower(own, ontoWidth), onto: ontoWidth };
   const beside = [
     ...(room === 0 ? shares : [{ moved: fits, onto: ontoWidth } as const]),
-    inItsPlace,
+    ofItsWidth,
   ]
     .map((widths) => put(widths.moved, widths.onto, side))
     .find(shareLine);
-  if (beside !== undefined) return { sections: beside, lands: side };
+  if (beside !== undefined) return { sections: beside, mark };
   // Nothing stands beside a full line that could not be shared.
   if (ontoWidth === "full") {
-    return dropHomeSection(sections, id, { id: on.id, part: "middle" }, narrowest);
+    return dropHomeSection(sections, id, { id: on.id, part: "middle" }, narrowest, now);
   }
   const fromAbove = sections.indexOf(moved) < sections.indexOf(onto);
-  return {
-    sections: put(inItsPlace.moved, ontoWidth, fromAbove ? "after" : "before"),
-    lands: "place",
-  };
+  return inItsPlace(put(ofItsWidth.moved, ontoWidth, fromAbove ? "after" : "before"));
+}
+
+/**
+ * Drop a section at a column's end. Where the last line has room for it, that is
+ * beside the last one there. Undefined when it is the last one already.
+ */
+export function dropHomeSectionAtEnd(
+  sections: HomeSections,
+  id: HomeWidgetId,
+  column: HomeSectionColumn,
+  narrowest: HomeNarrowestWidth = "quarter",
+): HomeSectionDrop | undefined {
+  const next = moveHomeSection(sections, id, { column, index: sections.length });
+  if (next === sections) return undefined;
+  const edge = edgeBy(next, id, undefined, narrowest);
+  return { sections: next, mark: edge?.at === "after" ? edge : { at: "end", by: column } };
 }
 
 /** Remove a personal widget from Yours, and from Home where it is shown. */

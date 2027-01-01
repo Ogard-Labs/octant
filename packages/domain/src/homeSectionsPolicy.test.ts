@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   deleteCustomHomeWidget,
   dropHomeSection,
+  dropHomeSectionAtEnd,
   hideHomeSection,
   homeSectionLines,
   moveHomeSection,
@@ -292,6 +293,7 @@ describe("the widths of the main column", () => {
 });
 
 describe("dropping a section on another", () => {
+  /** "after: a:h b:h", where it lands and the lines then; "after a: …" where that is not by the one it is dropped on. */
   const drop = (
     from: string,
     id: string,
@@ -300,7 +302,9 @@ describe("dropping a section on another", () => {
     narrowest?: HomeNarrowestWidth,
   ) => {
     const result = dropHomeSection(arranged(from), id, { id: onto, part }, narrowest);
-    return result === undefined ? undefined : `${result.lands}: ${lines(result.sections)}`;
+    if (result === undefined) return undefined;
+    const { at, by } = result.mark;
+    return `${at}${by === onto ? "" : ` ${by}`}: ${lines(result.sections)}`;
   };
 
   it.each([
@@ -357,43 +361,98 @@ describe("dropping a section on another", () => {
     expect(drop("p:h a:f b:f", "b", "a", "end", "half")).toBe("place: p:h / b:f / a:f");
   });
 
-  it("keeps every section once, on lines no longer than four quarters, whatever is dropped where", () => {
+  it.each([
+    ["right of one that took its room", "a:h b:f c:h", "c", "b", "after a: a:h c:h / b:f"],
+    ["right of it, when it moved up", "a:q b:h", "a", "b", "after: b:h a:q"],
+    ["left of one that follows", "a:h b:h c:f d:h", "a", "c", "before d: b:h / c:f / a:h d:h"],
+    ["left of it, when it moved along", "a:q b:h c:q d:h", "d", "c", "before: a:q b:h / d:h c:q"],
+    ["on the line under it", "a:f b:h c:h", "a", "c", "below: b:h c:h / a:f"],
+    ["under the first of that line", "a:h b:f c:h d:h", "a", "d", "below c: b:f / c:h d:h / a:h"],
+    ["on the line over it", "a:h b:h c:f", "c", "b", "above: a:h / c:f / b:h"],
+  ] as const)("marks where it lands as the lines close up: %s", (_, from, id, onto, result) =>
+    expect(drop(from, id, onto, "middle")).toBe(result),
+  );
+
+  it("marks by the lines there are once the side column has given up its room", () => {
+    const mark = (now: HomeNarrowestWidth, then: HomeNarrowestWidth) =>
+      dropHomeSection(arranged("a:q b:q | s"), "s", { id: "b", part: "middle" }, then, now)?.mark;
+    expect(mark("half", "half")).toEqual({ at: "place", by: "b" });
+    // Two to a line while it is held, and four once it is let go: a, s and b on one.
+    expect(mark("half", "quarter")).toEqual({ at: "before", by: "b" });
+  });
+
+  it("goes to a column's end, or beside the last one there where the line has room", () => {
+    const end = (from: string, id: string, column: "main" | "side") => {
+      const result = dropHomeSectionAtEnd(arranged(from), id, column);
+      return result && `${result.mark.at} ${result.mark.by}: ${lines(result.sections)}`;
+    };
+    expect(end("a:f b:f c:f", "a", "main")).toBe("end main: b:f / c:f / a:f");
+    expect(end("a:h b:f c:h", "a", "main")).toBe("after c: b:f / c:h a:h");
+    expect(end("a:f b:f | c", "a", "side")).toBe("end side: b:f | c a");
+    expect(end("| a", "a", "main")).toBe("end main: a:q");
+    expect(end("a:f b:f", "b", "main")).toBeUndefined();
+  });
+
+  it("keeps every section once, and marks where it stands, whatever is dropped where", () => {
+    const small = [..."fhq"].flatMap((a) =>
+      [..."fhq"].flatMap((b) =>
+        [..."fhq"].flatMap((c) => [..."fhq"].map((d) => `a:${a} b:${b} c:${c} d:${d} | s`)),
+      ),
+    );
     const from = [
       "a:h b:q c:q d:f e:q f:h g:h | s t",
       "a:q b:q c:q d:q e:h f:f g:q | s t",
       "a:h b:h c:h d:h e:h f:h g:h | s t",
+      ...small,
     ];
-    const placeOf = (of: HomeSections, id: string) => {
-      const column = of.find((section) => section.id === id)?.column;
-      return of.filter((section) => section.column === column).findIndex((each) => each.id === id);
-    };
-    const ids = [..."abcdefgst"];
     const tracks = { full: 4, half: 2, quarter: 1 };
+    /** Every section's place as the page draws it: its column, its line and where on that it begins. */
+    const places = (of: HomeSections, narrowest: HomeNarrowestWidth) => {
+      const found = new Map<string, { line: number; from: number; to: number }>();
+      for (const [line, those] of homeSectionLines(of, narrowest).entries()) {
+        let from = 0;
+        for (const { id, width = "full" } of those) {
+          const to = from + Math.max(tracks[width], tracks[narrowest]);
+          found.set(id, { line, from, to });
+          from = to;
+        }
+      }
+      // The side column holds one to a line, away from the main one's.
+      for (const [line, { id }] of of.filter(({ column }) => column === "side").entries())
+        found.set(id, { line: 100 + line, from: 0, to: 4 });
+      return found;
+    };
     for (const text of from)
-      for (const narrowest of ["quarter", "half"] as const)
+      for (const narrowest of ["quarter", "half", "full"] as const) {
+        const sections = arranged(text);
+        const ids = sections.map(({ id }) => id);
+        const before = places(sections, narrowest);
         for (const id of ids)
           for (const onto of ids)
             for (const part of ["start", "middle", "end"] as const) {
-              const sections = arranged(text);
               const result = dropHomeSection(sections, id, { id: onto, part }, narrowest);
               if (result === undefined) continue;
-              const said = `${id} on the ${part} of ${onto} in ${text}`;
-              expect(result.sections.map((section) => section.id).sort(), said).toEqual(ids);
-              const drawn = homeSectionLines(result.sections, narrowest);
-              for (const line of drawn) {
-                const used = line.reduce((sum, { width = "full" }) => sum + tracks[width], 0);
-                expect(used, said).toBeLessThanOrEqual(4);
-              }
-              expect(lines(result.sections), said).not.toBe(lines(sections));
-              if (result.lands === "place") {
-                expect(placeOf(result.sections, id), said).toBe(placeOf(sections, onto));
-                continue;
-              }
-              // What is marked as beside is beside, on the side that is marked.
-              const line = drawn.find((each) => each.some((section) => section.id === onto)) ?? [];
-              const at = line.findIndex((section) => section.id === onto);
-              expect(line[result.lands === "after" ? at + 1 : at - 1]?.id, said).toBe(id);
+              const { at, by } = result.mark;
+              const after = places(result.sections, narrowest);
+              const is = after.get(id);
+              const said = `${id} on the ${part} of ${onto} in ${text}, a ${narrowest} at least, is ${at} ${by}`;
+              if ([...after.keys()].sort().join() !== [...ids].sort().join()) expect.fail(said);
+              if ([...after.values()].some(({ to }) => to > 4)) expect.fail(said);
+              if (lines(result.sections) === lines(sections)) expect.fail(said);
+              const other = (at === "place" ? before : after).get(by);
+              if (is === undefined || other === undefined) expect.fail(said);
+              const overlap = is.from < other.to && other.from < is.to;
+              const stands = {
+                place: by === onto && is.line === other.line && is.from === other.from,
+                after: is.line === other.line && is.from === other.to,
+                before: is.line === other.line && is.to === other.from,
+                below: is.line === other.line + 1 && overlap,
+                above: is.line === other.line - 1 && overlap,
+                end: false,
+              }[at];
+              if (!stands) expect.fail(said);
             }
+      }
   });
 });
 

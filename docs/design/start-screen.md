@@ -1211,8 +1211,11 @@ controls:
 **Beside another.** Held over the left or right third of a section in the main
 column, a section lands beside it on the same line, and the accent marks that
 edge. Over the middle it takes its place, at its own width, and the accent goes
-round it. The room a line leaves at its end counts as the right side of the last
-section on it. Who gets which width:
+round it. Where the lines close up so that it will stand elsewhere, the accent
+marks the edge it will stand by instead: of the section beside it, or the one
+over or under it. The room a line leaves at its end counts as the right side of
+the last section on it, also for one dropped at the column's end. Who gets which
+width:
 
 - Two that share a line already only change places.
 - Where the line has room, the one dropped takes it, no wider than it was unless
@@ -1223,8 +1226,9 @@ section on it. Who gets which width:
 - A section that cannot be shared gives up its place, at its own width, as over
   its middle.
 
-The lines are shared as the page draws them, so what is marked is what happens,
-also for a section let go between two lines.
+The lines are shared as the page will draw them, so what is marked is what
+happens, also for a section let go between two lines, and for the last one out of
+the side column, which leaves its room to the main one.
 A page that draws one section to a line offers no sides, and a drag straight up
 or down only changes the order, since the grip stands at a section's left edge.
 

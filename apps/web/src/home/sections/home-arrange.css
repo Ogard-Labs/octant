@@ -46,7 +46,7 @@
 
 /* The section picked up stays in its place, quietly, until it is dropped. Where
    it would land carries the accent: the whole of the section whose place it
-   takes, or the edge of the one it would stand beside. */
+   takes, or the edge of the one it would stand beside, under or over. */
 .home-section[data-dragging="true"] {
   opacity: 0.5;
 }
@@ -74,6 +74,14 @@
 
 .home-section[data-drop-target="after"]::after {
   border-inline-end-width: 2px;
+}
+
+.home-section[data-drop-target="above"]::after {
+  border-block-start-width: 2px;
+}
+
+.home-section[data-drop-target="below"]::after {
+  border-block-end-width: 2px;
 }
 
 .home-columns__end[data-drop-target="true"] {
