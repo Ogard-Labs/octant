@@ -9,8 +9,8 @@ import { principalAnswererKind, type ClientPrincipal } from "../clientPrincipal"
  * An agent's no-card finish wait is armed as its turn's own principal. A turn a
  * window started can still be fed by a phone, and the wait the agent then
  * proposes may carry that device's words. At Full access a device the person
- * paired at Full access is that person, so only an answer from anyone else keeps
- * the card (maintainer decision, 2027-01-01). Below it every turn a device fed
+ * paired at Full access is that person, so only an answer from any other device
+ * keeps the card (maintainer decision, 2027-01-01). Below it every turn a device fed
  * keeps the card.
  *
  * An automation something outside Octant starts is the person's alone to set up,

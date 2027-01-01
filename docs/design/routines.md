@@ -1248,9 +1248,10 @@ host that could miss the handoff evidence.
   may also have answered or steered the turn, since it is the person. The wait
   names the device that armed it, and revoking or lowering that device stops its
   run. Which other devices steered the turn is not kept, so lowering one of them
-  later does not. The card stays for a turn any other device sent, and once anyone but the
-  person has answered its question, questionnaire, approval or Plan block,
-  because their words may be in the wait. Below Full access it also stays for
+  later does not. The card stays for a turn any other device sent, and once any
+  other device has answered its question, questionnaire, approval or Plan block,
+  because that device's words may be in the wait. Another thread's agent that
+  answers a question is no device and does not bring the card back. Below Full access it also stays for
   every turn a paired device sent, answered or steered. The mark lives in memory
   on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
   (`same-thread` or `new-thread`) stores the level of the turn that set it
