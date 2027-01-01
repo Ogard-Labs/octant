@@ -18,7 +18,13 @@ import { dav } from "./webdav.test-support";
 import { nativeReport } from "./drive.test-support";
 import { GlobalSequence } from "@octant/contracts/events";
 
-async function check(directory: string, journal: Journal, native: boolean, relink = false) {
+async function check(
+  directory: string,
+  journal: Journal,
+  native: boolean,
+  relink = false,
+  rejection?: number,
+) {
   const server = native ? nativeReport() : dav();
   const threadId = randomUUID(),
     windowId = randomUUID(),
@@ -119,6 +125,7 @@ async function check(directory: string, journal: Journal, native: boolean, relin
   });
 
   // The turn has the reviewed snapshot only. No host account access is borrowed.
+  let submittedProposal: string | undefined;
   const edit = async (before: string, after: string) => {
     const count = server.transport.mock.calls.length;
     const revision = (await state()).revision;
@@ -139,6 +146,7 @@ async function check(directory: string, journal: Journal, native: boolean, relin
     expect(server.transport).toHaveBeenCalledTimes(count);
     const proposal = (await state()).proposal;
     if (!proposal) throw new Error("Missing review");
+    submittedProposal = proposal.proposalId;
     return send({
       kind: "save",
       threadId,
@@ -147,6 +155,40 @@ async function check(directory: string, journal: Journal, native: boolean, relin
       remember: false,
     });
   };
+  if (rejection) {
+    const transport = server.transport.getMockImplementation();
+    if (!transport) throw new Error("No fixture transport");
+    server.transport.mockImplementation(async (url, init) =>
+      (rejection === 401 ? (init.method ?? "GET") === "GET" : init.method === "PUT")
+        ? new Response(null, { status: rejection })
+        : transport(url, init),
+    );
+    expect(await edit("report", "reviewed")).toEqual({
+      outcome: rejection === 401 ? "expired" : "refused",
+    });
+    const current = await state();
+    expect(current).toMatchObject({
+      status: "linked",
+      remembered: false,
+      proposal: { before: "report", after: "reviewed" },
+    });
+    const calls = server.transport.mock.calls.length;
+    expect(current.proposal!.proposalId).not.toBe(submittedProposal);
+    expect(
+      await send({ kind: "save", ...ids, proposalId: submittedProposal!, remember: false }),
+    ).toEqual({ outcome: "refused" });
+    expect(
+      await send({ kind: "proposal-copy", ...ids, proposalId: current.proposal!.proposalId }),
+    ).toMatchObject({
+      outcome: "preview",
+      text: "reviewed",
+    });
+    expect(server.transport).toHaveBeenCalledTimes(calls);
+    expect(server.writes()).toBe(0);
+    expect(await send({ kind: "history", ...ids })).toEqual({ outcome: "history", entries: [] });
+    service.profiles.online.close();
+    return;
+  }
   if ("loseReply" in server && relink) {
     const transport = server.transport.getMockImplementation();
     if (!transport) throw new Error("No fixture transport");
@@ -281,6 +323,16 @@ async function check(directory: string, journal: Journal, native: boolean, relin
 it.each([
   {
     native: false,
+    rejection: 401,
+    title: "keeps a proposal available as a copy after sign-in expires",
+  },
+  {
+    native: false,
+    rejection: 403,
+    title: "keeps a proposal available as a copy after a definite write refusal",
+  },
+  {
+    native: false,
     relink: true,
     title:
       "releases failed preflight reads and reconciles a lost reply after unlink and reselection",
@@ -295,7 +347,7 @@ it.each([
     title:
       "restores just a selected native paragraph through a guarded revision without copying its siblings",
   },
-])("$title", async ({ native, relink }) => {
+])("$title", async ({ native, relink, rejection }) => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), "octant-cloud-history-")));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const dataDirectory = join(directory, "data");
@@ -303,7 +355,7 @@ it.each([
     Effect.scoped(
       Effect.gen(function* () {
         const { journal } = yield* Persistence;
-        yield* Effect.promise(() => check(directory, journal, native, relink));
+        yield* Effect.promise(() => check(directory, journal, native, relink, rejection));
       }).pipe(
         Effect.provide(
           makePersistenceLive({ dataDirectory, clock: () => new Date().toISOString() }),

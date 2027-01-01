@@ -46,18 +46,29 @@ export function requireStorage(
   if (!test) throw new StorageOnlineFailure(reason);
 }
 
-export function segment(value: unknown): string {
-  requireStorage(
-    typeof value === "string" &&
-      value.length > 0 &&
-      value.length <= 255 &&
-      value.trim() === value &&
-      value !== "." &&
-      value !== ".." &&
-      !/[\\/\p{Cc}]/u.test(value) &&
-      !/%[a-f0-9]{2}/i.test(value),
-  );
+export function requireNoTraversal(value: string): void {
+  const path = value.replace(/%2e/gi, ".").replace(/%2f|%5c|\\/gi, "/");
+  requireStorage(!/(^|\/)\.{1,2}(\/|$)/.test(path));
+}
+
+// Omit unsupported leaves only after checking that they are direct children.
+export function listedSegment(value: unknown): string | undefined {
+  requireStorage(typeof value === "string" && value.length > 0 && !value.includes("/"));
+  requireNoTraversal(value);
+  if (
+    value.length > 255 ||
+    value.trim() !== value ||
+    /[\\\p{Cc}]/u.test(value) ||
+    /%[a-f0-9]{2}/i.test(value)
+  )
+    return;
   return value;
+}
+
+export function segment(value: unknown): string {
+  const name = listedSegment(value);
+  requireStorage(name);
+  return name;
 }
 
 export function encodedPath(value: string): string {

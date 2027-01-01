@@ -184,8 +184,8 @@ async function setup(directory: string, journal: import("../persistence/journal"
       locked = true;
     },
     reads: () => reads,
-    release: (owned: boolean) =>
-      service.releaseQueuedLinks(threadId, [bind.attachmentId], () => owned),
+    release: (owned: boolean, attachments: string[] = [bind.attachmentId]) =>
+      service.releaseQueuedLinks(threadId, attachments, () => owned),
     reopen: () => {
       service = create();
     },
@@ -304,6 +304,34 @@ describe.skipIf(process.platform === "win32")("a report linked to a personal thr
       await release(false);
       await release(false);
       expect(await send({ kind: "state", threadId: ids.threadId })).toMatchObject({ links: [] });
+    }));
+  it("isolates queue cleanup from unreadable links and retries only the affected attachment", () =>
+    fixture(async ({ release, profileId, ids, send, state, values, reopen }) => {
+      const first = (await state()).attachmentId!;
+      const page = await send({ kind: "list", profileId });
+      if (page.outcome !== "list") throw new Error("Missing files");
+      const preview = await send({ kind: "preview", profileId, ref: page.items[0]!.ref });
+      if (preview.outcome !== "preview" || !preview.choiceId) throw new Error("Missing choice");
+      const second = randomUUID();
+      const { threadId } = ids;
+      expect(
+        await send({ kind: "link", threadId, choiceId: preview.choiceId, attachmentId: second }),
+      ).toEqual({ outcome: "ok" });
+      const [ref, saved] = [...values].find(
+        ([, value]) => (value as { attachmentId?: string }).attachmentId === first,
+      )!;
+      values.delete(ref);
+      reopen();
+      await release(false, [randomUUID()]);
+      await release(true, [first]);
+      await expect(release(false, [first, second])).rejects.toThrow();
+      expect(await send({ kind: "state", threadId })).toMatchObject({
+        links: [{ linkId: ids.linkId, status: "unavailable" }],
+      });
+      await release(false, [second]);
+      values.set(ref, saved);
+      await release(false, [first, second]);
+      expect(await send({ kind: "state", threadId })).toMatchObject({ links: [] });
     }));
   it("rescues a proposal after an atomic replacement and adopts only the reviewed file", () =>
     fixture(async ({ file, ids, send, propose, state, tool, approve }) => {

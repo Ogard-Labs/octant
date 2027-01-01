@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -309,6 +310,37 @@ describe("reviewed artifact delivery", () => {
     expect(createArtifact).toHaveBeenCalledTimes(2);
     await service.committed(sample(2)).finished;
     expect(service.view().receipts[0]?.status).toBe("saved-online");
+  });
+  it("keeps a verified receipt when an unrelated rule changes during upload", async () => {
+    const { service, open, createArtifact } = await setup();
+    await configure(service, { ...route, targets: [online] });
+    createArtifact.mockImplementationOnce(async () => {
+      await configure(service, { ...route, enabled: false, kind: "image", targets: [] });
+      return { ref: "opaque", revision: "saved" };
+    });
+    await service.committed(sample(1)).finished;
+    const restarted = open();
+    expect(restarted.view().receipts[0]?.status).toBe("saved-online");
+    await restarted.committed(sample(1)).finished;
+    await restarted.committed(sample(2)).finished;
+    expect(createArtifact).toHaveBeenCalledTimes(2);
+    expect(restarted.view().receipts[0]).toMatchObject({ sequence: 2, status: "saved-online" });
+  });
+  it("verifies an already published local file even when the source closes", async () => {
+    const { service, open, temp } = await setup();
+    await configure(service, { ...route, targets: [{ ...folder, cadence: "latest" }] });
+    const directory = join(temp, "octant/artifacts/documents");
+    await service.committed({
+      ...sample(1),
+      authorized: () =>
+        !existsSync(directory) || !readdirSync(directory).some((name) => name.endsWith(".md")),
+    }).finished;
+    expect(service.view().receipts[0]?.status).toBe("saved-local");
+    const restarted = open();
+    await restarted.committed(sample(2)).finished;
+    expect(restarted.view().receipts[0]?.status).toBe("saved-local");
+    expect(readdirSync(directory)).toHaveLength(1);
+    expect(readFileSync(join(directory, readdirSync(directory)[0]!), "utf8")).toBe("Report 2");
   });
   it("never retries a completed upload if the audience check fails after dispatch", async () => {
     const { service, createArtifact, artifactAudience } = await setup();

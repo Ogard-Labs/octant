@@ -65,6 +65,24 @@ describe("online storage", () => {
     await expect(online.connect(setup)).rejects.toThrow();
     expect(transport).toHaveBeenCalledTimes(2);
   });
+  it("skips unsupported JFS names without losing readable siblings or accepting traversal", async () => {
+    const { online, transport } = jota();
+    const { id } = await online.connect(setup);
+    const withSibling = (name: string) =>
+      transport.mockResolvedValueOnce(
+        new Response(listing.replace("<files>", '<files><file name="' + name + '"/>')),
+      );
+    for (const name of ["report%20final.pdf", "trailing.md ", "back\\slash.md"]) {
+      withSibling(name);
+      const { items } = await online.list(id);
+      expect(items.map((item) => item.name)).toEqual(["Reports", "A & B.md"]);
+      expect(Buffer.from((await online.read(id, items[1]!.ref)).bytes).toString()).toBe("test");
+    }
+    for (const name of ["..", "../out", "..\\out", "%2e%2e%2fout"]) {
+      withSibling(name);
+      await expect(online.list(id)).rejects.toThrow();
+    }
+  });
   it("withdraws a listing while awaiting the network and never follows redirects", async () => {
     const { online, transport } = jota();
     const profile = await online.connect(setup);

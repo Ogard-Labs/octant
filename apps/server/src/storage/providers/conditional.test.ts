@@ -60,6 +60,40 @@ describe("WebDAV storage", () => {
     expect(item.name).toBe("møte's.md");
     expect((await online.read(id, item.ref)).canEdit).toBe(true);
   });
+  it("skips unsupported WebDAV leaf names only within the requested folder", async () => {
+    const server = dav();
+    let href = "/root/report%2520final.pdf";
+    const online = createStorageOnline({
+      transport: async (url, init) => {
+        const response = await server.transport(url, init);
+        if (new Headers(init.headers).get("depth") !== "1") return response;
+        const child =
+          "<d:response><d:href>" +
+          href +
+          "</d:href><d:propstat><d:prop><d:resourcetype/>" +
+          "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+        const xml = (await response.text()).replace("</d:multistatus>", child + "</d:multistatus>");
+        return new Response(xml, { status: 207 });
+      },
+    });
+    const { id } = await online.connect(server.setup);
+    const { items } = await online.list(id);
+    expect(items.map((item) => item.name)).toEqual(["report.md"]);
+    expect((await online.read(id, items[0]!.ref)).canEdit).toBe(true);
+    await expect(
+      online.create(id, undefined, "report%20final.pdf", Buffer.from("copy"), () => true),
+    ).rejects.toThrow();
+    expect(server.writes()).toBe(0);
+    for (href of [
+      "https://other.invalid/root/report%2520final.pdf",
+      "/other/report%2520final.pdf",
+      "/root/nested/report%2520final.pdf",
+      "/root/nested/%2E%2E/report%2520final.pdf",
+      "/root/..%2Freport%2520final.pdf",
+    ]) {
+      await expect(online.list(id)).rejects.toThrow();
+    }
+  });
   it("only marks a replacement as dispatched at the PUT, including when its reply is lost", async () => {
     const server = dav();
     const trace: string[] = [];
@@ -195,7 +229,20 @@ describe("S3 archive storage", () => {
     await expect(send()).rejects.toThrow();
     const grant = await online.audience(id);
     expect(grant).toBeTruthy();
-    await expect(send(grant)).resolves.toMatchObject({ revision: '"v1"' });
+    // The rule changes while PUT is in flight. The same connected destination
+    // can still prove what arrived, but cannot dispatch more writes.
+    const deliver = () =>
+      online.create(
+        id,
+        undefined,
+        "jan.md",
+        Buffer.from("test"),
+        () => writes === 0,
+        grant,
+        () => true,
+      );
+    await expect(deliver()).resolves.toMatchObject({ revision: '"v1"' });
+    await expect(deliver()).rejects.toMatchObject({ reason: "refused" });
     audience = "changed";
     await expect(send(grant)).rejects.toThrow();
     expect(writes).toBe(1);

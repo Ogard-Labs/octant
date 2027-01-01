@@ -17,9 +17,9 @@ import {
   bounded,
   digest,
   json,
+  listedSegment,
   parseRecord,
   requireStorage,
-  segment,
   type IO,
   type Item,
   type Location,
@@ -32,8 +32,12 @@ const pathHeader = (value: unknown) =>
     /[^\x20-\x7e]/g,
     (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"),
   );
-function file(record: Readonly<Record<string, unknown>>, parent: string, write: boolean): Item {
-  const name = segment(record.name);
+function file(
+  record: Readonly<Record<string, unknown>>,
+  parent: string,
+  write: boolean,
+): Item | undefined {
+  const name = record.name;
   const tag = record[".tag"];
   const id = record.id;
   const key = record.path_display;
@@ -41,8 +45,10 @@ function file(record: Readonly<Record<string, unknown>>, parent: string, write: 
     (tag === undefined || tag === "folder" || tag === "file") &&
       typeof id === "string" &&
       /^id:[\w-]{1,255}$/.test(id) &&
+      typeof name === "string" &&
       key === parent + "/" + name,
   );
+  if (!listedSegment(name)) return;
   const folder = tag === "folder";
   return {
     key,
@@ -128,7 +134,7 @@ export async function dropbox(
           });
       const entries = records(page.entries);
       requireStorage(entries && entries.length <= 100 && typeof page.has_more === "boolean");
-      const items = entries.map((e) => file(e, path, setup.write));
+      const items = entries.flatMap((e) => file(e, path, setup.write) ?? []);
       if (!page.has_more) return { items };
       requireStorage(typeof page.cursor === "string" && page.cursor && page.cursor !== cursor);
       return { items, next: page.cursor };
@@ -175,8 +181,9 @@ export async function dropbox(
       if (folder) await checked(io, folder);
       const parent = folder?.key ?? "";
       const receipt = await upload(io, parent + "/" + name, bytes, undefined, onDispatch);
-      requireStorage(typeof receipt.rev === "string");
-      return { item: file(receipt, parent, true), revision: receipt.rev };
+      const item = file(receipt, parent, true);
+      requireStorage(item && item.name === name && typeof receipt.rev === "string");
+      return { item, revision: receipt.rev };
     },
     async audience(io, folder) {
       if (!setup.audience || setup.fullDropbox || folder) return;

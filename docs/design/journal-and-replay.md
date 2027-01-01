@@ -10,6 +10,9 @@ version 1 payloads identify the owner, generation, scope and policy with
 opaque references and digests. Paths, account secrets, proposal contents
 and the earlier bytes of a linked file stay out of these events. A retired
 link cannot be reactivated. A new selection requires a new grant.
+For queued attachments, a digest of the link and attachment IDs lets cleanup
+skip unrelated private bindings. Check the matching private binding and
+current ownership again before retiring a link.
 
 Before erasing a thread's journal, the host removes the private bindings for
 every revision of its links, including retired links. If cleanup fails, the

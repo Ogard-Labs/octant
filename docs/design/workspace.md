@@ -3027,8 +3027,10 @@ and synced files outside Strict, offer **Allow edits to this file in this
 thread**. It starts unchecked. The current turn's permissions still apply.
 Stop automatic saving when authority or the baseline changes. A conflict
 keeps the proposal for comparison and requires a fresh decision. Preserve
-the proposal after a temporary failure while access remains valid. The
-person can save a separate copy even if the local original has moved.
+the proposal while the link and thread still allow access if the provider
+refuses the save, sign-in expires or a temporary failure occurs. A retry
+requires fresh approval. The person can save a separate copy even if the
+local original has moved.
 Only a verified Octant write earns a saved status. **Stop allowing edits** ends
 automatic saves. **Unlink** withdraws access and leaves sent messages and
 the external file alone.

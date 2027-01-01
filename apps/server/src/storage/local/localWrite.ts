@@ -34,6 +34,12 @@ interface MediaStream {
   readonly sha256: string;
 }
 
+interface WriteHooks {
+  readonly onStaged?: ((identity: string) => Promise<void>) | undefined;
+  readonly onDispatch?: (() => void) | undefined;
+  readonly mayVerify?: Allowed;
+}
+
 function fileRevision(info: BigIntStats) {
   return { device: String(info.dev), inode: String(info.ino), changedAt: info.ctimeNs };
 }
@@ -89,8 +95,7 @@ async function install(
   contents: Uint8Array | MediaStream,
   expected: LocalRevision | undefined,
   allowed: Allowed,
-  onStaged?: (identity: string) => Promise<void>,
-  onDispatch?: () => void,
+  hooks: WriteHooks,
 ) {
   requireCurrent(parent, allowed);
   const path = join(parent.path, name);
@@ -164,12 +169,12 @@ async function install(
       check(
         previous.mode === sealed.mode && previous.uid === sealed.uid && previous.gid === sealed.gid,
       );
-      await onStaged?.(verified.revision.identity);
+      await hooks.onStaged?.(verified.revision.identity);
       await inspect(parent, name, allowed, MAX_VIDEO_CLIP_BYTES, { expected });
     }
     requireCurrent(parent, allowed);
     check(vacant());
-    onDispatch?.();
+    hooks.onDispatch?.();
     try {
       await publishConfinedFile({
         directory: parent.path,
@@ -187,8 +192,11 @@ async function install(
       requireAccess(allowed);
       throw new LocalStorageError("conflict");
     }
+    // Artifact rules govern publication. Once published, only the pinned
+    // destination is needed to verify the bytes already on disk.
+    const mayVerify = hooks.mayVerify ?? allowed;
     if (!previous) {
-      const result = await inspect(parent, name, allowed, MAX_VIDEO_CLIP_BYTES, { links: 2 });
+      const result = await inspect(parent, name, mayVerify, MAX_VIDEO_CLIP_BYTES, { links: 2 });
       check(
         result.digest === digest &&
           result.stat.dev === sealed.dev &&
@@ -204,11 +212,11 @@ async function install(
       });
       removed = true;
     }
-    const saved = await inspect(parent, name, allowed, MAX_VIDEO_CLIP_BYTES);
+    const saved = await inspect(parent, name, mayVerify, MAX_VIDEO_CLIP_BYTES);
     check(
       saved.digest === digest && saved.stat.dev === sealed.dev && saved.stat.ino === sealed.ino,
     );
-    requireCurrent(parent, allowed);
+    requireCurrent(parent, mayVerify);
     return saved.revision;
   } catch (error) {
     if (published) throw new LocalStorageError("unconfirmed");
@@ -247,8 +255,7 @@ export function writeLocal(
   contents: Uint8Array | MediaStream,
   expected: LocalRevision | undefined,
   allowed: Allowed,
-  onStaged?: (identity: string) => Promise<void>,
-  onDispatch?: () => void,
+  hooks: WriteHooks = {},
 ): Promise<LocalRevision> {
   return guarded(async () => {
     const size = contents instanceof Uint8Array ? contents.length : contents.size;
@@ -269,15 +276,10 @@ export function writeLocal(
     check(!writers.has(key));
     writers.add(key);
     try {
-      return await install(
-        parent,
-        name,
-        contents,
-        expected,
-        () => allowed() && current(root),
-        onStaged,
-        onDispatch,
-      );
+      return await install(parent, name, contents, expected, () => allowed() && current(root), {
+        ...hooks,
+        mayVerify: () => (hooks.mayVerify ?? allowed)() && current(root),
+      });
     } finally {
       writers.delete(key);
     }

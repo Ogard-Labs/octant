@@ -343,7 +343,9 @@ export function createStorageOnline(options: Options = {}) {
       input: Uint8Array,
       authorized: () => boolean,
       expectedAudience?: string,
+      mayVerify = authorized,
     ) {
+      let dispatched = false;
       return use(
         id,
         async (io, entry) => {
@@ -363,7 +365,6 @@ export function createStorageOnline(options: Options = {}) {
             (expectedAudience.length > 0 &&
               (await location.audience?.(io, folder)) === expectedAudience);
           requireStorage((await audience()) && io.live());
-          let dispatched = false;
           const { item, revision } = await protect(
             () =>
               create(io, folder, name, bytes, () => {
@@ -385,7 +386,9 @@ export function createStorageOnline(options: Options = {}) {
             return { ref: issue(entry, item).ref, revision };
           }, "verify");
         },
-        authorized,
+        // Only read-back of an already dispatched create can outlive the
+        // sending rule. Disconnects and timeouts still cancel the operation.
+        () => (dispatched ? mayVerify() : authorized()),
         true,
       );
     },

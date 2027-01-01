@@ -404,12 +404,12 @@ export class ArtifactDeliveryService {
     key: string,
     review?: ReviewedTarget,
   ) {
-    const allowed = () =>
-      this.#journal.version === ruleVersion &&
-      source.authorized() &&
+    const destinationCurrent = () =>
       this.#options.storage
         .listArtifactDestinations()
         .some((d) => d.id === target.id && d.generation === target.generation);
+    const allowed = () =>
+      this.#journal.version === ruleVersion && source.authorized() && destinationCurrent();
     if (
       review &&
       (review.previous !== this.#journal.latest(key)?.intent.operation ||
@@ -503,9 +503,9 @@ export class ArtifactDeliveryService {
         );
         status = "unconfirmed";
         if (
-          !allowed() ||
+          !destinationCurrent() ||
           (await storage.artifactAudience?.(target.id, target.generation)) !== selected.audience ||
-          !allowed()
+          !destinationCurrent()
         )
           return;
         revision = artifactDigest(JSON.stringify([saved.ref, saved.revision]));
@@ -520,19 +520,12 @@ export class ArtifactDeliveryService {
           status = "paused";
           return;
         }
-        const saved = await writeLocal(
-          selected.root,
-          path,
-          bytes,
-          current,
-          allowed,
-          undefined,
-          () => {
+        const saved = await writeLocal(selected.root, path, bytes, current, allowed, {
+          onDispatch: () => {
             dispatched = true;
           },
-        );
-        status = "unconfirmed";
-        if (!allowed()) return;
+          mayVerify: destinationCurrent,
+        });
         revision = saved.revision;
         status = "saved-local";
       }

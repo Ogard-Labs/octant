@@ -173,6 +173,35 @@ it("binds a SharePoint library and accepts only explicit, exclusive Office copie
 });
 
 describe("Dropbox storage", () => {
+  it("skips unusable Dropbox names but still requires a matching parent and identity", async () => {
+    const setup = { provider: "dropbox", clientId: "client", write: false } as const;
+    const sibling = { ".tag": "file", name: " odd.md", path_display: "/ odd.md", id: "id:odd" };
+    const report = { ".tag": "file", name: "report.md", path_display: "/report.md", id: "id:ok" };
+    const io = ioFor(async (url) => {
+      if (url.endsWith("/oauth2/token"))
+        return Response.json({
+          access_token: "issued",
+          account_id: "dbid:user",
+          expires_in: 3600,
+          scope: dropboxScopes(setup).join(" "),
+          token_type: "bearer",
+        });
+      if (url.endsWith("/get_current_account"))
+        return Response.json({ account_id: "dbid:user", root_info: { home_namespace_id: "1" } });
+      return Response.json({ entries: [sibling, report], has_more: false });
+    });
+    const location = await dropbox(io, setup, {
+      code: "code",
+      code_verifier: "test",
+      redirect_uri: "local",
+    });
+    expect((await location.list(io)).items.map((item) => item.name)).toEqual(["report.md"]);
+    sibling.path_display = "/other/ odd.md";
+    await expect(location.list(io)).rejects.toThrow();
+    sibling.path_display = "/ odd.md";
+    sibling.id = "";
+    await expect(location.list(io)).rejects.toThrow();
+  });
   it("binds the verified identity and path and issues strict updates without auto-renaming", async () => {
     const setup = { provider: "dropbox", clientId: "client", write: true } as const;
     let rev = "111111111";

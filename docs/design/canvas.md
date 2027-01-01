@@ -6031,7 +6031,9 @@ Only the local person's window can configure these rules. The host binds a
 short-lived review to that window, the current rule version and each
 destination generation. The journal stores rule options, opaque references
 and digests. Each target requires an independent durable intent before the
-external write, followed by a verified outcome. A missing response stays
+external write, followed by a verified outcome. Recheck the rule and source
+until dispatch. If either changes afterward, finish verifying the existing
+write against the same destination and audience. A missing response stays
 unconfirmed and blocks retries. A failed attempt leaves the last verified
 local revision and path in place. A fresh manual review may retry a known
 failure for the current version at just the destinations still missing it.

@@ -478,15 +478,10 @@ export class StorageProfiles implements ArtifactStoragePort {
     const allowed = () => current() && this.current(p);
     requireAccess(file.canEdit && allowed());
     if (file.local && p.root) {
-      const result = await writeLocal(
-        p.root,
-        item.key,
-        bytes,
-        file.local,
-        allowed,
+      const result = await writeLocal(p.root, item.key, bytes, file.local, allowed, {
         onStaged,
         onDispatch,
-      );
+      });
       return {
         ...file,
         item: { ...item, identity: result.identity },
@@ -548,6 +543,7 @@ export class StorageProfiles implements ArtifactStoragePort {
       bytes,
       () => this.current(p) && current(),
       expectedAudience,
+      () => this.current(p),
     );
   }
 }

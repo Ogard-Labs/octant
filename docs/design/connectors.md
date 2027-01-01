@@ -1990,7 +1990,9 @@ and pins use bounded references for that window session. Each use checks
 the location and identity again. Approval choices expire independently. Each
 listing is bounded to 16 pages of 100 items, cursors expire in two minutes
 and interactive files are limited to 8 MiB or a lower format or transfer
-limit. Keep the 30-second I/O deadline. A disconnect invalidates references
+limit. Skip unsupported child names without hiding other files. Refuse
+traversal and results outside the requested folder. Keep the 30-second I/O
+deadline. A disconnect invalidates references
 and outstanding work. Never follow a supplied discovery address or redirect.
 The existing validated Graph download handoff remains available.
 

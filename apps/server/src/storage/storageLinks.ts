@@ -55,6 +55,10 @@ const Pending = Schema.Struct({
 });
 const decodePending = Schema.decodeUnknownSync(Pending, { onExcessProperty: "error" });
 
+function attachmentDigest(linkId: string, attachmentId: string) {
+  return digest(linkId + ":" + attachmentId);
+}
+
 function metadata(file: Snapshot, previous?: Saved): Saved {
   const { item, target, revision, local } = file;
   return {
@@ -124,8 +128,10 @@ export class StorageLinks {
         latest.target === file.target &&
         latest.revision === file.revision,
     );
+    const linkId = randomUUID();
     const link: LinkRecord = {
-      linkId: randomUUID(),
+      linkId,
+      ...(attachmentId ? { attachmentDigest: attachmentDigest(linkId, attachmentId) } : {}),
       threadId: scope.threadId,
       profileId: p.id,
       fileRef: randomUUID(),
@@ -200,14 +206,28 @@ export class StorageLinks {
     isOwned: (id: string) => boolean,
   ) {
     if (!ids.length) return;
+    let incomplete = false;
     for (const link of this.#records.links.values()) {
       if (!link.active || link.threadId !== threadId) continue;
-      const saved = decodeSaved(await this.#vault.read(link.fileRef));
-      const id = saved.attachmentId;
-      if (!id || !ids.includes(id) || isOwned(id)) continue;
-      requireAccess(!this.#busy.has(saved.target));
-      await this.unlink(link);
+      // Only open candidate bindings. Older links have no digest and still
+      // need the private record to determine ownership.
+      try {
+        const candidate = link.attachmentDigest
+          ? ids.find((id) => attachmentDigest(link.linkId, id) === link.attachmentDigest)
+          : undefined;
+        if (link.attachmentDigest && (!candidate || isOwned(candidate))) continue;
+        const saved = decodeSaved(await this.#vault.read(link.fileRef));
+        const id = saved.attachmentId;
+        if (candidate) requireAccess(id === candidate);
+        if (!id || !ids.includes(id) || isOwned(id)) continue;
+        requireAccess(!this.#busy.has(saved.target));
+        await this.unlink(link);
+      } catch {
+        // Retire other unowned links now. The queue can retry this one.
+        incomplete = true;
+      }
     }
+    requireAccess(!incomplete);
   }
   async unlink(link: LinkRecord) {
     this.#records.link({ ...link, active: false, policy: "review" }, link);
@@ -511,10 +531,13 @@ export class StorageLinks {
     const active = this.#records.links.get(grant.link.linkId);
     if (
       (result.outcome === "conflict" ||
+        result.outcome === "expired" ||
+        result.outcome === "refused" ||
         result.outcome === "unavailable" ||
         result.outcome === "too-large") &&
       active?.active &&
       !active.paused &&
+      this.#records.profiles.get(active.profileId)?.active &&
       active.fileRef === grant.link.fileRef &&
       !this.#review.has(active.linkId) &&
       scope.current()

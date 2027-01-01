@@ -24,6 +24,7 @@ export const ProfileRecord = Schema.Struct({
 export const LinkRecord = Schema.Struct({
   threadId: id,
   linkId: id,
+  attachmentDigest: Schema.optional(hash),
   profileId: id,
   fileRef: id,
   binding: hash,

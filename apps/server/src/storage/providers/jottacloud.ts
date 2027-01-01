@@ -6,6 +6,7 @@ import {
   digest,
   encodedPath,
   json,
+  listedSegment,
   parseRecord,
   requireStorage,
   segment,
@@ -51,6 +52,7 @@ async function exchange(io: IO, form: Record<string, string>) {
 
 function children(xml: Uint8Array, base: string, mount: boolean): Item[] {
   const items: Item[] = [];
+  let count = 0;
   visitBoundedXml(
     xml,
     mount ? "?:mountPoint" : "?:folder",
@@ -60,7 +62,9 @@ function children(xml: Uint8Array, base: string, mount: boolean): Item[] {
         if (depth !== 2 || attrs.has("deleted")) return;
         const folder = name === "?:folder" && parent === "?:folders";
         if (!folder && !(name === "?:file" && parent === "?:files")) return;
-        const title = segment(attrs.get("name"));
+        requireStorage(++count <= 1600);
+        const title = listedSegment(attrs.get("name"));
+        if (!title) return;
         const key = base + "/" + encodeURIComponent(title);
         const uuid = attrs.get("uuid");
         items.push({
@@ -70,7 +74,6 @@ function children(xml: Uint8Array, base: string, mount: boolean): Item[] {
           canEdit: false,
           ...(uuid ? { identity: uuid } : {}),
         });
-        requireStorage(items.length <= 1600);
       },
     },
     new Map(),

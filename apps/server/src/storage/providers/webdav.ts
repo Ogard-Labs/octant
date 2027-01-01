@@ -6,6 +6,8 @@ import {
   bounded,
   digest,
   endpointBase,
+  listedSegment,
+  requireNoTraversal,
   requireStorage,
   segment,
   type IO,
@@ -121,6 +123,8 @@ export async function webdav(
     const found = new Map<string, Resource>();
     for (const resource of results) {
       requireStorage(resource.href && !/[\\?#]/.test(resource.href));
+      // URL resolution would remove dot segments before we can check them.
+      requireNoTraversal(resource.href);
       const url = new URL(resource.href, base);
       requireStorage(url.origin === origin && !url.username && !url.password);
       // Compare canonical segments. Servers may use lowercase escapes or
@@ -131,12 +135,13 @@ export async function webdav(
           "/" +
           path
             .split("/")
-            .map((part) => encodeURIComponent(segment(decodeURIComponent(part))))
+            .map((part) => encodeURIComponent(decodeURIComponent(part)))
             .join("/")
         : origin;
       if (candidate !== key.replace(/\/$/, "")) {
         requireStorage(children && candidate.startsWith(key));
-        const child = segment(decodeURIComponent(candidate.slice(key.length)));
+        const child = listedSegment(decodeURIComponent(candidate.slice(key.length)));
+        if (!child) continue;
         requireStorage(key + encodeURIComponent(child) === candidate);
       }
       requireStorage(!found.has(candidate));
