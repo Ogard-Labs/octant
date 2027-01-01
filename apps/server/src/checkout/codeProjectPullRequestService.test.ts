@@ -2553,6 +2553,42 @@ describe("CodeProjectPullRequestService", () => {
       }
     });
 
+    it("asks again which issue a merge closed when the window left before GitHub had said", async () => {
+      const leaving = new AbortController();
+      const recordDelivery = vi.fn();
+      const closure = vi.fn(async (_issue: unknown, reading: AbortSignal) => {
+        if (reading !== leaving.signal) return { closedAt: "2026-08-21T07:00:00Z", title: "Crash" };
+        await new Promise((resolve) => reading.addEventListener("abort", resolve, { once: true }));
+        return undefined;
+      });
+      const { service } = openedFixture({
+        knownPullRequests: [{ number: 11, observedAt: now }],
+        list: async () => ({ status: "ok", rows: [] }),
+        detail: async () => ({
+          ...observedDetail,
+          pullRequest: {
+            ...observedDetail.pullRequest,
+            number: 11,
+            url: "https://github.com/octant/octant/pull/11",
+            state: "merged",
+            mergedAt: "2026-08-21T07:00:00Z",
+            mergedBy: "octocat",
+            closingIssueNumbers: [34],
+          },
+        }),
+        observeIssueClosure: closure,
+        recordDelivery,
+      });
+      const left = service.refresh(windowId, opened, leaving.signal);
+      await vi.waitFor(() => expect(closure).toHaveBeenCalled());
+      leaving.abort();
+      await left;
+      await service.refresh(windowId, opened, signal);
+      expect(recordDelivery).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "issues-closed", number: 34 }),
+      );
+    });
+
     it("asks at once again when a Project that could not be read points at another repository", async () => {
       let name = "renamed-away";
       const { service, clock, asked } = openedFixture({

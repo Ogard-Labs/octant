@@ -2565,6 +2565,9 @@ export class CodeProjectPullRequestService {
     if (!refreshCurrent()) {
       return this.#refusedAfterRevocation(projects);
     }
+    // A merged one is never read again once it is kept, so it is kept only when
+    // what it closed has been asked for too.
+    if (signal.aborted) return this.#cutOff(projects);
     this.#githubRevoked = false;
     for (const { repository, listed } of listedResults) {
       if (listed.status === "ok") {

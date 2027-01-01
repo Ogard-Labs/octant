@@ -706,8 +706,8 @@ than its access to the Project, so the window asks for one more when a thread op
 A thread opened right after a start asks for its files, their changes and its history before that answer, so the
 host looks at the checkout then, once for all of them, rather than refuse the first read.
 A Project's own folder that could not be read is looked at again when the thread list or such a read asks for it, at
-most once every 45 seconds. Between two reads of one checkout the window keeps the later observation. No other
-checkout is re-probed, and the sidebar timer never walks the checkout tree.
+most once every 45 seconds, and one look answers for every thread on it. Between two reads of one checkout the window
+keeps the later observation. No other checkout is re-probed, and the sidebar timer never walks the checkout tree.
 Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
