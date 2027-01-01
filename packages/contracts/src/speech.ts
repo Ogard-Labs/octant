@@ -8,7 +8,9 @@ import { SettingsDeepLink } from "./settings";
  * maintains: any model ID the chosen endpoint accepts is valid, and the
  * suggestions are never rewritten on save.
  */
+export const OPENAI_TRANSCRIPTION_MODEL_PRESET = "gpt-transcribe" as const;
 export const SPEECH_TRANSCRIPTION_MODEL_PRESETS = [
+  "gpt-transcribe",
   "gpt-4o-mini-transcribe",
   "gpt-4o-transcribe",
   "whisper-1",
@@ -90,6 +92,9 @@ export const SpeechTranscriptionLanguage = Schema.String.check(
 );
 export type SpeechTranscriptionLanguage = typeof SpeechTranscriptionLanguage.Type;
 
+/** Maximum languages stored together for multi-language / bilingual transcription. */
+export const MAX_VOICE_TRANSCRIPTION_LANGUAGES = 4;
+
 /** How many dictionary terms Voice keeps; the provider sees as many as fit its prompt. */
 export const MAX_VOICE_DICTIONARY_TERMS = 100;
 
@@ -128,8 +133,21 @@ export const VoiceSettings = Schema.Struct({
   transcriptionEngine: Schema.optional(SpeechLocalEngine),
   transcription: Schema.optional(SpeechEndpointRef),
   synthesis: Schema.optional(SpeechSynthesisEndpointRef),
-  /** The language dictation assumes when a request names none; absent lets the model detect it. */
+  /** The primary language dictation assumes when a request names none; absent lets the model detect it. */
   language: Schema.optional(SpeechTranscriptionLanguage),
+  /**
+   * Optional multi-language hints (for example `["no", "en"]`) used by
+   * models that accept multiple languages (`gpt-transcribe`). Single-language
+   * choices leave this absent and populate `language` only; multi-language
+   * choices keep the primary language in `language` so single-language engines
+   * such as Apple Speech stay on the primary language.
+   */
+  languages: Schema.optional(
+    Schema.Array(SpeechTranscriptionLanguage).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_VOICE_TRANSCRIPTION_LANGUAGES),
+    ),
+  ),
   /** Names and terms transcription should spell this way, in the order they were added. */
   dictionary: Schema.optional(
     Schema.Array(VoiceDictionaryTerm).check(Schema.isMaxLength(MAX_VOICE_DICTIONARY_TERMS)),

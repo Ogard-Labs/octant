@@ -7,6 +7,7 @@ import type {
   ProviderObservedState,
 } from "@octant/contracts";
 import {
+  isOpenAiApiSpeechEndpoint,
   modelCarriesAppManagedTools,
   ollamaAddressReach,
   subscriptionDescriptorIdOf,
@@ -697,6 +698,7 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
           disabled={props.disabled}
           instanceId={props.instance.id}
           instanceName={props.instance.displayName}
+          isOpenAiApi={isOpenAiApiSpeechEndpoint(props.instance)}
           links={props.voice}
           voiceModels={voiceModels}
         />

@@ -241,7 +241,9 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     if (local && pairedDeviceId !== undefined) {
       return refuseTranscription(LOCAL_SPEECH_PAIRED_REASON, origin);
     }
-    const resolution = resolveTranscriptionEndpoint(settings, dependencies.listInstances());
+    const resolution = resolveTranscriptionEndpoint(settings, dependencies.listInstances(), {
+      now: now(),
+    });
     if (!local && resolution.status !== "ready") {
       return refuseEndpoint(resolution, VOICE_TRANSCRIPTION_TARGET, origin);
     }
