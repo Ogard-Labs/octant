@@ -25,10 +25,28 @@ export function agentMentionDriverName(driverKind: string): string | undefined {
   return STATIC_DRIVER_NAMES[driverKind];
 }
 
+const DEFAULT_PROFILE_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
+  claude: new Set(["claude", "claude code"]),
+};
+
+function isDefaultProfileName(
+  driverKind: string,
+  driverName: string,
+  providerName: string,
+): boolean {
+  const profileLower = providerName.toLowerCase();
+  const driverLower = driverName.toLowerCase();
+  if (profileLower === driverLower || profileLower.startsWith(`${driverLower} · `)) {
+    return true;
+  }
+  return DEFAULT_PROFILE_ALIASES[driverKind]?.has(profileLower) === true;
+}
+
 /**
  * Row subtitle for a model mention: shows the provider name alone when the
- * profile already carries that name, and `Provider · Profile` whenever the
- * profile has a distinct name (such as multiple accounts or a custom label).
+ * profile already carries that name (or its short default alias such as
+ * "Claude" for Claude Code), and `Provider · Profile` whenever the profile has
+ * a distinct name (such as multiple accounts or a custom label).
  */
 export function formatAgentMentionAccountMeta(account: {
   readonly providerName: string;
@@ -37,10 +55,12 @@ export function formatAgentMentionAccountMeta(account: {
 }): string {
   const driverName = account.driverName ?? agentMentionDriverName(account.driverKind);
   if (driverName === undefined) return account.providerName;
-  const profileLower = account.providerName.toLowerCase();
-  const driverLower = driverName.toLowerCase();
-  if (profileLower === driverLower || profileLower.startsWith(`${driverLower} · `)) {
-    return account.providerName;
+  if (isDefaultProfileName(account.driverKind, driverName, account.providerName)) {
+    const profileLower = account.providerName.toLowerCase();
+    return profileLower === driverName.toLowerCase() ||
+      profileLower.startsWith(`${driverName.toLowerCase()} · `)
+      ? account.providerName
+      : driverName;
   }
   return `${driverName} · ${account.providerName}`;
 }
@@ -53,9 +73,7 @@ export function formatAgentMentionProviderRowMeta(account: {
 }): string {
   const driverName = account.driverName ?? agentMentionDriverName(account.driverKind);
   if (driverName === undefined) return "Provider";
-  const profileLower = account.providerName.toLowerCase();
-  const driverLower = driverName.toLowerCase();
-  if (profileLower === driverLower || profileLower.startsWith(`${driverLower} · `)) {
+  if (isDefaultProfileName(account.driverKind, driverName, account.providerName)) {
     return "Provider";
   }
   return `${driverName} · Provider`;

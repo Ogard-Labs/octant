@@ -1,5 +1,6 @@
 import type { TrackerMention } from "@octant/contracts";
 import {
+  agentMentionNames,
   findAgentMentions,
   formatAgentMentionAccountMeta,
   maskAgentMentions,
@@ -32,6 +33,14 @@ function SentAgentMention({ match }: { readonly match: AgentMentionMatch }) {
     tag.kind === "computer" || tag.destination !== undefined
       ? undefined
       : services?.instances.find((item) => String(item.id) === tag.providerInstanceId);
+  const disambiguatedLocalName =
+    localInstance === undefined || services === undefined
+      ? undefined
+      : agentMentionNames(
+          services.instances.flatMap((item) =>
+            item.displayName === undefined ? [] : [{ id: String(item.id), name: item.displayName }],
+          ),
+        ).get(String(localInstance.id));
   const driverKind =
     tag.kind === "computer"
       ? undefined
@@ -42,7 +51,7 @@ function SentAgentMention({ match }: { readonly match: AgentMentionMatch }) {
     tag.kind === "computer"
       ? undefined
       : tag.destination === undefined
-        ? localInstance?.displayName
+        ? (disambiguatedLocalName ?? localInstance?.displayName)
         : picked?.account?.providerName;
   const parts: string[] = [];
   if (tag.kind === "model") {

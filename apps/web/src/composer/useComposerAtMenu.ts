@@ -89,6 +89,16 @@ export interface ComposerProviderMentions {
   }>;
 }
 
+function filterInitialProviderMentions(group: PickerGroup): ReadonlyArray<ProviderMention> {
+  const mentions = group.providerMentions ?? [];
+  const accountNativeSetup =
+    "nativeSetup" in group.instance ? group.instance.nativeSetup : undefined;
+  if (group.instance.driverKind === "claude" && accountNativeSetup === false) {
+    return mentions.filter((mention) => mention.kind !== "skill");
+  }
+  return mentions;
+}
+
 /** The selected provider's own skills and plugins, as its picker group carries them. */
 export function composerProviderMentions(
   groups: ReadonlyArray<PickerGroup> | undefined,
@@ -96,8 +106,9 @@ export function composerProviderMentions(
 ): ComposerProviderMentions | undefined {
   if (instanceId === undefined) return undefined;
   const group = groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
-  const mentions = group?.providerMentions;
-  if (group === undefined || mentions === undefined || mentions.length === 0) return undefined;
+  if (group === undefined) return undefined;
+  const mentions = filterInitialProviderMentions(group);
+  if (mentions.length === 0) return undefined;
   return {
     label: group.driverLabel,
     mentions,
@@ -198,7 +209,7 @@ export function useThreadProviderMentions(
         ].join(":");
   return useMemo<ComposerProviderMentions | undefined>(() => {
     if (group === undefined) return undefined;
-    const mentions = group.providerMentions ?? [];
+    const mentions = filterInitialProviderMentions(group);
     const commands = group.providerCommands;
     const loadScoped =
       request === undefined
@@ -482,30 +493,32 @@ export function useComposerAtMenu(input: {
     }
   }
   // Keep matching models, providers and computers grouped cleanly above files
-  // and tools; an exact filename or tool match still wins at index 0.
+  // and tools; an exact filename, connector, or plugin match always wins at
+  // index 0 whether or not any agent matched.
   const query = token?.query.toLowerCase();
-  const exactPath =
-    query &&
-    (paths[0]?.title.toLowerCase() === query || paths[0]?.id.toLowerCase() === `file:${query}`);
-  const exactExtension = query && extensions[0]?.title.toLowerCase().replace(/^[@$]/, "") === query;
+  const exactPathIndex = query
+    ? paths.findIndex(
+        (row) => row.title.toLowerCase() === query || row.id.toLowerCase() === `file:${query}`,
+      )
+    : -1;
+  const exactExtensionIndex = query
+    ? extensions.findIndex((row) => row.title.toLowerCase().replace(/^[@$]/, "") === query)
+    : -1;
+  const promotedPaths = exactPathIndex >= 0 ? paths.splice(exactPathIndex, 1) : [];
+  const promotedExtensions =
+    exactExtensionIndex >= 0 ? extensions.splice(exactExtensionIndex, 1) : [];
   // A bare `@` shows each kind under its heading; typing after `@` keeps
   // matching models, providers and computers grouped together above files and tools.
   const rows: ReadonlyArray<AtMenuRow> =
     agents.rows.length === 0
-      ? [...paths, ...extensions]
+      ? [...promotedPaths, ...promotedExtensions, ...paths, ...extensions]
       : query === ""
         ? [
             ...headed("Agents", agents.rows),
             ...headed("Files", paths),
             ...headed("Tools", extensions),
           ]
-        : [
-            ...(exactPath ? paths.splice(0, 1) : []),
-            ...(exactExtension ? extensions.splice(0, 1) : []),
-            ...agents.rows,
-            ...paths,
-            ...extensions,
-          ];
+        : [...promotedPaths, ...promotedExtensions, ...agents.rows, ...paths, ...extensions];
   const waiting = agents.pending && rows.length === 0 && modelPicker === undefined;
   const open = rows.length > 0 || modelPicker !== undefined || waiting;
   // A late catalog, skill or path result can move a highlighted row. Keep

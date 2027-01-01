@@ -115,12 +115,6 @@ export function AgentMentionChip(props: {
     );
   const driverName =
     account?.driver === undefined ? undefined : agentMentionDriverName(account.driver);
-  const hasCustomProfileName =
-    account !== undefined &&
-    driverName !== undefined &&
-    account.name.toLowerCase() !== driverName.toLowerCase();
-  const showProfile = tag.destination !== undefined || hasMultipleAccounts || hasCustomProfileName;
-  const logo = account?.driver !== undefined && hasProviderLogo(account.driver);
   const chipAccountLabel =
     account === undefined
       ? undefined
@@ -130,6 +124,13 @@ export function AgentMentionChip(props: {
             providerName: account.name,
             driverKind: account.driver,
           });
+  const hasCustomProfileName =
+    account !== undefined &&
+    driverName !== undefined &&
+    chipAccountLabel !== undefined &&
+    chipAccountLabel.toLowerCase() !== driverName.toLowerCase();
+  const showProfile = tag.destination !== undefined || hasMultipleAccounts || hasCustomProfileName;
+  const logo = account?.driver !== undefined && hasProviderLogo(account.driver);
   const showName = !logo || model === undefined || showProfile;
   return (
     <OctantButton

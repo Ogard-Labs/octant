@@ -1,5 +1,6 @@
 import type { ProviderMention, ProviderSlashCommand } from "@octant/contracts";
-import { useMemo } from "react";
+import { insertAtMentionText } from "@octant/domain/agent-mentions";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -15,7 +16,9 @@ export interface SlashCommandSuggestionsProps {
   /** What the draft says so far. */
   readonly maxHeight: number;
   readonly draft: string;
-  /** Caret position for mid-sentence `$` skill suggestions. */
+  /** Caret/selection range for mid-sentence `$` skill suggestions. */
+  readonly selection?: { readonly start: number; readonly end: number } | undefined;
+  /** Caret position fallback when only the end offset is passed. */
   readonly selectionEnd?: number | undefined;
   /** The commands the chosen model's provider account lists; none offers nothing. */
   readonly commands: ReadonlyArray<ProviderSlashCommand> | undefined;
@@ -23,8 +26,8 @@ export interface SlashCommandSuggestionsProps {
   readonly mentions?: ReadonlyArray<ProviderMention> | undefined;
   /** The provider account's name, so a row says whose command or skill it is. */
   readonly providerLabel: string;
-  /** Choosing an item writes its command or skill reference into the draft. */
-  readonly onChoose: (draft: string) => void;
+  /** Choosing an item writes its command or skill reference and optional caret into the draft. */
+  readonly onChoose: (draft: string, caret?: number) => void;
 }
 
 /**
@@ -33,6 +36,9 @@ export interface SlashCommandSuggestionsProps {
  */
 export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
   const { colors } = useTheme();
+  const [dismissed, setDismissed] = useState<
+    { readonly draft: string; readonly caret: number } | undefined
+  >();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -53,9 +59,18 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
     [colors],
   );
 
+  // Suppress suggestions while text is actively selected (non-collapsed selection).
+  if (props.selection !== undefined && props.selection.start !== props.selection.end) return null;
+  const caret = props.selection?.end ?? props.selectionEnd;
+  if (
+    dismissed !== undefined &&
+    dismissed.draft === props.draft &&
+    dismissed.caret === (caret ?? props.draft.length)
+  ) {
+    return null;
+  }
   const slashQuery = slashCommandQuery(props.draft);
-  const skillToken =
-    slashQuery === undefined ? skillMentionToken(props.draft, props.selectionEnd) : undefined;
+  const skillToken = slashQuery === undefined ? skillMentionToken(props.draft, caret) : undefined;
   if (slashQuery === undefined && skillToken === undefined) return null;
   const trigger = slashQuery !== undefined ? "slash" : "skill";
   const query = slashQuery ?? skillToken?.query ?? "";
@@ -93,13 +108,12 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
             onPress={() => {
               hapticSelect();
               if (skillToken !== undefined) {
-                const next =
-                  props.draft.slice(0, skillToken.start) +
-                  item.insertText +
-                  props.draft.slice(skillToken.end);
-                props.onChoose(next);
+                const inserted = insertAtMentionText(props.draft, skillToken, item.name);
+                setDismissed({ draft: inserted.draft, caret: inserted.caret });
+                props.onChoose(inserted.draft, inserted.caret);
               } else {
-                props.onChoose(item.insertText);
+                setDismissed({ draft: item.insertText, caret: item.insertText.length });
+                props.onChoose(item.insertText, item.insertText.length);
               }
             }}
             style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}

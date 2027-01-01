@@ -2641,10 +2641,11 @@ function makeConnection(
     let runtimeInvalidated = false;
     let explicitlyStopped = false;
     let client: OpenCodeClientPort | undefined;
+    let lastSessionCommands: ReadonlyArray<ProviderSlashCommand> | undefined;
     /**
-     * A Work or Code session opens at its Project root, so its list is kept
-     * scoped to that Project root rather than overwriting the account-wide
-     * commands seen by other Projects or Chat.
+     * A Work or Code session opens at its Project root, so when it loaded
+     * Project config its list is kept scoped to that Project root rather than
+     * overwriting the account-wide commands seen by other Projects or Chat.
      */
     const observeSessionCommands = (): Effect.Effect<void> => {
       const list = client?.commands;
@@ -2652,11 +2653,14 @@ function makeConnection(
       return Effect.promise(() =>
         list().then(
           (commands) => {
-            options.runtimeRegistry.setObservedProjectCommands(
-              options.instanceId,
-              projectRoot,
-              commands,
-            );
+            lastSessionCommands = commands;
+            if (runtimeProjectConfig) {
+              options.runtimeRegistry.setObservedProjectCommands(
+                options.instanceId,
+                projectRoot,
+                commands,
+              );
+            }
           },
           () => undefined,
         ),
@@ -4293,9 +4297,16 @@ function makeConnection(
                   runCommand === undefined ? undefined : providerCommandOf(input.prompt, listed);
                 // A command another Project lists, or one OpenCode no longer
                 // lists here, is refused rather than sent to the model as text.
+                const knownCommands = [
+                  ...(options.runtimeRegistry.observedAllCommands(options.instanceId) ?? []),
+                  ...(lastSessionCommands ?? []),
+                ];
                 const commandRefusal =
                   command === undefined && runCommand !== undefined
-                    ? commandNotListedHere(input.prompt, observed?.commands)
+                    ? commandNotListedHere(
+                        input.prompt,
+                        knownCommands.length === 0 ? undefined : knownCommands,
+                      )
                     : undefined;
                 if (commandRefusal !== undefined) {
                   return Effect.fail(fail("unauthorized", commandRefusal));

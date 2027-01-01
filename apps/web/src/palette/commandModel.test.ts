@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   applySlashCommandToken,
   filterOctantCommands,
+  filterSkillCommands,
   groupOctantCommands,
   parseSkillMentionToken,
   parseSlashCommandToken,
@@ -62,9 +63,56 @@ describe("parseSkillMentionToken", () => {
     expect(parseSkillMentionToken("run $ next", 10)).toBeUndefined();
   });
 
+  it("consumes trailing skill identifier characters while keeping punctuation outside", () => {
+    expect(parseSkillMentionToken("run $review now", 8)).toEqual({
+      query: "rev",
+      start: 4,
+      end: 11,
+    });
+    expect(parseSkillMentionToken("run $rev.", 8)).toEqual({
+      query: "rev",
+      start: 4,
+      end: 8,
+    });
+  });
+
   it("stays closed while the caret sits before $ or is null", () => {
     expect(parseSkillMentionToken("run $tidy", 4)).toBeUndefined();
     expect(parseSkillMentionToken("$tidy", null)).toBeUndefined();
+  });
+});
+
+describe("filterSkillCommands", () => {
+  it("matches only skill names and ignores descriptions, provider labels and keywords", () => {
+    const skills: ReadonlyArray<OctantCommand> = [
+      command({
+        id: "provider-skill:tidy-diffs",
+        title: "$tidy-diffs",
+        rankedTitle: "tidy-diffs",
+        group: "Skills",
+        detail: "Codex's own skill · Run at home, sets a PATH, or has 50 issues for a user",
+        keywords: ["skill", "tidy-diffs", "Codex", "home", "50"],
+      }),
+      command({
+        id: "provider-skill:deploy",
+        title: "/deploy",
+        rankedTitle: "deploy",
+        group: "Skills",
+        detail: "Claude Code's own skill · Ship code",
+        keywords: ["skill", "deploy", "Claude Code"],
+      }),
+    ];
+    expect(filterSkillCommands(skills, "HOME")).toEqual([]);
+    expect(filterSkillCommands(skills, "PATH")).toEqual([]);
+    expect(filterSkillCommands(skills, "50")).toEqual([]);
+    expect(filterSkillCommands(skills, "USER")).toEqual([]);
+    expect(filterSkillCommands(skills, "codex")).toEqual([]);
+    expect(filterSkillCommands(skills, "tidy").map((entry) => entry.id)).toEqual([
+      "provider-skill:tidy-diffs",
+    ]);
+    expect(filterSkillCommands(skills, "dep").map((entry) => entry.id)).toEqual([
+      "provider-skill:deploy",
+    ]);
   });
 });
 

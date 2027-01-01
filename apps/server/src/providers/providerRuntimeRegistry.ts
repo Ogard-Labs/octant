@@ -299,6 +299,32 @@ export class ProviderRuntimeRegistry {
     return this.#observedByInstance.get(instanceId)?.commands;
   }
 
+  /**
+   * Union of account-level and all Project-scoped commands observed for this
+   * instance, used by runtimes (such as OpenCode) to refuse stale or
+   * other-Project slash commands rather than sending them to the model as text.
+   */
+  observedAllCommands(
+    instanceId: ProviderInstanceId,
+  ): ReadonlyArray<ProviderSlashCommand> | undefined {
+    const account = this.#observedByInstance.get(instanceId)?.commands;
+    const byProject = this.#observedProjectCommandsByInstance.get(instanceId);
+    if (account === undefined && (byProject === undefined || byProject.size === 0)) {
+      return undefined;
+    }
+    const merged = new Map<string, ProviderSlashCommand>();
+    for (const command of account ?? []) merged.set(command.name.toLowerCase(), command);
+    if (byProject !== undefined) {
+      for (const list of byProject.values()) {
+        for (const command of list) {
+          const key = command.name.toLowerCase();
+          if (!merged.has(key)) merged.set(key, command);
+        }
+      }
+    }
+    return [...merged.values()];
+  }
+
   clearObservedState(instanceId: ProviderInstanceId): void {
     this.#observedByInstance.delete(instanceId);
     this.#observedProjectCommandsByInstance.delete(instanceId);

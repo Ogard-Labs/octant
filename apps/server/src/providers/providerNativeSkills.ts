@@ -1,53 +1,102 @@
-import { open, lstat, readdir, realpath } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { MAX_PROVIDER_MENTIONS, type ProviderMention } from "@octant/contracts";
+import { parse as parseYaml } from "yaml";
 
 const VALID_NAME = /^[A-Za-z0-9][A-Za-z0-9:_.-]*$/u;
 const MAX_FRONTMATTER_READ_BYTES = 64 * 1024;
 const MAX_COMMAND_DEPTH = 2;
+const MAX_INSPECTED_ENTRIES = 1024;
+const O_NOFOLLOW_FLAG = typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0;
 
 interface ParsedSkillFrontmatter {
+  readonly skip?: true;
   readonly name?: string;
   readonly description?: string;
-  readonly userInvocable?: boolean;
+}
+
+interface ScanBudget {
+  inspected: number;
 }
 
 /**
- * Discovers Claude Code's own user and Project skills and slash commands from
- * `<configDirectory>/skills`, `<configDirectory>/commands`, and (when
- * `projectRoot` is given) `<projectRoot>/.claude/skills` and
+ * Discovers Claude Code's own account and trusted Project skills and slash
+ * commands from `<configDirectory>/skills`, `<configDirectory>/commands`, and
+ * (when `projectRoot` is given) `<projectRoot>/.claude/skills` and
  * `<projectRoot>/.claude/commands`.
  *
  * Non-executing and read-only: reads at most the frontmatter header of each
- * markdown file, refuses symlinks that escape the scanned root, and never
- * spawns the CLI. Project skills win deduplication when a Project and account
- * skill share a name.
+ * markdown file under a shared entry inspection budget, keeps Project scans
+ * strictly confined inside the canonical Project root (rejecting symlinked
+ * `.claude`, `skills`, `commands`, packages, or files that could escape), and
+ * follows symlinks safely for account-level skills/commands (as Claude Code
+ * documents for user-installed skill links) with cycle detection.
+ *
+ * Precedence matches Claude Code: account skills > Project skills > account
+ * commands > Project commands. Command files always derive their name from
+ * their relative file path.
  */
 export async function discoverClaudeNativeSkills(input: {
   readonly configDirectory?: string;
   readonly projectRoot?: string;
 }): Promise<ReadonlyArray<ProviderMention>> {
   const found = new Map<string, ProviderMention>();
+  const budget: ScanBudget = { inspected: 0 };
   const add = (mention: ProviderMention) => {
     const key = mention.name.toLowerCase();
     if (found.size < MAX_PROVIDER_MENTIONS && !found.has(key)) found.set(key, mention);
   };
 
-  if (input.projectRoot !== undefined) {
-    const claudeDir = join(input.projectRoot, ".claude");
-    for (const mention of await scanSkillPackages(join(claudeDir, "skills"), "project")) {
-      add(mention);
-    }
-    for (const mention of await scanCommandFiles(join(claudeDir, "commands"), "project")) {
+  const canonicalProject =
+    input.projectRoot === undefined ? undefined : await resolveProjectClaudeDirs(input.projectRoot);
+  const canonicalAccount =
+    input.configDirectory === undefined
+      ? undefined
+      : await resolveAccountClaudeDirs(input.configDirectory);
+
+  // 1. Account skills (personal skills win over Project skills and commands)
+  if (canonicalAccount?.skillsDir !== undefined) {
+    for (const mention of await scanSkillPackages({
+      rootDir: canonicalAccount.skillsDir,
+      confinementRoot: undefined,
+      budget,
+    })) {
       add(mention);
     }
   }
 
-  if (input.configDirectory !== undefined) {
-    for (const mention of await scanSkillPackages(join(input.configDirectory, "skills"))) {
+  // 2. Project skills (strictly confined inside canonicalProject.projectRoot)
+  if (canonicalProject?.skillsDir !== undefined) {
+    for (const mention of await scanSkillPackages({
+      rootDir: canonicalProject.skillsDir,
+      confinementRoot: canonicalProject.projectRoot,
+      scope: "project",
+      budget,
+    })) {
       add(mention);
     }
-    for (const mention of await scanCommandFiles(join(input.configDirectory, "commands"))) {
+  }
+
+  // 3. Account commands
+  if (canonicalAccount?.commandsDir !== undefined) {
+    for (const mention of await scanCommandFiles({
+      rootDir: canonicalAccount.commandsDir,
+      confinementRoot: undefined,
+      budget,
+    })) {
+      add(mention);
+    }
+  }
+
+  // 4. Project commands (strictly confined inside canonicalProject.projectRoot)
+  if (canonicalProject?.commandsDir !== undefined) {
+    for (const mention of await scanCommandFiles({
+      rootDir: canonicalProject.commandsDir,
+      confinementRoot: canonicalProject.projectRoot,
+      scope: "project",
+      budget,
+    })) {
       add(mention);
     }
   }
@@ -55,52 +104,105 @@ export async function discoverClaudeNativeSkills(input: {
   return [...found.values()];
 }
 
-async function scanSkillPackages(
-  rootPath: string,
-  scope?: "project",
-): Promise<ReadonlyArray<ProviderMention>> {
-  const root = await canonicalDirectory(rootPath);
-  if (root === undefined) return [];
+async function resolveProjectClaudeDirs(projectRootPath: string): Promise<
+  | {
+      readonly projectRoot: string;
+      readonly skillsDir?: string;
+      readonly commandsDir?: string;
+    }
+  | undefined
+> {
+  const projectRoot = await canonicalRealDirectory(projectRootPath, false);
+  if (projectRoot === undefined) return undefined;
+  const claudeDir = await canonicalContainedDirectory(projectRoot, join(projectRoot, ".claude"));
+  if (claudeDir === undefined) return { projectRoot };
+  const skillsDir = await canonicalContainedDirectory(projectRoot, join(claudeDir, "skills"));
+  const commandsDir = await canonicalContainedDirectory(projectRoot, join(claudeDir, "commands"));
+  return {
+    projectRoot,
+    ...(skillsDir === undefined ? {} : { skillsDir }),
+    ...(commandsDir === undefined ? {} : { commandsDir }),
+  };
+}
+
+async function resolveAccountClaudeDirs(configDirectory: string): Promise<
+  | {
+      readonly skillsDir?: string;
+      readonly commandsDir?: string;
+    }
+  | undefined
+> {
+  const configReal = await canonicalRealDirectory(configDirectory, true);
+  if (configReal === undefined) return undefined;
+  const skillsDir = await canonicalRealDirectory(join(configReal, "skills"), true);
+  const commandsDir = await canonicalRealDirectory(join(configReal, "commands"), true);
+  return {
+    ...(skillsDir === undefined ? {} : { skillsDir }),
+    ...(commandsDir === undefined ? {} : { commandsDir }),
+  };
+}
+
+async function scanSkillPackages(input: {
+  readonly rootDir: string;
+  readonly confinementRoot: string | undefined;
+  readonly scope?: "project";
+  readonly budget: ScanBudget;
+}): Promise<ReadonlyArray<ProviderMention>> {
   let entries: ReadonlyArray<import("node:fs").Dirent>;
   try {
-    entries = await readdir(root, { withFileTypes: true });
+    entries = await readdir(input.rootDir, { withFileTypes: true });
   } catch {
     return [];
   }
   const mentions: Array<ProviderMention> = [];
   for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-    if (mentions.length >= MAX_PROVIDER_MENTIONS) break;
+    if (
+      mentions.length >= MAX_PROVIDER_MENTIONS ||
+      input.budget.inspected >= MAX_INSPECTED_ENTRIES
+    ) {
+      break;
+    }
+    input.budget.inspected += 1;
     if (entry.name.startsWith(".")) continue;
-    const packagePath = join(root, entry.name);
-    const packageReal = await canonicalContainedDirectory(root, packagePath);
+    const packagePath = join(input.rootDir, entry.name);
+    const packageReal =
+      input.confinementRoot !== undefined
+        ? await canonicalContainedDirectory(input.confinementRoot, packagePath)
+        : await canonicalRealDirectory(packagePath, true);
     if (packageReal === undefined) continue;
     const skillPath = join(packageReal, "SKILL.md");
-    const content = await readBoundedContainedFile(packageReal, skillPath);
+    const content = await readBoundedFile(skillPath, input.confinementRoot);
     if (content === undefined) continue;
     const meta = parseFrontmatter(content);
-    if (meta.userInvocable === false) continue;
+    if (meta.skip === true) continue;
     const rawName = (meta.name ?? entry.name).trim();
     if (!VALID_NAME.test(rawName) || rawName.length > 128) continue;
     mentions.push({
       kind: "skill",
       name: rawName,
       invocation: "/",
-      ...(scope === undefined ? {} : { scope }),
+      ...(input.scope === undefined ? {} : { scope: input.scope }),
       ...(meta.description === undefined ? {} : { description: meta.description }),
     });
   }
   return mentions;
 }
 
-async function scanCommandFiles(
-  rootPath: string,
-  scope?: "project",
-): Promise<ReadonlyArray<ProviderMention>> {
-  const root = await canonicalDirectory(rootPath);
-  if (root === undefined) return [];
+async function scanCommandFiles(input: {
+  readonly rootDir: string;
+  readonly confinementRoot: string | undefined;
+  readonly scope?: "project";
+  readonly budget: ScanBudget;
+}): Promise<ReadonlyArray<ProviderMention>> {
   const mentions: Array<ProviderMention> = [];
+  const visitedDirs = new Set<string>([input.rootDir]);
   const walk = async (directory: string, prefix: ReadonlyArray<string>, depth: number) => {
-    if (mentions.length >= MAX_PROVIDER_MENTIONS) return;
+    if (
+      mentions.length >= MAX_PROVIDER_MENTIONS ||
+      input.budget.inspected >= MAX_INSPECTED_ENTRIES
+    ) {
+      return;
+    }
     let entries: ReadonlyArray<import("node:fs").Dirent>;
     try {
       entries = await readdir(directory, { withFileTypes: true });
@@ -108,90 +210,108 @@ async function scanCommandFiles(
       return;
     }
     for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (mentions.length >= MAX_PROVIDER_MENTIONS) break;
+      if (
+        mentions.length >= MAX_PROVIDER_MENTIONS ||
+        input.budget.inspected >= MAX_INSPECTED_ENTRIES
+      ) {
+        break;
+      }
+      input.budget.inspected += 1;
       if (entry.name.startsWith(".")) continue;
       const fullPath = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        if (depth >= MAX_COMMAND_DEPTH) continue;
-        const childDir = await canonicalContainedDirectory(root, fullPath);
+      const isDirCandidate =
+        entry.isDirectory() || (input.confinementRoot === undefined && entry.isSymbolicLink());
+      if (isDirCandidate) {
+        const childDir =
+          input.confinementRoot !== undefined
+            ? await canonicalContainedDirectory(input.confinementRoot, fullPath)
+            : await canonicalRealDirectory(fullPath, true);
         if (childDir !== undefined) {
-          await walk(childDir, [...prefix, entry.name], depth + 1);
+          if (depth < MAX_COMMAND_DEPTH && !visitedDirs.has(childDir)) {
+            visitedDirs.add(childDir);
+            await walk(childDir, [...prefix, entry.name], depth + 1);
+          }
+          continue;
         }
-        continue;
+        // Account symlink that pointed to a regular `.md` file falls through below.
+        if (entry.isDirectory()) continue;
       }
       if (!entry.name.toLowerCase().endsWith(".md")) continue;
-      const content = await readBoundedContainedFile(root, fullPath);
+      const content = await readBoundedFile(fullPath, input.confinementRoot);
       if (content === undefined) continue;
       const meta = parseFrontmatter(content);
-      if (meta.userInvocable === false) continue;
+      if (meta.skip === true) continue;
+      // Claude Code command files derive their slash name strictly from the
+      // relative path; frontmatter `name:` is ignored for commands.
       const base = entry.name.slice(0, -3);
-      const fallbackName = prefix.length === 0 ? base : `${prefix.join(":")}:${base}`;
-      const rawName = (meta.name ?? fallbackName).trim().replace(/^\//u, "");
+      const rawName = (prefix.length === 0 ? base : `${prefix.join(":")}:${base}`).trim();
       if (!VALID_NAME.test(rawName) || rawName.length > 128) continue;
       mentions.push({
         kind: "skill",
         name: rawName,
         invocation: "/",
-        ...(scope === undefined ? {} : { scope }),
+        ...(input.scope === undefined ? {} : { scope: input.scope }),
         ...(meta.description === undefined ? {} : { description: meta.description }),
       });
     }
   };
-  await walk(root, [], 0);
+  await walk(input.rootDir, [], 0);
   return mentions;
 }
 
 function parseFrontmatter(content: string): ParsedSkillFrontmatter {
   const normalized = content.replace(/\r\n/g, "\n");
   if (!normalized.startsWith("---\n")) return {};
-  const closing = normalized.indexOf("\n---", 4);
-  if (closing < 0) return {};
-  const block = normalized.slice(4, closing);
+  const rest = normalized.slice(4);
+  const closingMatch = /(?:^|\n)---(?:\n|$)/.exec(rest);
+  // Conservative fail-closed handling: if frontmatter opened with `---` but
+  // never closed within the 64 KiB read bound, skip the entry rather than
+  // exposing a potentially `user-invocable: false` skill via fallback.
+  if (closingMatch === null) return { skip: true };
+  const block = rest.slice(0, closingMatch.index);
+  if (block.trim().length === 0) return {};
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(block);
+  } catch {
+    return { skip: true };
+  }
+  if (parsed === null || parsed === undefined) return {};
+  if (typeof parsed !== "object" || Array.isArray(parsed)) return { skip: true };
+
   let name: string | undefined;
   let description: string | undefined;
-  let userInvocable: boolean | undefined;
-  const lines = block.split("\n");
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    const match = /^([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(line);
-    if (match === null) continue;
-    const key = match[1]?.toLowerCase();
-    let value = (match[2] ?? "").trim();
-    if (
-      (value === ">" || value === "|" || value === ">-" || value === "|-") &&
-      i + 1 < lines.length
-    ) {
-      const folded: Array<string> = [];
-      while (i + 1 < lines.length && /^[ \t]+/.test(lines[i + 1] ?? "")) {
-        i += 1;
-        folded.push((lines[i] ?? "").trim());
+  for (const [rawKey, value] of Object.entries(parsed as Record<string, unknown>)) {
+    const key = rawKey.toLowerCase();
+    if (key === "user-invocable") {
+      if (
+        value === false ||
+        (typeof value === "string" && value.trim().toLowerCase() === "false")
+      ) {
+        return { skip: true };
       }
-      value = folded.join(" ").trim();
-    } else if (
-      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
-      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
-    ) {
-      value = value.slice(1, -1).trim();
-    }
-    if (key === "name" && value.length > 0) name = value;
-    else if (key === "description" && value.length > 0) description = value.slice(0, 512);
-    else if (key === "user-invocable") {
-      if (value.toLowerCase() === "false") userInvocable = false;
-      else if (value.toLowerCase() === "true") userInvocable = true;
+    } else if (key === "name" && typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed.length > 0) name = trimmed;
+    } else if (key === "description" && typeof value === "string") {
+      const trimmed = value.replace(/\s+/gu, " ").trim();
+      if (trimmed.length > 0) description = trimmed.slice(0, 512);
     }
   }
   return {
     ...(name === undefined ? {} : { name }),
     ...(description === undefined ? {} : { description }),
-    ...(userInvocable === undefined ? {} : { userInvocable }),
   };
 }
 
-async function canonicalDirectory(path: string): Promise<string | undefined> {
+async function canonicalRealDirectory(
+  path: string,
+  followSymlinks: boolean,
+): Promise<string | undefined> {
   try {
     const resolved = resolve(path);
-    const stat = await lstat(resolved);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined;
+    const info = followSymlinks ? await stat(resolved) : await lstat(resolved);
+    if ((!followSymlinks && info.isSymbolicLink()) || !info.isDirectory()) return undefined;
     return await realpath(resolved);
   } catch {
     return undefined;
@@ -199,39 +319,66 @@ async function canonicalDirectory(path: string): Promise<string | undefined> {
 }
 
 async function canonicalContainedDirectory(
-  root: string,
+  confinementRoot: string,
   candidate: string,
 ): Promise<string | undefined> {
   try {
-    const stat = await lstat(candidate);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined;
+    const info = await lstat(candidate);
+    if (info.isSymbolicLink() || !info.isDirectory()) return undefined;
     const real = await realpath(candidate);
-    return isWithin(root, real) ? real : undefined;
+    return isWithin(confinementRoot, real) ? real : undefined;
   } catch {
     return undefined;
   }
 }
 
-async function readBoundedContainedFile(root: string, path: string): Promise<string | undefined> {
+async function readBoundedFile(
+  path: string,
+  confinementRoot: string | undefined,
+): Promise<string | undefined> {
   try {
-    const stat = await lstat(path);
-    if (stat.isSymbolicLink() || !stat.isFile()) return undefined;
+    if (confinementRoot !== undefined) {
+      const linkInfo = await lstat(path);
+      if (linkInfo.isSymbolicLink() || !linkInfo.isFile()) return undefined;
+      const real = await realpath(path);
+      if (!isWithin(confinementRoot, real)) return undefined;
+      const handle = await open(real, fsConstants.O_RDONLY | O_NOFOLLOW_FLAG);
+      try {
+        const fdInfo = await handle.stat();
+        if (!fdInfo.isFile() || fdInfo.dev !== linkInfo.dev || fdInfo.ino !== linkInfo.ino) {
+          return undefined;
+        }
+        return await readBoundedHandle(handle, fdInfo.size);
+      } finally {
+        await handle.close();
+      }
+    }
+    const targetInfo = await stat(path);
+    if (!targetInfo.isFile()) return undefined;
     const real = await realpath(path);
-    if (!isWithin(root, real)) return undefined;
-    const handle = await open(real, "r");
+    const handle = await open(real, fsConstants.O_RDONLY);
     try {
-      const length = Math.min(stat.size, MAX_FRONTMATTER_READ_BYTES);
-      const buffer = Buffer.alloc(length);
-      const { bytesRead } = await handle.read(buffer, 0, length, 0);
-      const slice = buffer.subarray(0, bytesRead);
-      if (slice.includes(0)) return undefined;
-      return slice.toString("utf8");
+      const fdInfo = await handle.stat();
+      if (!fdInfo.isFile()) return undefined;
+      return await readBoundedHandle(handle, fdInfo.size);
     } finally {
       await handle.close();
     }
   } catch {
     return undefined;
   }
+}
+
+async function readBoundedHandle(
+  handle: import("node:fs/promises").FileHandle,
+  size: number,
+): Promise<string | undefined> {
+  const length = Math.min(size, MAX_FRONTMATTER_READ_BYTES);
+  const buffer = Buffer.alloc(length);
+  const { bytesRead } = await handle.read(buffer, 0, length, 0);
+  const slice = buffer.subarray(0, bytesRead);
+  if (slice.includes(0)) return undefined;
+  return slice.toString("utf8");
 }
 
 function isWithin(root: string, candidate: string): boolean {

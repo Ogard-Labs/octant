@@ -3137,6 +3137,46 @@ describe("OpenCode driver", () => {
     expect(fixture.calls).toContain("session.command:review:main:");
   });
 
+  it("refuses a Project-only command that disappeared from the live listing without falling through to prompt submission", async () => {
+    let liveCommands: ReadonlyArray<{ readonly name: string; readonly description?: string }> = [
+      { name: "project-ship", description: "Ship this Project" },
+    ];
+    const fixture = launchDriver({
+      commands: (root) => (root === "/tmp/project" ? liveCommands : []),
+    });
+    const probe = await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
+    fixture.registry.setObservedState(probe);
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  // The Project-only command disappears before the person sends it.
+                  liveCommands = [];
+                }),
+              ),
+              Effect.flatMap(() =>
+                Effect.exit(
+                  connection.send({
+                    sessionId,
+                    prompt: "/project-ship prod",
+                    attachments: [],
+                    tools: [],
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(String(outcome)).toContain("not one of OpenCode's commands in this Project");
+    expect(fixture.calls).not.toContain("session.command:project-ship:prod:");
+    expect(fixture.calls).not.toContain("session.promptAsync");
+  });
+
   it("never resumes a session holding a turn's context that its failed command left queued", async () => {
     const fixture = launchDriver({
       commands: [{ name: "review" }],

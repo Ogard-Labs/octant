@@ -9,10 +9,12 @@ import {
 } from "react";
 import type { ProviderInstanceId, ProviderMention, ProviderSlashCommand } from "@octant/contracts";
 import { describeChord, type PickerGroup } from "@octant/domain";
+import { insertAtMentionText } from "@octant/domain/agent-mentions";
 import { readComposerArtifactCommand } from "@octant/domain/composer-artifact-command";
 import {
   applySlashCommandToken,
   filterOctantCommands,
+  filterSkillCommands,
   groupOctantCommands,
   parseSkillMentionToken,
   parseSlashCommandToken,
@@ -291,7 +293,8 @@ export function useComposerSlashCommands(input: {
 
   const tokenIsCurrent =
     trigger !== undefined &&
-    input.draft.slice(trigger.token.start, trigger.token.end) ===
+    trigger.token.end <= input.draft.length &&
+    input.draft.slice(trigger.token.start, trigger.token.start + 1 + trigger.token.query.length) ===
       `${trigger.kind === "slash" ? "/" : "$"}${trigger.token.query}`;
 
   const notes = useSavedNotes(tokenIsCurrent && trigger.kind === "slash")?.read;
@@ -421,7 +424,7 @@ export function useComposerSlashCommands(input: {
   const groups = useMemo(() => {
     if (trigger === undefined) return [];
     if (trigger.kind === "skill") {
-      return groupOctantCommands(filterOctantCommands(skillEntries, trigger.token.query));
+      return groupOctantCommands(filterSkillCommands(skillEntries, trigger.token.query));
     }
     return slashCommandRows(sources, trigger.token.query, promptsLate);
   }, [promptsLate, skillEntries, sources, trigger]);
@@ -479,13 +482,23 @@ export function useComposerSlashCommands(input: {
         .finally(() => setResolving(false));
       return;
     }
-    const after = removed.draft.slice(removed.caretIndex);
-    const reference =
-      command.action.kind === "address" ? spacedReference(command.action.reference, after) : "";
-    const applied = {
-      draft: `${removed.draft.slice(0, removed.caretIndex)}${reference}${after}`,
-      caretIndex: removed.caretIndex + reference.length,
-    };
+    let applied: { readonly draft: string; readonly caretIndex: number };
+    if (trigger.kind === "skill" && command.action.kind === "address") {
+      const inserted = insertAtMentionText(
+        input.draft,
+        trigger.token,
+        command.action.reference.trimEnd(),
+      );
+      applied = { draft: inserted.draft, caretIndex: inserted.caret };
+    } else {
+      const after = removed.draft.slice(removed.caretIndex);
+      const reference =
+        command.action.kind === "address" ? spacedReference(command.action.reference, after) : "";
+      applied = {
+        draft: `${removed.draft.slice(0, removed.caretIndex)}${reference}${after}`,
+        caretIndex: removed.caretIndex + reference.length,
+      };
+    }
     input.onDraftChange(applied.draft, applied.caretIndex);
     setTrigger(undefined);
     setHighlightedId(undefined);

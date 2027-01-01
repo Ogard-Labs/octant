@@ -39,9 +39,12 @@ describe("slash command suggestions", () => {
     expect(matchingSlashCommands(commands, "c")).toHaveLength(8);
   });
 
-  it("finds mid-sentence $ skill tokens at word boundaries", () => {
+  it("finds mid-sentence $ skill tokens at word boundaries and consumes the trailing identifier", () => {
     expect(skillMentionToken("$ti")).toEqual({ query: "ti", start: 0, end: 3 });
     expect(skillMentionToken("Run $dep now", 8)).toEqual({ query: "dep", start: 4, end: 8 });
+    expect(skillMentionToken("Run $rev now", 8)).toEqual({ query: "rev", start: 4, end: 8 });
+    expect(skillMentionToken("Run $review now", 8)).toEqual({ query: "rev", start: 4, end: 11 });
+    expect(skillMentionToken("Run $rev.", 8)).toEqual({ query: "rev", start: 4, end: 8 });
     expect(skillMentionToken("price$5", 7)).toBeUndefined();
     expect(skillMentionToken("Run $dep ", 9)).toBeUndefined();
   });

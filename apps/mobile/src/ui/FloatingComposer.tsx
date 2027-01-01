@@ -766,8 +766,17 @@ export function FloatingComposer(props: FloatingComposerProps) {
             mentions={props.slashMentions}
             maxHeight={suggestionHeight}
             draft={props.value}
-            selectionEnd={selection?.end}
-            onChoose={props.onChangeText}
+            selection={selection}
+            onChoose={(nextDraft, caret) => {
+              noteTypedComposerText(props.typedScope, nextDraft);
+              props.onChangeText?.(nextDraft);
+              if (caret !== undefined) {
+                const position = { start: caret, end: caret };
+                setSelection(position);
+                setPlaced({ value: nextDraft, selection: position });
+                inputRef.current?.focus();
+              }
+            }}
             providerLabel={props.slashProviderLabel ?? ""}
           />
           {mention && (

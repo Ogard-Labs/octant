@@ -1977,6 +1977,8 @@ interface SessionState {
    * frame their context inside the message instead.
    */
   promptHookRuns: boolean;
+  /** Whether this Work/Code session loaded trusted Project commands/skills. */
+  readonly projectCommandsScoped: boolean;
   /**
    * One entry per turn sent and not yet ended, in order: whether its context
    * went to the prompt hook, and whether the hook confirmed handing it over.
@@ -4256,7 +4258,7 @@ function makeConnection(
       if (message.kind === "commands-changed") {
         if (mode === THREAD_ROUTE.text) {
           options.runtimeRegistry.setObservedCommands(options.instanceId, message.commands);
-        } else {
+        } else if (state.projectCommandsScoped) {
           options.runtimeRegistry.setObservedProjectCommands(
             options.instanceId,
             projectRoot,
@@ -6164,6 +6166,10 @@ function makeConnection(
           outputAccepted: false,
           pendingTurns: 0,
           promptHookRuns: claudePromptHookRuns(nativeSetup, runtimeVersion),
+          projectCommandsScoped:
+            mode !== THREAD_ROUTE.text &&
+            nativeSetup?.skills === true &&
+            nativeSetup?.projectCode === true,
           hookDeliveries: [],
           appToolsEnabled: false,
           terminal: false,
@@ -6182,12 +6188,13 @@ function makeConnection(
         };
         callbackState = state;
         sessions.set(input.sessionId, state);
-        // A Work or Code session opens in its Project, so its list holds the
-        // Project's own commands and skills. Record them scoped to this Project
-        // root so they never overwrite account-level commands for other Projects
-        // or Chat.
+        // A trusted Work or Code session opens in its Project, so its list
+        // holds the Project's own commands and skills. Record them scoped to
+        // this Project root (including an explicitly empty list to clear stale
+        // entries) so they never overwrite account-level commands for other
+        // Projects or Chat.
         const announced = query.initialization.commands;
-        if (mode !== THREAD_ROUTE.text && announced !== undefined && announced.length > 0) {
+        if (state.projectCommandsScoped && announced !== undefined) {
           options.runtimeRegistry.setObservedProjectCommands(
             options.instanceId,
             projectRoot,

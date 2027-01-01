@@ -1567,16 +1567,28 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
 
 During its probe, Claude Code discovers account skills and commands from
 `<configDir>/skills/*/SKILL.md` and `<configDir>/commands/**/*.md`
-(non-executing, symlink-safe, size-bounded, respecting `user-invocable: false`)
-into the observation's `mentions` with `invocation: "/"`, so account skills
-appear under **Skills** in `/` and `$` before a thread's first turn. In a local
-Work or Code thread or draft, `listMentions` returns account skills when
+(non-executing, size-bounded under a shared entry inspection budget, following
+user-installed account skill links with cycle detection, respecting
+`user-invocable: false` and failing closed on truncated or unparseable
+frontmatter) into the observation's `mentions` with `invocation: "/"`, so
+account skills appear under **Skills** in `/` and `$` before a thread's first
+turn (omitted whenever the account or thread disables Claude's skills). In a
+local Work or Code thread or draft, `listMentions` returns account skills when
 `nativeSetup.skills` is on and adds the Project's `.claude/{skills,commands}`
-(winning deduplication and marked `scope: "project"`) only when both
-`nativeSetup.skills` and `nativeSetup.projectCode` are on. Slash commands
-announced on Work or Code session startup (`system/init`) or `commands_changed`
-are recorded scoped per `(instanceId, projectRoot)` rather than overwriting
-account-wide observed commands, preventing cross-Project or Chat leakage.
+(strictly confined inside the canonical Project root, rejecting symlinked
+`.claude` parents or escaping descendants, marked `scope: "project"`) only when
+both `nativeSetup.skills` and `nativeSetup.projectCode` are on. Precedence
+matches Claude Code: account skills > Project skills > account commands >
+Project commands; command files always derive their slash name from their
+relative path. Typing `/name` at the start of a message invokes the slash
+command directly, whereas inserting `/name` mid-sentence cues Claude Code to
+use that skill rather than invoking it as a leading slash command. Slash
+commands announced on trusted Work or Code session startup (`system/init`,
+including an explicitly empty list to clear stale entries) or
+`commands_changed` are recorded scoped per `(instanceId, projectRoot)` rather
+than overwriting account-wide observed commands, preventing cross-Project or
+Chat leakage and hiding cached Project commands whenever Project trust, native
+setup, or Plan disables them.
 
 ## Claude in Chrome
 

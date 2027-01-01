@@ -29,7 +29,12 @@ export function slashCommandQuery(text: string): string | undefined {
   return /\s/.test(typed) ? undefined : typed;
 }
 
-/** Active `$` skill token at any word boundary for mid-sentence skill autocomplete. */
+/**
+ * Active `$` skill token at any word boundary for mid-sentence skill
+ * autocomplete. Consumes the remaining skill identifier after the caret
+ * (preserving trailing punctuation and prose) so mid-token completion replaces
+ * the whole token.
+ */
 export function skillMentionToken(
   text: string,
   caretIndex?: number | undefined,
@@ -43,7 +48,12 @@ export function skillMentionToken(
   if (preceding !== "" && !/\s/.test(preceding)) return undefined;
   const query = before.slice(sigil + 1);
   if (/\s/.test(query)) return undefined;
-  return { query, start: sigil, end: caret };
+  const tail =
+    text
+      .slice(caret)
+      .match(/^[A-Za-z0-9:_.-]*/u)?.[0]
+      ?.replace(/\.$/, "") ?? "";
+  return { query, start: sigil, end: caret + tail.length };
 }
 
 /** Names starting with the query first, then names containing it, at most eight. */

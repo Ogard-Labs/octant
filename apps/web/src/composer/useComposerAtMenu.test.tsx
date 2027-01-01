@@ -824,6 +824,7 @@ describe("@model in the composer", () => {
     readonly threadId?: string;
     readonly availableGroups?: ReadonlyArray<PickerGroup>;
     readonly files?: AtMenuFiles;
+    readonly mentions?: ComposerProviderMentions;
   }) {
     const [draft, setDraft] = useState(props.initial ?? "");
     const prompt = useRef<ComposerInputElement>(null);
@@ -832,6 +833,7 @@ describe("@model in the composer", () => {
       onDraftChange: setDraft,
       textarea: () => prompt.current,
       modelGroups: props.availableGroups ?? groups,
+      ...(props.mentions === undefined ? {} : { provider: props.mentions }),
       ...(props.threadId === undefined
         ? {}
         : { agentScope: { mode: "code", threadId: props.threadId } }),
@@ -1455,5 +1457,122 @@ describe("@model in the composer", () => {
       "$tidyCodex's own skill · Tidy the code",
       "$deployProject · Codex's own skill · Deploy app",
     ]);
+  });
+
+  it("keeps $ closed for $HOME, $PATH, $50 and $USER even when a skill description mentions them", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        resolve={vi.fn(async () => true)}
+        mentions={{
+          label: "Codex",
+          mentions: [
+            {
+              kind: "skill",
+              name: "tidy-diffs",
+              description: "Runs at home, sets a PATH, or checks 50 issues for a user",
+            },
+          ],
+          scopeKey: "code:thread-prose:on",
+        }}
+      />,
+    );
+    const message = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    for (const prose of ["$HOME", "$PATH", "$50", "$USER"]) {
+      await user.clear(message);
+      await user.type(message, `Check ${prose}`);
+      expect(screen.queryByRole("listbox", { name: "Skills you can use" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("replaces the entire mid-sentence skill token without leaving its suffix or double spaces", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        resolve={vi.fn(async () => true)}
+        mentions={{
+          label: "Codex",
+          mentions: [{ kind: "skill", name: "review", description: "Review code" }],
+          scopeKey: "code:thread-mid-token:on",
+        }}
+      />,
+    );
+    const message = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    await user.type(message, "Run $review now");
+    message.setSelectionRange(8, 8); // caret between "$rev" and "iew"
+    await user.click(message);
+    message.setSelectionRange(8, 8);
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+    await screen.findByRole("option", { name: /\$review/ });
+    await user.keyboard("{Enter}");
+    expect(message).toHaveValue("Run $review now");
+  });
+
+  it("promotes an exact provider plugin match above partial connectors and files with or without matching agents", async () => {
+    const user = userEvent.setup();
+    const connectorCommands = [
+      {
+        id: "connector:docs-search",
+        title: "docs-search",
+        group: "Connectors" as const,
+        detail: "Connector",
+        keywords: ["connector", "docs-search", "docs"],
+        action: { kind: "address" as const, reference: "@connector:docs-search" },
+      },
+    ];
+    const files: AtMenuFiles = {
+      open: true,
+      candidates: [{ path: "src/docs-helper.ts", kind: "file" }],
+      choose: vi.fn(),
+    };
+    const mentions = {
+      label: "Codex",
+      mentions: [{ kind: "plugin" as const, name: "docs", description: "Codex docs plugin" }],
+      scopeKey: "code:thread-exact-plugin:on",
+    };
+
+    // Without matching agents: exact `@docs` plugin still beats partial `docs-helper.ts` file and `docs-search` connector.
+    const { unmount } = render(
+      <OctantCommandProvider commands={connectorCommands}>
+        <Harness resolve={vi.fn(async () => true)} files={files} mentions={mentions} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@docs");
+    const rowsWithoutAgents = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rowsWithoutAgents[0]).toContain("@docs");
+    unmount();
+
+    // With matching agents too: exact `@docs` plugin still wins index 0 above agents, files, and partial connectors.
+    const agentCatalog: ReadAgentMentions = async () => ({
+      computers: [{ memberId: member, name: "Docs Studio" }],
+      projects: [],
+      targets: [
+        {
+          providerInstanceId: String(instanceId),
+          displayName: "Docs Team",
+          driverKind: "codex",
+          modelIds: ["gpt-5"],
+          models: [{ id: "gpt-5", label: "GPT-5" }],
+        },
+      ],
+    });
+    const docsGroups: ReadonlyArray<PickerGroup> = [
+      {
+        ...groups[0]!,
+        instance: {
+          ...groups[0]!.instance,
+          displayName: "Docs Team",
+        },
+      },
+    ];
+    render(connected(agentCatalog, { availableGroups: docsGroups, files, mentions }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await user.type(prompt, "@docs");
+    await screen.findByRole("option", { name: /Docs Studio/ });
+    const rowsWithAgents = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rowsWithAgents[0]).toContain("@docs");
+    expect(rowsWithAgents.some((row) => row?.includes("Docs Studio"))).toBe(true);
+    expect(rowsWithAgents.some((row) => row?.includes("Docs Team"))).toBe(true);
   });
 });

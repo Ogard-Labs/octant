@@ -180,6 +180,9 @@ describe("searching the agent menu", () => {
     expect(
       formatAgentMentionAccountMeta({ providerName: "Claude Code", driverKind: "claude" }),
     ).toBe("Claude Code");
+    expect(formatAgentMentionAccountMeta({ providerName: "Claude", driverKind: "claude" })).toBe(
+      "Claude Code",
+    );
     expect(formatAgentMentionAccountMeta({ providerName: "Work", driverKind: "claude" })).toBe(
       "Claude Code · Work",
     );
@@ -194,6 +197,9 @@ describe("searching the agent menu", () => {
     ).toBe("Claude Code · a1b2c3");
     expect(
       formatAgentMentionProviderRowMeta({ providerName: "Claude Code", driverKind: "claude" }),
+    ).toBe("Provider");
+    expect(
+      formatAgentMentionProviderRowMeta({ providerName: "Claude", driverKind: "claude" }),
     ).toBe("Provider");
     expect(formatAgentMentionProviderRowMeta({ providerName: "Work", driverKind: "claude" })).toBe(
       "Claude Code · Provider",

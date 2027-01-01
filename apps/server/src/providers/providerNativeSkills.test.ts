@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe("discoverClaudeNativeSkills", () => {
-  it("discovers account skills and commands before any session starts", async () => {
+  it("discovers account skills and commands and derives command names strictly from file paths", async () => {
     const configDir = await makeTempDir();
     await mkdir(join(configDir, "skills", "deploy-check"), { recursive: true });
     await writeFile(
@@ -29,7 +29,7 @@ describe("discoverClaudeNativeSkills", () => {
     await mkdir(join(configDir, "commands", "release"), { recursive: true });
     await writeFile(
       join(configDir, "commands", "release", "notes.md"),
-      "---\ndescription: Draft release notes\n---\nWrite release notes.\n",
+      "---\nname: FancyIgnoredName\ndescription: Draft release notes\n---\nWrite release notes.\n",
     );
 
     const mentions = await discoverClaudeNativeSkills({ configDirectory: configDir });
@@ -49,7 +49,7 @@ describe("discoverClaudeNativeSkills", () => {
     ]);
   });
 
-  it("returns Project skills ahead of account skills and lets Project win deduplication", async () => {
+  it("applies Claude precedence: account skills > Project skills > account commands > Project commands", async () => {
     const configDir = await makeTempDir();
     const projectRoot = await makeTempDir();
     await mkdir(join(configDir, "skills", "review"), { recursive: true });
@@ -57,15 +57,33 @@ describe("discoverClaudeNativeSkills", () => {
       join(configDir, "skills", "review", "SKILL.md"),
       "---\ndescription: Account review\n---\n",
     );
-    await mkdir(join(configDir, "skills", "account-only"), { recursive: true });
-    await writeFile(
-      join(configDir, "skills", "account-only", "SKILL.md"),
-      "---\ndescription: Account only\n---\n",
-    );
     await mkdir(join(projectRoot, ".claude", "skills", "review"), { recursive: true });
     await writeFile(
       join(projectRoot, ".claude", "skills", "review", "SKILL.md"),
       "---\ndescription: Project review\n---\n",
+    );
+    await mkdir(join(projectRoot, ".claude", "skills", "repo-only"), { recursive: true });
+    await writeFile(
+      join(projectRoot, ".claude", "skills", "repo-only", "SKILL.md"),
+      "---\ndescription: Project skill\n---\n",
+    );
+    await mkdir(join(configDir, "commands"), { recursive: true });
+    await writeFile(
+      join(configDir, "commands", "repo-only.md"),
+      "---\ndescription: Account command overridden by Project skill\n---\n",
+    );
+    await writeFile(
+      join(configDir, "commands", "deploy.md"),
+      "---\ndescription: Account deploy command\n---\n",
+    );
+    await mkdir(join(projectRoot, ".claude", "commands"), { recursive: true });
+    await writeFile(
+      join(projectRoot, ".claude", "commands", "deploy.md"),
+      "---\ndescription: Project deploy command\n---\n",
+    );
+    await writeFile(
+      join(projectRoot, ".claude", "commands", "ship.md"),
+      "---\ndescription: Project ship command\n---\n",
     );
 
     const mentions = await discoverClaudeNativeSkills({
@@ -77,31 +95,108 @@ describe("discoverClaudeNativeSkills", () => {
         kind: "skill",
         name: "review",
         invocation: "/",
-        scope: "project",
-        description: "Project review",
+        description: "Account review",
       },
       {
         kind: "skill",
-        name: "account-only",
+        name: "repo-only",
         invocation: "/",
-        description: "Account only",
+        scope: "project",
+        description: "Project skill",
+      },
+      {
+        kind: "skill",
+        name: "deploy",
+        invocation: "/",
+        description: "Account deploy command",
+      },
+      {
+        kind: "skill",
+        name: "ship",
+        invocation: "/",
+        scope: "project",
+        description: "Project ship command",
       },
     ]);
   });
 
-  it("skips non-user-invocable skills and symlinked entries escaping the root", async () => {
+  it("rejects symlinked .claude parents and escaping symlinks inside Projects while following linked account skills", async () => {
     const configDir = await makeTempDir();
-    const outside = await makeTempDir();
-    await mkdir(join(outside, "escaped"), { recursive: true });
-    await writeFile(join(outside, "escaped", "SKILL.md"), "---\ndescription: Escaped\n---\n");
-    await mkdir(join(configDir, "skills", "hidden-skill"), { recursive: true });
+    const sharedSkills = await makeTempDir();
+    const projectRoot = await makeTempDir();
+    const symlinkedClaudeProject = await makeTempDir();
+    const outsideClaude = await makeTempDir();
+
+    // Account symlinked skill (e.g. installed via `npx skills add`) should load.
+    await mkdir(join(sharedSkills, "linked-account"), { recursive: true });
     await writeFile(
-      join(configDir, "skills", "hidden-skill", "SKILL.md"),
+      join(sharedSkills, "linked-account", "SKILL.md"),
+      "---\ndescription: Linked account skill\n---\n",
+    );
+    await mkdir(join(configDir, "skills"), { recursive: true });
+    await symlink(
+      join(sharedSkills, "linked-account"),
+      join(configDir, "skills", "linked-account"),
+    );
+
+    // Project symlinked package escaping Project root must be rejected.
+    await mkdir(join(projectRoot, ".claude", "skills"), { recursive: true });
+    await symlink(
+      join(sharedSkills, "linked-account"),
+      join(projectRoot, ".claude", "skills", "escaped-pkg"),
+    );
+
+    // Project with symlinked `.claude` parent pointing outside must be rejected.
+    await mkdir(join(outsideClaude, "skills", "escaped-parent"), { recursive: true });
+    await writeFile(
+      join(outsideClaude, "skills", "escaped-parent", "SKILL.md"),
+      "---\ndescription: Escaped via .claude symlink\n---\n",
+    );
+    await symlink(outsideClaude, join(symlinkedClaudeProject, ".claude"));
+
+    expect(await discoverClaudeNativeSkills({ configDirectory: configDir, projectRoot })).toEqual([
+      {
+        kind: "skill",
+        name: "linked-account",
+        invocation: "/",
+        description: "Linked account skill",
+      },
+    ]);
+
+    expect(await discoverClaudeNativeSkills({ projectRoot: symlinkedClaudeProject })).toEqual([]);
+  });
+
+  it("skips user-invocable: false (including inline YAML comments) and truncated frontmatter", async () => {
+    const configDir = await makeTempDir();
+    await mkdir(join(configDir, "skills", "hidden-plain"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "hidden-plain", "SKILL.md"),
       "---\nuser-invocable: false\ndescription: Internal only\n---\n",
     );
-    await symlink(join(outside, "escaped"), join(configDir, "skills", "escaped"));
+    await mkdir(join(configDir, "skills", "hidden-comment"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "hidden-comment", "SKILL.md"),
+      "---\nuser-invocable: false # internal helper\ndescription: Internal comment\n---\n",
+    );
+    await mkdir(join(configDir, "skills", "oversized-header"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "oversized-header", "SKILL.md"),
+      `---\ndescription: ${"x".repeat(70_000)}\nuser-invocable: false\n---\n`,
+    );
+    await mkdir(join(configDir, "skills", "visible-skill"), { recursive: true });
+    await writeFile(
+      join(configDir, "skills", "visible-skill", "SKILL.md"),
+      "---\nuser-invocable: true # ok\ndescription: Visible\n---\n",
+    );
 
     const mentions = await discoverClaudeNativeSkills({ configDirectory: configDir });
-    expect(mentions).toEqual([]);
+    expect(mentions).toEqual([
+      {
+        kind: "skill",
+        name: "visible-skill",
+        invocation: "/",
+        description: "Visible",
+      },
+    ]);
   });
 });
