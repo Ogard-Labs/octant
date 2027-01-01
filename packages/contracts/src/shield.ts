@@ -117,8 +117,8 @@ export type ShieldTagRecordedPayload = typeof ShieldTagRecordedPayload.Type;
 /**
  * A push or pull-request change Octant saw a shell command make, journaled
  * under the thread with who ran it and the command. Octant Harness commands
- * are seen before they run, so one that crosses a line (a plain force-push
- * the person did not ask for, a push to another thread's branch, or a merge
+ * are seen before they run, so one that crosses a line (a force-push
+ * the person did not allow, a push to another thread's branch, or a merge
  * where the person turned the Project's Agents may merge switch off) is
  * refused and recorded as refused. A provider runtime reports its
  * command only as it starts, so Octant records what it saw and flags a

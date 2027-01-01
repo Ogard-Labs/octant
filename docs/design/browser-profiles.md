@@ -1133,7 +1133,7 @@ own. None of it is ever part of an agent's tool result.
   page: it says the person opened it, and an agent, a subagent, a routine, a
   saved flow, a terminal grant and a page the host runs for its own owner open
   pages in the same context without saying so, so none is recorded, nor is a
-  page opened for one Open of its own, and Chat has no Browser. Every ordinary
+  page opened for one Open of its own, nor a page in a thread without a folder. Every ordinary
   ending writes the end, with the actor of the request that caused it (the
   device at any access level, the local person for a window, the agent whose
   Browser stop it was): the person closing the page, the agent stopping its

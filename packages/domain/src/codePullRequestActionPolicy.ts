@@ -18,8 +18,8 @@ export type PushBranchDecision =
  * their checkout stands on, pushes another (`verifiedNamedHead`).
  * Any other branch is refused: the host has no rule that tells another
  * thread's branch, or a shared one, from a branch the agent may update. A
- * plain force-push is the person's call, made for this one act: a
- * standing Full access grant does not stand in for it, so
+ * force-push, with or without a lease, is the person's call, made for this one
+ * act: a standing Full access grant does not stand in for it, so
  * `approvedForThisAct` is the only thing that opens it. The default (base)
  * branch is the same call unless the Project's stored choice
  * (`defaultBranchAllowedByProject`) lets an ordinary push reach it; that
@@ -65,7 +65,7 @@ export function decidePushBranch(input: {
   const baseOpenedByProject =
     input.defaultBranchAllowedByProject === true && input.force === undefined;
   if (
-    ((toBase && !baseOpenedByProject) || input.force?.mode === "plain") &&
+    ((toBase && !baseOpenedByProject) || input.force !== undefined) &&
     !input.approvedForThisAct
   ) {
     return { decision: "refuse", reason: "needs-the-persons-request" };

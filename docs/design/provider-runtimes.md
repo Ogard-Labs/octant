@@ -798,11 +798,10 @@ tools follow the level instead of being denied outright; a server's environment 
 headers keep only a reference to a variable the host has (`{env:NAME}`), and a
 server whose command line or URL carries a credential is left out, so the
 secret stays where the person keeps it. Plan keeps them off, and Chat's confinement still applies to
-what they run. Today `task` follows the level like any other call: it asks
-at Guarded, goes to the reviewer at Reviewed, runs at Full access and is
-denied in Plan. Decided (maintainer decision, 2026-11-15; designed, not built;
-[the provider's own permission system decides](approvals.md#approval-policies)):
-`task` is always allowed outside Plan, and Plan still denies it. Sessions OpenCode's `task` tool delegates to are followed from
+what they run. `task` is always allowed outside Plan, and Plan still denies it
+(maintainer decision, 2026-11-15; built;
+[the provider's own permission system decides](approvals.md#approval-policies)).
+Sessions OpenCode's `task` tool delegates to are followed from
 their `session.created` event, which names the parent: each is shown as a
 child run (starting, running, completed or failed), its permission and
 question requests are handled as the parent's own, so the person answers them
@@ -1976,8 +1975,8 @@ in that same profile, so an answer given on a Private page does not cover the
 same site signed in under a profile. The path checks hold at
 every level. A symbolic link is refused at every level, programs, installers
 and scripts only below Full access, and a terminal grant and Plan cannot save;
-a paired device saves as a local window does (maintainer decision, 2026-11-12; not
-built yet: today a paired device cannot save)
+a paired device saves as a local window does (maintainer decision, 2026-11-12;
+built for a device the host's own person paired)
 ([Browser for agents: Download](browser-agent-tool.md#download)). A
 download the person starts in the Browser pane saves to the Downloads folder
 at every level. Ordinary uploads do not ask at Full access or outside Strict; under Strict
@@ -2112,9 +2111,9 @@ starts a Code session at the same level, and a Work turn journals `shell` and
   Codex's own thread
   ([Provider runtimes: Codex](runtime-codex.md)).
 - **OpenCode:** the session rules no longer deny `bash` and `task` in Work;
-  the posture's rules apply as in Code (`task` is to be allowed outside Plan
-  at every level; designed, not built,
-  [Security and authority](../architecture.md#security-and-authority)).
+  the posture's rules apply as in Code (`task` is allowed outside Plan
+  at every level,
+  [OpenCode subagents](#opencode-subagents-strict-and-sessions)).
 - **Pi:** the Work session starts with its shell tool.
 - **ACP agents, Mistral Vibe included:** an `execute` request reaches the
   person at Guarded as in Code, and a Work launch gets the exec and fork a

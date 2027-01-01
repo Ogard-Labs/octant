@@ -11,6 +11,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import type { EventActor } from "@octant/contracts";
+import { cutApprovalText } from "./workRequestRuntime";
 import type { WorkRequestService, WorkRequestServiceResult } from "./workRequestService";
 import { FolderThreadServiceError } from "./folderThreadService";
 
@@ -208,7 +209,7 @@ function pendingRequestFrom(request: WorkRequest, threadTitle: string): PendingR
     ? {
         ...shared,
         kind: "approval",
-        text: request.detail.description,
+        text: approvalText(request.detail),
         approves: request.detail.levelChange === undefined ? "tool-call" : "level-change",
         ...(request.detail.answers === undefined ? {} : { answers: request.detail.answers }),
       }
@@ -222,6 +223,19 @@ function pendingRequestFrom(request: WorkRequest, threadTitle: string): PendingR
           : { questionnaire: request.detail.questionnaire }),
         ...(request.detail.secret === true ? { secret: true } : {}),
       };
+}
+
+/**
+ * What an approval asks, in its card's words: the act first, unless the text
+ * already starts with it. An agent may title its call with a file's name alone,
+ * and the act is then what the person allows.
+ */
+function approvalText(detail: Extract<WorkRequest["detail"], { kind: "approval" }>): string {
+  const { action, description } = detail;
+  const named = description.toLowerCase().startsWith(`${action.toLowerCase()} `);
+  return named || detail.levelChange !== undefined
+    ? description
+    : cutApprovalText(`${action}: ${description}`);
 }
 
 function unwrap(

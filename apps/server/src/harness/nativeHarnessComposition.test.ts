@@ -1641,6 +1641,25 @@ describe("native harness composition", () => {
       expect(harness.ran).toHaveLength(1);
     });
 
+    it("refuses a lease push of the thread's own branch at Full access, and still runs an ordinary one", async () => {
+      const harness = setup({ fullAccessTag: "not-tagged", forgeRecord: "recorded" });
+      const command = "git push --force-with-lease origin feature/mine";
+      expect(await harness.bash(command)).toMatchObject({
+        isError: true,
+        result: {
+          error: "forge-force-push-not-asked",
+          message: expect.stringContaining("octant_pull_request with operation force-push"),
+        },
+      });
+      expect(harness.ran).toEqual([]);
+      expect(harness.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "refused", hardLine: "force-push-not-asked", command }),
+      );
+      expect(harness.forgeRecorded.mock.calls[0]?.[0]).not.toHaveProperty("allowedBy");
+      await harness.bash("git push origin feature/mine");
+      expect(harness.ran).toEqual(["full:git push origin feature/mine"]);
+    });
+
     it("attributes a force-push to the GitLab Project even when the Harness refuses it", async () => {
       const harness = setup({
         fullAccessTag: "not-tagged",

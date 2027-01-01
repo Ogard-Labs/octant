@@ -447,6 +447,12 @@
   overflow-wrap: anywhere;
 }
 
+/* A command keeps its lines: folded into one, a second command could read as
+   the end of a comment. */
+.pending-request[data-kind="approval"] .pending-request__slot-line {
+  white-space: pre-wrap;
+}
+
 /* An answer is a full button at least 72px wide, so it reads as a button and
    not a tag. The words beside it have the rest of the row. */
 .pending-request__slot-answers {

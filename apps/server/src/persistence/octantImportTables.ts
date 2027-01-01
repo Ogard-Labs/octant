@@ -214,7 +214,9 @@ export const JOURNAL_TABLES = [
  * restart continuations, the background tasks a restart cut off, what the
  * usage-limit defaults remember, and coordinator counts of Octant's running
  * work (in-flight work arrives settled), queued message bodies (queued
- * messages arrive cancelled), and one-shot host bookkeeping.
+ * messages arrive cancelled), which thread a Code text was sent for (it finds
+ * texts no event names, and those do not come over), and one-shot host
+ * bookkeeping.
  */
 export const EXCLUDED_TABLES = [
   "host_identity_projection",
@@ -227,6 +229,7 @@ export const EXCLUDED_TABLES = [
   "remote_clock_guard",
   "direct_wake_report",
   "local_authority_clock_guard",
+  "checkout_evidence_thread_store",
   "checkout_restart_continuation_store",
   "thread_background_task_store",
   "usage_limit_default_store",

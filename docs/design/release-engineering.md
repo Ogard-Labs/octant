@@ -209,8 +209,9 @@ unauthenticated code-delivery channel, and on macOS Squirrel.Mac refuses a
 replacement that does not satisfy the running app's designated requirement. A
 ring publishes a signed feed or publishes none. A local package built without
 signing credentials a maintainer holds is unsigned. The headless build is
-attached to Octant's candidate and stable releases only when signed with that
-ring's key, and no feed lists it ([Process topology](../architecture.md#process-topology)).
+attached to a release of any ring only when signed with that ring's key, and the
+ring's feed lists it
+([Headless release builds](#headless-release-builds-and-shell-installer)).
 
 The Octant app also ships as a disk image for first install,
 `Octant-<version>-darwin-arm64.dmg`: the app, an Applications link, and a
@@ -284,12 +285,17 @@ publications cannot clean up. No separate schedule publishes or removes builds.
 
 The job verifies the signed documents in **every** `feed-*` mailbox, including
 legacy, bridge and headless files, against the ring's trusted keys, the exact
-repository download URLs and the uploaded assets' SHA-256 digests. All three
-Nightly platform feeds must offer this run's release. Missing, staged,
+repository download URLs and the uploaded assets' SHA-256 digests. The
+Nightly feeds of all four desktop platforms (macOS, Linux x64 and ARM64, and
+Windows), and every headless listing in that ring's mailbox, must offer this
+run's release. Missing, staged,
 unreadable or inconsistent feed data stops cleanup. Every feed target stays.
 
-Only a published, mutable Nightly prerelease with exactly its three expected
-archives can qualify. Its version, tag commit, publisher, asset uploaders and
+Only a published, mutable Nightly prerelease with exactly one of the expected
+sets of files can qualify: the four desktop archives alone, or with the
+headless, `.deb` and Windows headless files
+([Headless release builds](#headless-release-builds-and-shell-installer)).
+Its version, tag commit, publisher, asset uploaders and
 timestamps must agree with a successful scheduled run on `main` **and** that
 version's successful retention job. This positive evidence excludes earlier
 Nightlies, legacy Octant previews, manual rollbacks, candidates, stable

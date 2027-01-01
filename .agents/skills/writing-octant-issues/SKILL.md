@@ -26,17 +26,26 @@ are what make a brief trustworthy.
    implementer will touch. Mark each fact as **verified** (you read it at that
    commit) or **reported** (someone else said it). Never state a reported fact
    as verified.
-3. **Separate decisions from instructions.** List every choice the maintainer
-   must make, each with your recommendation and its reason. Ask before writing
-   steps that depend on the answer. Record each answer in a Decisions section
-   with its date; a decision does not live only in a chat.
+3. **Separate decisions from instructions.** Answer each choice from
+   [What binds](../../../docs/architecture.md#what-binds) and the settled patterns
+   first, and write the answer into the steps with the rule that gave it. Only what
+   stands under
+   [When to ask the maintainer](../../../docs/architecture.md#when-to-ask-the-maintainer)
+   is a question. List those, each with your recommendation and its reason, and ask
+   before writing steps that depend on the answer. Record each answer in a Decisions
+   section with its date, and make it a step that the implementer writes it beside the
+   rule it settles in the owning specification; a decision does not live only in a
+   chat or on the tracker.
 4. **Narrow what a weaker agent would otherwise guess.** Where a decision says
    "by default" or "where it makes sense", turn it into an explicit list (add /
    do not add / unchanged) and say so if the list is narrower than the decision.
-5. **Require a written proposal before code** for any slice that changes cost
-   (billed model calls), security, sandboxing or confinement, or the journal's
-   event shapes. The proposal goes as a comment on the issue and needs the
-   maintainer's approval.
+5. **Also require a written proposal before code,** even where step 3 leaves no
+   question, for any slice that changes cost (billed model calls), security,
+   sandboxing or confinement, or that deletes, renames or changes the meaning of what
+   the journal already holds. An optional field or a second version that follows
+   [Changing a stored shape](../../../docs/design/journal-and-replay.md#changing-a-stored-shape)
+   needs none for its shape alone. The proposal goes as a comment on the issue and
+   needs the maintainer's approval.
 6. **Give every boundary a stop condition.** For each rule the implementer
    could break (authority, a public package, a cap, an approval), add a "stop
    and ask" line. Also say what not to stop for (moved line numbers, a symbol
