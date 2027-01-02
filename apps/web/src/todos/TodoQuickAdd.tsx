@@ -30,7 +30,7 @@ export interface TodoQuickAddProps {
   readonly autoFocus?: boolean;
   /**
    * In a dialog: Add moves to the footer after Cancel, the way out every
-   * dialog shows. On the To-dos page it stays at the field's end.
+   * dialog shows. On the Notebook page it stays at the field's end.
    */
   readonly onCancel?: () => void;
   /** The field's visible label, in a dialog whose other forms label theirs. */

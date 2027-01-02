@@ -63,6 +63,11 @@ export interface DockProjectPullRequestReviewToolProps {
    */
   readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
+  /**
+   * The list beside the page let go of this pull request after the page read
+   * it, so it was merged or closed: the page reads it again, once.
+   */
+  readonly unlisted?: boolean;
   readonly onOpenLinkedThread?: (thread: CheckoutProjectPullRequestLinkedThread) => void;
   readonly onOpenReviewThread?: (
     detail: CodeProjectPullRequestDetailObserved,
@@ -339,6 +344,7 @@ function gitlabWithoutUnsupported(
       : { setMergeWhenReady: props.setMergeWhenReady }),
     ...(props.layout === undefined ? {} : { layout: props.layout }),
     ...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt }),
+    ...(props.unlisted === undefined ? {} : { unlisted: props.unlisted }),
   };
 }
 
@@ -638,6 +644,14 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       }));
     }
   }
+
+  const unlisted = props.unlisted === true;
+  useEffect(() => {
+    // A read already under way answers for the list too.
+    if (unlisted && (workspace.status === "ready" || workspace.status === "error")) {
+      void runRefresh();
+    }
+  }, [unlisted]);
 
   // The page says each of these as one quiet line; the dock keeps its state card.
   const quiet = (text: string) => (

@@ -123,7 +123,7 @@ function outcomeProblem(outcome: TodoChangeOutcome): string | undefined {
   return outcome.status === "refused" ? outcome.refusal.message : outcome.message;
 }
 
-/** The To-dos destination: the person's own list on this host (docs/design/todos.md). */
+/** Notebook's first view: the person's own list on this host (docs/design/todos.md). */
 export function TodosView(props: TodosPageProps) {
   const { read, change } = props.list;
   const view = read.status === "loading" ? undefined : read.view;
@@ -257,7 +257,7 @@ export function TodosView(props: TodosPageProps) {
       className="todos-page"
       header={
         <SurfaceHeader
-          title="To-dos"
+          title="Notebook"
           {...(stateSentence === undefined ? {} : { detail: stateSentence })}
         />
       }

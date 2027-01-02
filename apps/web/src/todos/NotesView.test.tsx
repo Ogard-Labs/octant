@@ -119,7 +119,7 @@ describe("the list beside the open one", () => {
     expect(await row(/^Note 1/)).toHaveAttribute("aria-selected", "true");
     expect(title()).toHaveValue("Note 1");
     expect(text()).toHaveValue("The words of 1");
-    expect(screen.getByText("2 saved")).toBeVisible();
+    expect(screen.getByText("2 notes")).toBeVisible();
   });
 
   it("is moved through with the arrows, and Enter goes into the text", async () => {
@@ -465,7 +465,7 @@ describe("writing", () => {
     await user.click(screen.getByRole("button", { name: "New note" }));
     await user.keyboard("Milk");
     fireEvent.blur(window);
-    await waitFor(() => expect(screen.getByText("2 saved")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("2 notes")).toBeVisible());
     // That answer is the list from before the new one.
     vi.mocked(host.client.read).mockReturnValue(new Promise(() => undefined));
     await act(async () => answer.resolve());

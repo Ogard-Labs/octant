@@ -3,7 +3,7 @@
 This topic specification owns the person's own to-do list: what a to-do holds,
 where the list lives and who may change it, how devices and computers paired
 with the list host see the same list, how tags and Projects attach to a to-do,
-how a to-do is handed to an agent, and the To-dos destination. Architecture
+how a to-do is handed to an agent, and the Notebook destination. Architecture
 owns the boundaries it builds on: the journal and projections
 ([Persistence](../architecture.md#persistence)), the rule that hosts never
 trust each other and that mutations name one destination
@@ -15,7 +15,7 @@ scope ([Current Release Boundary](../architecture.md#current-release-boundary)).
 **Status: approved design 2026-11-14 (maintainer decision); built for paired devices.**
 The list on one host is built: its events, the list rebuilt from them, the
 `/api/todos` read and command routes, version-checked edits, and the refusals
-for every caller but the person. The To-dos destination is built on that host:
+for every caller but the person. The Notebook destination is built on that host:
 the page, quick add, filters, editing in place, reordering, the sidebar row and
 its badge, and New to-do in the command palette and on a shortcut. Start is
 built for this host's and paired computers' Projects and Chat: the draft with its source, the link,
@@ -25,8 +25,8 @@ or its sidebar badge is in use, a window reads the list on the host's
 of those views stops the reads and any paired list wait. Restoring a saved
 draft checks its source on demand. The local list host choice follows change
 notices without a periodic read while the list and Settings are closed.
-Settings › Data & storage › Keep the
-list on is built: this host, or a computer this window is paired with, saved
+Settings › Data & storage › Keep
+to-dos and notes on is built: this host, or a computer this window is paired with, saved
 on this host and refused once this host keeps a to-do. A window reaches a list
 on another computer through its own pairing with it, shows the last list
 read-only when that computer cannot be reached, and keeps quick adds as
@@ -66,7 +66,8 @@ and reminders, and any Octant-operated service.
 "Task" already names the agent's own
 list in a thread's Tasks panel, and side tasks an agent offers. The person's
 list is called **To-dos** everywhere, in copy, routes, events and code, so the
-two never meet in one word.
+two never meet in one word. The place that holds the to-dos, notes and prompts is
+**Notebook** (maintainer request, 2027-01-01).
 
 ## What a to-do holds
 
@@ -130,8 +131,8 @@ Each list has one **list host**.
   changes and reads never set or change the list host. Existing journal choices,
   including a former system choice of a hub, remain authoritative across
   restarts. The window needs a direct pairing to use that computer. A phone uses the computer it connects to.
-- **Choosing.** Settings › Data & storage › Keep the list on offers this computer
-  and computers paired directly with this window. A saved computer without
+- **Choosing.** Settings › Data & storage › Keep to-dos and notes on offers this
+  computer and computers paired directly with this window. A saved computer without
   a usable pairing remains visible with instructions to pair directly. For now
   the choice can change only while this host keeps no to-do, note or prompt; moving
   a list from one host to another is later work. The choice is journaled on this
@@ -277,19 +278,19 @@ option.
 
 A to-do may be started again; each start adds a link.
 
-## The To-dos destination
+## The Notebook destination
 
 - **Three views.** To-dos, Notes and Prompts share the page. A switch in its bar
   changes between them, and the page opens again in the view it was left in.
-- **Rail and sidebar.** To-dos starts under More, or in the account menu if
+- **Rail and sidebar.** Notebook starts under More, or in the account menu if
   More is disabled. In Settings › Sidebar › Sidebar destinations the person
   can show a dedicated row, return it to the menu or hide it entirely.
   The sidebar row counts open to-dos that have yet to start. The rail says this
   total in the accessible name, with no unread mark for the total alone.
-- **To-dos.** The title, one sentence of state in the words of the page's parts
-  ("4 open, 1 with an agent", or "Nothing is open." when every to-do is done or
+- **To-dos.** The title, one line of state in the words of the view's parts
+  ("4 open to-dos, 1 with an agent", or "No open to-dos" when every one is done or
   dropped), quick add, then the parts. A list that holds no to-do has no
-  sentence and no Filter, only the switch, quick add and the empty state; that is true while
+  such line and no Filter, only the switch, quick add and the empty state; that is true while
   the first read is out and for an empty last list shown after a failed read,
   whose note then does not promise a list below it.
 - **Parts.** The page shows where each to-do stands: **Open** (no thread started
@@ -328,7 +329,7 @@ A to-do may be started again; each start adds a link.
   first one shown where a search hides that. A row shows the title, when it last
   changed and its first words. Up and Down move through the list, Enter goes into
   the text, and Delete asks first. Search looks in titles, texts and tags, and
-  Filter holds Project and tag. The bar says how many are saved.
+  Filter holds Project and tag. The bar says how many there are.
 - **Writing.** The text is written in the field of every message box, so
   [Markdown as you type](thread-view.md#composer-behavior) draws its lists, boxes
   to tick, headings and code here too. What is kept, copied and put in a message
@@ -381,7 +382,7 @@ A to-do may be started again; each start adds a link.
   older Octant is named: "Notes and prompts need a newer Octant on <computer>."
   Notes and prompts are read only while something in the window shows them.
 - **Everywhere else.** The command palette offers New to-do, New note and New
-  prompt, and To-dos, Notes and Prompts under Go to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
+  prompt, and Notebook, To-dos, Notes and Prompts under Go to. New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick add
   in a dialog over the current page. The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
@@ -432,7 +433,7 @@ A to-do may be started again; each start adds a link.
 2. Contracts, domain transitions and the list host's server: events,
    projection, routes, version-checked edits, and refusals for agents,
    routines and peer hosts.
-3. The To-dos destination in the web app: list, filters, quick add, command
+3. The Notebook destination in the web app: list, filters, quick add, command
    palette.
 4. Start: the draft with its source, the link, and the thread state badge.
 5. Other devices and computers: the list host setting, reading and writing

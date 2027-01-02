@@ -43,7 +43,7 @@
    tell, the bar scrolls with the rest. */
 :is(.shell--material-translucent, .shell--app-backdrop) .tool-head {
   position: static;
-  background: none;
+  background: var(--octant-pane-cover, none);
 }
 
 @keyframes tool-head-ground {

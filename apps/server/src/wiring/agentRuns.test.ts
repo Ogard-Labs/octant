@@ -28,13 +28,20 @@ function authority(input: {
   readonly workspace?: WindowReach;
   readonly toolsOff?: true;
   readonly projectLifecycle?: "active" | "archived";
+  readonly threadLifecycle?: "active" | "archived";
 }) {
   return createAgentRunRouteAuthority({
     persistence: {
       connection: { prepare: () => ({ get: () => undefined }) },
       readThread: (id: unknown) => {
         if (id === ids.chat) return { id, toolsOff: input.toolsOff };
-        if (id === ids.code) return { id, projectId: ids.project, checkoutId: "checkout" };
+        if (id === ids.code)
+          return {
+            id,
+            projectId: ids.project,
+            checkoutId: "checkout",
+            lifecycle: input.threadLifecycle ?? "active",
+          };
         return undefined;
       },
       readProject: (projectId: unknown) =>
@@ -165,6 +172,36 @@ describe("AgentRun route authority", () => {
         } as never,
         windowId: String(ids.fullDevice),
       }),
+    ).toBe(false);
+  });
+
+  it("tells the host's own person of a run in any active Project, whatever a window shows", () => {
+    const run = codeRun() as {
+      readonly routingReceipt: Record<string, unknown>;
+      readonly workspaceReceipt: Record<string, unknown>;
+    };
+    // No window shows this thread, and stopping its run still needs one that does.
+    const routes = authority({ workspace: defaultWindowWorkspace(ids.window) });
+    expect(routes.hostPersonReachesRun(run as never)).toBe(true);
+    expect(routes.authorizeCancellation({ run: run as never, windowId: String(ids.window) })).toBe(
+      false,
+    );
+
+    // Archiving a thread stops none of its runs, so what still runs is told of.
+    expect(authority({ threadLifecycle: "archived" }).hostPersonReachesRun(run as never)).toBe(
+      true,
+    );
+    expect(authority({ projectLifecycle: "archived" }).hostPersonReachesRun(run as never)).toBe(
+      false,
+    );
+    expect(
+      routes.hostPersonReachesRun({
+        ...run,
+        routingReceipt: {
+          ...run.routingReceipt,
+          projectId: decodeProjectId("00000000-0000-4000-8000-00000000b041"),
+        },
+      } as never),
     ).toBe(false);
   });
 

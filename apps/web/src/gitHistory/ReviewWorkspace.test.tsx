@@ -10,6 +10,10 @@ import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { DockReviewTool } from "../shell/DockReviewTool";
 import { ReviewWorkspace } from "./ReviewWorkspace";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 vi.mock("../shell/DockReviewTool", () => ({
   DockReviewTool: vi.fn(() => <button>Discard local changes</button>),
 }));

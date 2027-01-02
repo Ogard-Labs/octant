@@ -125,6 +125,7 @@ import {
   meter16,
   milestone16,
   minimize16,
+  mirror16,
   mortarBoard16,
   noEntry16,
   note16,
@@ -188,6 +189,7 @@ import {
   unmute16,
   upload16,
   versions16,
+  viewFiles16,
   webhook16,
   workflow16,
   x12,
@@ -354,6 +356,7 @@ export const FileText = /* @__PURE__ */ makeIcon("file-text", { 16: fileText16 }
 export const Filter = /* @__PURE__ */ makeIcon("filter", { 16: filter16 });
 export const Flag = /* @__PURE__ */ makeIcon("flag", { 16: flag16 });
 export const FlaskConical = /* @__PURE__ */ makeIcon("flask-conical", { 16: beaker16 });
+export const FoldHalf = /* @__PURE__ */ makeIcon("fold-half", { 16: mirror16 });
 export const Folder = /* @__PURE__ */ makeIcon(
   "folder",
   { 16: fileDirectory16, 24: fileDirectory24 },
@@ -485,6 +488,7 @@ export const Plus = /* @__PURE__ */ makeIcon("plus", { 12: plus16, 16: plus16 })
 export const Power = /* @__PURE__ */ makeIcon("power", { 16: power16 });
 export const Quote = /* @__PURE__ */ makeIcon("quote", { 16: quote16 });
 export const Radio = /* @__PURE__ */ makeIcon("radio", { 16: broadcast16 });
+export const ReadingView = /* @__PURE__ */ makeIcon("reading-view", { 16: viewFiles16 });
 export const Redo2 = /* @__PURE__ */ makeIcon("redo-2", { 16: redo16 });
 export const RefreshCw = /* @__PURE__ */ makeIcon("refresh-cw", { 16: sync16 });
 export const ReviewDiff = /* @__PURE__ */ makeIcon("review-diff", { 16: fileDiff16 });

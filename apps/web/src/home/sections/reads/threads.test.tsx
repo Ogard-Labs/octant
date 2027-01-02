@@ -1,8 +1,11 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
-import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import {
+  AgentRunClientFailure,
+  type AgentRunClient,
+} from "@octant/client-runtime/agent-run-client";
 import type { AgentRunCenterSummary } from "@octant/contracts";
 import type { HomeSections } from "@octant/contracts/shell";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ThreadNavigationItem } from "../../../shell/navigationModel";
@@ -15,7 +18,14 @@ import {
   NOW,
   renderSection,
 } from "../HomeSectionsView.test-fixtures";
+import { boardFactsByThread } from "../../workingNow";
+import { useFinishedThreadsReading } from "./finished";
 import type { HomeReadSources } from "./sources";
+import {
+  usePinnedThreadsReading,
+  useRecentThreadsReading,
+  useWorkingThreadsReading,
+} from "./threads";
 import { absoluteDay } from "../../../lib/relativeTime";
 
 function thread(index: number, overrides: Partial<ThreadNavigationItem> = {}) {
@@ -51,6 +61,81 @@ function board(
 }
 
 const ONE_ID = "00000000-0000-4000-8000-000000007101";
+
+describe("a row the host's board has filled in", () => {
+  const card = codeBoardCard("01", "On the board", {
+    executing: true,
+    planProgress: { kind: "present", done: 2, total: 5 },
+  });
+  const onBoard = { threadId: String(card.threadId), title: "On the board" };
+  const chat = { mode: "chat" as const, thread: thread(2, { activity: "idle" }).thread };
+  const base = homeSources();
+
+  it.each([
+    [
+      "Working",
+      useWorkingThreadsReading,
+      [card],
+      {
+        workingNow: {
+          ...base.workingNow,
+          boardFacts: boardFactsByThread([card]),
+          threads: [thread(1, onBoard), thread(2)],
+        },
+      },
+    ],
+    [
+      "Finished",
+      useFinishedThreadsReading,
+      [card],
+      { finished: { ...base.finished, threads: [thread(1, onBoard), chat] } },
+    ],
+    [
+      "Recent work",
+      useRecentThreadsReading,
+      [codeBoardCard("01", "On the board", { lastMeaningfulActivityAt: null })],
+      {
+        recentWork: {
+          ...base.recentWork,
+          threads: [thread(1, { ...onBoard, activity: "idle" }), chat],
+        },
+      },
+    ],
+    [
+      "Pinned threads",
+      usePinnedThreadsReading,
+      [card],
+      {
+        pinnedThreads: {
+          ...base.pinnedThreads,
+          threads: [
+            { ...onBoard, pinned: true, lifecycle: "active" },
+            { threadId: "thread-2", title: "Not on it", pinned: true, lifecycle: "active" },
+          ],
+        },
+      },
+    ],
+  ] as const)(
+    "says when that was once the board fails, and no other row does: %s",
+    (_, useReading, cards, sources) => {
+      const keptFrom = (state: Partial<HomeReadSources["board"]>) => {
+        const { result } = renderHook(() =>
+          useReading({ ...base, ...board(cards, state), ...sources }),
+        );
+        if (result.current.status !== "ready") throw new Error("The list did not answer.");
+        return new Map(result.current.rows.map((row) => [row.title, row.keptFrom]));
+      };
+      const failed = keptFrom({ status: "failed", readAt: 1_000 });
+      expect(failed.get("On the board")).toBe(1_000);
+      expect([...failed.values()].filter((at) => at !== undefined)).toHaveLength(1);
+      expect(failed.size).toBe(2);
+      expect([...keptFrom({ status: "ready", readAt: 1_000 }).values()]).toEqual([
+        undefined,
+        undefined,
+      ]);
+    },
+  );
+});
 
 describe("Recent work on Home", () => {
   it("merges conversations with the board's checkout threads and opens each kind even with one id", async () => {
@@ -275,7 +360,35 @@ describe("Working on Home", () => {
     const row = await screen.findByRole("button", { name: /Resting thread/ });
     expect(row).toHaveTextContent("reviewer: Review the diff");
     expect(row.closest("li")).toHaveTextContent("Working for 12m");
-    expect(reader.center).toHaveBeenCalledWith({ status: "active", mode: "all", limit: 50 });
+    expect(reader.center).toHaveBeenCalledWith({
+      status: "active",
+      mode: "all",
+      limit: 50,
+      scope: "host",
+    });
+  });
+
+  it("asks an older host, which does not know the whole computer's list, for the window's", async () => {
+    const reader = {
+      center: vi.fn(async (query: { readonly scope?: "host" }) => {
+        if (query.scope !== undefined)
+          throw new AgentRunClientFailure("invalid", "AgentRun center query is invalid.");
+        return { items: [] };
+      }),
+    } as unknown as AgentRunClient;
+    const asked = { status: "active", mode: "all", limit: 50 };
+    const { rerenderSection } = renderSection(
+      "working-now",
+      working({ agentRunClient: reader, runRevision: 0 }),
+    );
+    await waitFor(() => expect(reader.center).toHaveBeenCalledTimes(2));
+    expect(reader.center).toHaveBeenNthCalledWith(1, { ...asked, scope: "host" });
+    expect(reader.center).toHaveBeenNthCalledWith(2, asked);
+
+    // The host is known now, so each later read is one request.
+    rerenderSection(working({ agentRunClient: reader, runRevision: 1 }));
+    await waitFor(() => expect(reader.center).toHaveBeenCalledTimes(3));
+    expect(reader.center).toHaveBeenLastCalledWith(asked);
   });
 
   it("keeps listing threads when the agent run read is refused", async () => {

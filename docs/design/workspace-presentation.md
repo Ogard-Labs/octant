@@ -76,7 +76,8 @@ and inside its pane or absent, never clipped, and what is folded away keeps its
 name and a tooltip.
 
 The side panel and the bottom panel are shown and hidden from the toggles at the
-end of the header of the thread the person is in, and their tools open from the
+end of the header of the thread the person is in, or of a pinned Environment's
+beside it, and their tools open from the
 side panel's + and the bottom panel's Add tool. Environment's button stands there too, `aria-pressed`
 while its card is open, with its context menu's Close.
 
@@ -631,7 +632,7 @@ between the rail and the list, which share one ground, so the list starts right 
 rail.
 
 Inbox has a row under the head, or a face on the rail when it stands beside
-the list. The Board and To-dos start under More.
+the list. The Board and Notebook start under More.
 [Decisions](decision-inbox.md) is no place of its own: the open thread's header
 counts them. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
@@ -720,7 +721,8 @@ wait in a More menu that closes the destination list, with Customize sidebar; th
 setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (with its key, ⌘, in the Mac app; a browser has no such key
 and names none), Usage (with what is left
-where it runs out first, "Codex 30% left"), Providers and,
+where it runs out first at its end, "30% left", and that account's name on a line of its own
+under it; maintainer request, 2027-01-01), Providers and,
 while no More menu stands to offer it, Customize sidebar, then the destinations that wait in
 it, then Navigator where the rail does not hold it, Archive, Zen desk and **Take the tour**.
 The person's name heads it.
@@ -871,9 +873,9 @@ Artifacts, or More when Artifacts waits there.
 
 The number that waits stands on Inbox, and the accessible name and the tooltip say it in
 words. A Project's mark says what its threads come to, one thing at a time: one asks, one
-finished unread, or one works. To-dos' open total stays in the tooltip and accessible
+finished unread, or one works. Notebook's open to-dos stay in the tooltip and accessible
 name; the rail reserves its counts for unread or waiting items
-([To-dos](todos.md#the-to-dos-destination)).
+([To-dos](todos.md#the-notebook-destination)).
 
 **Navigator**, the first bot, stands at the rail's foot in every window that has one. Its
 avatar opens and closes Navigator, follows [Settings](settings.md), and reports its expanded
@@ -998,7 +1000,10 @@ Unpinned it is a card, 280px wide and only as tall as what it holds. It hangs un
 header, so the button that opened it and the ones beside it stay where they are. **Pinned** it is
 a column of the pane, 320px wide, from the window's top row to its foot, with one line between it
 and the thread. Both widths grow with the interface type. A landscape at the thread's foot runs on
-under the pinned column, and the rows end above it (maintainer decision, 2026-12-30).
+under the pinned column, and the rows end above it (maintainer decision, 2026-12-30). Over a picture
+behind the whole window the column is glass, as the side panel is. It has the window's corner then,
+so while the side panel is hidden both panel toggles end its head, after Pin and Close: they stand
+where the thread's header and the side panel's own bar have them (maintainer request, 2027-01-02).
 
 Where it stands:
 
@@ -2197,8 +2202,9 @@ comparison and an explicit apply action. Behavioral detail is in
 ## Pull requests and issues
 
 Pull requests and usage surfaces use explicit loaded, refreshing, stale,
-rate-limited, empty, unavailable, and error states. GitHub refresh is user
-triggered and asks `gh` only for open/draft rows. Connected repositories refresh
+rate-limited, empty, unavailable, and error states. GitHub is asked when a
+person refreshes or [opens the list](workspace.md#boards-and-integrations),
+and `gh` only for open/draft rows. Connected repositories refresh
 with at most four concurrent reads, then reconcile in stable Project order under
 the global preview bound. Known closed or merged identities are recovered
 separately. A signed-out host has one notice that names the host, says what to do, and offers

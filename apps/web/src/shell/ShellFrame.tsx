@@ -343,8 +343,9 @@ export function ShellFrame(props: ShellFrameProps) {
     props.wideContextOpen,
     props.sidePanelMaximized,
   ]);
+  // A picture behind the whole window stands in the desktop's place.
   const shellMaterialClass =
-    props.material !== "translucent"
+    props.material !== "translucent" || props.backdrop !== undefined
       ? "shell--material-opaque"
       : props.workspaceMaterial === "opaque"
         ? "shell--sidebar-translucent"

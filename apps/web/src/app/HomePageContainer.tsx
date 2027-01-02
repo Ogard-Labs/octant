@@ -9,10 +9,13 @@ import { threadListId } from "../home/homeListRows";
 import { useCallback, useMemo, useRef } from "react";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
-import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/sections/reads/sources";
+import type {
+  HomeGitlabPullRequests,
+  IssuesReadSource,
+  PullRequestsReadSource,
+} from "../home/sections/reads/sources";
 import { homeOutline, homeChoicesOf } from "../home/homeOutline";
 import { HomePage } from "../home/HomePage";
-import { openProjectsSentence } from "../projects/openProjectsSentence";
 import { sharePullRequestRead } from "../home/pullRequests";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { GitlabPullRequestReads } from "../checkout/gitlabPullRequestReads";
@@ -79,7 +82,6 @@ export function HomePageContainer({
   onStartThread,
 }: HomePageContainerProps) {
   const {
-    allProjects,
     checkoutThreadNavigationRevision,
     counts,
     loadCodeBoard,
@@ -108,6 +110,15 @@ export function HomePageContainer({
     [checkoutThreadClient],
   );
   const gitlabPullRequests = useMemo(() => homeGitlabPullRequests(gitlab), [gitlab]);
+  // A window on this computer alone asks for the Projects last read a while ago.
+  const onThisComputer = gitlab !== undefined;
+  const refreshHomePullRequests = useMemo(
+    (): PullRequestsReadSource["refresh"] =>
+      onThisComputer
+        ? (command) => checkoutThreadClient.refreshProjectPullRequests(command)
+        : undefined,
+    [checkoutThreadClient, onThisComputer],
+  );
   const workingNowBoardFacts = useMemo(
     () =>
       boardFactsByThread(board.entries.flatMap(({ card }) => ("binding" in card ? [] : [card]))),
@@ -142,6 +153,7 @@ export function HomePageContainer({
     onOpenBoardEntry: openBoardEntry,
     ...(issues === undefined ? {} : { issues }),
     loadHomePullRequests,
+    refreshHomePullRequests,
     ...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests }),
     needsYouCoordinatorTitles: coordinatorTitles,
     needsYouThreadProviders,
@@ -166,11 +178,6 @@ export function HomePageContainer({
       displayName={boardSources.settings?.userProfile.displayName}
       onCustomizationChange={changeCustomization}
       onNewThread={actions.startNewThread}
-      scope={openProjectsSentence(
-        "Turns, runs and questions in replies",
-        allProjects,
-        boardSources.workspace,
-      )}
       sources={homeSources}
     />
   );

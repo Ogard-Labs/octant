@@ -7,6 +7,10 @@ import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { UnifiedDiffList } from "./UnifiedDiffList";
 import { parseUnifiedDiff } from "./unifiedDiff";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("./monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 describe("UnifiedDiffList", () => {
   it("gives every file's line numbers the room the longest in the list needs", () => {
     const patch = (path: string, start: number) =>
@@ -35,7 +39,7 @@ describe("UnifiedDiffList", () => {
     expect(digits(container)).toBe("5");
   });
 
-  it("keeps a file's heading at the top of what scrolls, over solid ground", () => {
+  it("keeps a file's heading at the top of what scrolls, over a ground that hides what goes under it", () => {
     const css = readFileSync(
       resolve(import.meta.dirname, "../styles/unified-diff.css"),
       "utf8",
@@ -47,7 +51,7 @@ describe("UnifiedDiffList", () => {
         .join("\n");
     expect(bodies(".unified-diff__file-header")).toMatch(/position: sticky;[^}]*top: 0;/);
     expect(bodies(".unified-diff__file-header")).toMatch(
-      /background:[^;]*, var\(--octant-panel-opaque, var\(--oct-bg\)\);/,
+      /background:[^;]*,\s+var\(--octant-pane-cover, var\(--octant-panel-opaque, var\(--oct-bg\)\)\);/,
     );
     // A file that scrolled by itself would carry its heading away with it.
     expect(bodies(".unified-diff__file")).toContain("overflow: clip;");

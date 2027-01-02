@@ -3092,6 +3092,53 @@ describe("useShellController", () => {
     expect(result.current.settings?.sidebarWidth).toBe(320);
   });
 
+  it("arranges Home on an older host, which refuses a widget's width", async () => {
+    const server = statefulClient();
+    const carries = (word: string) => (command: ShellCommand) =>
+      JSON.stringify(command).includes(word);
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carries('"width"')(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const { projects, activity } = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    const sidebarRowLayouts = {
+      projects,
+      activity: { ...activity, hiddenDisplays: { environment: "icon-only" } },
+    } as const;
+    await act(async () =>
+      expect(
+        await result.current.updateSettings({
+          sidebarRowLayouts,
+          homeCards: {
+            order: [],
+            visibility: [],
+            sections: [
+              { id: "needs-you", column: "main", width: "half" },
+              { id: "limits", column: "side" },
+            ],
+          },
+        }),
+      ).toBe(true),
+    );
+
+    // It keeps what that host does know: the order, the column, and how a
+    // hidden fact was drawn.
+    expect(result.current.settings?.homeCards?.sections).toEqual([
+      { id: "needs-you", column: "main" },
+      { id: "limits", column: "side" },
+    ]);
+    expect(result.current.settings?.sidebarRowLayouts).toEqual(sidebarRowLayouts);
+    expect(result.current.errorMessage).toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it("strips multi-language dictation when saving to an older host that does not know voice.languages", async () => {
     const server = statefulClient();
     const carriesVoiceLanguages = (command: ShellCommand) =>

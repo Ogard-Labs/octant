@@ -312,7 +312,7 @@ describe("node extension process port", () => {
     const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
       const [, args, options] = input;
       observed = { args, env: options.env };
-      return nodeSpawn(process.execPath, ["-e", ""], options);
+      return nodeSpawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], options);
     }) as typeof nodeSpawn;
     const port = createNodeExtensionProcessPort({
       spawn,

@@ -978,7 +978,7 @@ function RailScene() {
           destinations={[
             { id: "inbox", label: "Inbox", onSelect: noop, active: false, count: 3 },
             { id: "thread-board", label: "Board", onSelect: noop, active: false },
-            { id: "todos", label: "To-dos", onSelect: noop, active: false, count: 2 },
+            { id: "todos", label: "Notebook", onSelect: noop, active: false, count: 2 },
             { id: "pull-requests", label: "Pull requests", onSelect: noop, active: false },
           ]}
           home={{ onOpen: noop, active: true }}

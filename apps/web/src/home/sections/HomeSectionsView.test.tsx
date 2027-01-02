@@ -13,6 +13,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
+import type { HomeDropMark } from "@octant/domain";
 import { homeSectionColumn, homeSectionsOf } from "@octant/domain/home-sections";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -80,7 +81,7 @@ function sectionsView(
     readonly customWidgets?: ReadonlyArray<HomeCustomWidget>;
     readonly arranged?: boolean;
     readonly onRefresh?: () => void;
-    readonly onAnswered?: (at: number | undefined) => void;
+    readonly onAnswered?: () => void;
   } = {},
 ) {
   return (
@@ -342,9 +343,12 @@ describe("Home's sections", () => {
     expect(notes()).toEqual(["GitHub is not connected."]);
     // It is no news, so it stands under what is, and never alone in a column.
     const line = screen.getByText("GitHub is not connected.").closest("p");
-    expect(line?.parentElement).toHaveClass("home-columns__main");
-    expect(line?.parentElement?.lastElementChild).toBe(line);
-    expect(line?.previousElementSibling).toHaveAttribute("data-widget", "working-now");
+    const main = document.querySelector(".home-columns__main");
+    expect(main?.lastElementChild).toBe(line?.parentElement);
+    expect(main?.firstElementChild?.firstElementChild).toHaveAttribute(
+      "data-widget",
+      "working-now",
+    );
     await user.click(screen.getByRole("button", { name: "Connect" }));
     expect(connect).toHaveBeenCalledOnce();
 
@@ -1083,6 +1087,13 @@ describe("Home's numbers", () => {
     expect(onOpenUsage).toHaveBeenCalledOnce();
   });
 
+  it("wraps a plan window's name and never cuts it, for its end tells two weeks of one account apart", () => {
+    const sections = readFileSync(resolve(import.meta.dirname, "home-sections.css"), "utf8");
+    const caption = /\.home-meter__caption \{([^}]*)\}/.exec(sections)?.[1];
+    expect(caption).toContain("overflow-wrap: anywhere;");
+    expect(caption).not.toMatch(/ellipsis|nowrap|overflow: hidden/);
+  });
+
   it("draws the same remaining percentage that each usage meter announces, even at the limit", async () => {
     const usage = planUsage([
       {
@@ -1406,11 +1417,44 @@ describe("Home's stylesheet", () => {
       /container:\s*home-page \/ inline-size/,
     );
     expect(rule(".home-columns")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
-    const from = surface.indexOf("@container home-page (width >= ");
-    expect(from).toBeGreaterThanOrEqual(0);
-    const wide = surface.slice(from, surface.indexOf("\n}", from));
-    expect(wide).toMatch(
+    const wide = surface.split("@container home-page (width >= ").slice(1);
+    expect(wide.map((from) => from.slice(0, from.indexOf("\n}"))).join("\n")).toMatch(
       /\.home-columns\[data-columns="both"\] \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) clamp\(280px, 32%, 420px\)/,
+    );
+  });
+
+  it("lets a line hold one, two or four sections by the main column's own width", () => {
+    expect(rule(".home-columns__main")).toMatch(/container:\s*home-main \/ inline-size/);
+    const holds = [...surface.matchAll(/--oct-home-line:\s*(\d)/g)].map(([, count]) => count);
+    expect(holds).toEqual(["1", "2", "4"]);
+    const limits = (container: string, property: string) =>
+      [...surface.matchAll(/@container (home-\w+) \(width >= max\((\d+)px[^{]*\{([\s\S]*?)\n\}/g)]
+        .filter(([, name, , rules = ""]) => name === container && rules.includes(`${property}:`))
+        .map(([, , limit]) => Number(limit));
+    expect(limits("home-main", "--oct-home-line")).toEqual([680, 1120]);
+    // With nothing beside it the main column has the page's width, and the same limits.
+    expect(limits("home-page", "--oct-home-line-alone")).toEqual([680, 1120]);
+    const alone = [...surface.matchAll(/--oct-home-line-alone:\s*(\d)/g)].map(([, count]) => count);
+    expect(alone).toEqual(["1", "2", "4"]);
+  });
+
+  it("draws a line for every place a section can land, and takes a drop in the page's margins", () => {
+    const arrange = readFileSync(resolve(import.meta.dirname, "home-arrange.css"), "utf8");
+    const edges = {
+      place: "border-width",
+      before: "border-inline-start-width",
+      after: "border-inline-end-width",
+      above: "border-block-start-width",
+      below: "border-block-end-width",
+    } satisfies Record<Exclude<HomeDropMark["at"], "end">, string>;
+    for (const [at, edge] of Object.entries(edges)) {
+      const line = rule(`.home-section[data-drop-target="${at}"]::after`, arrange);
+      expect(line).toMatch(new RegExp(`\\s${edge}: 2px;`));
+    }
+    expect(rule('.home-columns__end[data-drop-target="true"]', arrange)).toMatch(/outline: 2px/);
+    // The grip hangs there, so a drag straight down by it never leaves the columns.
+    expect(rule(".home-columns:has(.home-columns__end)", arrange)).toMatch(
+      /margin-inline: calc\(var\(--oct-surface-gutter\) \* -1\)[^;]*;\s*padding-inline: var\(--oct-surface-gutter\)/,
     );
   });
 

@@ -1175,6 +1175,12 @@ export async function openSettingsFromSidebar(user: ReturnType<typeof userEvent.
   await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
 }
 
+/** A row of Settings' list: a page, or a part of the page that is open. */
+export async function findSettingsRow(name: string): Promise<HTMLElement> {
+  const list = await screen.findByRole("navigation", { name: "Settings sections" });
+  return within(list).findByRole("button", { name });
+}
+
 /** Leaves Settings the way a person does with the keyboard, for what it covers. */
 export async function leaveSettings(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("searchbox", { name: "Search settings" }));

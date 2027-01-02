@@ -220,7 +220,9 @@
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
   padding: 0;
-  background: linear-gradient(var(--oct-fill-2) 0 0), var(--octant-panel-opaque, var(--oct-bg));
+  background:
+    linear-gradient(var(--oct-fill-2) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
   border: 0;
   border-radius: var(--oct-radius-sm);
 }
@@ -301,6 +303,21 @@
   --vscode-editorGutter-background: transparent;
   --vscode-editorStickyScroll-background: var(--octant-panel-opaque);
   --vscode-editorStickyScrollGutter-background: var(--octant-panel-opaque);
+}
+
+/* On a picture's glass each of them is a piece of the pane's own sheet, for the
+   last one slides away under the line above it. */
+html[data-octant-side-glass="true"]
+  :is(.right-utility-dock, .bottom-utility-panel)
+  .monaco-editor
+  .sticky-widget
+  :is(
+    .sticky-widget-line-numbers,
+    .sticky-widget-lines-scrollable,
+    .sticky-line-number,
+    .sticky-line-content:not(:hover)
+  ) {
+  background: var(--octant-pane-cover, var(--octant-panel-opaque));
 }
 
 .code-provider-file-review__comparison > .code-diff-pane__editor {

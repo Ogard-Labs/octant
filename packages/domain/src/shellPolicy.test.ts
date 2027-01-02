@@ -3188,6 +3188,42 @@ describe("home card activity preservation", () => {
     expect(saved({ sections: [] })).toEqual([]);
   });
 
+  it("keeps a section's width when a client from before widths saves the order, and takes a full line as written", () => {
+    const stored = (
+      sections: NonNullable<ShellSettings["homeCards"]["sections"]> | null,
+    ): ShellSettings => ({
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], sections },
+    });
+    const saved = (sections: NonNullable<ShellSettings["homeCards"]["sections"]>) =>
+      replaceShellSettings(
+        stored([
+          { id: "needs-you", column: "main", width: "half" },
+          { id: "working-now", column: "main", width: "quarter" },
+          { id: "usage", column: "side" },
+        ]),
+        stored(sections),
+      ).homeCards.sections;
+    // The older client moved Working up, Needs you to the side, and hid Plan limits.
+    expect(
+      saved([
+        { id: "working-now", column: "main" },
+        { id: "finished", column: "main" },
+        { id: "needs-you", column: "side" },
+      ]),
+    ).toEqual([
+      { id: "working-now", column: "main", width: "quarter" },
+      { id: "finished", column: "main" },
+      { id: "needs-you", column: "side" },
+    ]);
+    expect(saved([{ id: "working-now", column: "main", width: "full" }])).toEqual([
+      { id: "working-now", column: "main", width: "full" },
+    ]);
+    // After a Reset there is no width to keep.
+    const order = [{ id: "needs-you", column: "main" as const }];
+    expect(replaceShellSettings(stored(null), stored(order)).homeCards.sections).toEqual(order);
+  });
+
   it("keeps saved personal widgets when an older client replaces settings without customWidgets, and clears when empty array is written", () => {
     const customWidgets: NonNullable<ShellSettings["homeCards"]["customWidgets"]> = [
       {

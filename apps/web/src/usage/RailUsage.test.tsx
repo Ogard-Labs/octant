@@ -256,6 +256,8 @@ describe("the rail's one usage ring", () => {
     // One row, not one per account: Usage and the Usage button's card list them all.
     const usage = await screen.findByRole("menuitem", { name: "Usage" });
     expect(usage).toHaveAccessibleDescription("Team 10% left");
+    // The account has the line under the row's name: beside the share a long one was cut.
+    expect(within(usage).getByText("Team")).toHaveClass("oct-menu-detail");
     expect(screen.queryByRole("menuitem", { name: /Personal|Lab|Studio/ })).toBeNull();
     await user.click(usage);
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });

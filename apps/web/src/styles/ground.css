@@ -68,23 +68,6 @@
   transition: opacity var(--oct-motion-base) var(--oct-ease-standard);
 }
 
-/* In a window of glass the picture stands in the desktop's place behind the
-   stage, on the page's own colour, and the rail and the list keep the glass:
-   laid over each other the two pictures were neither. */
-.shell--app-backdrop:is(.shell--material-translucent, .shell--sidebar-translucent).shell-frame
-  > .app-backdrop[data-placement="shell"] {
-  background: var(--octant-stage-page);
-  clip-path: inset(0 0 0 var(--octant-stage-left, 0px));
-}
-
-.shell--app-backdrop.shell--sidebar-rail:is(
-    .shell--material-translucent,
-    .shell--sidebar-translucent
-  ).shell-frame
-  > .app-backdrop[data-placement="shell"] {
-  clip-path: none;
-}
-
 /* One colour over the whole window is held back, or it is all a person sees. */
 .app-backdrop[data-placement="shell"] > .app-backdrop__flowing {
   opacity: 0.6;
@@ -398,11 +381,163 @@
 /* ── Beside the stage ──────────────────────────────────────────────── */
 
 /* The tools, the bottom panel and Navigator's pane stand on the sidebar's
-   sheet. What stays in place while a tool scrolls takes the tone without the
-   frost (shell.css). */
+   sheet. */
 .shell--app-backdrop.shell-frame
   :is(.right-utility-dock, .bottom-utility-panel, .navigator-side-panel) {
   --octant-side-fill: var(--octant-side-sheet);
+}
+
+/* Environment pinned beside the thread is such a panel too, from the window's
+   top edge to its foot: on the picture itself its rows could not be read. */
+.shell--app-backdrop.shell-frame
+  .workspace-pane__environment:has(> [data-pinned="true"][data-placement="column"]) {
+  position: relative;
+  isolation: isolate;
+}
+
+.shell--app-backdrop.shell-frame
+  .workspace-pane__environment:has(> [data-pinned="true"][data-placement="column"])::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--octant-stage-top, 0px)) 0 0;
+  background: var(--octant-side-sheet);
+  content: "";
+  pointer-events: none;
+}
+
+/* On glass the sheet is thinner than a page's, so the quiet and the coloured
+   words on it, and the marks, are lifted as far as the picture asks (sidePanels
+   in @octant/theme, which theme/sideGlass.ts hands the document). Every name for
+   one of them was worked out at the root, so it is said again here. What stays
+   in place while the panel scrolls is a piece of the same sheet, and shows no
+   seam with it. */
+html[data-octant-side-glass="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  .shell--app-backdrop.shell-frame
+  :is(
+    .sidebar-rail,
+    .sidebar,
+    .right-utility-dock,
+    .bottom-utility-panel,
+    .navigator-side-panel,
+    :where(.floating-environment[data-pinned="true"][data-placement="column"])
+  ) {
+  --octant-pane-cover: var(--octant-side-sheet);
+  --octant-pane-tone: var(--octant-side-tone);
+  --octant-text-secondary: var(--octant-side-text-secondary);
+  --octant-text-muted: var(--octant-side-text-muted);
+  --octant-accent-text: var(--octant-side-accent-text);
+  --octant-success-text: var(--octant-side-success-text);
+  --octant-danger-text: var(--octant-side-danger-text);
+  --octant-warning-text: var(--octant-side-warning-text);
+  --octant-addition-text: var(--octant-side-addition-text);
+  --octant-deletion-text: var(--octant-side-deletion-text);
+  --octant-progress-text: var(--octant-side-progress-text);
+  --oct-pr-open: var(--octant-side-pr-open);
+  --oct-pr-queued: var(--octant-side-pr-queued);
+  --oct-pr-merged: var(--octant-side-pr-merged);
+  --oct-pr-closed: var(--octant-side-pr-closed);
+  --oct-pr-draft: var(--octant-side-pr-draft);
+  --oct-link: var(--octant-side-link);
+  --octant-palette-red: var(--octant-side-palette-red);
+  --octant-palette-orange: var(--octant-side-palette-orange);
+  --octant-palette-yellow: var(--octant-side-palette-yellow);
+  --octant-palette-green: var(--octant-side-palette-green);
+  --octant-palette-teal: var(--octant-side-palette-teal);
+  --octant-palette-blue: var(--octant-side-palette-blue);
+  --octant-palette-purple: var(--octant-side-palette-purple);
+  --octant-palette-pink: var(--octant-side-palette-pink);
+  --oct-fg-2: var(--octant-text-secondary);
+  --oct-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-muted);
+  --muted-foreground: var(--octant-text-muted);
+  --oct-field-hint: var(--octant-text-muted);
+  --oct-accent-fg: var(--octant-accent-text);
+  --oct-success-fg: var(--octant-success-text);
+  --oct-success: var(--octant-success-text);
+  --oct-danger-fg: var(--octant-danger-text);
+  --oct-danger: var(--octant-danger-text);
+  --octant-destructive: var(--octant-danger-text);
+  --destructive: var(--octant-danger-text);
+  --oct-in-progress: var(--octant-progress-text);
+  /* The ember mark and a file's are deeper than a page's, which the glass of a
+     light window takes under 3:1. */
+  --oct-held-mark: oklch(from var(--octant-warning-text) max(l, 0.48) calc(c * 1.25) h);
+  --file-mark-lift: 0;
+
+  /* A line is a share of the ink, at the step the theme's own takes off its
+     page: an opaque one is paler than the glass of a light window. */
+  --octant-border: color-mix(in srgb, var(--oct-wash-ink) 10%, transparent);
+  --octant-border-soft: color-mix(in srgb, var(--oct-wash-ink) 6%, transparent);
+  --octant-border-strong: color-mix(in srgb, var(--oct-wash-ink) 24%, transparent);
+  --oct-border: var(--octant-border);
+  --oct-border-soft: var(--octant-border-soft);
+  --border: var(--octant-border);
+  --input: var(--octant-border-strong);
+  --oct-chart-axis: var(--octant-border-strong);
+  --oct-chart-grid: color-mix(in srgb, var(--octant-border) 70%, transparent);
+  --octant-card: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
+  --card: var(--octant-card);
+  --oct-surface: var(--octant-card);
+}
+
+/* Mono, and a window another one stands in front of, say some of these names
+   their own way at the root (octant.css, window-inactive.css). The panels say
+   them again, so they say them that way too. */
+html:root[data-octant-style="mono"]
+  .shell--app-backdrop.shell-frame
+  :is(
+    .sidebar-rail,
+    .sidebar,
+    .right-utility-dock,
+    .bottom-utility-panel,
+    .navigator-side-panel,
+    .floating-environment
+  ) {
+  --oct-in-progress: var(--oct-fg-2);
+  --oct-link: var(--oct-fg);
+}
+
+html:root[data-octant-window-inactive="true"]
+  .shell--app-backdrop.shell-frame
+  :is(
+    .sidebar-rail,
+    .sidebar,
+    .right-utility-dock,
+    .bottom-utility-panel,
+    .navigator-side-panel,
+    .floating-environment
+  ) {
+  --oct-accent-fg: var(--octant-text-muted);
+}
+
+/* An artifact covers what lies under its parts with its cards: a board's notes,
+   a matrix, the gaps of a chart. They stay the theme's own, and solid. */
+.shell--app-backdrop.shell-frame
+  :is(.right-utility-dock, .bottom-utility-panel)
+  .canvas-view:not([data-look]) {
+  --octant-card: var(--octant-card-surface);
+  --card: var(--octant-card);
+  --oct-surface: var(--octant-card);
+}
+
+/* What stays in place while one of its tables scrolls is a piece of the sheet
+   the table lies on, here and on a page of its own. Paper has no sheet. */
+@media screen {
+  .shell--app-backdrop.shell-frame
+    .canvas-workspace-tab
+    .canvas-view:not([data-look], .canvas-view--thread, .canvas-view--studio) {
+    --canvas-cover: var(--octant-page-sheet);
+  }
+
+  .shell--app-backdrop.shell-frame
+    :is(.right-utility-dock, .bottom-utility-panel)
+    .canvas-workspace-tab
+    .canvas-view:not([data-look], .canvas-view--thread, .canvas-view--studio) {
+    --canvas-cover: var(--octant-pane-cover, none);
+  }
 }
 
 /* In a narrow window they lie over the thread and not beside it, so there is a
@@ -414,7 +549,8 @@
 }
 
 @media (max-width: 680px) {
-  .shell--app-backdrop.shell-frame .workspace-layer > .right-utility-dock[data-sheet="true"] {
+  html .shell--app-backdrop.shell-frame .workspace-layer > .right-utility-dock[data-sheet="true"] {
+    --octant-pane-cover: var(--octant-page-sheet);
     --octant-side-fill: transparent;
     --octant-panel-surface: transparent;
     --octant-pane-fill: none;
@@ -507,7 +643,11 @@ html[data-octant-reduced-transparency="true"]
     display: none;
   }
 
+  /* A sheet is made of pictures, which forced colours leave out, so a part that
+     hides what scrolls under it is filled with the colour alone. */
   .shell--app-backdrop.shell-frame {
     --octant-ground-frost: none;
+    --octant-page-sheet: var(--octant-stage-page);
+    --octant-side-sheet: var(--octant-ground-opaque);
   }
 }

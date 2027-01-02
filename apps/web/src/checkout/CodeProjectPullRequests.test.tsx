@@ -5,20 +5,22 @@ import {
 } from "@octant/domain/code-pull-request-switch-policy";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import {
+  decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestView,
   decodeUtcTimestamp,
+  type CodeProjectPullRequestDetailView,
   type CodeProjectPullRequestQuery,
   type CodeProjectPullRequestRefreshCommand,
   type CodeProjectPullRequestView,
 } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
-import type { CheckoutThreadClient } from "@octant/client-runtime";
+import { CheckoutThreadClientFailure, type CheckoutThreadClient } from "@octant/client-runtime";
 import {
   createCheckoutThreadClient,
   PullRequestControlsUnavailableError,
@@ -1727,6 +1729,321 @@ describe("CodeProjectPullRequests", () => {
     expect(document.querySelector(".pr-page")).not.toHaveAttribute("data-empty");
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
     expect(document.querySelector(".code-project-pull-requests__status")).not.toBeNull();
+  });
+
+  describe("opened on this computer", () => {
+    const opened = { kind: "refresh-all", occasion: "opened", forges: ["gitlab"] };
+    const aMomentAgo = () =>
+      view({
+        freshness: { status: "fresh", lastSuccessfulRefreshAt: new Date().toISOString() },
+      });
+    const babysitClient = {
+      queryProjectPullRequestSwitches: vi.fn(async () => ({ autoFix: { status: "off" } })),
+    } as unknown as NonNullable<Parameters<typeof CodeProjectPullRequests>[0]["babysitClient"]>;
+    const setWindowHidden = (hidden: boolean) => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(hidden ? "hidden" : "visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    function open(
+      options: {
+        readonly load?: () => Promise<CodeProjectPullRequestView>;
+        readonly refresh?: (command: unknown) => Promise<CodeProjectPullRequestView>;
+        readonly renderDetail?: Parameters<typeof CodeProjectPullRequests>[0]["renderDetail"];
+      } = {},
+    ) {
+      const load = vi.fn(options.load ?? (async () => view()));
+      const refresh = vi.fn(options.refresh ?? (async () => view({ rows: [] })));
+      const element = (viewerLogin?: string) => (
+        <CodeProjectPullRequests
+          babysitClient={babysitClient}
+          firstVisitFetch={createFirstVisitFetch()}
+          forges={["gitlab"]}
+          load={load}
+          readsWhenOpened
+          refresh={refresh}
+          storage={memoryStorage()}
+          {...(options.renderDetail === undefined ? {} : { renderDetail: options.renderDetail })}
+          {...(viewerLogin === undefined ? {} : { viewerLogin })}
+        />
+      );
+      return { element, load, refresh };
+    }
+
+    it("has an old list read again, and keeps its rows until the answer", async () => {
+      const answer = Promise.withResolvers<CodeProjectPullRequestView>();
+      const { element, refresh } = open({ refresh: () => answer.promise });
+      const { rerender } = render(element("octocat"));
+
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      await waitFor(() => expect(refresh).toHaveBeenCalledWith(opened));
+      expect(screen.getByText("List active pull requests")).toBeVisible();
+
+      answer.resolve(view({ rows: [] }));
+      expect(await screen.findByText("No open or draft pull requests.")).toBeVisible();
+      expect(screen.queryByText("List active pull requests")).toBeNull();
+      rerender(element("octocat"));
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks nothing about a list read a moment ago, also when it grows old while open", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const held = aMomentAgo();
+        const { element, load, refresh } = open({ load: async () => held });
+        render(element("octocat"));
+        await screen.findByText("List active pull requests");
+        await act(() => vi.advanceTimersByTimeAsync(120_000));
+        expect(load.mock.calls.length).toBeGreaterThan(3);
+        expect(refresh).not.toHaveBeenCalled();
+
+        // Coming back to the window opens the page anew.
+        setWindowHidden(true);
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        expect(refresh).not.toHaveBeenCalled();
+        setWindowHidden(false);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("goes by the first visit where an older host refuses to be asked on opening", async () => {
+      const older = async (command: unknown) => {
+        if (JSON.stringify(command).includes("occasion"))
+          throw new CheckoutThreadClientFailure({
+            category: "invalid",
+            message: "Pull request command is invalid.",
+          });
+        return aMomentAgo();
+      };
+      const checked = open({ refresh: older });
+      const { unmount } = render(checked.element("octocat"));
+      await waitFor(() => expect(checked.refresh).toHaveBeenCalledExactlyOnceWith(opened));
+      // A list that was checked before stays as it was, and nothing says it failed.
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled(),
+      );
+      expect(screen.getByText("List active pull requests")).toBeVisible();
+      expect(screen.queryByText(/could not be refreshed|is invalid/)).toBeNull();
+      expect(checked.refresh).toHaveBeenCalledTimes(1);
+      unmount();
+
+      const neverRefreshed = view({
+        rows: [],
+        freshness: { status: "empty" },
+        projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+      });
+      const unchecked = open({ load: async () => neverRefreshed, refresh: older });
+      render(unchecked.element("octocat"));
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      expect(unchecked.refresh.mock.calls).toEqual([
+        [opened],
+        [{ kind: "refresh-all", forges: ["gitlab"] }],
+      ]);
+    });
+
+    it("waits until GitHub can be read, and then asks once", async () => {
+      const { element, refresh } = open();
+      const { rerender } = render(element());
+      await screen.findByText("List active pull requests");
+      expect(refresh).not.toHaveBeenCalled();
+
+      rerender(element("octocat"));
+      await waitFor(() => expect(refresh).toHaveBeenCalledExactlyOnceWith(opened));
+    });
+
+    it("waits for a Project to be connected when none could be placed as the page opened", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const unplaced = view({
+          projects: [{ kind: "unconnected", projectId: projectA, projectName: "Octant" }],
+          rows: [],
+          freshness: { status: "empty" },
+          projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+        });
+        let placed = false;
+        const { element, load, refresh } = open({ load: async () => (placed ? view() : unplaced) });
+        render(element("octocat"));
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(load.mock.calls.length).toBeGreaterThan(1);
+        expect(refresh).not.toHaveBeenCalled();
+
+        placed = true;
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    describe("beside the pull request being read", () => {
+      const ownReading = (pullRequestState: string, readAt = new Date().toISOString()) =>
+        decodeCodeProjectPullRequestDetailView({
+          version: 1,
+          query: {
+            projectId: projectA,
+            repositoryOwner: "octant",
+            repositoryName: "octant",
+            number: 12,
+          },
+          detail: {
+            state: "observed",
+            freshness: "fresh",
+            ambiguous: false,
+            staleSections: [],
+            number: 12,
+            url: "https://github.com/octant/octant/pull/12",
+            title: "List active pull requests",
+            pullRequestState,
+            baseRepository: "octant/octant",
+            baseBranch: "development",
+            headRepository: "octant/octant",
+            headBranch: "feature/manual-refresh",
+            headSha: "9".repeat(40),
+            author: "octocat",
+            matchesDeliveryBranch: false,
+            description: "",
+            diff: "",
+            diffTruncated: false,
+            commits: [],
+            files: [],
+            checks: [],
+            reviews: [],
+            comments: [],
+          },
+          freshness: { status: "fresh", lastSuccessfulRefreshAt: readAt },
+          linkedThreads: [],
+          generatedAt: readAt,
+        });
+      const other = { ...view().rows[0], number: 13, title: "Another pull request" };
+      const rowOf = (title: RegExp) => {
+        const row = screen.getByRole("button", { name: title }).closest("li");
+        if (row === null) throw new Error("A pull request renders as a list row.");
+        return within(row);
+      };
+      /** The page's reading pane, which answers when the test says so. */
+      const pane = () => {
+        let tell: (read: CodeProjectPullRequestDetailView) => void = () => undefined;
+        const renderDetail: NonNullable<
+          Parameters<typeof CodeProjectPullRequests>[0]["renderDetail"]
+        > = (row, onRead) => {
+          tell = onRead;
+          return (
+            <p>
+              Reading #{row.number}, {row.state}
+            </p>
+          );
+        };
+        return { renderDetail, read: (view: CodeProjectPullRequestDetailView) => tell(view) };
+      };
+
+      it("turns its row merged when its own page reads that, and lets it go when another is opened", async () => {
+        const user = userEvent.setup();
+        const { renderDetail, read } = pane();
+        let listed = view({ ...aMomentAgo(), rows: [...view().rows, other] });
+        const { element } = open({ load: async () => listed, renderDetail });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        expect(rowOf(/List active/).getByRole("img", { name: "Open" })).toBeVisible();
+
+        listed = view({ ...aMomentAgo(), rows: [other] });
+        act(() => read(ownReading("merged")));
+
+        expect(await screen.findByText("Reading #12, merged")).toBeVisible();
+        const row = rowOf(/List active/);
+        expect(row.getByRole("img", { name: "Merged" })).toBeVisible();
+        expect(row.queryByText("Checks passing")).toBeNull();
+        expect(row.queryByRole("button", { name: /Babysit/ })).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: /Another pull request/ }));
+        expect(await screen.findByText("Reading #13, open")).toBeVisible();
+        expect(screen.queryByText("List active pull requests")).toBeNull();
+      });
+
+      it.each([
+        ["merged", "Merged"],
+        ["closed", "Closed"],
+      ] as const)("says only that it was %s, and counts it no more", async (state, said) => {
+        const user = userEvent.setup();
+        const waiting = {
+          ...view().rows[0],
+          author: "hubot",
+          reviewRequestedFrom: ["octocat"],
+          mergeability: "conflicting",
+          checks: "failing",
+          review: "changes-requested",
+          babysit: { threadId, status: "checks" },
+        };
+        const mine = { ...view().rows[0], repositoryName: "site", number: 13, title: "Mine" };
+        const { renderDetail, read } = pane();
+        let listed = view({ ...aMomentAgo(), rows: [waiting, mine] });
+        const { element } = open({ load: async () => listed, renderDetail });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        const heading = (name: string) => screen.getByRole("heading", { name }).parentElement;
+        const described = () =>
+          screen.getByRole("button", { name: /List active/ }).closest("li")?.textContent;
+        expect(screen.getByText("2 pull requests")).toBeVisible();
+        expect(heading("Needs your review")).toHaveTextContent("Needs your review1");
+        expect(described()).toContain("Checks failing. Review changes requested. Conflicts.");
+        expect(described()).toContain("Waiting for checks");
+
+        listed = view({ ...aMomentAgo(), rows: [mine] });
+        act(() => read(ownReading(state)));
+        expect(await screen.findByText(`Reading #12, ${state}`)).toBeVisible();
+        expect(described()).toContain(`${said}. feature/manual-refresh → development.`);
+        expect(described()).not.toMatch(/Checks|Review|Conflicts|Waiting/);
+        expect(screen.getByText("1 pull request")).toBeVisible();
+        // It stays where it was, so nothing moves under the person reading it.
+        expect(heading("Needs your review")).toHaveTextContent("Needs your review0");
+        expect(heading("Your pull requests")).toHaveTextContent("Your pull requests1");
+        await user.click(screen.getByRole("button", { name: "Repository: All repositories" }));
+        expect(await screen.findByRole("menuitemcheckbox", { name: /octant\/site/ })).toBeVisible();
+        expect(screen.queryByRole("menuitemcheckbox", { name: /octant\/octant/ })).toBeNull();
+      });
+
+      it("does not go on calling it open once the list let it go, until its page has read it since", async () => {
+        const user = userEvent.setup();
+        const { renderDetail, read } = pane();
+        const { element } = open({
+          load: async () => aMomentAgo(),
+          renderDetail,
+          refresh: async () => view({ ...aMomentAgo(), rows: [] }),
+        });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        act(() => read(ownReading("open", "2026-08-22T08:00:00.000Z")));
+        await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+
+        expect(await screen.findByText("Reading #12, unknown")).toBeVisible();
+        expect(rowOf(/List active/).queryByRole("img", { name: "Open" })).toBeNull();
+
+        act(() => read(ownReading("closed")));
+        expect(await screen.findByText("Reading #12, closed")).toBeVisible();
+        act(() => read(ownReading("open", new Date(Date.now() + 1_000).toISOString())));
+        expect(await screen.findByText("Reading #12, open")).toBeVisible();
+      });
+
+      it("keeps nothing of a pull request whose Project lost its sign-in", async () => {
+        const user = userEvent.setup();
+        const { renderDetail } = pane();
+        const { element } = open({
+          load: async () => aMomentAgo(),
+          renderDetail,
+          refresh: async () =>
+            view({ rows: [], freshness: { status: "stale", staleReason: "disconnected" } }),
+        });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+
+        await waitFor(() => expect(screen.queryByText(/Reading #12/)).toBeNull());
+        expect(screen.queryByText("List active pull requests")).toBeNull();
+      });
+    });
   });
 
   describe("first visit", () => {

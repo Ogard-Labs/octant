@@ -831,6 +831,31 @@ describe("DockProjectPullRequestReviewTool", () => {
     resolveSecond(detailView("Updated description."));
     expect(await screen.findByText("Updated description.")).toBeVisible();
   });
+
+  it("reads once more when the list beside it lets the pull request go", async () => {
+    const refresh = vi
+      .fn<() => Promise<ReturnType<typeof detailView>>>()
+      .mockResolvedValueOnce(detailView("Before the merge."))
+      .mockResolvedValue(detailView("After the merge."));
+    const page = (unlisted: boolean) => (
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => detailView("Before the merge.")}
+        query={query}
+        refresh={refresh}
+        unlisted={unlisted}
+      />
+    );
+    const { rerender } = render(page(false));
+    expect(await screen.findByText("Before the merge.")).toBeVisible();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+
+    rerender(page(true));
+    expect(await screen.findByText("After the merge.")).toBeVisible();
+    rerender(page(true));
+    rerender(page(false));
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("a GitLab merge request in the review", () => {

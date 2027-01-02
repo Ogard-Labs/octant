@@ -46,7 +46,7 @@ function source(notes: ReadonlyArray<SceneNote>): SavedNotesSource {
   };
 }
 
-/** The To-dos page in one of its views, over fixed notes and prompts. */
+/** Notebook in one of its views, over fixed notes and prompts. */
 export function TodosPageScene(props: {
   readonly view: TodosPageView;
   readonly notes: ReadonlyArray<SceneNote>;

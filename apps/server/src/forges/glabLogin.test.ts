@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GlabLogin, glabEnvironment } from "./glabLogin";
 
 const TOKEN = `glpat-${"Zq9Xw8Vt".repeat(4)}`;
@@ -16,7 +16,10 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-/** A fake glab: `--version` prints its version; anything else runs `body`. */
+/**
+ * A fake glab: `--version` prints its version; anything else runs `body`. A file
+ * named `hang` keeps the next `--version` from answering, and is gone once it does.
+ */
 function fakeGlab(body: string, version = "1.140.0"): string {
   const path = join(folder, "glab");
   writeFileSync(
@@ -24,6 +27,7 @@ function fakeGlab(body: string, version = "1.140.0"): string {
     [
       "#!/bin/sh",
       `echo run >> "${folder}/runs"`,
+      `if [ "$1" = "--version" ] && rm "${folder}/hang" 2>/dev/null; then exec sleep 600; fi`,
       `if [ "$1" = "--version" ]; then echo "glab ${version} (4f7fcdcd0)"; exit 0; fi`,
       body,
     ].join("\n"),
@@ -32,7 +36,10 @@ function fakeGlab(body: string, version = "1.140.0"): string {
   return path;
 }
 
-function login(executable: string, options: { readonly deadlineMs?: number } = {}) {
+function login(
+  executable: string,
+  options: { readonly deadlineMs?: number; readonly now?: () => number } = {},
+) {
   return new GlabLogin({
     resolveExecutable: () => executable,
     workFolder: folder,
@@ -52,7 +59,7 @@ function login(executable: string, options: { readonly deadlineMs?: number } = {
       GLAB_CONFIG_DIR: join(folder, "config"),
     },
     platform: "darwin",
-    ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }),
+    ...options,
   });
 }
 
@@ -244,6 +251,33 @@ describe("glab login", () => {
         AbortSignal.timeout(5_000),
       ),
     ).toEqual({ status: "glab-missing" });
+  });
+
+  it("does not take a glab that is slow to say its version for a missing one", async () => {
+    const glab = fakeGlab(`echo '{"type":"error","code":"not_authenticated"}'`);
+    writeFileSync(join(folder, "hang"), "");
+    let nowMs = Date.now();
+    const reader = login(glab, { deadlineMs: 1_000, now: () => nowMs });
+    const read = () => reader.readCredential("gitlab.com", "a/b", AbortSignal.timeout(5_000));
+    expect(await read()).toEqual({ status: "timeout" });
+    // Not every read in the next seconds waits for it again.
+    const before = runs();
+    expect(await read()).toEqual({ status: "timeout" });
+    expect(runs()).toBe(before);
+    nowMs += 10_000;
+    expect(await read()).toEqual({ status: "signed-out", code: "not_authenticated" });
+  });
+
+  it("takes no version run from before Check again for an answer after it", async () => {
+    const reader = login(fakeGlab("exit 1"), { deadlineMs: 1_000 });
+    writeFileSync(join(folder, "hang"), "");
+    const before = reader.version();
+    await vi.waitFor(() => expect(existsSync(join(folder, "hang"))).toBe(false));
+    reader.clear();
+    const installed = { status: "ok", version: "1.140.0" };
+    expect(await reader.version()).toEqual(installed);
+    expect(await before).toEqual({ status: "timeout" });
+    expect(await reader.version()).toEqual(installed);
   });
 
   it("runs at most four glab processes at once", async () => {

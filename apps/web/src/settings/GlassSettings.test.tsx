@@ -23,7 +23,7 @@ function open(
     readonly materials?: Materials;
     readonly draft?: Partial<ThemeSettings>;
     readonly vibrancyMode?: "off" | "subtle" | "strong";
-  } & Partial<Pick<ComponentProps<typeof GlassSettings>, "mode" | "unavailable">> = {},
+  } & Partial<Pick<ComponentProps<typeof GlassSettings>, "mode" | "over" | "unavailable">> = {},
 ) {
   const sidebarBackground = {
     ...DEFAULT_THEME_SETTINGS.sidebarBackground,
@@ -37,6 +37,7 @@ function open(
       mode={options.mode ?? "dark"}
       offNote={OFF_NOTE}
       onSettingsChange={onSettingsChange}
+      over={options.over ?? "desktop"}
       settings={options.materials ?? GLASS_SIDEBAR}
       sidebarBackground={sidebarBackground}
       theme={{ draft, applyPatch } as unknown as ThemeController}
@@ -120,6 +121,18 @@ describe("GlassSettings", () => {
     expect(screen.queryByRole("group", { name: "Glass area" })).toBeNull();
     expect(applyPatch).not.toHaveBeenCalled();
     expect(onSettingsChange).not.toHaveBeenCalled();
+  });
+
+  it("says how much of the scenery the side panels let through where it lies behind them, with no area to choose", () => {
+    const { applyPatch } = open({ over: "scenery", materials: GLASS_WINDOW });
+    expect(
+      screen.getByText("How much of the scenery shows through the side panels."),
+    ).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Glass area" })).toBeNull();
+    // The page draws this glass itself, so no window is drawn solid instead.
+    expect(screen.queryByText(OFF_NOTE)).toBeNull();
+    slideTo(46);
+    expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 45 });
   });
 
   it("holds the reason ready in the row for a window that is drawn solid for now", () => {

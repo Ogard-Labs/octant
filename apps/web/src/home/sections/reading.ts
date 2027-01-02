@@ -61,6 +61,8 @@ export interface HomeRow {
   readonly doing?: string;
   /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */
   readonly at?: string;
+  /** A later read of some of the row failed, so that is the answer that came then. */
+  readonly keptFrom?: number;
   /**
    * The last fact is the row's age and stays whole while the facts before it
    * give way, for a row whose chip or button narrows its line.
@@ -182,8 +184,8 @@ export type HomeWidgetReading =
        * holds in full, so "5 of 11" would name rows the person cannot reach.
        */
       readonly uncounted?: true;
-      /** A later read failed, so this is the answer before it: the page's head says so. */
-      readonly stale?: true;
+      /** A later read failed, so this is the answer that came then: the page's head says so. */
+      readonly keptFrom?: number;
       /** A figures read's facts, in its order; a section shows those its widget names. */
       readonly figures?: ReadonlyArray<HomeFigure>;
       readonly chart?: HomeChart;

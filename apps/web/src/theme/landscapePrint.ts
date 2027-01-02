@@ -7,7 +7,7 @@ import {
   type PrintedLandscape,
 } from "@octant/theme/landscape";
 import { BEATS_A_SECOND } from "@octant/theme/landscape-field";
-import { dotOf, filling, type Dot } from "@octant/theme/landscape-frame";
+import { dotOf, filling, landOf, type Dot } from "@octant/theme/landscape-frame";
 import { isGroundSample } from "./appBackdropColumn";
 import { groundClock } from "./appBackdropClock";
 import { displayPixelRatio, watchDisplayPixelRatio } from "./appBackdropPhoto";
@@ -171,6 +171,7 @@ const IN_WINDOW: Readonly<
   fjord: { light: 0.9 },
   lighthouse: { light: 0.5, aside: 0.57 },
   undersea: { light: 0.5, aside: 0.57 },
+  signal: { light: 0.5 },
 };
 
 /** How a picture that fills the window, or a frame this tall in it, is composed. */
@@ -229,7 +230,7 @@ export function fillWithLandscape(
     const print: LandscapePrint = {
       ...(part === "foot"
         ? { pose: "low", height, composed: height }
-        : filling(height, inWindow ? WINDOW_LAND : SAMPLE_LAND)),
+        : filling(height, inWindow ? WINDOW_LAND : landOf(landscape.kind, SAMPLE_LAND))),
       kind: landscape.kind,
       dark: over.dark,
       grey: landscape.grey,

@@ -6,6 +6,7 @@ The picture behind the window, and how what is read over it stays readable. It i
 
 The maintainer's wishes about how the grounds look.
 
+- The panels beside the page, left and right, are glass over the picture (maintainer request, 2027-01-02).
 - The phone has the same large landscape, on the desktop's own tokens (maintainer request, 2027-01-01).
 - The picture lies behind the whole window from the start. It is sharp where nothing is written and soft behind what is read, like polished glass, with few borders (maintainer request, 2026-12-31).
 - Scenery is chosen from pictures of it, and has a strength (2026-12-30).
@@ -16,7 +17,7 @@ The maintainer's wishes about how the grounds look.
 
 ## What it is
 
-One of six landscapes, a person's photo, or none; and under More backgrounds a field drawn in the theme's ink, a flowing color field, or one of the first-party pictures. A fresh install and Reset give the landscape Ridges behind everything. A saved choice always wins. A ground saved without a place reads as Message box, a settings row from before the ground existed as the plain page it showed, and one with the retired dot pattern as the plain page too. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
+One of seven landscapes, a person's photo, or none; and under More backgrounds a field drawn in the theme's ink, a flowing color field, or one of the first-party pictures. A fresh install and Reset give the landscape Ridges behind everything. A saved choice always wins. A ground saved without a place reads as Message box, a settings row from before the ground existed as the plain page it showed, and one with the retired dot pattern as the plain page too. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
 
 **None** is the plain page. It has no other switch, since a second switch for one choice let a person lose their picture to a click meant for the look.
 
@@ -24,7 +25,7 @@ One of six landscapes, a person's photo, or none; and under More backgrounds a f
 
 ### Landscapes
 
-The six are Octant's own pictures, drawn in code from a fixed seed, so they look the same each time and ship no image:
+The seven are Octant's own pictures, drawn in code from a fixed seed, so they look the same each time and ship no image:
 
 - **Ridges** is hills and a lake with the sun going down behind them.
 - **Dunes** is sand under a small sun.
@@ -32,14 +33,17 @@ The six are Octant's own pictures, drawn in code from a fixed seed, so they look
 - **Fjord** is steep mountains by moonlight, mirrored in the water.
 - **Lighthouse** is a tower on its headland, the sea before it and the stars over it.
 - **Undersea** is light falling through the water on kelp, a few jellyfish and a small shoal.
+- **Signal** is the twisting ribbon from Octant's website: three folds of ribbed cloth, low on the left and high on the right.
 
 They carry colours of their own and not the theme's, one print for a dark window and one for a light one: dusk or night, and daylight. In Mono they are drawn in greys.
 
+**Signal changes its ink across the picture.** How light a dot is still says which of the eight shades it has. Its place along the ribbon says which ink that shade is mixed from: lavender, pale blue, cyan and mint, as on the website. In a light window it is the same wave in the website's dark inks. The ribbon is as wide as the window and runs off both its sides, whatever the window's shape, and a tall one shows less of it. Its first ink is the website's near-white leaned to lavender, since in dots that looked like no colour.
+
 **A landscape is points of light on the page.** Each dot is a small square with a pixel of page between it and the next, in one of eight shades by an ordered dither, and a dot as light as the page is not drawn at all. So the picture has no box and no edge, and stands on whatever page the theme paints. A thing that must be known at a glance, a tower or a leaf, is laid in whole shades and is not thinned out with the picture around it.
 
-**What the light says.** It comes up when something waits for the person, and goes down when that is answered. In Lighthouse the light is the lamp, with its beam over the sea, and in Undersea one jellyfish that glows as a lantern. Both take the colour of what waits, in shades of its own, and are dark at every other time, so nothing in a resting picture can be read as something that waits. They are lit by what the Inbox counts behind everything and on a start screen, and by the card that asks in a thread.
+**What the light says.** It comes up when something waits for the person, and goes down when that is answered. In Lighthouse the light is the lamp, with its beam over the sea, and in Undersea one jellyfish that glows as a lantern. Both take the colour of what waits, in shades of its own, and are dark at every other time. Signal has no such light and is the same whether something waits or not. So nothing in a resting picture can be read as something that waits. The lights are lit by what the Inbox counts behind everything and on a start screen, and by the card that asks in a thread.
 
-**What moves, and when.** Small things in the picture move on a start screen and a quiet Home, and nowhere else: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, drifting haze, a glint on the water, a star now and then. They move in steps, at most eight a second. The picture stands still in a thread, on every page, in Settings' samples and under reduced motion, and a still picture has no glint, which would lie there as a scratch.
+**What moves, and when.** Small things in the picture move on a start screen and a quiet Home, and nowhere else: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, the light that runs along Signal's folds, drifting haze, a glint on the water, a star now and then. They move in steps, at most eight a second. Signal's cloth itself stands still, since ribs that moved flickered in the dither. The picture stands still in a thread, on every page, in Settings' samples and under reduced motion, and a still picture has no glint, which would lie there as a scratch.
 
 ### Your photo
 
@@ -65,7 +69,7 @@ Large, soft, edgeless colour that drifts like ink in water, and only when a pers
 
 ### Pictures
 
-The first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, eight photographs (Landscape, Forest and Wood), and Signal, the wave of dots from Octant's website (Abstract). Each carries a light and a dark print, so the ground follows the window's scheme. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative. Signal's two prints are the same wave, dot for dot, in light inks on near-black and in dark inks on near-white.
+The first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, eight photographs (Landscape, Forest and Wood), and Signal, the wave of dots from Octant's website (Abstract). Each carries a light and a dark print, so the ground follows the window's scheme. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative. Signal is the same wave as the landscape of that name, and its two prints match dot for dot, in light inks on near-black and in dark inks on near-white.
 
 A picture or a photo is shown as it is, pixelated or dithered, at a chosen pixel size and colour count. An animated picture is printed from its still frame. A picture saved with the retired print in characters is dithered.
 
@@ -84,11 +88,17 @@ In dark a sunset out of focus lay behind the words as a brown stain. So the fros
 - **A page**, Home and Settings included, takes the sheet as far as it is written on: along its header, down its column to its last words, and under a line at its foot or a list in its margin. Around that the picture comes in as softly as it does beside a thread (`theme/pageGround.ts`). A page longer than the window takes the sheet to the foot, and a whole column beside it stands on the same sheet.
 - **A thread** takes it down its text column and along its header. It lets go of the picture softly on both sides, and beside it the picture is sharp. The soft side runs on under a tools pane that is open to the picture, so nothing cuts it off there.
 - **A start screen** is open to the picture. Only the question and the header stand on the sheet: the message box and what is joined to it have glass of their own.
-- **The sidebar and the tools** stand on a sheet of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel and Navigator's pane. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone. In a window so narrow that a tool or Environment takes the thread's whole width, it stands on the page's sheet: there it is the page.
+- **The sidebar and the tools** are glass over it: a thinner sheet, of the sidebar's tone, under the rail, the list, the tools beside a thread, the bottom panel, Navigator's pane and a pinned Environment. With no tool open the tools' pane is a start screen: open to the picture, with the sheet under its bar and its list alone. In a window so narrow that a tool or Environment takes the thread's whole width, it stands on the page's sheet: there it is the page.
 
-**How thick the sheet is.** As thin as the picture and the theme allow, from 68% to 95% of the page's colour (`packages/theme/src/readingVeil.ts`). The frost may move the page by 20 greys in dark and 13 in light where it is strongest, and never past where the quietest ink of the theme reads at 4.5:1. That holds for every preset over every landscape and any photo (`readingVeil.test.ts`), so no ink is changed over a ground. A ground drawn fainter gets a thicker sheet, since its frost is made of the whole picture. Until a picture is read the sheet is 82%.
+**How thick the sheet is.** As thin as the picture and the theme allow, from 68% to 95% of the page's colour (`packages/theme/src/readingVeil.ts`). The frost may move the page by 20 greys in dark and 13 in light where it is strongest, and never past where the quietest ink of the theme reads at 4.5:1. That holds for every preset over every landscape and any photo (`readingVeil.test.ts`), so no ink is changed on a page. A ground drawn fainter gets a thicker sheet, since its frost is made of the whole picture. Until a picture is read the sheet is 82%.
 
-A ground in the theme's ink and Flowing have no frost, and one sheet for them all: 90% in dark and 80% in light, set by the brightest of them.
+**How thin the panels are** is what Glass says ([DESIGN.md: Translucency](../../DESIGN.md#translucency)). Half of the sidebar's tone lies over the frost where its slider rests, from 30% at one end to 90% at the other, and all of it with Glass off (`packages/theme/src/sidePanels.ts`).
+
+- A panel is thicker than asked only where the picture is so bright, or so dark in a light window, that the theme's second ink would read under 4.5:1 there or one of its marks under 3:1.
+- The quiet inks, the coloured words, a pull request's colours, a link's and the marks are lifted on the panels alone, as far as the spot that troubles them most asks, and on a chosen row there too. Every preset keeps 4.5:1 for words and 3:1 for marks over every landscape (`sidePanels.test.ts`). A terminal and the code editor measure their own colours on that spot.
+- What stays in place while a panel scrolls is a piece of the same sheet, so it hides what goes under it and shows no band. Lines and tints on a panel are shares of the ink. An artifact keeps the theme's solid cards there, and so does whatever else lies over a panel's content, as both cover what is under them.
+
+A ground in the theme's ink and Flowing have no frost, and one sheet for them all: 90% in dark and 80% in light, set by the brightest of them. The panels stay nearly solid over these, at 94% and 89%, and Glass in Settings says so.
 
 While the sidebar stands on the picture, its own background is not drawn and its controls are off with a note that says where to change it. The saved values are kept.
 
@@ -144,7 +154,7 @@ A theme file carries the whole ground in use, and a plain page as a plain page: 
 
 ## On the phone
 
-The phone has the six landscapes, their three sizes of dots and the same default, printed by the same code (`packages/theme/src/landscape.ts`). It is chosen under Appearance › Background ([Mobile maturity](mobile-maturity.md)). A phone has no room beside its words, so the sheet and the picture are told apart there:
+The phone has the seven landscapes, their three sizes of dots and the same default, printed by the same code (`packages/theme/src/landscape.ts`). It is chosen under Appearance › Background ([Mobile maturity](mobile-maturity.md)). A phone has no room beside its words, so the sheet and the picture are told apart there:
 
 - **The page is the sheet.** From top to foot it has the tones the landscape gives the page's colour out of focus, as thin as the quietest ink allows (`landscapeSheet`, `apps/mobile/design-system/landscape.ts`). What lies on the page is a step past the tone nearest the ink, so a card or a button is never lighter than the page at one height and darker at the next.
 - **The picture stands where nothing is written** (`apps/mobile/src/navigation/pageScenery.tsx`): from the last line of a list to the foot of the screen, behind the tabs on a full page, and behind the message box in a thread, no higher than the box. Lines go out of sight before they reach it, and a note under the message box has glass of its own, so no text stands on its dots.

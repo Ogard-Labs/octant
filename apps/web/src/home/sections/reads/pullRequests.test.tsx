@@ -1,6 +1,6 @@
 import type { AutomationClient } from "@octant/client-runtime";
-import type { CodeProjectPullRequestView } from "@octant/contracts";
-import { act, screen, within } from "@testing-library/react";
+import { decodeUtcTimestamp, type CodeProjectPullRequestView } from "@octant/contracts";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automationSummaryFixture } from "@octant/domain/automation-fixtures";
@@ -13,6 +13,7 @@ import {
   pullRequestView,
   renderSection,
 } from "../HomeSectionsView.test-fixtures";
+import { HomeSectionsView } from "../HomeSectionsView";
 import type { HomeReadSources } from "./sources";
 
 const OTHER_PROJECT_ID = "10000000-0000-4000-8000-000000000002";
@@ -172,6 +173,92 @@ describe("Pull requests on Home", () => {
     const mark = within(row).getByRole("img", { name: "Running" });
     expect(mark).toHaveAttribute("data-tone", "progress");
     expect(row).toHaveTextContent("Running · octant");
+  });
+
+  describe("in a window on this computer", () => {
+    const checked = (minutesAgo: number, title?: string) => ({
+      ...pullRequestView(title === undefined ? [] : [pullRequest(4, { title })]),
+      freshness: {
+        status: "fresh" as const,
+        lastSuccessfulRefreshAt: decodeUtcTimestamp(
+          new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+        ),
+      },
+    });
+    const opened = { kind: "refresh-all", occasion: "opened" };
+
+    it("draws the list it holds, then what GitHub says now, and fetches nothing else again", async () => {
+      const answer = Promise.withResolvers<CodeProjectPullRequestView>();
+      const refresh = vi.fn(() => answer.promise);
+      const list = vi.fn(async () => ({ items: [] }));
+      const sources = {
+        ...withView(checked(60, "Merged an hour ago"), { refresh }),
+        automations: {
+          client: { list } as unknown as AutomationClient,
+          onOpen: vi.fn(),
+          onOpenAll: vi.fn(),
+        },
+      };
+      const { load } = sources.pullRequests;
+      render(
+        <HomeSectionsView
+          counts={{ needYou: 0, working: 0, finished: 0 }}
+          generation={0}
+          onRefresh={vi.fn()}
+          sections={[
+            { id: "pull-requests", column: "main" },
+            { id: "ci-failures", column: "main" },
+          ]}
+          sources={sources}
+        />,
+      );
+      expect(await screen.findByRole("button", { name: /Merged an hour ago/ })).toBeVisible();
+      expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+
+      await act(async () => answer.resolve(checked(0, "Still open")));
+      expect(await screen.findByRole("button", { name: /Still open/ })).toBeVisible();
+      expect(screen.queryByText("Merged an hour ago")).toBeNull();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks nothing about a list read a moment ago, and looks again when the person comes back", async () => {
+      const refresh = vi.fn(async () => checked(0, "Still open"));
+      const views = [checked(0, "Read just now"), checked(5, "Read just now")];
+      const load = vi.fn(async () => views.shift() ?? checked(0, "Still open"));
+      renderSection("pull-requests", withView(load, { refresh }));
+      expect(await screen.findByRole("button", { name: /Read just now/ })).toBeVisible();
+      expect(refresh).not.toHaveBeenCalled();
+
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(await screen.findByRole("button", { name: /Still open/ })).toBeVisible();
+      expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+    });
+
+    it("keeps what it holds when GitHub cannot be read, and never asks for it", async () => {
+      const refresh = vi.fn(() => Promise.reject(new Error("offline")));
+      const held = withView(checked(60, "Held"), { refresh });
+      const { unmount } = renderSection("pull-requests", held);
+      expect(await screen.findByRole("button", { name: /Held/ })).toBeVisible();
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole("button", { name: /Held/ })).toBeVisible();
+      unmount();
+
+      refresh.mockClear();
+      const load = vi.fn(async () => checked(60, "Held"));
+      renderSection(
+        "pull-requests",
+        withView(load, {
+          refresh,
+          availability: { status: "unavailable", sentence: "GitHub is off." },
+          gitlab: { forges: ["gitlab"], logins: async () => new Map() },
+        }),
+      );
+      await waitFor(() => expect(load).toHaveBeenCalled());
+      await act(async () => undefined);
+      expect(refresh).not.toHaveBeenCalled();
+    });
   });
 
   it("says in Customize that GitHub is off, and reads nothing", async () => {

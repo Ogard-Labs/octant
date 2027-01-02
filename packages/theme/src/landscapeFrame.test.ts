@@ -1,5 +1,7 @@
+import { AppBackgroundLandscape } from "@octant/contracts/theme";
 import { describe, expect, it } from "vitest";
-import { dotOf, filling } from "./landscapeFrame";
+import { printLandscape } from "./landscape";
+import { dotOf, endsAtItsSides, filling, landOf } from "./landscapeFrame";
 
 describe("the dots a landscape is points of light in", () => {
   it("stand on whole pixels of the screen, with a hairline of page between them", () => {
@@ -22,4 +24,30 @@ describe("a picture that fills its frame", () => {
     const { composed, height, sky } = filling(601, 0.42);
     expect(composed + (sky ?? 0)).toBe(height);
   });
+
+  it("has as much land as is wanted, and less only where Signal would be cut off", () => {
+    for (const kind of ["ridges", "aurora", "undersea"] as const)
+      expect(landOf(kind, 0.8)).toBe(0.8);
+    expect(landOf("signal", 0.8)).toBeLessThan(0.8);
+    expect(landOf("signal", 0.45)).toBe(0.45);
+  });
+
+  it.each(AppBackgroundLandscape.literals)(
+    "is composed for its sides where %s has something there, and only there",
+    (kind) => {
+      const upTo = (aside: number) =>
+        printLandscape({
+          ...filling(240, 0.6),
+          kind,
+          dark: true,
+          grey: false,
+          page: "#131417",
+          width: 480,
+          cell: 6,
+          levels: 8,
+          aside,
+        }).rgba.join();
+      expect(upTo(240) !== upTo(200)).toBe(endsAtItsSides(kind));
+    },
+  );
 });

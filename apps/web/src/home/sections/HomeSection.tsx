@@ -219,10 +219,8 @@ export function HomeSection(props: HomeSectionProps) {
         : {
             draggable: true,
             "data-dragging": arrange.drag.dragging ? "true" : undefined,
-            "data-drop-target": arrange.drag.target ? "true" : undefined,
+            "data-drop-target": arrange.drag.target,
             onDragStart: arrange.drag.onDragStart,
-            onDragOver: arrange.drag.onDragOver,
-            onDrop: arrange.drag.onDrop,
             onDragEnd: arrange.drag.onDragEnd,
           })}
     >
@@ -390,9 +388,8 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
     >
       <span className="home-meter__head">
         <ProviderGlyph driverKind={meter.driverKind} displayName={meter.caption} size={16} />
-        <span className="home-meter__caption" title={meter.caption}>
-          {meter.caption}
-        </span>
+        {/* A dot ends the line it breaks, and never begins the next. */}
+        <span className="home-meter__caption">{meter.caption.replaceAll(" · ", "\u00a0· ")}</span>
         {meter.note === undefined ? null : (
           <span className="home-meter__note" id={noteId} title={meter.note}>
             {meter.note}

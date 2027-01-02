@@ -130,7 +130,7 @@ describe("the To-dos page", () => {
       projects: [{ hostId: HOST, projectId: WEB, name: "Octant web" }],
     });
     expect(field).toHaveValue("");
-    expect(screen.getByText("2 open")).toBeVisible();
+    expect(screen.getByText("2 open to-dos")).toBeVisible();
   });
 
   it("ticks a to-do off into the folded Done part, and opens that part", async () => {
@@ -420,13 +420,13 @@ describe("the To-dos page layout", () => {
     const host = fakeHost();
     const empty = render(<Page client={host.client} />);
     await screen.findByText("No to-dos yet");
-    expect(screen.queryByText("Nothing is open.")).toBeNull();
+    expect(screen.queryByText("No open to-dos")).toBeNull();
     empty.unmount();
 
     host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Book the venue" });
     render(<Page client={host.client} />);
     await user.click(await screen.findByRole("checkbox", { name: "Book the venue" }));
-    expect(await screen.findByText("Nothing is open.")).toBeVisible();
+    expect(await screen.findByText("No open to-dos")).toBeVisible();
   });
 
   it("keeps Filter and says nothing matches when to-dos exist but the filters hide them", async () => {
@@ -466,7 +466,7 @@ describe("the To-dos page layout", () => {
     expect(within(open).queryByText("Move the queue")).toBeNull();
     const withAgent = screen.getByRole("region", { name: "With an agent" });
     expect(within(withAgent).getByRole("checkbox", { name: "Move the queue" })).toBeVisible();
-    expect(screen.getByText("2 open, 1 with an agent")).toBeVisible();
+    expect(screen.getByText("2 open to-dos, 1 with an agent")).toBeVisible();
   });
 
   it("filters by Project, tag and Show dropped from one Filter menu, counts them and resets them", async () => {
@@ -595,7 +595,7 @@ describe("starting from a to-do", () => {
       "Ship the fix",
     );
     await user.click(screen.getByRole("button", { name: "Tick off" }));
-    expect(await screen.findByText("Nothing is open.")).toBeVisible();
+    expect(await screen.findByText("No open to-dos")).toBeVisible();
     expect(host.view().todos[0]?.state).toBe("done");
   });
 

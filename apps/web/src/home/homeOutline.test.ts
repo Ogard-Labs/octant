@@ -41,9 +41,9 @@ describe("what Home's outline promises", () => {
       counts,
       requests: undefined,
       sections: [
-        { id: "needs-you", rows: 1 },
-        { id: "working-now", rows: PROMISED_ROWS },
-        { id: "finished", rows: 2 },
+        { id: "needs-you", rows: 1, width: "full" },
+        { id: "working-now", rows: PROMISED_ROWS, width: "full" },
+        { id: "finished", rows: 2, width: "full" },
       ],
     });
     expect(outline().sections).toEqual([]);
@@ -54,7 +54,7 @@ describe("what Home's outline promises", () => {
     expect(outline({ counts, pendingRequestRead: UNREAD }).sections).toEqual([]);
     expect(
       outline({ counts, pendingRequestRead: answered({ requests: [workApproval()] }) }).sections,
-    ).toEqual([{ id: "needs-you", rows: 1 }]);
+    ).toEqual([{ id: "needs-you", rows: 1, width: "full" }]);
   });
 
   it("keeps the place of a request no listed thread waits on", () => {
@@ -62,7 +62,7 @@ describe("what Home's outline promises", () => {
     // threads then says nobody needs an answer.
     expect(
       outline({ pendingRequestRead: answered({ requests: [workApproval()] }) }).sections,
-    ).toEqual([{ id: "needs-you", rows: 1 }]);
+    ).toEqual([{ id: "needs-you", rows: 1, width: "full" }]);
   });
 
   it("follows the person's order and leaves out a section they hid or put beside the work", () => {
@@ -71,7 +71,7 @@ describe("what Home's outline promises", () => {
       order: [],
       visibility: [],
       sections: [
-        { id: "working-now", column: "main" as const },
+        { id: "working-now", column: "main" as const, width: "half" as const },
         { id: "needs-you", column: "side" as const },
       ],
     };
@@ -79,7 +79,9 @@ describe("what Home's outline promises", () => {
       homeCards,
       userProfile: { displayName: "Ada Lovelace" },
     } as unknown as Parameters<typeof homeOutline>[0]["settings"];
-    expect(outline({ counts, settings }).sections).toEqual([{ id: "working-now", rows: 1 }]);
+    expect(outline({ counts, settings }).sections).toEqual([
+      { id: "working-now", rows: 1, width: "half" },
+    ]);
     // The outline greets by the name the page will.
     expect(outline({ counts, settings }).displayName).toBe("Ada Lovelace");
   });

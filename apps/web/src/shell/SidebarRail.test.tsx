@@ -168,7 +168,7 @@ describe("SidebarRail", () => {
       <SidebarRail
         destinations={[
           { id: "inbox", label: "Inbox", onSelect: vi.fn(), active: false, count: 3 },
-          { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false },
+          { id: "todos", label: "Notebook", onSelect: vi.fn(), active: false },
           { id: "thread-board", label: "Board", onSelect: vi.fn(), active: false },
         ]}
         home={{ onOpen: vi.fn(), active: false }}
@@ -200,7 +200,7 @@ describe("SidebarRail", () => {
     const shared = [
       "Home",
       "Inbox, 3 waiting",
-      "To-dos",
+      "Notebook",
       "Board",
       "-",
       "Projects",
@@ -249,19 +249,22 @@ describe("SidebarRail", () => {
   });
 
   it("names the number of open to-dos without marking them as new", () => {
-    render(
+    const rail = (count: number) => (
       <SidebarRail
-        destinations={[
-          { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false, count: 3 },
-        ]}
+        destinations={[{ id: "todos", label: "Notebook", onSelect: vi.fn(), active: false, count }]}
         onOpenSettings={vi.fn()}
         projects={[]}
-      />,
+      />
     );
+    const { rerender } = render(rail(3));
 
     expect(
-      screen.getByRole("button", { name: "To-dos, 3 open" }).querySelector(".sidebar-rail__badge"),
+      screen
+        .getByRole("button", { name: "Notebook, 3 open to-dos" })
+        .querySelector(".sidebar-rail__badge"),
     ).toBeNull();
+    rerender(rail(1));
+    expect(screen.getByRole("button", { name: "Notebook, 1 open to-do" })).toBeVisible();
   });
 
   it("keeps every destination one drawing at 16, selected or not", () => {

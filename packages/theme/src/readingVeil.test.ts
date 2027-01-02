@@ -6,6 +6,8 @@ import { frostOf } from "./frost";
 import { printLandscape } from "./landscape";
 import { resolveThemePresetTokens, THEME_PRESETS } from "./presets";
 import {
+  drawnInInk,
+  extremesOf,
   frostVeil,
   greyAcross,
   photoStrength,
@@ -73,10 +75,14 @@ describe("the veil a thread, a page and Settings are read on", () => {
 
   it("is one for a picture nobody has read yet, and one for all that Octant draws in the theme's ink", () => {
     const landscape = { kind: "ridges", strength: 1, grey: false };
-    for (const ground of [{ kind: "photo" }, { kind: "pixels", landscape }])
+    for (const ground of [{ kind: "photo" }, { kind: "pixels", landscape }]) {
+      expect(drawnInInk(ground)).toBe(false);
       expect(readingVeil(ground, "dark")).toBe(USUAL_VEIL);
-    for (const ground of [{ kind: "flowing" }, { kind: "pixels" }])
+    }
+    for (const ground of [{ kind: "flowing" }, { kind: "pixels" }]) {
+      expect(drawnInInk(ground)).toBe(true);
       expect([readingVeil(ground, "dark"), readingVeil(ground, "light")]).toEqual([90, 80]);
+    }
   });
 
   it.each(AppBackgroundLandscape.literals)(
@@ -215,5 +221,16 @@ describe("a picture's tones", () => {
     expect(flat(0, 255, 0)).toBeGreaterThan(210);
     expect(flat(255, 255, 255)).toBe(255);
     expect(flat(0, 0, 0)).toBe(0);
+  });
+
+  it("go from its darkest spot to its lightest, each in its own colour", () => {
+    const spots = [
+      [0, 0, 255],
+      [200, 190, 180],
+      [16, 8, 4],
+      [0, 255, 0],
+    ];
+    const pixels = new Uint8ClampedArray(spots.flatMap((spot) => [...spot, 255]));
+    expect(extremesOf(pixels)).toEqual(["#100804", "#00ff00"]);
   });
 });

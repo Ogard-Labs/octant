@@ -23,15 +23,23 @@ export function BackgroundSwatch(props: {
   /** Whether a landscape is in greys. */
   readonly mono?: boolean;
   readonly photoUri?: string | undefined;
+  /** How wide the tile is that it fills. */
+  readonly width: number;
 }) {
-  const { colors, mono = false, picture, scheme } = props;
+  const { colors, mono = false, picture, scheme, width } = props;
   const kind = landscapeOf(picture);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
       {picture === "custom" ? (
         <Photo colors={colors} uri={props.photoUri} />
       ) : kind !== undefined ? (
-        <Landscape dark={scheme === "dark"} grey={mono} kind={kind} page={colors.canvas} />
+        <Landscape
+          dark={scheme === "dark"}
+          grey={mono}
+          kind={kind}
+          page={colors.canvas}
+          width={Math.max(SAMPLE.width, Math.ceil((width - FRAME) / 4) * 4)}
+        />
       ) : isGroundPattern(picture) ? (
         <PatternGlyph colors={colors} pattern={picture} />
       ) : (
@@ -41,13 +49,25 @@ export function BackgroundSwatch(props: {
   );
 }
 
-/** As wide as a tile gets, in the shape it has: a wider one shows its middle. */
+/** A tile's picture at the usual text size. A narrower one shows its middle. */
 const SAMPLE = { width: 84, height: 48 } as const;
+/** How much narrower the picture is than its tile (`LookTile`'s frame). */
+const FRAME = 8;
 
-function Landscape({ dark, grey, kind, page }: Omit<LandscapeLook, "cell">) {
+/**
+ * Larger text makes wider tiles, and a landscape is drawn as wide as its tile:
+ * one stretched to fill it lost its top and its foot.
+ */
+function Landscape({
+  dark,
+  grey,
+  kind,
+  page,
+  width,
+}: Omit<LandscapeLook, "cell"> & { readonly width: number }) {
   const { uri } = useMemo(
-    () => landscapeSample({ dark, grey, kind, page }, SAMPLE, PixelRatio.get()),
-    [dark, grey, kind, page],
+    () => landscapeSample({ dark, grey, kind, page }, { ...SAMPLE, width }, PixelRatio.get()),
+    [dark, grey, kind, page, width],
   );
   return (
     <Image

@@ -23,7 +23,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { createElement, useState, type ReactNode } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
@@ -156,35 +156,30 @@ function pageNamed(label: string) {
   return page;
 }
 
-/** Opens a part from the list and the tabs of its page; a page may also link to it by name. */
+const settingsList = () => within(screen.getByRole("navigation", { name: "Settings sections" }));
+
+/** Opens a part from the list: its page, then its own row there; a page may also link to it by name. */
 function navigateTo(label: string) {
   const page = pageNamed(label);
-  fireEvent.click(
-    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", {
-      name: page.label,
-    }),
-  );
-  if (page.parts.length === 1) return;
-  const parts = screen.queryByRole("tablist", { name: `Parts of ${page.label}` });
-  if (parts !== null) fireEvent.click(within(parts).getByRole("tab", { name: label }));
+  fireEvent.click(settingsList().getByRole("button", { name: page.label }));
+  // A page that can show one part here is that part, and has no row under it.
+  const part = label === page.label ? null : settingsList().queryByRole("button", { name: label });
+  if (part !== null) fireEvent.click(part);
 }
 
-/** The page that holds the part is open, on that part. */
+/** The part is open: its row is the one marked in the list, and its name stands over the page. */
 function expectOpen(label: string) {
+  const list = settingsList();
   const page = pageNamed(label);
-  expect(screen.getByRole("heading", { level: 1, name: page.label })).toBeVisible();
-  expect(
-    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", {
-      name: page.label,
-    }),
-  ).toHaveAttribute("aria-current", "page");
-  const parts =
-    page.parts.length === 1
-      ? null
-      : screen.queryByRole("tablist", { name: `Parts of ${page.label}` });
-  if (parts !== null) {
-    expect(within(parts).getByRole("tab", { selected: true })).toHaveTextContent(label);
-  }
+  // A page that keeps its parts itself is open at one of them.
+  const own = page.parts.length === 1 ? list.queryByRole("list", { name: page.label }) : null;
+  const row =
+    own === null
+      ? (list.queryByRole("button", { name: label }) ??
+        list.getByRole("button", { name: page.label }))
+      : within(own).getByRole("button", { current: "page" });
+  expect(row).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("heading", { level: 1, name: row.textContent ?? "" })).toBeVisible();
 }
 
 it("keeps the Browser without windows off until it is chosen, and promises it to automations only", async () => {
@@ -425,23 +420,35 @@ describe("SettingsView", () => {
     },
   );
 
-  it("draws a page's parts as tabs under its title, and none for a page of one", async () => {
+  it("has a page's parts in the list beside it, with the open one's name over the page and no tabs", async () => {
     const user = userEvent.setup();
     renderSettings();
     navigateTo("Providers & Models");
-    const parts = screen.getByRole("tablist", { name: "Parts of Models" });
+    const parts = () => within(settingsList().getByRole("list", { name: "Models" }));
     expect(
-      within(parts)
-        .getAllByRole("tab")
-        .map((tab) => tab.textContent),
+      parts()
+        .getAllByRole("button")
+        .map((row) => row.textContent),
     ).toEqual(["Providers & Models", "Navigator & background tasks", "Voice, images & video"]);
 
-    // Its arrow keys walk the parts, and the list keeps the page.
-    await user.click(within(parts).getByRole("tab", { name: "Navigator & background tasks" }));
+    await user.click(parts().getByRole("button", { name: "Navigator & background tasks" }));
     expectOpen("Navigator & background tasks");
+    // The row that was pressed keeps the keyboard, so the arrow keys go on from it.
+    expect(parts().getByRole("button", { name: "Navigator & background tasks" })).toHaveFocus();
+    expect(screen.queryByRole("tablist")).toBeNull();
 
     navigateTo("Memory");
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(settingsList().queryByRole("list", { name: "Memory" })).toBeNull();
+  });
+
+  it("opens the next time with the parts of the open page in view and no others", () => {
+    const { props, rerender } = renderSettings({ visit: 1 });
+    navigateTo("Providers & Models");
+    navigateTo("Connectors");
+    expect(settingsList().getByRole("list", { name: "Models" })).toBeVisible();
+    rerender(<SettingsView {...props} visit={2} />);
+    expect(settingsList().queryByRole("list", { name: "Models" })).toBeNull();
+    expect(settingsList().getByRole("list", { name: "Skills & connectors" })).toBeVisible();
   });
 
   it("keeps Coordinators on Orchestration and off Threads", async () => {
@@ -879,7 +886,7 @@ describe("SettingsView", () => {
 
     // The list already names the page, so nothing above the heading repeats it.
     expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull();
-    const heading = screen.getByRole("heading", { level: 1, name: "Appearance" });
+    const heading = screen.getByRole("heading", { level: 1, name: "Text" });
     const header = heading.closest("header");
     // The one glyph is on the way back, drawn where the page has replaced the list.
     expect(
@@ -1083,10 +1090,10 @@ describe("SettingsView", () => {
 
     await user.tab();
     await user.keyboard("{ArrowDown}");
-    expect(view.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    expect(view.getByRole("button", { name: "Experimental" })).toHaveFocus();
     rerender(window(true));
-    expect(view.queryByRole("button", { name: "Appearance" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    expect(view.queryByRole("button", { name: "Experimental" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Experimental" })).toHaveFocus();
   });
 
   it("puts focus in the search field when it opens beside its page list", () => {
@@ -1513,8 +1520,8 @@ describe("SettingsView", () => {
       </TodoListHostSettingsContext.Provider>,
     );
     expectOpen("Data & storage");
-    expect(screen.getByRole("heading", { level: 2, name: "To-dos" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Keep the list on setting" })).toHaveAttribute(
+    expect(screen.getByRole("heading", { level: 2, name: "Notebook" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Keep to-dos and notes on setting" })).toHaveAttribute(
       "data-focused",
       "true",
     );
@@ -1576,6 +1583,30 @@ describe("SettingsView", () => {
       expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
     });
 
+    it("has the open page's parts as tabs beside its title, and the pages alone in its index", async () => {
+      const user = userEvent.setup();
+      renderSettings({ onBack: vi.fn(), visit: 1 });
+      await user.click(screen.getByRole("button", { name: "Computers & devices" }));
+      const own = await screen.findByRole("tablist", { name: "Parts of Computers & devices" });
+      expect(within(own).getByRole("tab", { selected: true })).toHaveTextContent("Devices");
+      await user.click(within(own).getByRole("tab", { name: "Connections" }));
+      expect(within(own).getByRole("tab", { selected: true })).toHaveTextContent("Connections");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Computers & devices");
+
+      await user.click(screen.getByRole("button", { name: "Back to Settings" }));
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      const parts = screen.getByRole("tablist", { name: "Parts of Appearance" });
+      expect(within(parts).getAllByRole("tab")).toHaveLength(3);
+      await user.click(within(parts).getByRole("tab", { name: "Text" }));
+      expect(within(parts).getByRole("tab", { selected: true })).toHaveTextContent("Text");
+      expect(await screen.findByRole("heading", { name: "Reading" })).toBeVisible();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Appearance");
+
+      await user.click(screen.getByRole("button", { name: "Back to Settings" }));
+      expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+      expect(settingsList().queryByRole("button", { name: "Text" })).toBeNull();
+    });
+
     it("opens a linked page as the page, not the index", () => {
       renderSettings({ initialDeepLink: { section: "browser" }, visit: 1 });
       expect(screen.getByRole("heading", { level: 1, name: "Browser & apps" })).toHaveFocus();
@@ -1601,6 +1632,108 @@ describe("SettingsView", () => {
       restore = drawSettingsInOneColumn();
       expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Back to Settings" })).toBeVisible();
+    });
+
+    it("keeps the keyboard on a part as the sidebar turns its tab into a row and back", async () => {
+      const user = userEvent.setup();
+      // The window's own control takes the keyboard from a sidebar that goes with it.
+      const takeKeyboard = (control: HTMLButtonElement | null) => control?.focus();
+      const window = (sidebar: boolean) => (
+        <BesideSidebar sidebar={sidebar}>
+          {sidebar ? null : (
+            <button ref={takeKeyboard} type="button">
+              Show sidebar
+            </button>
+          )}
+          <SettingsView {...defaultProps()} visit={1} />
+        </BesideSidebar>
+      );
+      const { rerender } = render(window(false));
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      await user.click(screen.getByRole("tab", { name: "Text" }));
+      rerender(window(true));
+      expect(settingsList().getByRole("button", { name: "Text" })).toHaveFocus();
+      rerender(window(false));
+      expect(screen.getByRole("tab", { name: "Text" })).toHaveFocus();
+    });
+
+    it("leaves the keyboard in a field of the page a search opened as the sidebar takes the list", async () => {
+      const user = userEvent.setup();
+      function Window(props: { readonly sidebar: boolean }) {
+        const [search, setSearch] = useState("");
+        return (
+          <BesideSidebar sidebar={props.sidebar}>
+            <SettingsView
+              {...defaultProps()}
+              onSearchChange={setSearch}
+              search={search}
+              visit={1}
+            />
+          </BesideSidebar>
+        );
+      }
+      const { rerender } = render(<Window sidebar={false} />);
+      // The field takes what was typed, and goes out of sight with the list as Enter opens the page.
+      await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+      await user.keyboard("captures kept{Enter}");
+      const field = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
+      await user.click(field);
+      rerender(<Window sidebar />);
+      expect(field).toHaveFocus();
+    });
+
+    it("keeps the keyboard in Settings as its area gets room for two columns and loses it", async () => {
+      const user = userEvent.setup();
+      const onBack = vi.fn();
+      const watched = new Map<Element, () => void>();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly changed: () => void) {}
+          observe(element: Element) {
+            watched.set(element, this.changed);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const resized = () =>
+        act(() => watched.get(screen.getByRole("region", { name: "Settings" }))?.());
+      const twoColumns = () => {
+        restore();
+        resized();
+      };
+      const oneColumn = () => {
+        restore = drawSettingsInOneColumn();
+        resized();
+      };
+      renderSettings({ onBack, visit: 1 });
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      await user.click(screen.getByRole("tab", { name: "Text" }));
+      twoColumns();
+      expect(settingsList().getByRole("button", { name: "Text" })).toHaveFocus();
+
+      // A row the keyboard only passes opens nothing, as a row or as a tab.
+      await user.keyboard("{ArrowUp}");
+      oneColumn();
+      expect(screen.getByRole("tab", { name: "Appearance" })).toHaveFocus();
+      expect(screen.getByRole("tab", { name: "Text" })).toHaveAttribute("aria-selected", "true");
+
+      // What has no place on the page leaves it to the page's name.
+      twoColumns();
+      await user.keyboard("{Home}");
+      expect(settingsList().getByRole("button", { name: "General" })).toHaveFocus();
+      oneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      twoColumns();
+      await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+      oneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(onBack).toHaveBeenCalledOnce();
     });
   });
 
@@ -1837,9 +1970,7 @@ describe("SettingsView", () => {
   it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
     renderSettings({ initialDeepLink: { section: "limits" } });
 
-    const header = screen
-      .getByRole("heading", { level: 1, name: "Agents & limits" })
-      .closest("header")!;
+    const header = screen.getByRole("heading", { level: 1, name: "Limits" }).closest("header")!;
     expect(within(header).getByLabelText("Scope: This computer")).toBeInTheDocument();
     expect(within(header).queryByText(/^Applies to/)).toBeNull();
   });
@@ -2013,9 +2144,11 @@ describe("SettingsView", () => {
     await user.click(await screen.findByRole("link", { name: /^Team gateway,/ }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Team gateway" })).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1, name: "Models" })).toBeNull();
-    // The endpoint is a page of its own, so the parts of Models step aside.
-    expect(screen.queryByRole("tablist", { name: "Parts of Models" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "Providers & Models" })).toBeNull();
+    // The list goes on saying where the endpoint was opened from.
+    expect(settingsList().getByRole("button", { current: "page" })).toHaveTextContent(
+      "Providers & Models",
+    );
 
     await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
     expectOpen("Providers & Models");
@@ -2574,6 +2707,55 @@ describe("SettingsView", () => {
       "Glass is off because a browser window cannot be see-through.",
     );
     expect(screen.getByRole("slider", { name: "Glass" })).toBeDisabled();
+  });
+
+  it.each([
+    [
+      "scenery, which the page itself draws the glass over",
+      { kind: "pixels", scene: "undersea" },
+      undefined,
+      "How much of the scenery shows through the side panels.",
+    ],
+    [
+      "a background drawn in the theme's ink",
+      { kind: "flowing" },
+      undefined,
+      "The side panels stay nearly solid over this background, so they can be read.",
+    ],
+    [
+      "scenery with transparency reduced",
+      { kind: "pixels", scene: "undersea" },
+      { reducedTransparency: true },
+      "Glass is off because Reduced transparency is on.",
+    ],
+    [
+      "no background",
+      { kind: "none" },
+      undefined,
+      "Glass is off because a browser window cannot be see-through.",
+    ],
+  ] as const)("answers on Glass for %s in a browser window", (_, ground, asked, said) => {
+    renderSettings({
+      glassUnavailable: true,
+      themeController: {
+        draft: {
+          ...DEFAULT_THEME_SETTINGS,
+          ...asked,
+          appBackground: {
+            ...DEFAULT_THEME_SETTINGS.appBackground,
+            ...ground,
+            scope: "everywhere",
+            coversSidebar: true,
+          },
+        },
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
+    navigateTo("Appearance");
+    expect(screen.getByRole("group", { name: "Glass setting" })).toHaveTextContent(said);
+    const slider = screen.getByRole("slider", { name: "Glass" });
+    if (said.startsWith("How much")) expect(slider).toBeEnabled();
+    else expect(slider).toBeDisabled();
   });
 
   it("shows the effective fallback note for reduced transparency and unsupported backdrop", () => {
@@ -3313,12 +3495,16 @@ describe("SettingsView", () => {
       await screen.findByRole("region", { name: "Local provider usage history" }),
     ).toBeVisible();
     expect(localUsageHistoryClient.load).toHaveBeenCalled();
-    // Both sources stay one control away from each other.
-    const source = screen.getByRole("tablist", { name: "Usage source" });
-    expect(within(source).getByRole("tab", { name: "Spending" })).toBeVisible();
-    expect(within(source).getByRole("tab", { name: "Requests" })).toBeVisible();
+    // Both sources stay one row away from each other.
+    const sources = within(settingsList().getByRole("list", { name: "Usage" }));
+    expect(sources.getByRole("button", { name: "Spending" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(sources.getByRole("button", { name: "Requests" })).toBeVisible();
     // The embedded view contributes its controls, not a second page title.
-    expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Spending");
+    expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
   });
 
   it("shows the spend ceiling row switch off in Usage and saves it when turned on", async () => {
@@ -3345,7 +3531,7 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ spendCeilingShown: true });
   });
 
-  it("shows the Usage preferences under Spending and not under the other tabs", async () => {
+  it("shows the Usage preferences under Spending and not under its other parts", async () => {
     const user = userEvent.setup();
     const usageClient = {
       // Requests stays loading: the test reads only what sits beside it.
@@ -3371,15 +3557,20 @@ describe("SettingsView", () => {
     expect(scopeLine()).toHaveTextContent(
       "Applies to this computer, except Show spend ceiling, which applies to this app.",
     );
-    // Each tab draws the tabs in its own toolbar, so they are found afresh.
-    const tab = (name: string) =>
-      within(screen.getByRole("tablist", { name: "Usage source" })).getByRole("tab", { name });
-    await user.click(tab("Requests"));
+    const part = (name: string) => settingsList().getByRole("button", { name });
+    await user.click(part("Requests"));
+    expect(screen.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
     expect(scopeLine()).toBeNull();
-    await user.click(tab("Spending"));
+    await user.click(part("Spending"));
     expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
     expect(scopeLine()).toBeVisible();
+
+    // Another page and back: the page's own row opens its first part.
+    await user.click(part("Requests"));
+    navigateTo("Memory");
+    await user.click(part("Usage"));
+    expect(screen.getByRole("heading", { level: 1, name: "Spending" })).toBeVisible();
   });
 
   it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {
@@ -3421,11 +3612,7 @@ describe("SettingsView", () => {
       }),
     );
 
-    fireEvent.click(
-      within(screen.getByRole("tablist", { name: "Usage source" })).getByRole("tab", {
-        name: "Turn health",
-      }),
-    );
+    fireEvent.click(settingsList().getByRole("button", { name: "Turn health" }));
 
     const turns = await screen.findByRole("table", { name: "Turns to investigate" });
     expect(within(turns).getByText(/Provider stopped\./)).toBeVisible();
@@ -3493,7 +3680,8 @@ describe("SettingsView", () => {
     renderSettings({ usageClient: usageClient as never });
     navigateTo("Usage");
     expect(await screen.findByRole("table", { name: "daily activity" })).toBeVisible();
-    expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
+    expectOpen("Usage");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("mounts provider limits beside the local usage dashboard", async () => {

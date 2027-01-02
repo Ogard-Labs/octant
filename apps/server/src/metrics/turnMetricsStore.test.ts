@@ -214,6 +214,16 @@ describe("turn metrics store", () => {
     expect(store.summarize({}, everything)).toBeUndefined();
   });
 
+  it("reads every turn for the host's own person", () => {
+    const store = storeOn(openConnection());
+    const { projectId: _projectId, ...unfiledChat } = turn({ mode: "chat" });
+    store.record(turn());
+    store.record(turn({ threadId: threadB, projectId: projectB as never }));
+    store.record(unfiledChat as never);
+
+    expect(store.summarize({}, { kind: "host" })?.turnCount).toBe(3);
+  });
+
   it("narrows a read to a thread, a provider, a mode or a time range", () => {
     const store = storeOn(openConnection());
     store.record(turn());

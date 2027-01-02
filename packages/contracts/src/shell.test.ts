@@ -26,8 +26,10 @@ import {
   isOpenInApplicationOrder,
   knownOpenInApplications,
   MAX_THREAD_REPLY_DETAILS,
+  ShellSettings,
   SidebarDestinationCustomization,
 } from "./shell";
+import { decodeHostAnswer } from "./hostAnswer";
 import { MAX_AVATAR_IMAGE_CHARACTERS } from "./userProfile";
 
 const ids = {
@@ -803,6 +805,29 @@ describe("shell bootstrap contracts", () => {
     expect(withSections([])).toEqual([]);
     expect(() => withSections([sections[0], sections[0]])).toThrow();
     expect(() => withSections([{ id: "finished", column: "middle" }])).toThrow();
+  });
+
+  it("keeps a section's width, reads one without it as written before widths, and refuses another width", () => {
+    const withSections = (sections: unknown) =>
+      decodeShellSettings({ ...settings, homeCards: { order: [], visibility: [], sections } })
+        .homeCards.sections;
+    const sections = [
+      { id: "needs-you", column: "main", width: "full" },
+      { id: "working-now", column: "main", width: "half" },
+      { id: "finished", column: "main", width: "quarter" },
+      { id: "recent-work", column: "main" },
+    ];
+    expect(withSections(sections)).toEqual(sections);
+    expect(() => withSections([{ id: "finished", column: "main", width: "third" }])).toThrow();
+  });
+
+  it("lets a client drop what a newer host says of a section rather than lose the settings", () => {
+    // What a client from before widths does with them.
+    const sections = [{ id: "needs-you", column: "main", later: "half" }];
+    const answer = { ...settings, homeCards: { order: [], visibility: [], sections } };
+    expect(decodeHostAnswer(ShellSettings)(answer).homeCards.sections).toEqual([
+      { id: "needs-you", column: "main" },
+    ]);
   });
 
   it("decodes a store written before the board to no board, and a null board as the default board", () => {

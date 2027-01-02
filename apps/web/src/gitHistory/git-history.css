@@ -188,7 +188,7 @@
 }
 /* The commit the checkout stands on is the open ring. */
 .git-history__graph circle[data-head="true"] {
-  fill: var(--octant-panel-opaque, var(--oct-bg));
+  fill: var(--octant-pane-tone, var(--octant-panel-opaque, var(--oct-bg)));
   stroke: var(--oct-fg-strong);
   stroke-width: 2;
 }
@@ -373,13 +373,17 @@
   top: 0;
   min-height: 32px;
   padding: 0 var(--oct-space-3);
-  background: linear-gradient(var(--oct-fill-4) 0 0), var(--octant-panel-opaque, var(--oct-bg));
+  background:
+    linear-gradient(var(--oct-fill-4) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
   color: var(--oct-fg);
   cursor: default;
   font-size: var(--oct-text-detail);
 }
 .git-history__file-head:hover {
-  background: linear-gradient(var(--oct-fill-2) 0 0), var(--octant-panel-opaque, var(--oct-bg));
+  background:
+    linear-gradient(var(--oct-fill-2) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
 }
 .git-history__file-head > svg,
 .git-history__local-head > svg {

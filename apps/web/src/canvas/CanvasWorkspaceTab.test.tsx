@@ -1132,13 +1132,30 @@ describe("CanvasWorkspaceTab", () => {
     expect(marker).toHaveFocus();
   });
 
-  it("names each block's comment marker as the drawer it opens does", async () => {
-    const text = (blockId: string) => ({
-      blockId,
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "rich-text",
-      text: "We ship on Friday.",
+  const text = (blockId: string) => ({
+    blockId,
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "rich-text",
+    text: "We ship on Friday.",
+  });
+
+  it("narrows the text for reading from a control with a glyph of its own", async () => {
+    const definition = decodeCanvasDefinition({ ...canvasFixture, blocks: [text("text-1")] });
+    const client = createCanvasClient({
+      ...readyVersion,
+      version: { ...readyVersion.version, definition },
     });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    const reading = await screen.findByRole("button", { name: "Reading view" });
+    // The open book is the Notebook's, and the letter is the Text tool's.
+    expect(reading.querySelector(".octant-icon-reading-view")).not.toBeNull();
+    expect(document.querySelector("[data-reading]")).toBeNull();
+    fireEvent.click(reading);
+    expect(reading).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector('[data-reading="true"]')).not.toBeNull();
+  });
+
+  it("names each block's comment marker as the drawer it opens does", async () => {
     const client = createCanvasClient(
       {
         ...readyVersion,
@@ -2137,7 +2154,18 @@ describe("CanvasWorkspaceTab", () => {
     // must ride above both the sticky header and the pinned gutter.
     const gutter = cssDeclarations(".canvas-block__table-grid .canvas-block__table-comment");
     expect(gutter).toMatchObject({ position: "sticky", left: "0" });
-    expect(gutter.background).toBe("var(--oct-surface-warm)");
+    // Its warm surface is a tint on glass, so the header's own ground lies under it:
+    // a solid colour, covered over a picture with a piece of the sheet.
+    const ground = { "background-color": "var(--canvas-ground, var(--oct-surface))" };
+    expect(gutter).toMatchObject({
+      ...ground,
+      background: "linear-gradient(var(--oct-surface-warm) 0 0), var(--canvas-cover, none)",
+    });
+    expect(cssDeclarations(".canvas-block__table-grid thead th")).toMatchObject({
+      ...ground,
+      background: "var(--canvas-cover, none)",
+    });
+    expect(cssDeclarations(".canvas-block__table-grid [data-pinned]")).toMatchObject(ground);
     expect(
       cssDeclarations(".canvas-block__table-grid th.canvas-block__table-comment")["z-index"],
     ).toBe("calc(var(--oct-z-sticky) + 1)");

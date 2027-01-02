@@ -4170,6 +4170,112 @@ describe("ProviderSettingsView", () => {
     ]);
   });
 
+  it("lists the agent-eligible models under their providers, in the order of the page", async () => {
+    const user = userEvent.setup();
+    const [template] = observation().models;
+    if (template === undefined) throw new Error("fixture has a model");
+    const other = provider({
+      id: "80000000-0000-4000-8000-000000000013" as never,
+      displayName: "Other CLI",
+    });
+    const endpoint = provider({
+      id: "80000000-0000-4000-8000-000000000012" as never,
+      displayName: "Foundry",
+      driverKind: "azure-foundry",
+      configuration: {
+        kind: "azure-foundry-openai-http",
+        baseUrl: "https://example.services.ai.azure.com/openai/v1/",
+        authentication: "api-key",
+        protocol: "auto",
+        manualModelIds: ["flash" as never],
+      },
+    });
+    const ready = (instance: ProviderInstance, models: ReadonlyArray<string>) => {
+      const observed = observation({
+        instanceId: instance.id,
+        models: models.map((model) => ({ ...template, id: model as never, displayName: model })),
+      });
+      return [
+        instance.id,
+        { ...observed, capabilities: { ...observed.capabilities, appManagedTools: "supported" } },
+      ] as const;
+    };
+    const removed = (provider: string, model: string) => ({
+      providerInstanceId: `80000000-0000-4000-8000-0000000000${provider}` as never,
+      modelId: model as never,
+    });
+    const props = fixture({ observed: observation() });
+    render(
+      <ProviderSettingsView
+        {...props}
+        defaults={{
+          permissionPersistence: "current-session",
+          providerOrder: [other.id, id],
+          agentEligibleModels: [
+            { providerInstanceId: id, modelId: "gone" as never },
+            { providerInstanceId: id, modelId: "anthropic/gone" as never },
+            removed("98", "lost"),
+            removed("99", "older"),
+            removed("99", "lost"),
+            removed("97", "anthropic/lost"),
+          ],
+          version: 0 as never,
+        }}
+        instances={[provider(), endpoint, other]}
+        observedByInstance={
+          new Map([
+            ready(provider(), ["one", "two"]),
+            ready(endpoint, ["flash"]),
+            ready(other, ["three"]),
+          ])
+        }
+      />,
+    );
+
+    const list = fold("Agent-eligible models");
+    expect(within(list).getByText("3 models")).toBeVisible();
+    await user.click(within(list).getByText("Agent-eligible models"));
+    const providers = [...list.querySelectorAll<HTMLElement>(".setgroup[role=group]")];
+    expect(
+      providers.map((group) => [
+        group.getAttribute("aria-label"),
+        ...[...group.querySelectorAll(".crow__line")].map((row) => row.textContent),
+      ]),
+    ).toEqual([
+      ["Other CLI", "Three"],
+      ["Existing CLI", "One", "Two", "GoneNo longer offered"],
+      ["Foundry", "Flash"],
+      ["Removed providers", "LostNo longer offered", "OlderNo longer offered"],
+    ]);
+    // A name too long for a phone runs on, since nothing else here says it.
+    for (const row of list.querySelectorAll(".crow")) {
+      expect(row).toHaveAttribute("data-label", "wrap");
+    }
+    // Its mark stands at the provider's name, which no model under it repeats.
+    expect(providers[0]?.querySelectorAll(".setgroup-head > .provider-glyph")).toHaveLength(1);
+    expect(within(list).getAllByText("Existing CLI")).toHaveLength(1);
+
+    // Three removed providers had it, one under a longer id: one name, and one switch for all.
+    await user.click(
+      screen.getByRole("switch", { name: "Lost from a removed provider, no longer offered" }),
+    );
+    expect(props.onAgentEligibleModelsChange).toHaveBeenLastCalledWith([
+      { providerInstanceId: id, modelId: "gone" },
+      { providerInstanceId: id, modelId: "anthropic/gone" },
+      removed("99", "older"),
+    ]);
+    // So has one that a provider still here lists no more, under either of its ids.
+    await user.click(
+      screen.getByRole("switch", { name: "Gone from Existing CLI, no longer offered" }),
+    );
+    expect(props.onAgentEligibleModelsChange).toHaveBeenLastCalledWith([
+      removed("98", "lost"),
+      removed("99", "older"),
+      removed("99", "lost"),
+      removed("97", "anthropic/lost"),
+    ]);
+  });
+
   it("offers no agent-eligible models for providers that are not ready", async () => {
     const user = userEvent.setup();
     const props = fixture({ observed: observation({ readiness: "unauthenticated" }) });

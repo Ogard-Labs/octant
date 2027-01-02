@@ -3,10 +3,10 @@ import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contrac
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
+  BookOpen,
   Box,
   Bot,
   CalendarClock,
-  SquareCheck,
   SquareKanban,
   ChartNoAxesColumn,
   Images,
@@ -121,7 +121,7 @@ export interface SidebarProfileProps {
 }
 
 export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> = {
-  todos: SquareCheck,
+  todos: BookOpen,
   "thread-board": SquareKanban,
   agents: Bot,
   automations: CalendarClock,
@@ -348,22 +348,30 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             />
             <OctantMenuItem
               aria-label="Usage"
-              {...(tightest === undefined ? {} : { "aria-describedby": usageId })}
+              {...(tightest === undefined
+                ? {}
+                : { "aria-describedby": `${usageId}-account ${usageId}-left` })}
               onClick={() => props.onOpenSettings({ section: "usage" })}
             >
               <ChartNoAxesColumn aria-hidden={true} className="icon" size={16} />
-              <span>Usage</span>
-              {tightest === undefined ? null : (
-                <span
-                  className="rail-account__left"
-                  data-level={tightest.lowest.level}
-                  id={usageId}
-                >
-                  <span className="truncate">{tightest.instance.displayName}</span>{" "}
-                  <span>
+              {tightest === undefined ? (
+                <span>Usage</span>
+              ) : (
+                <>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span>Usage</span>
+                    <span className="truncate oct-menu-detail" id={`${usageId}-account`}>
+                      {tightest.instance.displayName}
+                    </span>
+                  </span>
+                  <span
+                    className="rail-account__left"
+                    data-level={tightest.lowest.level}
+                    id={`${usageId}-left`}
+                  >
                     {tightest.lowest.level === "spent" ? "limit reached" : tightest.lowest.standing}
                   </span>
-                </span>
+                </>
               )}
             </OctantMenuItem>
             <ProfileAction

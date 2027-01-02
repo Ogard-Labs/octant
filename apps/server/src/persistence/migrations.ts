@@ -3774,6 +3774,14 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 166,
+    name: "accept_signal_landscape",
+    // Changes no table. The theme's application background gains one more scene,
+    // Signal as a landscape, that an older build refuses as it did the ones
+    // before it.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 167,
     name: "queue_unnamed_code_text_sweep",
     // Most of the Code text an earlier purge left is named by no record. Like
     // the sweeps above it needs a scan SQL cannot express, so this only queues

@@ -1,5 +1,7 @@
 import { AppBackgroundLandscape } from "@octant/contracts/theme";
 import { contrastRatio } from "@octant/theme/color";
+import { printLandscape } from "@octant/theme/landscape";
+import { endsAtItsSides, filling, landOf } from "@octant/theme/landscape-frame";
 import { describe, expect, it } from "vitest";
 import {
   keptLandscape,
@@ -176,10 +178,47 @@ describe("a landscape on the phone", () => {
   it("stands the things at a picture's sides where the frame ends", () => {
     for (const kind of KINDS) {
       const { aside, light } = lightIn(kind, 402);
-      if (kind === "lighthouse" || kind === "undersea") expect(aside).toBe(201);
+      if (endsAtItsSides(kind)) expect([light, aside]).toEqual([0.5, 201]);
       else expect(aside).toBeUndefined();
       expect(light).toBeGreaterThanOrEqual(0.5);
     }
+  });
+
+  it("runs Signal's ribbon from one side of a page to the other", () => {
+    for (const [width, height] of [
+      [320, 200],
+      [402, 280],
+      [402, 480],
+      [820, 320],
+    ] as const)
+      for (const dark of [true, false]) {
+        const print = printLandscape({
+          ...filling(height, landOf("signal", 0.8)),
+          ...lightIn("signal", width),
+          kind: "signal",
+          dark,
+          grey: false,
+          page: dark ? "#000000" : "#ffffff",
+          width,
+          cell: 4,
+          levels: 8,
+        });
+        // How far the picture is from its page, from one share of its width to another.
+        const inked = (from: number, to: number) => {
+          let sum = 0;
+          let dots = 0;
+          for (let at = 0; at < print.rgba.length; at += 4) {
+            const across = ((at / 4) % print.columns) / print.columns;
+            if (across < from || across >= to) continue;
+            dots += 1;
+            if (print.rgba[at + 3] === 0) continue;
+            for (const shade of print.rgba.slice(at, at + 3)) sum += dark ? shade : 255 - shade;
+          }
+          return sum / dots;
+        };
+        expect(inked(0, 0.25) / inked(0, 1)).toBeGreaterThan(0.4);
+        expect(inked(0.9, 1) / inked(0, 1)).toBeGreaterThan(0.4);
+      }
   });
 
   it("takes the nearest of the three sizes of dot", () => {

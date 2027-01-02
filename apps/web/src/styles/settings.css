@@ -308,8 +308,9 @@
   }
 }
 
-/* A page read in parts has them as tabs beside its title. Where they say the
-   page's name themselves, the first word stands on the title's edge. */
+/* Where the list and the page take turns, a page's parts are tabs beside its
+   title. Where they say the page's name themselves, the first word stands on
+   the title's edge. */
 .settings-view__parts {
   max-width: 100%;
   flex-wrap: wrap;
@@ -647,15 +648,16 @@
   margin-inline: -6px calc(-1 * var(--oct-space-2));
 }
 
-/* The groups have names for a screen reader alone: a gap parts fifteen rows
-   well enough for the eye. */
+/* The groups have names for a screen reader alone: a gap parts the rows well
+   enough for the eye. */
 .settings-navigation {
   display: grid;
   gap: var(--oct-space-3);
   font-family: var(--oct-font-display);
 }
 
-.settings-navigation__group {
+.settings-navigation__group,
+.settings-navigation__parts {
   display: grid;
   gap: 0;
   padding: 0;
@@ -702,8 +704,24 @@
   color: var(--oct-meta);
 }
 
-.settings-navigation .setnav-item[aria-current="page"] > .icon {
+.settings-navigation .setnav-item:is([aria-current="page"], [data-holds-open="true"]) > .icon {
   color: currentColor;
+}
+
+/* A page's parts stand under its name, past its icon, and are quieter than the
+   pages. The page whose part is open keeps the open page's ink, and the wash
+   lies on the part. */
+.settings-navigation__parts .setnav-item {
+  padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) + var(--oct-space-2));
+}
+
+.settings-navigation__parts .setnav-item:not([aria-current="page"]) {
+  color: var(--oct-fg-2);
+}
+
+.settings-navigation .setnav-item[data-holds-open="true"] {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* Under 920px the page list and the page take turns: the list is Settings'
@@ -3310,10 +3328,15 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-3);
 }
 
-/* Six landscapes, a photo and none: two rows of four, large enough to see what
-   is in a picture. */
+/* Large enough to see what is in a picture. */
 .settings-app-background .settings-ground-tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Seven landscapes, a photo and none stand in two rows: in rows of four None was
+   left alone on a third. */
+.settings-app-background .settings-ground-tiles--scenery {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 /* The bare button draws no ground of its own; its one step of padding is room
@@ -3513,7 +3536,7 @@ html[data-octant-increased-contrast="true"]
 
 /* A picture behind everything comes through both sheets. */
 .settings-theme-tile[data-ground="everywhere"] .settings-theme-tile__sidebar {
-  background: color-mix(in srgb, var(--swatch-sidebar) 78%, transparent);
+  background: color-mix(in srgb, var(--swatch-sidebar) var(--swatch-side), transparent);
   backdrop-filter: blur(9px);
 }
 
@@ -3591,7 +3614,12 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-ground-place[data-sample-of="window"] .settings-ground-place__sidebar {
-  background: color-mix(in srgb, var(--octant-ground-opaque) 78%, transparent);
+  /* As Glass has it in the window, and where it rests until the window shows it. */
+  background: color-mix(
+    in srgb,
+    var(--octant-ground-opaque) var(--octant-side-veil, 50%),
+    transparent
+  );
   backdrop-filter: blur(9px);
 }
 

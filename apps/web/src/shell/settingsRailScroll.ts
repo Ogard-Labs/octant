@@ -33,9 +33,13 @@ export function wholeRowScrollTop(rail: {
     : shown;
 }
 
-/** Brings the selected page into view, then settles the rail on whole rows. */
+/**
+ * Brings the open page into view with the parts that unfolded under it, the
+ * open row at least, then settles the rail on whole rows.
+ */
 export function settleSettingsRail(rail: HTMLElement): void {
   const selected = rail.querySelector<HTMLElement>('.setnav-item[aria-current="page"]');
+  selected?.closest(".settings-navigation__page")?.scrollIntoView?.({ block: "nearest" });
   selected?.scrollIntoView?.({ block: "nearest" });
   const railBox = rail.getBoundingClientRect();
   const rows = Array.from(rail.querySelectorAll<HTMLElement>(".setnav-item")).map((row) =>

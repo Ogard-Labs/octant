@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLEARS, sceneryPlan, SHORE, startPicture } from "./sceneryPlan";
 
-const PAGE = { width: 402, height: 700, covered: 83, tabs: true } as const;
+const PAGE = { kind: "ridges", width: 402, height: 700, covered: 83, tabs: true } as const;
 /** The last line that leaves the least room a picture of its own is worth. */
 const LAST = PAGE.height - 200 - CLEARS;
 
@@ -33,6 +33,14 @@ describe("what a page shows of the landscape", () => {
 
   it("has none before the page has a size", () => {
     expect(sceneryPlan({ ...PAGE, width: 0, height: 0, end: undefined })).toBeUndefined();
+  });
+
+  it("leaves Signal the sky its crest stands in, however little room there is", () => {
+    for (let end = 0; end <= LAST; end += 40) {
+      const { composed = 0, sky = 0 } =
+        sceneryPlan({ ...PAGE, kind: "signal", end })?.picture ?? {};
+      expect(sky).toBeGreaterThan(composed * 0.46);
+    }
   });
 
   it("keeps one picture while the room changes by less than a row", () => {

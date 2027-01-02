@@ -231,6 +231,19 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "start",
     waits: true,
   },
+  // The one whose ink changes across the picture.
+  {
+    id: "ground-pixels-signal",
+    background: { kind: "pixels", scene: "signal", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-signal-everywhere",
+    background: { kind: "pixels", scene: "signal", ...everywhere },
+    glass: "off",
+    column: "page",
+  },
   {
     id: "ground-pixels-dunes-everywhere",
     background: { kind: "pixels", scene: "dunes", effectCell: 5, ...everywhere },

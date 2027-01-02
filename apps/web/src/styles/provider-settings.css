@@ -1628,12 +1628,18 @@
   border-top: 1px solid var(--oct-part-line);
 }
 
-/* Agent-eligible models' rows stand where the fold's sentence does, one
-   title step in, with their switches on the content edge. The group sits
-   outside a card section, so the shared fold rule does not reach it. */
-.settings-view .agent-eligible-models .setfold__body > .setrow {
-  padding-inline: var(--oct-settings-row-start) var(--oct-settings-row-inset);
-  border-top: 0;
+/* A provider's mark and name head its agent-eligible models, which stand under
+   the name. Advanced stands clear of the last provider's. */
+.settings-view .agent-eligible-models .setfold__body {
+  padding-block-end: var(--oct-space-5);
+}
+
+.settings-view .agent-eligible-models .setgroup > .setgroup-head {
+  gap: var(--oct-icon-gap);
+}
+
+.settings-view .agent-eligible-models .setgroup > .crow > .crow__line {
+  padding-inline-start: calc(var(--oct-settings-row-start) + 16px + var(--oct-icon-gap));
 }
 
 /* Add image source ends its group on the controls' edge, as Add image

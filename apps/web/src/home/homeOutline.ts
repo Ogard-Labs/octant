@@ -63,7 +63,7 @@ export function homeOutline(
     counts,
     displayName: sources.settings?.userProfile.displayName,
     requests,
-    sections: shown.flatMap(({ id }) => {
+    sections: shown.flatMap(({ id, width }) => {
       const rows =
         id === "needs-you"
           ? waiting
@@ -72,7 +72,7 @@ export function homeOutline(
             : id === "finished"
               ? counts.finished
               : 0;
-      return rows === 0 ? [] : [{ id, rows: Math.min(rows, PROMISED_ROWS) }];
+      return rows === 0 ? [] : [{ id, rows: Math.min(rows, PROMISED_ROWS), width }];
     }),
   };
 }

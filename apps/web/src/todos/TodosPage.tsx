@@ -21,7 +21,7 @@ const VIEWS = [
   { value: "prompt", label: "Prompts" },
 ] as const;
 
-/** The To-dos destination: the to-dos, and beside them the person's notes and prompts. */
+/** Notebook: the person's to-dos, notes and prompts, each a view of one page. */
 export function TodosPage(props: TodosPageProps & { readonly boards?: TodosViewProps["boards"] }) {
   const { onViewChange, view } = props;
   // Each view draws the bar anew, so the switch it was picked in is gone: the

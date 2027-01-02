@@ -32,9 +32,7 @@ import { requestInlineMove } from "./environmentCardHost";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { threadUtilityDockKey } from "./rightUtilityDockSelection";
 import type { ThreadBrowserPages } from "./threadBrowserPages";
-// The page cards load with a thread's first Browser card. Loaded here, a test
-// waits for the cards and never for the module.
-import "../threadActivity/ThreadBrowserCards";
+import { loadedBrowserCard } from "../threadActivity/threadBrowserCards.test-support";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { noticePill } from "../composer/composerNotices.test-support";
@@ -681,8 +679,6 @@ describe("WorkspaceView Code tab registration", () => {
 
   it("renders a live Browser picture-in-picture preview while hidden and opens the Browser tab on request", async () => {
     const user = userEvent.setup();
-    // The cards' own code replaces the plain card as it arrives; have it first.
-    await import("../threadActivity/ThreadBrowserCards");
     const base = propsFor(codeTab("thread", "Browser owner"));
     const onRevealBrowserActivity = vi.fn();
     const onOpenSurface = vi.fn();
@@ -722,12 +718,9 @@ describe("WorkspaceView Code tab registration", () => {
         "30000000-0000-4000-8000-000000000001",
       ),
     );
-    // Asked for anew each time: the first card is replaced as the code arrives.
-    await waitFor(() => {
-      const preview = screen.getByRole("group", { name: "Browser preview" });
-      expect(preview).toBeVisible();
-      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
-    });
+    const preview = await loadedBrowserCard();
+    expect(preview).toBeVisible();
+    expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
     await waitFor(() =>
       expect(onRevealBrowserActivity).toHaveBeenCalledWith({
         paneId: ids.pane,
@@ -739,7 +732,7 @@ describe("WorkspaceView Code tab registration", () => {
     expect(onOpenSurface).not.toHaveBeenCalled();
     expect(onOpenThreadBrowser).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Open in side panel" }));
+    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
     expect(onOpenThreadBrowser).toHaveBeenCalledWith({
       paneId: ids.pane,
       threadId: String(codeIds.thread),
@@ -789,7 +782,7 @@ describe("WorkspaceView Code tab registration", () => {
       />,
     );
 
-    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    const preview = await loadedBrowserCard();
     await user.click(within(preview).getByRole("button", { name: "Dismiss Browser preview" }));
     expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
 
@@ -2055,7 +2048,7 @@ describe("WorkspaceView subagent tray", () => {
       />,
     );
 
-    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    const preview = await loadedBrowserCard();
     await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
     expect(onOpenThreadBrowser).toHaveBeenCalledWith({
       paneId: ids.pane,
