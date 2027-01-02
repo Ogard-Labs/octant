@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   makeOllamaEndpoint,
   OLLAMA_CONTEXT_WINDOW_CAP,
@@ -498,5 +498,137 @@ describe("Ollama native endpoint", () => {
       new Promise((resolve) => setTimeout(() => resolve("timed-out"), 50)),
     ]);
     expect(streamingOutcome).toMatchObject({ category: "interrupted" });
+  });
+
+  it("reads an answer of any number of small pieces", async () => {
+    const pieces = 20_000;
+    const line = (content: string, done: boolean) =>
+      `${JSON.stringify({ model: "model", message: { role: "assistant", content }, done })}\n`;
+    const answer = await sendOllamaChat(
+      makeOllamaEndpoint({
+        baseUrl: "http://127.0.0.1:11434",
+        fetch: async () =>
+          new Response(
+            [...Array.from({ length: pieces }, () => line("a", false)), line("", true)].join(""),
+          ),
+      }),
+      { modelId: "model", history: [{ role: "user", text: "hello" }] },
+    );
+
+    expect(answer.text).toBe("a".repeat(pieces));
+  });
+
+  describe("how long a silent model is waited for", () => {
+    const question = { modelId: "model", history: [{ role: "user", text: "hello" }] } as const;
+    const frame = (content: string, done = false) =>
+      new TextEncoder().encode(
+        `${JSON.stringify({ model: "model", message: { role: "assistant", content }, done })}\n`,
+      );
+    /** An endpoint whose answer sends each of these, `everyMs` apart, and then stays open. */
+    const answering = (
+      chunks: ReadonlyArray<Uint8Array>,
+      everyMs: number,
+      modelSilenceMs?: () => number,
+    ) =>
+      makeOllamaEndpoint({
+        baseUrl: "http://127.0.0.1:11434",
+        ...(modelSilenceMs === undefined ? {} : { modelSilenceMs }),
+        fetch: async () => {
+          const waiting = [...chunks];
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              async pull(controller) {
+                const next = waiting.shift();
+                if (next === undefined) return new Promise<void>(() => undefined);
+                await new Promise((resolve) => setTimeout(resolve, everyMs));
+                controller.enqueue(next);
+                if (waiting.length === 0 && chunks.at(-1) === LAST) controller.close();
+              },
+            }),
+          );
+        },
+      });
+    const LAST = frame("", true);
+
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("finishes an answer that lasts far longer than the limit but never goes silent", async () => {
+      const words = ["one ", "two ", "three ", "four ", "five"];
+      const answer = sendOllamaChat(
+        answering([...words.map((word) => frame(word)), LAST], 90_000),
+        {
+          ...question,
+        },
+      );
+      answer.catch(() => undefined);
+
+      await vi.advanceTimersByTimeAsync(6 * 90_000);
+
+      await expect(answer).resolves.toMatchObject({ text: words.join("") });
+    });
+
+    it("counts a half-sent line and an empty one as signs of life", async () => {
+      const first = frame("slow");
+      const answer = sendOllamaChat(
+        answering(
+          [
+            first.slice(0, 5),
+            first.slice(5),
+            new TextEncoder().encode("\n"),
+            new TextEncoder().encode("\r\n"),
+            LAST,
+          ],
+          100_000,
+        ),
+        question,
+      );
+      answer.catch(() => undefined);
+
+      await vi.advanceTimersByTimeAsync(5 * 100_000);
+
+      await expect(answer).resolves.toMatchObject({ text: "slow" });
+    });
+
+    it("gives up a model that goes silent in the middle of its answer", async () => {
+      const answer = sendOllamaChat(answering([frame("one"), frame("two")], 90_000), question);
+      const outcome = answer.catch((error: unknown) => error);
+      let settled = false;
+      void outcome.then(() => (settled = true));
+
+      await vi.advanceTimersByTimeAsync(2 * 90_000 + 119_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(outcome).resolves.toEqual({
+        category: "unavailable",
+        message: "The Ollama response timed out.",
+      });
+    });
+
+    it("waits for a model that is loading, and for its answer, as long as the person set", async () => {
+      let silence = 300_000;
+      const loading = makeOllamaEndpoint({
+        baseUrl: "http://127.0.0.1:11434",
+        modelSilenceMs: () => silence,
+        fetch: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 250_000));
+          return new Response(LAST);
+        },
+      });
+      const patient = sendOllamaChat(loading, question);
+      patient.catch(() => undefined);
+      // A request on its way keeps the limit it started with.
+      silence = 60_000;
+      await vi.advanceTimersByTimeAsync(250_000);
+      await expect(patient).resolves.toMatchObject({ text: "" });
+
+      const impatient = sendOllamaChat(loading, question).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(impatient).resolves.toEqual({
+        category: "unavailable",
+        message: "The Ollama request timed out.",
+      });
+    });
   });
 });

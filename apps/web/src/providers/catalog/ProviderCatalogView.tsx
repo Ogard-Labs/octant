@@ -211,10 +211,10 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
         </ul>
       </SettingsSection>
       <SettingsSection
-        description="Models Octant calls directly, with an API key or a local address. Add them under Providers & Models › Model endpoints."
-        title="Model endpoints"
+        description="Services whose models Octant runs itself, with an API key or a local address. Add them under Models › Octant Harness."
+        title="Octant Harness"
       >
-        <ul aria-label="Model endpoints" className="endpoint-list">
+        <ul aria-label="Octant Harness" className="endpoint-list">
           {endpoints.map(renderRow)}
         </ul>
       </SettingsSection>
@@ -231,7 +231,7 @@ function CatalogMark(props: { readonly driverKind: ProviderDriverKind; readonly 
 }
 
 function kindLabel(state: ProviderCatalogState): string {
-  return state.setup === "endpoint" ? "Model endpoint" : "Agent runtime";
+  return state.setup === "endpoint" ? "Octant Harness endpoint" : "Agent runtime";
 }
 
 function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () => void }) {
@@ -329,8 +329,8 @@ function ProviderCatalogDetail(
       {state.setup === "endpoint" && state.instance !== undefined ? (
         <SettingsSection title="Its endpoint">
           <p className="settings-section-line">
-            {state.instance.displayName} is configured under Providers & Models › Model endpoints,
-            where its address, key, and models are.
+            {state.instance.displayName} is configured under Models › Octant Harness, where its
+            address, key, and models are.
           </p>
           <div className="provider-catalog__actions">
             <OctantButton
@@ -339,7 +339,7 @@ function ProviderCatalogDetail(
               type="button"
               variant="secondary"
             >
-              Open Model endpoints
+              Open Octant Harness
             </OctantButton>
           </div>
         </SettingsSection>
@@ -530,7 +530,7 @@ function CurrentStep(
   );
   const openEndpoints = (
     <OctantButton onClick={props.onOpenModelEndpoints} size="sm" type="button" variant="secondary">
-      Open Model endpoints
+      Open Octant Harness
     </OctantButton>
   );
   const scan = (label: string) =>
@@ -604,11 +604,11 @@ function CurrentStep(
     }
     case "add-endpoint":
       if (signsInFromHostTerminal) {
-        sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give your organization's access portal, account, role, and models. It takes no key; you sign in from a terminal on this computer.`;
+        sentence = `Add it under Models › Octant Harness: choose ${name} in Add endpoint and give your organization's access portal, account, role, and models. It takes no key; you sign in from a terminal on this computer.`;
         action = openEndpoints;
         break;
       }
-      sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
+      sentence = `Add it under Models › Octant Harness: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
       action = openEndpoints;
       break;
     case "turn-on":
@@ -641,7 +641,7 @@ function CurrentStep(
       }
       sentence =
         state.setup === "endpoint"
-          ? `Its last check says it needs a sign-in or a key. Add it on its Model endpoints page; a key is stored in ${keyStore}, never in the catalog.`
+          ? `Its last check says it needs a sign-in or a key. Add it on its page under Octant Harness; a key is stored in ${keyStore}, never in the catalog.`
           : `Its last check says it needs a sign-in. Sign in from its card below, then check again. A key you enter there is stored in ${keyStore}, never in the catalog.`;
       action =
         state.setup === "endpoint" ? (
@@ -672,7 +672,7 @@ function CurrentStep(
           : next.readiness === "degraded"
             ? "It answered but reported a problem. Its card has what it said; check again once it is fixed."
             : state.setup === "endpoint"
-              ? "Octant could not reach it. Its Model endpoints page has what this computer answered."
+              ? "Octant could not reach it. Its page under Octant Harness has what this computer answered."
               : "Octant could not start it at its configured path. If it moved, use Locate binary… on its card below, then check again.";
       action = (
         <CheckButton

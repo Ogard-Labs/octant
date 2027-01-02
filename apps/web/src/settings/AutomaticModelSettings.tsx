@@ -408,7 +408,7 @@ function ThreadTitleRows(props: {
     choice === undefined
       ? source === "subscription"
         ? "Choose a model from your ChatGPT plan. It is used when you send the first message."
-        : "Choose a model from Model endpoints. Its provider may charge for each title."
+        : "Choose a model from one of your endpoints. Its provider may charge for each title."
       : `Octant sends up to 2,000 characters of the first message to ${destination(props.snapshot, choice)}, with recognizable secrets removed.`;
 
   async function save(next: ThreadTitleSettings) {
@@ -474,7 +474,7 @@ function ThreadTitleRows(props: {
               type="button"
               variant="secondary"
             >
-              Open Model endpoints
+              Open Octant Harness
             </OctantButton>
           ) : (
             <OctantSelectField

@@ -56,6 +56,8 @@ const numberFormat = new Intl.NumberFormat("en-US");
 export interface InstructionsFieldProps {
   readonly settingId: string;
   readonly label: string;
+  /** The heading above the field already says its label, which is then only read aloud. */
+  readonly labelledBySection?: boolean;
   readonly purpose: string;
   /** What the purpose has to say beyond its one sentence, behind the row's More. */
   readonly purposeMore: string;
@@ -116,6 +118,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
         focused={props.focused === true}
         htmlFor={fieldId}
         label={props.label}
+        labelledBySection={props.labelledBySection === true}
         scope={props.scope}
         settingId={props.settingId}
       >

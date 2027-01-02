@@ -295,6 +295,8 @@ function fakeProvider(options?: {
   readonly steerable?: boolean;
   readonly completeOnSteer?: boolean;
   readonly changedResumeIdentity?: boolean;
+  /** The runtime this stands in for (default Codex). */
+  readonly driverKind?: "codex" | "openai-compatible";
 }) {
   let shutdownFails = options?.shutdownFails ?? false;
   let wedge = options?.wedge;
@@ -308,7 +310,10 @@ function fakeProvider(options?: {
   const resumes: FakeProvider["resumes"] = [];
   const answeredQuestions: FakeProvider["answeredQuestions"] = [];
   const steered: string[] = [];
-  const cursor = { driverKind: "codex" as const, value: "private-provider-session" };
+  const cursor = {
+    driverKind: options?.driverKind ?? "codex",
+    value: "private-provider-session",
+  };
   const interrupts: string[] = [];
   const stops: string[] = [];
   const emit = async (event: unknown): Promise<void> => {
@@ -395,7 +400,7 @@ function fakeProvider(options?: {
   };
   const provider: FakeProvider = {
     driver: {
-      kind: "codex",
+      kind: options?.driverKind ?? "codex",
       conversationOwnership: "provider",
       acquire: (input: ProviderAcquireInput) => {
         acquired.push(input);
@@ -3638,6 +3643,89 @@ it("includes the lead thread's person-memory block once on start and does not se
   await provider.emit({ kind: "completed", sessionId });
   expect((await settled(continued)).kind).toBe("completed");
   connection.close();
+});
+
+describe("the repository's own instruction files for a child agent", () => {
+  const blocks = [
+    { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+    {
+      kind: "repository-instructions",
+      key: "text",
+      text: "Contents of AGENTS.md: Run the checks.",
+    },
+  ] as const;
+  const worktree = {
+    kind: "code-worktree",
+    mode: "code",
+    projectId: "88888888-8888-4888-8888-888888888888" as never,
+    checkoutRoot: "/repo",
+    worktreeRoot: "/child",
+    verified: true,
+  } as const;
+  const child = (
+    driverKind: "openai-compatible" | "codex",
+    overrides: Partial<AgentRunSessionRuntimeOptions> = {},
+  ) => {
+    const provider = fakeProvider({ resumable: true, driverKind });
+    const repositoryInstructions = vi.fn(async () => blocks);
+    const runtime = createAgentRunSessionRuntime(
+      runtimeOptions(provider, {
+        verifyCodeWorkspace: async () => ({ status: "verified", identity: "child" }),
+        repositoryInstructions,
+        ...overrides,
+      }),
+    );
+    return { provider, runtime, repositoryInstructions };
+  };
+  const finish = async (provider: FakeProvider, outcome: Promise<AgentRunSessionOutcome>) => {
+    await provider.emit({ kind: "text-delta", sessionId, text: "Done", occurredAt: now });
+    await provider.emit({ kind: "completed", sessionId });
+    expect((await outcome).kind).toBe("completed");
+  };
+
+  it("go with its first turn and with each follow-up on Octant Harness, read from its own worktree", async () => {
+    const connection = openSqlite(databasePath());
+    applyMigrations(connection, MIGRATIONS, () => now);
+    const run = agentRun({ workspaceReceipt: worktree });
+    const durable = new AgentRunSessionStore({ connection, getById: () => run });
+    const { provider, runtime, repositoryInstructions } = child("openai-compatible", {
+      sessionStore: durable.sessions,
+      supportsResume: () => true,
+    });
+    const first = settled(runtime.start(run));
+    await vi.waitFor(() => expect(provider.turns).toHaveLength(1));
+    expect(provider.turns[0]?.context).toEqual(expect.arrayContaining([...blocks]));
+    expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith({
+      providerInstanceId,
+      modelId: "gpt-4o",
+      from: { kind: "host", workingFolder: "/child" },
+    });
+    await finish(provider, first);
+
+    const continued = runtime.resume?.(
+      { ...run, lifecycleStatus: "completed", generation: 2 },
+      { message: "Follow up on the export" },
+    );
+    if (continued === undefined) throw new Error("Missing resumed session");
+    await vi.waitFor(() => expect(provider.turns).toHaveLength(2));
+    expect(provider.turns[1]?.context).toEqual(blocks);
+    await finish(provider, settled(continued));
+    connection.close();
+  });
+
+  it("are not read for a runtime that reads them itself, or for a child without a folder", async () => {
+    const codex = child("codex");
+    const inFolder = settled(codex.runtime.start(agentRun({ workspaceReceipt: worktree })));
+    await vi.waitFor(() => expect(codex.provider.turns).toHaveLength(1));
+    await finish(codex.provider, inFolder);
+    expect(codex.repositoryInstructions).not.toHaveBeenCalled();
+
+    const chat = child("openai-compatible");
+    const withoutFolder = settled(chat.runtime.start(agentRun()));
+    await vi.waitFor(() => expect(chat.provider.turns).toHaveLength(1));
+    await finish(chat.provider, withoutFolder);
+    expect(chat.repositoryInstructions).not.toHaveBeenCalled();
+  });
 });
 
 it("omits the person-memory block when the lead thread does not take part and never duplicates one already in admitted context", async () => {

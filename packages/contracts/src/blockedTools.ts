@@ -7,7 +7,8 @@ import { McpPlanServerName } from "./mcpPlanReadOnly";
  * The providers whose tools a person may block in Settings › Permissions ›
  * Blocked tools: each one has a way to keep a named tool from its runtime at
  * every level (Claude Code's `disallowedTools`, OpenCode's permission deny,
- * Codex's own configuration, Pi and Oh My Pi's tool lists and Octant's approval bridge).
+ * Codex's own configuration, Pi and Oh My Pi's tool lists and Octant's approval
+ * bridge, and Octant Harness's own loop, which offers only what is left).
  * A provider with no such way is not offered, rather than listed and left
  * unenforced.
  */
@@ -17,8 +18,23 @@ export const BlockableToolProvider = Schema.Literals([
   "opencode",
   "pi",
   "oh-my-pi",
+  "octant-harness",
 ]);
 export type BlockableToolProvider = typeof BlockableToolProvider.Type;
+
+/**
+ * The providers a host names in its list of blocked tools. The list is closed:
+ * a client refuses a whole answer that names a provider it does not know, so a
+ * provider that came later stands in a field beside the list.
+ */
+export const ListedToolProvider = Schema.Literals([
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+  "oh-my-pi",
+]);
+export type ListedToolProvider = typeof ListedToolProvider.Type;
 
 /**
  * A tool's name as the provider's runtime names it (`WebFetch`, `shell`,
@@ -32,9 +48,9 @@ export const BlockedToolName = Schema.String.check(
 );
 export type BlockedToolName = typeof BlockedToolName.Type;
 
-/** One tool the person blocked for one provider on this host. */
+/** One tool the person blocked for one of the listed providers on this host. */
 export const BlockedTool = Schema.Struct({
-  provider: BlockableToolProvider,
+  provider: ListedToolProvider,
   tool: BlockedToolName,
 });
 export type BlockedTool = typeof BlockedTool.Type;
@@ -58,6 +74,8 @@ export type ProviderServerOff = typeof ProviderServerOff.Type;
 export const BlockedToolsSettings = Schema.Struct({
   kind: Schema.Literal("blocked-tools-settings"),
   tools: Schema.Array(BlockedTool).check(Schema.isMaxLength(256)),
+  /** Octant Harness's own blocked tools. Absent from a host that cannot block them yet. */
+  harnessTools: Schema.optional(Schema.Array(BlockedToolName).check(Schema.isMaxLength(256))),
   /** Absent from a host that cannot turn a provider's own server off yet. */
   serversOff: Schema.optional(Schema.Array(ProviderServerOff).check(Schema.isMaxLength(256))),
   version: AggregateVersion,

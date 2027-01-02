@@ -53,6 +53,17 @@ describe("draining this host before an update", () => {
     expect(drain.status()).toEqual({ state: "drained" });
   });
 
+  it("knows the session of a turn from the turn's start to its end", () => {
+    const drain = new HostDrain({ now: () => 0 });
+    drain.accept({ mode: "work", threadId: "a" });
+    drain.turnStarted({ mode: "work", threadId: "a", sessionId: "session-a" });
+    drain.turnStarted({ mode: "chat", threadId: "b" });
+    expect(drain.runsSession("session-a")).toBe(true);
+    expect(drain.runsSession("session-b")).toBe(false);
+    drain.turnEnded({ mode: "work", threadId: "a" });
+    expect(drain.runsSession("session-a")).toBe(false);
+  });
+
   it("forgets a turn that ended before its provider started, but never a later turn on the same thread", () => {
     const drain = new HostDrain({ now: () => 0 });
     const refusedBySpend = drain.accept({ mode: "work", threadId: "a" });

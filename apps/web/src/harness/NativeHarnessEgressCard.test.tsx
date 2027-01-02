@@ -201,7 +201,7 @@ describe("NativeHarnessEgressCard", () => {
   it("drops a failed read's warning once a later read succeeds", async () => {
     const fake = client(view({ proposals: [] }));
     fake.egress.mockRejectedValueOnce(
-      new NativeHarnessClientFailure("The native harness service is unavailable.", 0),
+      new NativeHarnessClientFailure("Couldn't reach the computer.", 0),
     );
     render(
       <NativeHarnessEgressCard
@@ -211,13 +211,9 @@ describe("NativeHarnessEgressCard", () => {
         threadId={threadId}
       />,
     );
-    expect(
-      await screen.findByText("The native harness service is unavailable."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't reach the computer.")).toBeInTheDocument();
     expect(await screen.findByText("*.githubusercontent.com")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.queryByText("The native harness service is unavailable.")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText("Couldn't reach the computer.")).toBeNull());
   });
 
   it("shows a refusal the host gave in its own words", async () => {

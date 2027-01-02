@@ -542,6 +542,9 @@ export async function runDriverReadOnlyTurn(input: {
                     ? {}
                     : { cacheWriteInputTokens: event.cacheWriteInputTokens }),
                   ...(event.costUsd === undefined ? {} : { costUsd: event.costUsd }),
+                  ...(event.estimatedCostUsd === undefined
+                    ? {}
+                    : { estimatedCostUsd: event.estimatedCostUsd }),
                 };
               }
             }),

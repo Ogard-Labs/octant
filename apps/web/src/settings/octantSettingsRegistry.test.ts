@@ -81,7 +81,7 @@ describe("octantSettingsRegistry", () => {
     ["Default research backend", "Search used for research"],
     ["Add a web search backend", "Add a web search service"],
     ["Tool-call pause limit", "Time allowed for a running tool"],
-    ["Compact Octant threads", "Compact threads on Octant's agent"],
+    ["Compact Octant threads", "Compact threads on Octant Harness"],
     ["Compact runtime threads", "Compact threads on a provider's agent"],
     ["Claude threads after the cache expires", "Compact Claude threads after a break"],
     ["Property reads per picked element", "Properties to look through"],
@@ -276,6 +276,7 @@ describe("octantSettingsRegistry", () => {
       "sidebar",
       "keybindings",
       "providers",
+      "harness",
       "navigator",
       "voice",
       "usage",
@@ -303,7 +304,7 @@ describe("octantSettingsRegistry", () => {
       "diagnostics",
       "experimental",
     ]);
-    expect(settingsCommandPages(() => true).map(({ id, label }) => ({ id, label }))).toEqual(
+    expect(settingsCommandPages(() => true, true).map(({ id, label }) => ({ id, label }))).toEqual(
       octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label })),
     );
   });
@@ -313,12 +314,12 @@ describe("octantSettingsRegistry", () => {
     for (const off of [[], ["github"], ["linear"], ["github", "linear"]]) {
       const present = (section: string) => !off.includes(section);
       expect(
-        settingsCommandPages(present).map((page) => page.id),
+        settingsCommandPages(present, true).map((page) => page.id),
         `with ${off.join(" and ") || "nothing"} off`,
       ).toEqual(withoutAbsentContributions(sections, present).map((section) => section.id));
     }
     const names = (...off: ReadonlyArray<string>) =>
-      settingsCommandPages((section) => !off.includes(section)).find(
+      settingsCommandPages((section) => !off.includes(section), true).find(
         (page) => page.id === "integrations",
       )?.alsoFoundAs;
     expect(names()).toEqual(["Web search", "GitHub", "Linear"]);
@@ -940,8 +941,6 @@ describe("octantSettingsRegistry", () => {
     const providers = octantSettingsRegistry.sections.find((s) => s.id === "providers");
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
-      "model-endpoints",
-      "advisor",
       "provider-permission-persistence",
       "claude-in-chrome",
       "provider-own-telemetry",
@@ -1042,10 +1041,24 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it("keeps what every provider uses off a page named for the built-in harness", () => {
+  it("keeps what every provider uses off Octant Harness's page", () => {
     const ids = octantSettingsRegistry.sections.map((section) => String(section.id));
     expect(ids).not.toContain("agents");
-    expect(ids).not.toContain("harness");
+    const harness = octantSettingsRegistry.sections.find((s) => s.id === "harness");
+    expect(harness?.label).toBe("Octant Harness");
+    expect(harness?.settings.map((setting) => setting.id)).toEqual([
+      "harness-computer",
+      "octant-harness-enabled",
+      "model-endpoints",
+      "harness-models",
+      "advisor",
+      "harness-instructions",
+      "harness-tools",
+      "harness-model-silence",
+      "harness-request-tries",
+      "harness-command-seconds",
+      "harness-command-output",
+    ]);
     const navigator = octantSettingsRegistry.sections.find((s) => s.id === "navigator");
     expect(navigator?.label).toBe("Navigator & background tasks");
     expect(navigator?.settings.find((row) => row.id === "navigator-avatar")?.scope).toBe("host");
@@ -1171,14 +1184,14 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds the Advisor with the model endpoints, the one role only the harness has", () => {
+  it("finds the Advisor on Octant Harness's page, the one role only the harness has", () => {
     const results = searchSettings(
       listAvailableSections(octantSettingsRegistry, capabilities),
       capabilities,
       "advisor",
     );
     expect(results).toContainEqual(
-      expect.objectContaining({ sectionId: "providers", settingId: "advisor" }),
+      expect.objectContaining({ sectionId: "harness", settingId: "advisor" }),
     );
     expect(results).not.toContainEqual(expect.objectContaining({ settingId: "model-roles" }));
   });
@@ -1199,26 +1212,28 @@ describe("octantSettingsRegistry", () => {
   });
 
   it("holds no more than thirty settings on a page that took settings in", () => {
-    for (const id of ["orchestration", "navigator", "providers"]) {
+    for (const id of ["orchestration", "navigator", "providers", "harness"]) {
       const page = octantSettingsRegistry.sections.find((section) => section.id === id);
       const standing = page?.settings.filter((setting) => setting.partOf === undefined);
       expect(standing?.length, id).toBeLessThanOrEqual(30);
     }
   });
 
-  it("finds API model endpoints on Providers & Models and on no other page of models", () => {
+  it("finds API model endpoints on Octant Harness's page and on no other page of models", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    for (const query of [
-      "openai-compatible",
-      "sign in with chatgpt",
-      "azure ai foundry",
-      "zero data retention",
-      "key refused",
-      "verify tools",
-    ]) {
+    for (const [query, settingId] of [
+      ["openai-compatible", "model-endpoints"],
+      ["sign in with chatgpt", "model-endpoints"],
+      ["azure ai foundry", "model-endpoints"],
+      ["zero data retention", "model-endpoints"],
+      ["key refused", "model-endpoints"],
+      ["verify tools", "harness-models"],
+      ["context window", "harness-models"],
+      ["price per million", "harness-models"],
+    ] as const) {
       const results = searchSettings(sections, capabilities, query);
-      expect(results).toContainEqual(
-        expect.objectContaining({ sectionId: "providers", settingId: "model-endpoints" }),
+      expect(results, query).toContainEqual(
+        expect.objectContaining({ sectionId: "harness", settingId }),
       );
       expect(results.map((result) => result.sectionId)).not.toContain("orchestration");
       expect(results.map((result) => result.sectionId)).not.toContain("navigator");
@@ -1234,15 +1249,17 @@ describe("octantSettingsRegistry", () => {
     expect(results[0]?.sectionId).toBe("voice");
   });
 
-  it("lands an old link to the model endpoints on Providers & Models", () => {
-    for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
-      const resolved = resolveDeepLink(
-        octantSettingsRegistry,
-        capabilities,
-        currentSettingsLink({ section: "harness", setting }),
-      );
-      expect(resolved?.section.id).toBe("providers");
-      expect(resolved?.settingId).toBe("model-endpoints");
+  it("lands an old link to the model endpoints on Octant Harness's page", () => {
+    for (const section of ["harness", "providers"] as const) {
+      for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
+        const resolved = resolveDeepLink(
+          octantSettingsRegistry,
+          capabilities,
+          currentSettingsLink({ section, setting }),
+        );
+        expect(resolved?.section.id).toBe("harness");
+        expect(resolved?.settingId).toBe("model-endpoints");
+      }
     }
   });
 

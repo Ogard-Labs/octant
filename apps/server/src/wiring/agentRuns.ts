@@ -142,6 +142,7 @@ import {
 } from "../agentRun/agentRunChildWorktreePort";
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { AgentRunSettingsStore } from "../agentRun/agentRunSettingsStore";
 import { currentParentAuthorityForWaiter } from "../agentRun/agentRunWaiterAuthority";
 import { createAgentRunSettingsRouteHandler } from "../agentRun/agentRunSettingsRoutes";
@@ -211,6 +212,7 @@ import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeS
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 /**
  * Whether the child's thread has Full access now. Read for each attempt, so
@@ -1481,6 +1483,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           },
         ),
       sessionStore: agentRunSessionStore.sessions,
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       verifyCodeWorkspace: async ({ run, signal }) => {
         const workspace = run.workspaceReceipt;
         const refused = {
@@ -1567,8 +1572,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         if (project?.type !== run.workspaceReceipt.mode) return false;
         return isProjectPolicyTargetAllowed(project, providerInstanceId, modelId);
       },
-      helperRunRefusal: (providerInstanceId) =>
-        helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),
+      helperRunRefusal: (providerInstanceId) => {
+        const instance = persistence.readProviderInstance(providerInstanceId);
+        return harnessOffRefusal(persistence, instance) ?? helperRunRefusalOf(instance);
+      },
       reviewerRefusal: (run) =>
         agentRunReviewerUnavailable(
           run,
@@ -1797,7 +1804,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ),
       isReady: ({ providerInstanceId, modelId, executionPolicy }) => {
         const instance = persistence.readProviderInstance(providerInstanceId as never);
-        if (instance === undefined || !instance.enabled) return false;
+        if (instance === undefined || !accountRunsThreads(persistence, instance)) return false;
         const observed = providerRuntimeRegistry.observedState(providerInstanceId as never);
         return (
           observed !== undefined &&
@@ -1930,6 +1937,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ...(executionPolicy === undefined ? {} : { level: { executionPolicy } }),
       project: projectId === undefined ? undefined : persistence.readProject(projectId),
       instances: persistence.readProviderInstances(),
+      refusal: (instance) => harnessOffRefusal(persistence, instance),
       observedState: (instanceId) => providerRuntimeRegistry.observedState(instanceId),
       // Deferred: the policy check is declared later in this scope.
       isTargetAllowed: (project, instanceId, modelId) =>
@@ -2487,7 +2495,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     }
     const instance = persistence.readProviderInstance(candidate.providerInstanceId as never);
     if (instance === undefined) return ineligible("unconfigured", false);
-    if (!instance.enabled) return ineligible(instance.driverKind, true);
+    if (!accountRunsThreads(persistence, instance)) return ineligible(instance.driverKind, true);
     const observed = providerRuntimeRegistry.observedState(candidate.providerInstanceId as never);
     return {
       candidate,

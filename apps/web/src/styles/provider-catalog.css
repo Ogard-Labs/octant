@@ -1,5 +1,5 @@
 /* Settings › Provider catalog. Rows, marks, states, and the setup page reuse
-   the Model endpoints list (`.endpoint-row`, `.endpoint-detail`). This sheet
+   the endpoint list (`.endpoint-row`, `.endpoint-detail`). This sheet
    only places what the catalog adds: the summary, the fact lists, and the
    numbered setup steps. */
 

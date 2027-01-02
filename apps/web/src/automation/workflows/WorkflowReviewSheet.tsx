@@ -95,7 +95,8 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   "above-project-limit":
     "This run's level is above this Project's highest level. Change it on the Project's page, or cancel the run.",
   "project-unavailable": "The Project is not available.",
-  "provider-disabled": "A provider you chose is disabled.",
+  "provider-disabled":
+    "A provider you chose is off. For a model on Octant Harness, turn the harness on in Settings › Octant Harness.",
   unauthorized: "These choices are not authorized.",
   erasing: "The Project is being erased.",
 };

@@ -753,6 +753,31 @@ describe("shell bootstrap contracts", () => {
     expect(() => decodeShellSettings({ ...settings, workflowScriptSeconds: 0 })).toThrow();
   });
 
+  it("leaves Octant Harness unsettled in an older document, and fills in only its limits", () => {
+    expect(decodeShellSettings(settings).octantHarness).toBeUndefined();
+    expect(
+      decodeShellSettings({ ...settings, octantHarness: { enabled: true } }).octantHarness,
+    ).toEqual({
+      enabled: true,
+      modelSilenceSeconds: 120,
+      requestTries: 5,
+      commandSeconds: 120,
+      commandOutputKilobytes: 32,
+    });
+    for (const past of [
+      { modelSilenceSeconds: 29 },
+      { modelSilenceSeconds: 1_801 },
+      { requestTries: 0 },
+      { requestTries: 11 },
+      { commandSeconds: 601 },
+      { commandOutputKilobytes: 49 },
+    ]) {
+      expect(() =>
+        decodeShellSettings({ ...settings, octantHarness: { enabled: true, ...past } }),
+      ).toThrow();
+    }
+  });
+
   it("decodes a store that never recorded the quit-shortcut choice to needing a second press", () => {
     const { quitShortcutNeedsSecondPress: _omitted, ...withoutQuitChoice } = {
       ...settings,

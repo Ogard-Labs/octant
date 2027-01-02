@@ -476,20 +476,30 @@ export class NativeHarnessSessionStore {
     return "queued";
   }
 
-  /** Queued notes, marked delivered, for the tool step that carries them to the lead. */
-  deliverSteering(threadId: string): ReadonlyArray<string> {
+  /**
+   * Queued notes, marked delivered, for the tool step that carries them to the
+   * lead: the oldest that `roomBytes` holds as JSON. One with no room there
+   * stays queued, for a later step or the next prompt.
+   */
+  deliverSteering(threadId: string, roomBytes: number): ReadonlyArray<string> {
     const record = this.#records.get(threadId);
-    const queued = (this.#steering.get(threadId) ?? []).filter(
-      (entry) => entry.status === "queued",
-    );
-    if (record === undefined || queued.length === 0) return [];
-    const noteIds = queued.map((entry) => entry.id);
+    const fitting: NativeHarnessSteeringNote[] = [];
+    let room = roomBytes;
+    for (const entry of this.#steering.get(threadId) ?? []) {
+      if (entry.status !== "queued") continue;
+      // With the comma between it and the next.
+      room -= Buffer.byteLength(JSON.stringify(entry.text), "utf8") + 1;
+      if (room < 0) break;
+      fitting.push(entry);
+    }
+    if (record === undefined || fitting.length === 0) return [];
+    const noteIds = fitting.map((entry) => entry.id);
     this.#append(record, threadId, NATIVE_HARNESS_SESSION_EVENT_NAMES.steeringDelivered, {
       sessionId: record.session.id,
       noteIds,
     });
     this.#applySteeringDelivered(threadId, noteIds);
-    return queued.map((entry) => entry.text);
+    return fitting.map((entry) => entry.text);
   }
 
   /**

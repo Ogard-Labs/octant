@@ -15,7 +15,11 @@ import {
 } from "@octant/contracts/conversation-inputs";
 import type { TurnAcceptance } from "../hostDrain";
 import { TurnOwnership } from "../turnOwnership";
-import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import {
+  octantInstructionsCategory,
+  type OctantInstructionsBlock,
+  type OctantInstructionsCategory,
+} from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
   CONNECTOR_HISTORY_HANDOFF_REFUSAL,
@@ -150,7 +154,6 @@ import {
   type ProviderAttachmentInput,
   type ProviderCapabilitySupport,
   type ProviderContextBlock,
-  type ProviderDriverKind,
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -207,7 +210,7 @@ import {
   type MultiModelPool,
   type MultiModelPoolCandidate,
 } from "@octant/contracts/multi-model-pool";
-import { estimateModelCostRank } from "@octant/domain/local-usage-pricing";
+import { poolCandidateCostRank } from "@octant/domain/local-usage-pricing";
 import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
   FolderlessThreadPolicyRejected,
@@ -257,9 +260,9 @@ import type {
   CompletedThreadArchiveOutcome,
 } from "../completedThreadArchiveSweep";
 import {
+  FOLDERLESS_TURN_REQUIRED_CAPABILITIES,
   folderlessProviderServesTurn,
   selectFolderlessProviderFallback,
-  type FolderlessProviderCapabilityName,
   type FolderlessProviderTurnFacts,
 } from "@octant/domain/folderless-provider-fallback-policy";
 import {
@@ -412,6 +415,11 @@ import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
+import {
+  accountRunsThreads,
+  harnessOffRefusal,
+  harnessOffRouteRefusal,
+} from "../harness/octantHarnessSwitch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -603,33 +611,8 @@ function providerTurnFacts(
   };
 }
 
-/**
- * Streaming is what a folderless turn is: an instance that does not report it cannot
- * serve the conversation. Research capability is not listed here because the
- * research router already decides which backend a thread's routing resolves to
- * — including `automatic`, which may land on either — so the route decision is
- * the single check a candidate has to pass.
- */
-const FOLDERLESS_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<FolderlessProviderCapabilityName> = [
-  "streaming",
-];
-
 function poolCandidateKey(candidate: MultiModelPoolCandidate): string {
   return `${candidate.hostId}:${candidate.providerInstanceId}:${candidate.modelId}`;
-}
-
-/**
- * Comparable standard-API cost rank for one pooled candidate, derived from the
- * checked-in pricing table. Local Ollama models and unpriced/custom models stay
- * `undefined` so fallback fails closed as `cost-not-comparable` unless the pool
- * explicitly allows higher-cost fallback.
- */
-function poolCandidateCostRank(
-  driverKind: ProviderDriverKind,
-  modelId: string,
-): number | undefined {
-  if (driverKind === "ollama") return undefined;
-  return estimateModelCostRank(modelId);
 }
 
 /**
@@ -1902,7 +1885,7 @@ export class FolderlessThreadService {
         ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
-    if (!instance.enabled) {
+    if (!accountRunsThreads(this.#persistence, instance)) {
       // A disabled instance is ineligible without constructing its driver or
       // invoking probe(), which could spawn a CLI, touch credentials, or make
       // network requests before the authority failure is recorded.
@@ -3033,6 +3016,11 @@ export class FolderlessThreadService {
     } catch {
       return { ...owed, cannotResume: "This thread's provider is unavailable." };
     }
+    const harnessOff = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(decodeProviderInstanceId(attempt.providerInstanceId)),
+    );
+    if (harnessOff !== undefined) return { ...owed, cannotResume: harnessOff };
     if (ownership !== "provider") return owed;
     if (attempt.resumeCursor === undefined)
       return {
@@ -3518,10 +3506,24 @@ export class FolderlessThreadService {
           throw error;
         }
       }
+      const stored = this.#persistence.readFolderlessSettings()?.settings;
       const selectedProviderInstanceId = command.defaultProviderInstanceId;
       const selectedModelId = command.defaultModelId;
+      // Chat's settings are saved together, so a default or a fallback the
+      // person is not choosing now comes along. One Octant Harness keeps back
+      // stays as it is, and holds none of the others up.
+      const keptDefaultRefusal =
+        selectedProviderInstanceId !== undefined &&
+        selectedProviderInstanceId === stored?.defaultProviderInstanceId &&
+        selectedModelId === stored.defaultModelId
+          ? this.#harnessOffRefusal(selectedProviderInstanceId)
+          : undefined;
       let selectedProbe: ProviderProbeResult | undefined;
-      if (selectedProviderInstanceId !== undefined && selectedModelId !== undefined) {
+      if (
+        keptDefaultRefusal === undefined &&
+        selectedProviderInstanceId !== undefined &&
+        selectedModelId !== undefined
+      ) {
         const instance = this.#persistence.readProviderInstance(selectedProviderInstanceId);
         if (instance === undefined || !instance.enabled) {
           throw new FolderlessThreadServiceError({
@@ -3554,10 +3556,20 @@ export class FolderlessThreadService {
         }
         selectedProbe = probe;
       }
-      if (command.defaultResearchEnabled && selectedProbe === undefined) {
+      // Only the model can say whether it can research, so what is already on
+      // stays on, and nothing is turned on for a model that cannot be asked.
+      const researchUnchanged =
+        stored?.defaultResearchEnabled === true &&
+        stored.defaultResearchRouting === command.defaultResearchRouting;
+      if (
+        command.defaultResearchEnabled &&
+        selectedProbe === undefined &&
+        !(keptDefaultRefusal !== undefined && researchUnchanged)
+      ) {
         throw new FolderlessThreadServiceError({
           category: "unavailable",
           message:
+            keptDefaultRefusal ??
             "Choose a default provider and model for text conversations before enabling research.",
         });
       }
@@ -3597,6 +3609,12 @@ export class FolderlessThreadService {
             message: "The fallback provider is unavailable.",
           });
         }
+        if (
+          providerFallback.providerInstanceId !== stored?.providerFallback?.providerInstanceId ||
+          providerFallback.modelId !== stored.providerFallback.modelId
+        ) {
+          this.#refuseWhileHarnessOff(providerFallback.providerInstanceId);
+        }
         // Reuse a probe already taken for this instance (the default provider)
         // rather than constructing a second driver. Exists and enabled is the
         // required gate; model presence is only checked when those facts are
@@ -3627,8 +3645,7 @@ export class FolderlessThreadService {
         ...(providerFallback === undefined ? {} : { providerFallback }),
         // Absent keeps the stored choice, and absent reads as on, so only a
         // stored off needs a value.
-        ...((command.restartContinuation ??
-          this.#persistence.readFolderlessSettings()?.settings.restartContinuation) === false
+        ...((command.restartContinuation ?? stored?.restartContinuation) === false
           ? { restartContinuation: false }
           : {}),
         version: (command.expectedVersion + 1) as AggregateVersion,
@@ -4004,19 +4021,25 @@ export class FolderlessThreadService {
    * Checked again right before a prepared attempt is journaled: a drain that
    * began while the attempt prepared refuses it here, and an accepted attempt
    * counts as running from here until its provider reports a start or the
-   * journal write fails.
+   * journal write fails. Octant Harness turned off meanwhile refuses it too,
+   * read for the account the attempt runs on, which a pool or the fallback
+   * may have made another than the thread's.
    */
   async #acceptHarnessTurn(
     thread: ThreadWithoutFolder,
-    prepared: { readonly appManagedTools?: { readonly close?: () => Promise<void> } },
+    prepared: Pick<PreparedFolderlessTurn, "executionThread" | "appManagedTools">,
   ): Promise<() => void> {
-    const acceptance = this.#nativeHarness?.acceptTurn?.({
-      threadId: String(thread.id),
-      mode: THREAD_ROUTE.text,
-      providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
-      modelId: decodeProviderModelId(thread.modelId),
-      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-    });
+    const harnessOff = this.#harnessOffRefusal(prepared.executionThread.providerInstanceId);
+    const acceptance =
+      harnessOff === undefined
+        ? this.#nativeHarness?.acceptTurn?.({
+            threadId: String(thread.id),
+            mode: THREAD_ROUTE.text,
+            providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
+            modelId: decodeProviderModelId(thread.modelId),
+            ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+          })
+        : { status: "refused" as const, message: harnessOff };
     if (acceptance?.status === "refused") {
       await prepared.appManagedTools?.close?.().catch(() => undefined);
       throw new FolderlessThreadServiceError(
@@ -4073,15 +4096,16 @@ export class FolderlessThreadService {
         : messageSenderAfterEdit(recorded.sender, sent.prompt, prompt);
     // Before the turn is admitted and its tools are chosen: one check at most
     // per send, and a check that fails leaves the turn to run without tools.
+    // An endpoint that waits for Octant Harness is not asked: another model
+    // answers, or none does.
     const used = this.#persistence.readThreadWithoutFolder(command.threadId);
-    if (used !== undefined) {
+    if (used !== undefined && this.#harnessOffRefusal(used.providerInstanceId) === undefined) {
       await this.#verifyModelToolsOnFirstUse?.(used.providerInstanceId, used.modelId).catch(
         () => undefined,
       );
     }
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
       const thread = this.#requireActiveThread(command.threadId);
-      this.#admitHarnessTurn(thread);
       if (command.submissionId !== undefined) {
         // Match on submissionId alone. A turn whose only attempt ended
         // failed, cancelled, or interrupted is still the turn this
@@ -4118,6 +4142,9 @@ export class FolderlessThreadService {
           return { kind: "existing" as const, turn: existing };
         }
       }
+      // Asked after the turn this message may already have: a paused thread's
+      // refusal then always means that nothing was sent.
+      this.#admitHarnessTurn(thread);
       this.#assertExpectedThreadVersion(thread, command.expectedVersion);
       const timestamp = decodeTimestamp(this.#clock());
       const userMessage = this.#prepareContent(thread.id, "user", command.prompt);
@@ -4150,13 +4177,10 @@ export class FolderlessThreadService {
         // aggregate) before any text turn/attempt is created, so no
         // eligible route still produces a durable actionable Waiting reason.
         // A Waiting parent route never produces a turn.
-        await this.#multiModelRoute.persistTurnRoute(routing.decision);
-        throw new FolderlessThreadServiceError(
-          decodeFolderlessThreadFailure({
-            category: "waiting",
-            message: routing.decision.decision.message,
-          }),
-        );
+        if (executionContext?.hostRun === true)
+          await this.#keepWaitingRouteOnce(routing.decision, view);
+        else await this.#multiModelRoute.persistTurnRoute(routing.decision);
+        throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
@@ -4409,13 +4433,8 @@ export class FolderlessThreadService {
       const turnId = this.#uuid() as FolderlessTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        await this.#multiModelRoute.persistTurnRoute(routing.decision);
-        throw new FolderlessThreadServiceError(
-          decodeFolderlessThreadFailure({
-            category: "waiting",
-            message: routing.decision.decision.message,
-          }),
-        );
+        await this.#keepWaitingRouteOnce(routing.decision, view);
+        throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
@@ -4701,13 +4720,8 @@ export class FolderlessThreadService {
       const turnId = this.#uuid() as FolderlessTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        await this.#multiModelRoute.persistTurnRoute(routing.decision);
-        throw new FolderlessThreadServiceError(
-          decodeFolderlessThreadFailure({
-            category: "waiting",
-            message: routing.decision.decision.message,
-          }),
-        );
+        await this.#keepWaitingRouteOnce(routing.decision, view);
+        throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
@@ -6600,12 +6614,7 @@ export class FolderlessThreadService {
         const routing = await this.#computeTurnRouting(thread, turnId);
         if (routing !== undefined && routing.decision.decision.kind === "waiting") {
           await this.#multiModelRoute.persistTurnRoute(routing.decision);
-          throw new FolderlessThreadServiceError(
-            decodeFolderlessThreadFailure({
-              category: "waiting",
-              message: routing.decision.decision.message,
-            }),
-          );
+          throw this.#waitingRouteRefusal(routing.decision.decision);
         }
         const executionThread = routing?.executionThread ?? thread;
         const prepared = await this.#prepareTurnExecution(
@@ -8064,10 +8073,54 @@ export class FolderlessThreadService {
     return projected.settings as ConfiguredFolderlessSettings;
   }
 
+  /**
+   * Refuses an account Octant Harness keeps back from threads, with the
+   * message that names its switch. Every send, retry, resume and model choice
+   * probes the account it is about to use, so the probe asks here first.
+   */
+  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId): void {
+    const refusal = this.#harnessOffRefusal(providerInstanceId);
+    if (refusal !== undefined)
+      throw new FolderlessThreadServiceError({ category: "unavailable", message: refusal });
+  }
+
+  #harnessOffRefusal(providerInstanceId: ProviderInstanceId): string | undefined {
+    return harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(providerInstanceId),
+    );
+  }
+
+  /**
+   * Keeps why a turn of the host's own waits for a model. The host offers it
+   * again until it lands, so a receipt for each try would fill the
+   * conversation: one is enough until the pool has answered something.
+   */
+  async #keepWaitingRouteOnce(
+    waiting: FolderlessTurnRouteDecision,
+    view: FolderlessThreadView | undefined,
+  ): Promise<void> {
+    if (view?.routeDecisions?.at(-1)?.decision.kind === "waiting") return;
+    await this.#multiModelRoute.persistTurnRoute(waiting);
+  }
+
+  /** The refusal of a message that the thread's pool has no model for. */
+  #waitingRouteRefusal(
+    route: Extract<FolderlessTurnRouteDecision["decision"], { readonly kind: "waiting" }>,
+  ): FolderlessThreadServiceError {
+    return new FolderlessThreadServiceError(
+      decodeFolderlessThreadFailure({
+        category: "waiting",
+        message: harnessOffRouteRefusal(this.#persistence, route) ?? route.message,
+      }),
+    );
+  }
+
   async #probeProvider(
     driver: ProviderDriver,
     providerInstanceId: ProviderInstanceId,
   ): Promise<ProviderProbeResult> {
+    this.#refuseWhileHarnessOff(providerInstanceId);
     try {
       // Which models may take Octant's tools is the host's Verify tools
       // record, never the driver's probe: a driver that claimed a model
@@ -8134,6 +8187,7 @@ export class FolderlessThreadService {
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ): Promise<ProviderProbeResult> {
+    this.#refuseWhileHarnessOff(providerInstanceId);
     const driver = this.#driver(providerInstanceId);
     const first = await this.#probeProvider(driver, providerInstanceId).then(
       (probe) => ({ probe }),
@@ -9059,7 +9113,7 @@ export class FolderlessThreadService {
         contextEntry(
           this.#contextEntry(
             thread,
-            block.kind,
+            octantInstructionsCategory(block),
             block.text,
             Math.max(16, Math.ceil(block.text.length / 4)),
             "required",
@@ -9471,7 +9525,10 @@ export class FolderlessThreadService {
         modelId: decodeProviderModelId(input.attempt.modelId),
         ...(input.thread.projectId === undefined ? {} : { projectId: input.thread.projectId }),
       };
-      this.#nativeHarness?.turnStarted(harnessScope);
+      this.#nativeHarness?.turnStarted({
+        ...harnessScope,
+        sessionId: String(input.attempt.providerSessionId),
+      });
       const prediction =
         input.mode !== "resume" &&
         input.turn.delivery === undefined &&
@@ -10064,7 +10121,7 @@ export class FolderlessThreadService {
     category:
       | "octant-policy"
       | "user-instructions"
-      | OctantInstructionsBlock["kind"]
+      | OctantInstructionsCategory
       | "current-request"
       | "conversation"
       | "workspace-context"
@@ -10663,7 +10720,8 @@ export class FolderlessThreadService {
     this.#assertTextThreadsEnabled();
     const settings = this.#requireFolderlessSettings();
     const instance = this.#persistence.readProviderInstance(settings.defaultProviderInstanceId);
-    if (!instance?.enabled) throw this.#unavailable();
+    if (instance === undefined || !accountRunsThreads(this.#persistence, instance))
+      throw this.#unavailable();
     return {
       provider: settings.defaultProviderInstanceId,
       providerName: instance.displayName,

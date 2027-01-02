@@ -38,8 +38,10 @@ export type ModelRoleRoutingOutcome =
  */
 export interface ModelRoleRouting {
   readonly status: "loading" | "ready" | "error";
-  /** Why the record could not be read. */
+  /** Why the record could not be read, where the computer said so. */
   readonly error: string | undefined;
+  /** Reads the record again after it could not be read. */
+  retry(): void;
   readonly settings: NativeHarnessRoutingSettings | undefined;
   /** The change being sent, shown at once so a choice never snaps back while it saves. */
   readonly pending: ModelRoleRoutingChange | undefined;
@@ -71,16 +73,16 @@ export function useModelRoleRouting(client: ModelRoleRoutingClient): ModelRoleRo
       setSettings(current);
       setStatus("ready");
     } catch (failure) {
-      setError(
-        failure instanceof NativeHarnessClientFailure
-          ? failure.message
-          : "Model roles are unavailable.",
-      );
+      setError(failure instanceof NativeHarnessClientFailure ? failure.message : undefined);
       setStatus("error");
     }
   }, [client]);
 
   useEffect(() => {
+    void load();
+  }, [load]);
+  const retry = useCallback(() => {
+    setStatus("loading");
     void load();
   }, [load]);
 
@@ -107,14 +109,14 @@ export function useModelRoleRouting(client: ModelRoleRoutingClient): ModelRoleRo
           return { kind: "refused", message: result.message };
         }
         // An answer about a Project's roles is not an answer to this change.
-        return { kind: "failed", message: "Saving model roles failed." };
+        return { kind: "failed", message: "Couldn't save the change." };
       } catch (failure) {
         return {
           kind: "failed",
           message:
             failure instanceof NativeHarnessClientFailure
               ? failure.message
-              : "Saving model roles failed.",
+              : "Couldn't save the change.",
         };
       } finally {
         setPending(undefined);
@@ -124,7 +126,7 @@ export function useModelRoleRouting(client: ModelRoleRoutingClient): ModelRoleRo
   );
 
   return useMemo(
-    () => ({ status, error, settings, pending, commit }),
-    [status, error, settings, pending, commit],
+    () => ({ status, error, settings, pending, commit, retry }),
+    [status, error, settings, pending, commit, retry],
   );
 }

@@ -98,6 +98,16 @@ it("measures a thread of a few words under Environment's card, a desk where four
     ["settings-web-search", [NARROW]],
     ["settings-secret-stores-unavailable", [NARROW]],
     ["settings-instructions-empty", [NARROW]],
+    ["settings-harness-off", [NARROW]],
+    ["settings-harness-empty", [NARROW]],
+    ["settings-harness-provider-off", [NARROW]],
+    ["settings-harness-experimental", [NARROW]],
+    ["settings-harness-add-provider", [NARROW]],
+    ["settings-harness-server-project", [NARROW]],
+    ["thread-model-picker-harness", [NARROW]],
+    ["thread-harness-off", [NARROW]],
+    ["settings-harness-roles-off", [NARROW]],
+    ["remote-harness", [NARROW]],
     ["connector-library", [NARROW]],
   ]);
 });

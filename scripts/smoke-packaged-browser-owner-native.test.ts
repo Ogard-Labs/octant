@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
+  HARNESS_CARD_NAME,
   accountMenuName,
   assertFixedFolderStageReceipt,
   codeFolderDialogReady,
@@ -325,6 +326,8 @@ describe("packaged Browser owner native smoke", () => {
         await runSwiftHelperHarness(String.raw`
 expect(revealTitles.contains("New thread"), "the sidebar's New thread button must be revealable")
 expect(revealTitles.contains("Choose a folder"), "the Code folder button must be revealable")
+expect(revealTitles.isSuperset(of: ["Add provider", ${JSON.stringify(HARNESS_CARD_NAME)}]),
+    "Add provider and its Octant Harness card must be revealable")
 expect(revealTitles.isDisjoint(with: ["Work", "In a folder", "New thread options"]),
     "the former mode controls and the options menu must stay out of the reveal list")
 

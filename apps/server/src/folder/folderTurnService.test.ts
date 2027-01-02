@@ -5,6 +5,10 @@ import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent
 import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
+import {
   decodeSideTaskReportOwed,
   decodeStartFolderThreadTurnCommand,
   decodeUtcTimestamp,
@@ -29,6 +33,7 @@ import { productFeedbackPersistenceFixture } from "../browser/productFeedback.te
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createGoalLoopWorkRoundRunner } from "../goal/goalLoopWorkRoundRunner";
+import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "./folderTurnContext";
 import { FolderTurnUsageStore } from "./folderTurnUsageStore";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -222,6 +227,97 @@ describe("FolderTurnService", () => {
       }
     },
   );
+
+  it("refuses a turn on an endpoint while Octant Harness is off, and takes it once it is on", async () => {
+    const octantHarness = { current: false };
+    const run = vi.fn<FolderTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "completed",
+      response: "Done",
+    });
+    const onTurnRequested = vi.fn();
+    const fixture = serviceFixture({ octantHarness, onTurnRequested, turnRuntime: { run } });
+
+    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    // A snoozed or settled thread rests on: nothing was sent in it.
+    expect(onTurnRequested).not.toHaveBeenCalled();
+
+    octantHarness.current = true;
+    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).resolves.toMatchObject(
+      { kind: "accepted" },
+    );
+    await fixture.waitForIdle();
+    expect(run).toHaveBeenCalledOnce();
+    expect(onTurnRequested).toHaveBeenCalledOnce();
+  });
+
+  it("answers a child result it already took while Octant Harness is off, and takes no new one", async () => {
+    const taken = workRunFor(ids.thread);
+    const waiting = workRunFor(ids.thread, { id: "d4a1b000-0000-4000-8000-000000000005" });
+    const runs = new Map([taken, waiting].map((run) => [run.id, run]));
+    const octantHarness = { current: true };
+    const fixture = serviceFixture({ octantHarness, agentRuns: { getById: (id) => runs.get(id) } });
+    const offer = (run: AgentRun, turn: Record<string, unknown> = {}) =>
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        ...turn,
+        delivery: { kind: "agent-result", runId: run.id },
+      });
+    await expect(offer(taken)).resolves.toMatchObject({ kind: "accepted" });
+    await fixture.waitForIdle();
+
+    octantHarness.current = false;
+    await expect(offer(taken)).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { turnId: ids.turn },
+    });
+    await expect(
+      offer(waiting, {
+        requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(1);
+  });
+
+  it("keeps a child result and a due wake-up owed when Octant Harness goes off while their turn is prepared", async () => {
+    const child = workRunFor(ids.thread);
+    const octantHarness = { current: true };
+    const run = vi.fn<FolderTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      octantHarness,
+      agentRuns: { getById: (id) => (id === child.id ? child : undefined) },
+      turnRuntime: { run },
+      // Read while a turn is prepared, after the turn first asked the switch.
+      repositoryInstructions: async () => {
+        octantHarness.current = false;
+        return [];
+      },
+    });
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        delivery: { kind: "agent-result", runId: child.id },
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+
+    octantHarness.current = true;
+    await expect(
+      wakeupTurnOutcome(
+        fixture.service.startHostTurn(ids.window, startCommand()),
+        String(ids.turn),
+      ),
+    ).resolves.toEqual({ status: "busy" });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+  });
 
   it("refuses a Windows turn on a Full access thread that keeps the sandbox, naming the kept sandbox", async () => {
     const fixture = serviceFixture({
@@ -2800,6 +2896,8 @@ describe("FolderTurnService", () => {
     });
     await fixture.service.startFirstTurn(ids.window, startCommand());
     await started.promise;
+    // Named as the turn starts, so its session still opens with the harness off.
+    expect(drain.runsSession(String(run.mock.calls[0]?.[0].providerSessionId))).toBe(true);
 
     expect(drain.enter(10)).toEqual({ state: "draining", running: 1 });
     const next = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -4140,6 +4238,52 @@ describe("FolderTurnService", () => {
     expect(kinds.indexOf("project-instructions")).toBe(yours + 1);
     expect(kinds.indexOf("person-memory")).toBe(yours + 2);
     expect(kinds.indexOf("project-memory")).toBe(yours + 3);
+  });
+
+  it("sends Octant Harness the folder's own instruction files, and leaves them to a runtime that reads them itself", async () => {
+    const blocks = [
+      { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+      { kind: "repository-instructions", key: "text", text: "Contents of AGENTS.md: Be short." },
+    ] as const;
+    const turn = async (kind: "openai-compatible" | "codex") => {
+      const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+      const repositoryInstructions = vi.fn(async () => blocks);
+      const fixture = serviceFixture({
+        repositoryInstructions,
+        octantInstructionBlocks: () => [
+          { kind: "person-instructions", key: "octant-person-instructions", text: "Use artifact." },
+        ],
+        resolveDriver: (_id, fallback) => ({ ...fallback, kind }),
+        turnRuntime: {
+          run: async (input) => {
+            contexts.push(input.context ?? []);
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      expect((await fixture.service.startFirstTurn(ids.window, startCommand())).kind).toBe(
+        "accepted",
+      );
+      await fixture.waitForIdle();
+      return { sent: contexts[0] ?? [], repositoryInstructions };
+    };
+
+    const harness = await turn("openai-compatible");
+    const kinds = harness.sent.map((sent) => sent.kind);
+    const first = kinds.indexOf("repository-instructions");
+    expect(harness.sent.slice(first, first + 2)).toEqual(blocks);
+    expect(first).toBeGreaterThan(kinds.indexOf("person-instructions"));
+    // Sized to what a Work turn is planned to, which is less than most windows.
+    expect(harness.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        from: { kind: "host", workingFolder: expect.any(String) },
+        inputBudgetTokens: FOLDER_TURN_SAFE_INPUT_TOKENS,
+      }),
+    );
+
+    const codex = await turn("codex");
+    expect(codex.sent.map((sent) => sent.kind)).not.toContain("repository-instructions");
+    expect(codex.repositoryInstructions).not.toHaveBeenCalled();
   });
 
   it("hands the provider Octant's artifact command only as the request it stands for, and refuses a bare one that opens the thread's artifact", async () => {
@@ -6757,6 +6901,31 @@ describe("FolderTurnService", () => {
       expect(third?.context?.some((block) => block.kind === "assistant-message")).toBe(true);
     });
 
+    it("leaves out memory and earlier turns before the text of the folder's own instruction files", async () => {
+      const sent: Array<Parameters<FolderTurnRuntimePort["run"]>[0]> = [];
+      const remembered = "Remembered: prefers tables.";
+      const rules = `Contents of AGENTS.md: ${"Be short. ".repeat(120)}`;
+      const fixture = serviceFixture({
+        // The budget of the test above, with room for the files and the memory.
+        safeInputBudgetTokens: 1_340,
+        turnRuntime: { run: resumableRun(sent) },
+        resolveDriver: resumable,
+        personMemoryBlock: () => remembered,
+        repositoryInstructions: async () => [
+          { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+          { kind: "repository-instructions", key: "text", text: rules },
+        ],
+      });
+      await runTurns(fixture, 3, 100);
+      const texts = sent.map((input) => (input.context ?? []).map((block) => block.text));
+      expect(texts[0]).toEqual(expect.arrayContaining([remembered, rules]));
+      // The third turn is over its budget, and the files' text is the last to go.
+      expect(sent[2]?.resumeCursor).toBeUndefined();
+      expect(texts[2]).toEqual(expect.arrayContaining([rules, prompt(2, 100)]));
+      expect(texts[2]).not.toContain(remembered);
+      expect(texts[2]).not.toContain(prompt(1, 100));
+    });
+
     it("gives the session it rebuilds the block cut for a fresh session, not the one it first built for the continuation", async () => {
       const sent: Array<Parameters<FolderTurnRuntimePort["run"]>[0]> = [];
       const asked: boolean[] = [];
@@ -8610,7 +8779,7 @@ describe("a folder turn in a Project on a server", () => {
     bind: ReturnType<NonNullable<FolderTurnServiceDependencies["serverProjects"]>["bind"]>,
     extensions: Pick<
       NonNullable<Parameters<typeof serviceFixture>[0]>,
-      "resolveSelectedExtensions" | "pinnedExtensionIds"
+      "resolveSelectedExtensions" | "pinnedExtensionIds" | "repositoryInstructions"
     > = {},
   ) {
     const observe = vi.fn(() => undefined);
@@ -8655,6 +8824,36 @@ describe("a folder turn in a Project on a server", () => {
     expect(resolveAppManagedTools).not.toHaveBeenCalled();
     expect(observe).not.toHaveBeenCalled();
     expect(fixture.workingDirectories.resolve).not.toHaveBeenCalled();
+  });
+
+  it("reads the instruction file in the server's folder there, and none from this computer", async () => {
+    const repositoryInstructions = vi.fn(async () => []);
+    const bound = {
+      status: "bound",
+      folder: "/srv/notes",
+      tools: {
+        definitions: [],
+        execute: async () => ({ result: {} }),
+        close: async () => undefined,
+      },
+      transferAttachments: async () => ({ status: "transferred" as const, files: [] }),
+    } as const;
+    const instructionFiles = {
+      read: async () => ({ kind: "refused", reason: "path-not-found" }) as const,
+    };
+    const there = onServer({ ...bound, instructionFiles }, { repositoryInstructions });
+    await there.fixture.service.startFirstTurn(ids.window, startCommand());
+    await there.fixture.waitForIdle();
+    expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: { kind: "server", files: instructionFiles } }),
+    );
+
+    repositoryInstructions.mockClear();
+    const without = onServer(bound, { repositoryInstructions });
+    await without.fixture.service.startFirstTurn(ids.window, startCommand());
+    await without.fixture.waitForIdle();
+    expect(without.run).toHaveBeenCalledOnce();
+    expect(repositoryInstructions).not.toHaveBeenCalled();
   });
 
   it("a folder turn on a server may use a hosted connector", async () => {
@@ -8927,6 +9126,8 @@ async function attachmentStore(): Promise<FolderAttachmentStore> {
 function serviceFixture(
   options: {
     readonly project?: Project;
+    /** Whether Octant Harness is on; absent is a host older than its switch. */
+    readonly octantHarness?: { current: boolean };
     readonly workingDirectoriesCurrent?: NonNullable<
       FolderTurnServiceDependencies["workingDirectories"]["current"]
     >;
@@ -8961,6 +9162,7 @@ function serviceFixture(
     readonly spendCeiling?: FolderTurnServiceDependencies["spendCeiling"];
     readonly nativeHarness?: FolderTurnServiceDependencies["nativeHarness"];
     readonly octantInstructionBlocks?: FolderTurnServiceDependencies["octantInstructionBlocks"];
+    readonly repositoryInstructions?: FolderTurnServiceDependencies["repositoryInstructions"];
     readonly personMemoryBlock?: FolderTurnServiceDependencies["personMemoryBlock"];
     readonly projectStatusFiles?: WorkProjectStatusFiles;
     readonly designSystemFiles?: FolderTurnServiceDependencies["designSystemFiles"];
@@ -9057,6 +9259,12 @@ function serviceFixture(
   };
   const persistence = {
     status: () => ({ state: "current", integrity: "ok" }),
+    readShellSettings: () => ({
+      settings:
+        options.octantHarness === undefined
+          ? {}
+          : { octantHarness: defaultOctantHarnessSettings(options.octantHarness.current) },
+    }),
     readProject: vi.fn(() => options.project ?? workProject()),
     ...(options.readProjectMemory === undefined
       ? {}
@@ -9238,6 +9446,9 @@ function serviceFixture(
     ...(options.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
+    ...(options.repositoryInstructions === undefined
+      ? {}
+      : { repositoryInstructions: options.repositoryInstructions }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -9615,6 +9826,7 @@ describe("continuing a folder turn a restart cut off", () => {
       readThread: () => thread(),
       enabled: () => true,
       modeEnabled: () => true,
+      accountRefusal: () => undefined,
       connection,
       liftHarnessRecovery: async () => ({ kind: "none" as const }),
       uncertainToolCall: () => undefined,
@@ -9913,6 +10125,7 @@ describe("continuing a folder turn a restart cut off", () => {
       readThread: (threadId) => ({ ...thread(), id: threadId }),
       enabled: () => true,
       modeEnabled: () => true,
+      accountRefusal: () => undefined,
       connection,
       liftHarnessRecovery,
       uncertainToolCall: () => undefined,
@@ -10007,6 +10220,29 @@ describe("continuing a folder turn a restart cut off", () => {
         },
       ],
     });
+  });
+
+  it("holds a goal loop the restart caught between rounds while Octant Harness is off, and says so", async () => {
+    const connection = await hostStore();
+    const goalLoops = runningGoalLoop(0);
+
+    const { recovery } = await hostStart([], connection, {
+      recovery: { goalLoops, accountRefusal: () => OCTANT_HARNESS_OFF_MESSAGE },
+    });
+
+    expect(recovery).toEqual({
+      continued: [],
+      held: [
+        {
+          mode: "work",
+          threadId: String(ids.thread),
+          reason: "refused",
+          detail: OCTANT_HARNESS_OFF_MESSAGE,
+        },
+      ],
+    });
+    expect(goalLoops.holdAfterRestart).toHaveBeenCalledExactlyOnceWith(String(ids.thread));
+    expect(goalLoops.continueAfterRestart).not.toHaveBeenCalled();
   });
 
   it("holds a goal loop whose rounds restarts cut off three times in a row, with no turn or round started", async () => {
@@ -10135,6 +10371,22 @@ describe("continuing a folder turn a restart cut off", () => {
 
     expect(recovery.held).toMatchObject([{ reason: "crash-loop" }]);
     expect(continuations(host)).toHaveLength(0);
+  });
+
+  it("holds a cut-off turn on an endpoint while Octant Harness is off, and says so", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const run = vi.fn<FolderTurnRuntimePort["run"]>();
+
+    const { host, recovery } = await hostStart([before], connection, {
+      fixture: { octantHarness: { current: false }, turnRuntime: { run } },
+    });
+
+    expect(recovery.held).toMatchObject([
+      { reason: "cannot-resume", detail: OCTANT_HARNESS_OFF_MESSAGE },
+    ]);
+    expect(continuations(host)).toHaveLength(0);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("holds a cut-off turn whose provider cannot resume the session it ran in", async () => {

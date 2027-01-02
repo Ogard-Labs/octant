@@ -1,6 +1,7 @@
 import { decodeAgentProfileId, type AgentProfile, type AgentProfileScope } from "@octant/contracts";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import { HOST_AUTOMATION_PROFILE } from "@octant/domain/automation-profile";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { describe, expect, it, vi } from "vitest";
 import { ConcurrencyConflict } from "./persistence/journalErrors";
 import type { PersistenceService } from "./persistence/persistenceService";
@@ -222,6 +223,23 @@ describe("AgentProfileService", () => {
       "user-default",
     ]);
   });
+
+  it("resolves no profile onto an endpoint while Octant Harness is off", async () => {
+    const resolve = (harnessOn: boolean) =>
+      fixtureService({
+        profiles: [sampleProfile()],
+        driverKind: "openai-compatible",
+        harnessOn,
+      }).service.resolveEffectiveProfile({
+        mode: "code",
+        hostId: "local",
+        projectExecutionPolicy: "approval-gated",
+        scope: userScope,
+      });
+
+    expect(await resolve(true)).toMatchObject({ source: "user-default", modelId: "gpt-4" });
+    expect(await resolve(false)).toMatchObject({ source: "none" });
+  });
 });
 
 function sampleProfile(): AgentProfile {
@@ -245,6 +263,8 @@ function fixtureService(
     profiles?: AgentProfile[];
     appendError?: Error;
     scope?: { scopeKind: string; scopeRef: string };
+    driverKind?: string;
+    harnessOn?: boolean;
   } = {},
 ) {
   const profiles = [...(options.profiles ?? [])];
@@ -279,7 +299,17 @@ function fixtureService(
     },
     readAgentProfiles: () => [...profiles],
     readProfilesForScope: (_scopeKind: string, _scopeRef: string) => [...profiles],
-    readProviderInstances: () => [{ id: "00000000-0000-0000-0000-000000000030", enabled: true }],
+    readShellSettings: () =>
+      options.harnessOn === undefined
+        ? undefined
+        : { settings: { octantHarness: defaultOctantHarnessSettings(options.harnessOn) } },
+    readProviderInstances: () => [
+      {
+        id: "00000000-0000-0000-0000-000000000030",
+        driverKind: options.driverKind ?? "codex",
+        enabled: true,
+      },
+    ],
     readProviderCatalogs: () => [
       {
         instanceId: "00000000-0000-0000-0000-000000000030",

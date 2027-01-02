@@ -23,6 +23,7 @@ import {
   importCanvasHtmlPage,
   parseUnifiedDiff,
   isToolAllowedByAllowlist,
+  isNativeHarnessDriverKind,
 } from "@octant/domain";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import type { PlatformToolHostPort } from "@octant/plugin-host/ports/platform-tools";
@@ -863,6 +864,15 @@ export function startOctantServer(
       folderThreadProjection,
     });
     installRememberComputerUseApp(shellService);
+    // Before anything that may run an agent: a restart's own recovery reads
+    // whether Octant Harness is on.
+    shellService.settleStartChoices({
+      holdsThreads: () => hasProjectedThreads(persistence.connection),
+      holdsHarnessEndpoint: () =>
+        persistence
+          .readProviderInstances()
+          .some((instance) => isNativeHarnessDriverKind(instance.driverKind)),
+    });
     const {
       decisionAttention,
       runningFolderTurnAccess,
@@ -965,6 +975,7 @@ export function startOctantServer(
       externalContentIngestionStore,
       externalLinkedWorktrees,
       githubExtensionSnapshot,
+      hostDrain,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
       liveTurns,
@@ -3020,7 +3031,6 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       threadSecretFacts,
     });
-    shellService.recordUnsavedStoreSettleRules(() => hasProjectedThreads(persistence.connection));
     const { threadNotifications, liveStatusNotifications, notifyWaitingAsk } =
       yield* wireThreadNotifications({
         shellService,

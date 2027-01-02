@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { decodeFolderlessThreadCommandResult, decodeFolderlessThreadView } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { withLocalWindow } from "../localWindow.test-support";
+import { turnOnOctantHarness, withLocalWindow } from "../localWindow.test-support";
 
 const modelId = "gpt-4o";
 const commands = "/api/chat/commands";
@@ -93,6 +93,7 @@ it(
       manualModelIds: [],
     };
     const first = await withLocalWindow(directory, async ({ json }) => {
+      await turnOnOctantHarness(json);
       await json(providers, "POST", {
         kind: "create-openai-compatible-provider",
         displayName: "Local text",

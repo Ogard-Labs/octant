@@ -32,6 +32,7 @@ import {
   type NativeHarnessWebFetchArguments,
   type NativeHarnessWebSearchArguments,
   type NativeHarnessWriteArguments,
+  type OctantHarnessSettings,
   type ThreadRoute,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
@@ -39,6 +40,7 @@ import {
   type ShieldWatcherLabel,
   type ToolActionAuthority,
 } from "@octant/contracts";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { planRefusesApprovalClass } from "@octant/domain/tool-call-policy";
 import { Schema } from "effect";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
@@ -57,8 +59,6 @@ import { nativeHarnessGoalSummary, type NativeHarnessGoalPort } from "./nativeHa
 import { executingToolTurnId } from "../toolEffects/toolEffectLedger";
 
 const MAX_TOOL_INPUT_BYTES = 64 * 1024;
-const MAX_SHELL_OUTPUT_BYTES = 32 * 1024;
-const DEFAULT_SHELL_TIMEOUT_MS = 120_000;
 /** A criterion's check is often a whole test suite; it gets longer than an ad hoc command. */
 const GOAL_CHECK_TIMEOUT_MS = 600_000;
 const MAX_FETCH_TEXT_BYTES = 128 * 1024;
@@ -280,8 +280,11 @@ export interface NativeHarnessToolPorts {
   readonly goal?: NativeHarnessGoalPort;
   /** The skills effective for the thread, when the host can resolve them. */
   readonly skills?: NativeHarnessSkillPort;
-  /** Queued notes from the person, handed to the lead inside the next tool result. */
-  readonly steering?: () => ReadonlyArray<string>;
+  /**
+   * Queued notes from the person, handed to the lead inside the next tool
+   * result: the oldest that `roomBytes` holds as JSON. The rest stay queued.
+   */
+  readonly steering?: (roomBytes: number) => ReadonlyArray<string>;
   /** Told when an authorized call has finished, whether or not it ran a command. */
   readonly callEnded?: (callId: string) => void;
   /** Asks the person and waits; resolves with the answer or how the wait ended. */
@@ -300,6 +303,11 @@ export interface NativeHarnessToolPorts {
     | { readonly status: "too-many-waiting" }
   >;
 }
+
+export type NativeHarnessCommandLimits = Pick<
+  OctantHarnessSettings,
+  "commandSeconds" | "commandOutputKilobytes"
+>;
 
 export interface CreateNativeHarnessToolsOptions {
   readonly threadId: string;
@@ -323,6 +331,12 @@ export interface CreateNativeHarnessToolsOptions {
   readonly resolveAuthority: () => ToolActionAuthority | undefined;
   readonly ports: NativeHarnessToolPorts;
   readonly uuid: () => string;
+  /**
+   * How long a command runs when the model names no time of its own and how
+   * much of its output the model reads, as Settings has them when the command
+   * starts. Absent, the defaults.
+   */
+  readonly commandLimits?: (() => NativeHarnessCommandLimits) | undefined;
   /** Told about every call, refused ones included, so a surface can show the turn's work. */
   readonly observe?: (call: NativeHarnessToolCall) => void;
   readonly clock?: () => string;
@@ -432,7 +446,7 @@ export function createNativeHarnessTools(
     }
     if (name === "diagnostics") {
       try {
-        return withSteering(
+        return withNotes(
           await runNativeHarnessDiagnostics(
             args as NativeHarnessDiagnosticsArguments,
             options,
@@ -461,6 +475,8 @@ export function createNativeHarnessTools(
     });
     if (admission.status === "refused") return admission.outcome;
     const { request } = admission;
+    // Read once the call may run, so a command keeps the limits it started with.
+    const limits = options.commandLimits?.() ?? defaultOctantHarnessSettings(true);
     let outcome;
     try {
       outcome =
@@ -471,10 +487,12 @@ export function createNativeHarnessTools(
               options.ports,
               signal,
               String(request.actionId),
+              limits,
             )
           : await execute(name, args, options.ports, signal, String(request.actionId), {
               threadId: options.threadId,
               toolCallId,
+              limits,
             });
     } catch {
       return { ...refused("tool-execution-failed"), refused: false };
@@ -483,10 +501,10 @@ export function createNativeHarnessTools(
       // left for the command is let go here rather than when a shell starts.
       options.ports.callEnded?.(String(request.actionId));
     }
-    return withSteering(outcome);
+    return withNotes(outcome);
   }
 
-  function withSteering<
+  function withNotes<
     T extends {
       readonly result: unknown;
       readonly isError?: boolean;
@@ -496,13 +514,34 @@ export function createNativeHarnessTools(
       readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
     },
   >(outcome: T): T {
-    const notes = options.ports.steering?.() ?? [];
-    if (notes.length === 0 || typeof outcome.result !== "object" || outcome.result === null) {
+    const result: unknown = outcome.result;
+    // A command's result took its notes before its output was cut.
+    if (typeof result !== "object" || result === null || "note_from_person" in result) {
       return outcome;
     }
-    // The person's note rides inside the tool result so it lands mid-turn.
-    return { ...outcome, result: { ...(outcome.result as object), note_from_person: notes } };
+    const notes = notesFromPerson(
+      options.ports,
+      MAX_PROVIDER_TOOL_RESULT_BYTES -
+        REMARK_ROOM_BYTES -
+        Buffer.byteLength(JSON.stringify({ ...result, note_from_person: [] }), "utf8"),
+    );
+    return notes.note_from_person === undefined
+      ? outcome
+      : { ...outcome, result: { ...result, ...notes } };
   }
+}
+
+/**
+ * The person's queued notes as they ride inside a tool result, so they land
+ * mid-turn. Only what fits is asked for: a result that grows too large is
+ * replaced, and a note in it would be lost with the answer.
+ */
+function notesFromPerson(
+  ports: NativeHarnessToolPorts,
+  roomBytes: number,
+): { readonly note_from_person?: ReadonlyArray<string> } {
+  const notes = ports.steering?.(roomBytes) ?? [];
+  return notes.length === 0 ? {} : { note_from_person: notes };
 }
 
 function isOffered(
@@ -561,7 +600,11 @@ async function execute(
   ports: NativeHarnessToolPorts,
   signal: AbortSignal | undefined,
   callId: string,
-  call: { readonly threadId: string; readonly toolCallId: string | undefined },
+  call: {
+    readonly threadId: string;
+    readonly toolCallId: string | undefined;
+    readonly limits: NativeHarnessCommandLimits;
+  },
 ): Promise<{
   readonly result: unknown;
   readonly isError?: boolean;
@@ -626,7 +669,7 @@ async function execute(
         command: input.command,
         cwd: ports.filesystem!.root,
         ...shellExtraRoots(ports.filesystem ?? {}),
-        timeoutMs: input.timeoutMs ?? DEFAULT_SHELL_TIMEOUT_MS,
+        timeoutMs: input.timeoutMs ?? call.limits.commandSeconds * 1_000,
         callId,
         ...(signal === undefined ? {} : { signal }),
       });
@@ -636,13 +679,16 @@ async function execute(
           : refused(run.refusal.reason, run.refusal.message);
       }
       if (run.status === "cancelled") return refused("tool-interrupted");
-      const bounded = boundedTail(run.output, MAX_SHELL_OUTPUT_BYTES);
+      const ended = {
+        status: run.status,
+        ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
+      };
+      const notes = notesFromPerson(ports, COMMAND_NOTES_BYTES);
       return {
         result: {
-          status: run.status,
-          ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
-          output: bounded.text,
-          bounds: bounded.bounds,
+          ...ended,
+          ...commandOutput(run.output, call.limits, { ...ended, ...notes }),
+          ...notes,
         },
         isError: run.status === "timed-out" || (run.exitCode !== undefined && run.exitCode !== 0),
       };
@@ -935,6 +981,7 @@ async function checkGoalCriterion(
   ports: NativeHarnessToolPorts,
   signal: AbortSignal | undefined,
   callId: string,
+  limits: NativeHarnessCommandLimits,
 ): Promise<{ readonly result: unknown; readonly isError?: boolean }> {
   const { goal: port, shell, filesystem } = ports;
   if (port === undefined || shell === undefined || filesystem === undefined) {
@@ -991,15 +1038,20 @@ async function checkGoalCriterion(
       observedAt: decodeUtcTimestamp(new Date().toISOString()),
     },
   });
-  const bounded = boundedTail(run.output, MAX_SHELL_OUTPUT_BYTES);
   if (changed.status !== "recorded") return refused(changed.reason, changed.message);
-  return ok({
+  const checked = {
     criterionId,
     outcome: met ? "met" : "unmet",
     ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
-    output: bounded.text,
-    bounds: bounded.bounds,
+  };
+  const after = {
     goal: nativeHarnessGoalSummary(changed.goal),
+    ...notesFromPerson(ports, COMMAND_NOTES_BYTES),
+  };
+  return ok({
+    ...checked,
+    ...commandOutput(run.output, limits, { ...checked, ...after }),
+    ...after,
   });
 }
 
@@ -1120,31 +1172,68 @@ function intentFor(name: NativeHarnessToolName, args: unknown): string {
   return detail.length === 0 ? name : `${label}: ${detail}`;
 }
 
-function boundedTail(
-  text: string,
-  maxBytes: number,
+/** What a result leaves free for Octant's remark that the same call keeps coming back. */
+const REMARK_ROOM_BYTES = 1_024;
+
+/**
+ * The most the person's notes take of a command's result, whose output is cut
+ * to leave them room. One note of any length fits, in any script.
+ */
+const COMMAND_NOTES_BYTES = 25 * 1_024;
+
+/**
+ * The end of a command's output, which usually carries the answer: as much as
+ * the person lets the model read, and no more than the result can carry beside
+ * the `rest` of it. A quote or a line break takes twice its size there, and a
+ * result that is too large is replaced, its end first.
+ */
+function commandOutput(
+  output: string,
+  limits: NativeHarnessCommandLimits,
+  rest: object,
 ): {
-  readonly text: string;
+  readonly output: string;
   readonly bounds: {
-    truncated: boolean;
-    returnedBytes: number;
-    omittedBytes?: number;
-    nextOffset?: number;
+    readonly truncated: boolean;
+    readonly returnedBytes: number;
+    readonly omittedBytes?: number;
+    readonly nextOffset?: number;
   };
 } {
-  const total = Buffer.byteLength(text, "utf8");
-  if (total <= maxBytes) return { text, bounds: { truncated: false, returnedBytes: total } };
-  // The end of a command's output is what usually carries the answer.
-  const buffer = Buffer.from(text, "utf8");
-  const tail = buffer.subarray(total - maxBytes).toString("utf8");
+  const bytes = Buffer.from(output, "utf8");
+  // Never from the middle of a character.
+  const startOfCharacter = (offset: number) => {
+    let start = offset;
+    while (start < bytes.length && ((bytes[start] ?? 0) & 0xc0) === 0x80) start += 1;
+    return start;
+  };
+  const fits = (start: number) =>
+    Buffer.byteLength(
+      JSON.stringify({ ...rest, output: bytes.subarray(startOfCharacter(start)).toString("utf8") }),
+      "utf8",
+    ) <=
+    MAX_PROVIDER_TOOL_RESULT_BYTES - REMARK_ROOM_BYTES;
+  let from = Math.max(0, bytes.length - limits.commandOutputKilobytes * 1_024);
+  if (!fits(from)) {
+    let fitting = bytes.length;
+    while (from < fitting) {
+      const middle = Math.floor((from + fitting) / 2);
+      if (fits(middle)) fitting = middle;
+      else from = middle + 1;
+    }
+  }
+  const start = startOfCharacter(from);
   return {
-    text: tail,
-    bounds: {
-      truncated: true,
-      returnedBytes: Buffer.byteLength(tail, "utf8"),
-      omittedBytes: total - maxBytes,
-      nextOffset: total - maxBytes,
-    },
+    output: start === 0 ? output : bytes.subarray(start).toString("utf8"),
+    bounds:
+      start === 0
+        ? { truncated: false, returnedBytes: bytes.length }
+        : {
+            truncated: true,
+            returnedBytes: bytes.length - start,
+            omittedBytes: start,
+            nextOffset: start,
+          },
   };
 }
 

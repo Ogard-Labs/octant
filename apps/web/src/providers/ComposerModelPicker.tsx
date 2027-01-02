@@ -54,7 +54,9 @@ import { useProviderRooms } from "../usage/useProviderRooms";
 import { accountUsageLines, usageWindowLines, type AccountUsageLine } from "../usage/accountUsage";
 import { usePlanUsageReading } from "../usage/PlanUsageContext";
 import { ProviderGlyph } from "./ProviderGlyph";
+import { useHostProviderAccounts } from "./hostProviderAccounts";
 import { useModelToolVerifier } from "./ModelToolVerificationContext";
+import { useOctantHarnessOff } from "./useThreadHarnessOff";
 import { findSupportedReasoningOption, isComposerReasoningOption } from "./composerReasoningOption";
 import { pickerHasReadyInstance } from "./pickerReadiness";
 import { useAgentsModelSettings } from "./agentsModelSettings";
@@ -195,7 +197,7 @@ export interface ComposerAgentsChoice {
 
 const FAVORITES_RAIL_ID = "favorites";
 const RECENT_RAIL_ID = "recent";
-/** One rail entry for every endpoint the native harness drives. */
+/** One rail entry for every endpoint Octant Harness drives. */
 const OCTANT_RAIL_ID = "octant-harness";
 type RailId =
   | ProviderInstanceId
@@ -237,13 +239,16 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   useLayoutEffect(() => {
     if (open) setOverBox(composerBox(pickerElement.current) !== null);
   }, [open]);
-  const groups = useProjectModels(
+  const given = useProjectModels(
     input.groups,
     open,
     input.projectScope === undefined
       ? undefined
       : { ...input.projectScope, threadId: input.threadId },
   );
+  // An account Octant Harness keeps back while it is off is given only to name
+  // the model chosen before. The menu draws nothing of it.
+  const groups = useMemo(() => given.filter((group) => group.keptBack === undefined), [given]);
   const props = { ...input, groups };
   const [selectionPending, setSelectionPending] = useState(false);
   const controlsDisabled = props.disabled === true || props.locked === true || selectionPending;
@@ -330,6 +335,24 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       props.groups[0],
     [props.groups, props.selectedProviderInstanceId],
   );
+  // The account the button is marked with. One the list leaves out (signed out,
+  // turned off, or an endpoint while Octant Harness is off) is read from the
+  // computer's own list: the first listed account's mark named the wrong provider.
+  const accounts = useHostProviderAccounts();
+  const keptBack = given.find(
+    (group) => group.keptBack === true && group.instance.id === props.selectedProviderInstanceId,
+  );
+  const chosenAccount =
+    selectedGroup !== undefined &&
+    (props.selectedProviderInstanceId === undefined ||
+      selectedGroup.instance.id === props.selectedProviderInstanceId)
+      ? selectedGroup.instance
+      : (keptBack?.instance ??
+        accounts.find((account) => account.id === props.selectedProviderInstanceId));
+  // Why the chosen model waits. It keeps its name on the button even where no
+  // other provider is set up, and the empty menu says this.
+  const harnessOffHere = useOctantHarnessOff(props.selectedProviderInstanceId);
+  const harnessOff = harnessOffHere ?? keptBack?.unavailableCurrent?.unavailableReason;
   const [activeRailId, setActiveRailId] = useState<RailId | undefined>(railIdFor(selectedGroup));
   // The effort chord opens the menu with the keyboard on the chosen level.
   const [focusReasoning, setFocusReasoning] = useState(false);
@@ -568,7 +591,11 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
 
   chordTarget.current = NO_CHORD_TARGET;
 
-  if (!pickerHasListedModel(props.groups) && !pickerHasBoundCurrent(props.groups)) {
+  if (
+    harnessOff === undefined &&
+    !pickerHasListedModel(props.groups) &&
+    !pickerHasBoundCurrent(props.groups)
+  ) {
     const providerReady = props.providersReady === true || pickerHasReadyInstance(props.groups);
     const offerSetup = props.onOpenSettings !== undefined && !providerReady;
     if (!offerSetup) {
@@ -614,16 +641,18 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const trimmedQuery = query.trim().toLowerCase();
   const searching = trimmedQuery !== "";
   const octantActive = !searching && activeRailId === OCTANT_RAIL_ID;
+  // None while the chosen model waits for Octant Harness and no other provider
+  // is set up.
   const activeGroup =
     props.groups.find((group) => group.instance.id === activeRailId) ??
     (activeRailId === OCTANT_RAIL_ID ? harnessGroups[0] : undefined) ??
-    props.groups[0]!;
+    props.groups[0];
   const selectedLabel =
     (props.selectedModelId === undefined
       ? undefined
       : modelName(
           props.selectedModelId,
-          selectedModelLabel(props.groups, props.selectedProviderInstanceId, props.selectedModelId),
+          selectedModelLabel(given, props.selectedProviderInstanceId, props.selectedModelId),
         )) ??
     props.unselectedLabel ??
     selectedGroup?.sections[0]?.models[0]?.model.displayName ??
@@ -790,12 +819,15 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           )
         : octantActive
           ? harnessGroups.flatMap((group) => flattenModels(group))
-          : flattenModels(activeGroup);
+          : activeGroup === undefined
+            ? []
+            : flattenModels(activeGroup);
   // One OpenCode or router instance fronts many upstream catalogs, so its pane
   // is where "which of these hundred models is a Qwen model" gets answered. A
   // provider serving a single catalog gains nothing from the split.
-  const catalogs =
-    searching || favoritesActive || recentActive || octantActive ? [] : pickerCatalogs(activeGroup);
+  const accountShown =
+    searching || favoritesActive || recentActive || octantActive ? undefined : activeGroup;
+  const catalogs = accountShown === undefined ? [] : pickerCatalogs(accountShown);
   const filteringCatalog = catalogs.length > 1 ? catalogFilter : undefined;
   const models: ReadonlyArray<ModelRow> =
     filteringCatalog === undefined
@@ -1190,17 +1222,17 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     const usable = states.some((state) => state === undefined || state.usable);
     const name =
       faulty === undefined || worst === undefined
-        ? "Octant"
-        : `Octant: ${faulty.instance.displayName}, ${worst.words.charAt(0).toLowerCase()}${worst.words.slice(1)}`;
+        ? "Octant Harness"
+        : `Octant Harness: ${faulty.instance.displayName}, ${worst.words.charAt(0).toLowerCase()}${worst.words.slice(1)}`;
     return (
       <RailRow
         active={octantActive}
         key={OCTANT_RAIL_ID}
         label={name}
-        mark={<ProviderGlyph displayName="Octant" driverKind="octant-harness" size={16} />}
+        mark={<ProviderGlyph displayName="Octant Harness" driverKind="octant-harness" size={16} />}
         menu={menuElement}
-        more={["Native harness"]}
-        name="Octant"
+        more={["Experimental"]}
+        name="Octant Harness"
         onChoose={() => showRail(OCTANT_RAIL_ID)}
         unavailable={!usable}
       />
@@ -1453,14 +1485,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     };
   };
   if (open) frame.current = measureFrame();
-  const paneNote =
-    searching || favoritesActive || recentActive || octantActive
-      ? undefined
-      : unavailableReason(activeGroup);
+  const paneNote = accountShown === undefined ? undefined : unavailableReason(accountShown);
   const activeUsage =
-    searching || favoritesActive || recentActive || octantActive
-      ? undefined
-      : usageByInstance.get(String(activeGroup.instance.id));
+    accountShown === undefined ? undefined : usageByInstance.get(String(accountShown.instance.id));
   return (
     <div className="composer-model-picker" ref={pickerElement}>
       <OctantPopover
@@ -1504,11 +1531,11 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         title={agentsList ? AGENTS_LIST_TITLE : "Choose provider and model"}
         trigger={
           <>
-            {selectedGroup === undefined ? null : (
+            {chosenAccount === undefined ? null : (
               <ProviderGlyph
                 className="composer-model-picker__trigger-glyph"
-                displayName={selectedGroup.instance.displayName}
-                driverKind={selectedGroup.instance.driverKind}
+                displayName={chosenAccount.displayName}
+                driverKind={chosenAccount.driverKind}
                 size={14}
               />
             )}
@@ -1643,7 +1670,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             </label>
             {octantActive ? (
               <p className="composer-model-picker__note">
-                Octant runs these endpoint models with its own tools, routing, and advisor.{" "}
+                Octant Harness runs these models with its own tools, routing, and advisor.{" "}
                 {props.onOpenHarnessSettings === undefined ? null : (
                   <OctantButton
                     className="composer-model-picker__note-link"
@@ -1726,6 +1753,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                     "No recent models yet."
                   ) : favoritesActive ? (
                     "No favorites yet. Star a model to keep it here."
+                  ) : activeGroup === undefined ? (
+                    harnessOff
                   ) : filteringCatalog === undefined ? (
                     "No models reported for this provider."
                   ) : (
@@ -1801,7 +1830,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       </OctantPopover>
       <span className="sr-only" id={triggerWordsId}>
         {[
-          selectedGroup?.instance.displayName,
+          chosenAccount?.displayName,
           triggerName,
           triggerLevel === undefined
             ? undefined

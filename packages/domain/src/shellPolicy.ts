@@ -814,6 +814,11 @@ export function replaceShellSettings(
     ...(replacement.mobileThreadViews === undefined && current.mobileThreadViews !== undefined
       ? { mobileThreadViews: current.mobileThreadViews }
       : {}),
+    // A client older than the harness's switch must not turn the harness off
+    // or put its limits back by saving something else.
+    ...(replacement.octantHarness === undefined && current.octantHarness !== undefined
+      ? { octantHarness: current.octantHarness }
+      : {}),
     ...(replacement.sidebarListHeadings === undefined && current.sidebarListHeadings !== undefined
       ? { sidebarListHeadings: current.sidebarListHeadings }
       : {}),

@@ -623,7 +623,7 @@ describe("RemoteHostSettings", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Providers" }));
+    await user.click(screen.getByRole("button", { name: "Octant Harness" }));
 
     // Open Azure AI Foundry and trigger organization PKCE sign-in.
     await user.click(
@@ -642,9 +642,7 @@ describe("RemoteHostSettings", () => {
     );
 
     // Go back, open Amazon Bedrock, and start device-code sign-in.
-    await user.click(
-      within(foundryPage).getByRole("button", { name: "Back to Providers & Models" }),
-    );
+    await user.click(within(foundryPage).getByRole("button", { name: "Back to Octant Harness" }));
     await user.click(await screen.findByRole("link", { name: /^Company Bedrock,/ }));
     const bedrockPage = await screen.findByRole("region", { name: "Company Bedrock" });
     await user.click(

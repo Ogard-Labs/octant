@@ -7,12 +7,20 @@ import type {
 import { amazonBedrockRuntimeHost } from "@octant/domain";
 import { thisComputerName } from "../../platform";
 import type { ProviderProbeFailure } from "../../providers/useProviderController";
-import type { ModelEndpointDriverKind } from "../../providers/providerSettingsPresentation";
+import {
+  isModelEndpointDriverKind,
+  type ModelEndpointDriverKind,
+} from "../../providers/providerSettingsPresentation";
 
 export type ModelEndpointInstance = Extract<
   ProviderInstance,
   { driverKind: ModelEndpointDriverKind }
 >;
+
+/** Whether a provider account is one of Octant Harness's endpoints. */
+export function isModelEndpoint(instance: ProviderInstance): instance is ModelEndpointInstance {
+  return isModelEndpointDriverKind(instance.driverKind);
+}
 
 /**
  * How a row draws its state. Each tone has its own dot shape, so the state

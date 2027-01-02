@@ -430,7 +430,10 @@ Octant sent inside the prompt is counted. Per runtime:
   with every request. They are `octant-tools`, `conservative-heuristic` (the
   serialized definition at four characters to a token, floor 16 per tool), and
   are never added when the runtime reported its own categories, so a part is
-  never counted twice.
+  never counted twice. The repository's
+  [instruction files](native-harness.md#repository-instruction-files) a turn on
+  Octant Harness carries stand in its system prompt and travel the same way, so
+  they are counted once, as `memory-files`.
 
 **What Octant sends with each turn.** Octant's instructions (a profile's
 instructions, the Browser guidance), skills (a profile's admitted skills and the
@@ -778,6 +781,12 @@ were incomplete; it stays unpriced rather than falling back to pricing the
 aggregate or treating the missing amount as zero. An absent estimate retains the
 existing single-report pricing rule for other runtimes. This does not rewrite
 historical usage or change token totals.
+
+A [price the person gave an endpoint's
+model](native-harness.md#prices) is used for that model in place of the table,
+at one rate whatever a request's size, and the estimate it gives is recorded the
+same way. A chat on the model with its tools off is priced by it too. Changing
+the price changes no cost already recorded.
 
 A turn's usage is accumulated as the runtime contract defines it
 (`accumulateTurnUsage`): reports that name their request add up, a whole-turn

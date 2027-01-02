@@ -13,6 +13,11 @@ import {
   type ImageGenerationSaveResult,
   type ProjectId,
   type Project,
+  type ProviderInstance,
+  type ProviderInstanceId,
+  type ThreadId,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type WindowId,
 } from "@octant/contracts";
 import { createHash, randomUUID } from "node:crypto";
@@ -39,6 +44,7 @@ import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
 import { RepoLessonService } from "../lessons/repoLessonService";
 import { repoLessonRoots } from "../lessons/repoLessonRoots";
 import type { HarnessWiring } from "./harness";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 import { createServiceOfferRouteHandler } from "../offers/serviceOfferRoutes";
 import type { AppleSpeechEngine } from "../speech/appleSpeechEngine";
 import { createSpeechRouteHandler } from "../speech/speechRoutes";
@@ -445,6 +451,15 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
             message: "This window cannot access that worker thread. Nothing was sent.",
           };
         }
+        const harnessOff = workerHarnessRefusal(
+          persistence,
+          folderThreadProjection,
+          mode,
+          workerId,
+        );
+        if (harnessOff !== undefined) {
+          return { status: "refused", message: harnessOff, mayResend: true };
+        }
         const routeMode = mode === "checkout" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
         try {
           const accepted = await deps.sendThreadTurn({
@@ -462,6 +477,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
             return {
               status: "refused",
               message: "That worker cannot accept queued follow-ups right now.",
+              mayResend: true,
             };
           }
           const queued = await deps.threadMessageQueue.execute(
@@ -485,6 +501,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
             return {
               status: "refused",
               message: queued.message ?? "Could not queue follow-up for that busy worker.",
+              mayResend: true,
             };
           }
           return { status: "uncertain" };
@@ -832,6 +849,33 @@ export function utteranceIdToQueueGuid(utteranceId: string): string {
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
   const hex = Buffer.from(bytes).toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Why a worker takes no spoken follow-up now: Octant Harness runs it, and the
+ * harness is off. Asked before anything is sent or queued, so the person hears
+ * a refusal and never that the delivery is uncertain.
+ */
+export function workerHarnessRefusal(
+  store: OctantHarnessSwitchStore & {
+    readonly readThreadWithCheckout: (
+      id: ThreadId,
+    ) => Pick<ThreadWithCheckout, "providerInstanceId"> | undefined;
+    readonly readProviderInstance: (
+      id: ProviderInstanceId,
+    ) => Pick<ProviderInstance, "driverKind"> | undefined;
+  },
+  folderThreads: {
+    readonly read: (id: ThreadId) => Pick<ThreadWithFolderGrant, "providerInstanceId"> | undefined;
+  },
+  mode: "checkout" | "folder",
+  workerId: string,
+): string | undefined {
+  const id = decodeThreadId(workerId);
+  const worker = mode === "checkout" ? store.readThreadWithCheckout(id) : folderThreads.read(id);
+  return worker === undefined
+    ? undefined
+    : harnessOffRefusal(store, store.readProviderInstance(worker.providerInstanceId));
 }
 
 /** A saved artifact's root is its immutable recorded add/binding identity, never today's default. */

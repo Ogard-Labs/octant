@@ -49,6 +49,7 @@ import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { decodeBrowserThreadId, type ProviderInstanceId, type Thread } from "@octant/contracts";
 import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
@@ -312,6 +313,7 @@ import { folderTurnToolLevel } from "../folder/folderTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { harnessOffRefusal, runsOnOctantHarness } from "../harness/octantHarnessSwitch";
 
 export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   readonly storage?: StorageToolPort & Pick<StorageService, "releaseQueuedLinks">;
@@ -1024,8 +1026,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       };
     /** Each provider instance and the models it lists now, which a launch pairs a model from. */
     const providerModelsNow = () =>
-      offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-        providerRuntimeRegistry.observedState(instanceId),
+      offeredProviderModels(
+        persistence.readProviderInstances(),
+        (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+        (instance) => harnessOffRefusal(persistence, instance),
       );
     /**
      * The folder thread actions for one turn: a folder turn's own, or a Code
@@ -1515,6 +1519,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         octantInstructions.contextBlocks({
           projectId: String(thread.projectId),
           orchestrates: isFolderCoordinatorThread(String(thread.id)),
+          harness: runsOnOctantHarness(persistence, thread.providerInstanceId),
         }),
       isCoordinatorThread: (threadId) => isFolderCoordinatorThread(threadId),
       coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
@@ -2780,6 +2785,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       turnFileObserver: new FolderTurnFileObserver(),
       projectStatusFiles: workProjectStatusFiles,
       designSystemFiles: new DesignSystemFiles(),
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       threads: folderThreadService,
       peekIssueContextFramed: peekCreateFromIssueFramed,
       consumeIssueContextFramed: consumeCreateFromIssueFramed,
@@ -3397,6 +3405,15 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return undefined;
         }
       },
+      accountRefusal: (threadId) => {
+        const thread = folderThreadProjection.read(threadId as never);
+        return thread === undefined
+          ? undefined
+          : harnessOffRefusal(
+              persistence,
+              persistence.readProviderInstance(thread.providerInstanceId),
+            );
+      },
       // What a folder turn is fixed at. There is no per-turn grant to narrow, so
       // a ceiling asking for less than this is refused when the loop starts
       // rather than quietly ignored on every round.
@@ -3433,7 +3450,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
         uuid: randomUUID,
       }),
-      scheduleNextRound: (threadId) => goalLoopScheduler.schedule(threadId),
+      scheduleNextRound: (threadId, afterMs) => goalLoopScheduler.schedule(threadId, afterMs),
+      dropWaitingRound: (threadId) => goalLoopScheduler.dropWait(threadId),
       scheduleFirstRound: (threadId) => goalLoopScheduler.schedule(threadId),
       journal: goalLoopEvents,
       uuid: randomUUID,

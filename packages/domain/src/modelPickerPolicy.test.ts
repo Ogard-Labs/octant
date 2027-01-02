@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   buildModelPickerGroups,
+  chosenModelWaits,
   driverLabel,
   endpointHostOf,
   filterModelPickerGroups,
@@ -781,6 +782,118 @@ describe("model picker policy", () => {
       expect(groups[0]!.hiddenCurrent).toBeUndefined();
     });
 
+    it("leaves endpoints out while Octant Harness is off, and says so on a thread already on one", () => {
+      const endpoint = openAiInstance({
+        id: "00000000-0000-4000-8000-000000000101",
+        displayName: "Gateway",
+      });
+      const codex = codexInstance("00000000-0000-4000-8000-000000000102", "Codex");
+      const models = [model({ id: "m", displayName: "M" })];
+      const observedByInstance = new Map([
+        [
+          endpoint.id,
+          { ...observed(endpoint.id, models), threadsOff: "octant-harness-off" as const },
+        ],
+        [codex.id, observed(codex.id, models)],
+      ]);
+      const off = { instances: [endpoint, codex], observedByInstance };
+
+      expect(buildModelPickerGroups(input(off)).map((group) => group.instance.id)).toEqual([
+        codex.id,
+      ]);
+      const groups = buildModelPickerGroups(
+        input({
+          ...off,
+          currentSelection: {
+            providerInstanceId: endpoint.id,
+            modelId: decodeProviderModelId("m"),
+          },
+        }),
+      );
+      const held = groups.find((group) => group.instance.id === endpoint.id);
+      expect(held).toMatchObject({ keptBack: true, sections: [] });
+      expect(held?.unavailableCurrent?.unavailableReason).toMatch(/Octant Harness is off/);
+      expect(chosenModelWaits(groups, endpoint.id)).toBe(true);
+      expect(chosenModelWaits(groups, codex.id)).toBe(false);
+      expect(chosenModelWaits(groups, undefined)).toBe(false);
+    });
+
+    it("says a chosen model waits only while Octant Harness is what keeps it back", () => {
+      const endpoint = openAiInstance({
+        id: "00000000-0000-4000-8000-000000000101",
+        displayName: "Gateway",
+      });
+      const models = [model({ id: "m", displayName: "M" })];
+      const chosen = (state: Partial<ProviderObservedState>, withThreadsOff?: true) =>
+        buildModelPickerGroups(
+          input({
+            instances: [endpoint],
+            observedByInstance: new Map([
+              [endpoint.id, { ...observed(endpoint.id, models), ...state }],
+            ]),
+            currentSelection: {
+              providerInstanceId: endpoint.id,
+              modelId: decodeProviderModelId("m"),
+            },
+            ...(withThreadsOff === undefined ? {} : { withThreadsOff }),
+          }),
+        );
+
+      expect(chosenModelWaits(chosen({}), endpoint.id)).toBe(false);
+      // Signed out is the account's own trouble, with its own words.
+      const signedOut = chosen({ readiness: "unauthenticated" });
+      expect(signedOut[0]?.unavailableCurrent).toBeDefined();
+      expect(chosenModelWaits(signedOut, endpoint.id)).toBe(false);
+      // A model asked for one answer goes on working while the harness is off.
+      expect(
+        chosenModelWaits(chosen({ threadsOff: "octant-harness-off" }, true), endpoint.id),
+      ).toBe(false);
+      expect(chosenModelWaits(chosen({ threadsOff: "octant-harness-off" }), endpoint.id)).toBe(
+        true,
+      );
+      // An endpoint that is also down waits for the harness first.
+      const down = chosen({
+        models: [],
+        readiness: "unavailable",
+        threadsOff: "octant-harness-off",
+      });
+      expect(chosenModelWaits(down, endpoint.id)).toBe(true);
+      expect(down[0]?.unavailableCurrent?.unavailableReason).toMatch(/Octant Harness is off/);
+    });
+
+    it("lists an endpoint Octant Harness keeps back, and marks it, only where that was asked for", () => {
+      const endpoint = openAiInstance({
+        id: "00000000-0000-4000-8000-000000000101",
+        displayName: "Gateway",
+      });
+      const switchedOff = openAiInstance({
+        id: "00000000-0000-4000-8000-000000000103",
+        displayName: "Switched off itself",
+        enabled: false,
+      });
+      const codex = codexInstance("00000000-0000-4000-8000-000000000102", "Codex");
+      const models = [model({ id: "m", displayName: "M" })];
+      const keptBack = (id: typeof endpoint.id) =>
+        [id, { ...observed(id, models), threadsOff: "octant-harness-off" as const }] as const;
+      const groups = buildModelPickerGroups(
+        input({
+          instances: [endpoint, switchedOff, codex],
+          observedByInstance: new Map([
+            keptBack(endpoint.id),
+            keptBack(switchedOff.id),
+            [codex.id, observed(codex.id, models)],
+          ]),
+          withThreadsOff: true,
+        }),
+      );
+
+      const listed = new Map(groups.map((group) => [group.instance.id, group]));
+      expect(new Set(listed.keys())).toEqual(new Set([endpoint.id, codex.id]));
+      expect(listed.get(endpoint.id)?.threadsOff).toBe(true);
+      expect(listed.get(codex.id)?.threadsOff).toBeUndefined();
+      expect(listed.get(endpoint.id)?.sections.flatMap(({ models: of }) => of)).toHaveLength(1);
+    });
+
     it("retains the current selection when its provider is disabled", () => {
       const disabled = openAiInstance({
         id: "00000000-0000-4000-8000-000000000101",
@@ -1305,6 +1418,14 @@ describe("delegated work eligibility", () => {
       false,
     );
     expect(modelCanTakeDelegatedWork("azure-foundry", observed("ready", false), flash)).toBe(false);
+  });
+
+  it("withholds a verified endpoint model while Octant Harness is off", () => {
+    const off = { ...observed("ready", true), threadsOff: "octant-harness-off" as const };
+    expect(modelCanTakeDelegatedWork("openai-compatible", observed("ready", true), flash)).toBe(
+      true,
+    );
+    expect(modelCanTakeDelegatedWork("openai-compatible", off, flash)).toBe(false);
   });
 
   it("keeps an agent runtime to ready providers that list the model", () => {

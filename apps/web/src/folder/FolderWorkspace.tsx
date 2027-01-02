@@ -6,7 +6,9 @@ import {
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
-import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { useRegisterVoiceCallTarget } from "../voice/useRegisterVoiceCallTarget";
+import type { VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { folderVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -381,13 +383,14 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOffWords";
+import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import { HarnessRetryStatus, type HarnessRetryStreamEvent } from "../transcript/HarnessRetryStatus";
 import {
   pendingThreadHandoff,
   threadHandoffDisclosure,
   undeliveredHandoff,
 } from "../providers/conversationHandoff";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import { useWorkflowTurnOwner } from "../automation/workflows/useWorkflowTurnOwner";
@@ -752,6 +755,7 @@ function FolderTurnHeader(props: {
   /** A card above the composer says so already. */
   readonly askedByCard: boolean;
 }) {
+  const hostAccounts = useHostProviderAccounts();
   const outcome = turnHeaderOutcome(props.turn);
   const usageLimit = props.turn.failure?.usageLimit;
   const activity = toolStepsActivity(
@@ -799,7 +803,7 @@ function FolderTurnHeader(props: {
       {usageLimit === undefined ? null : (
         <UsageLimitNotice
           limit={usageLimit}
-          provider={providerModelLabel(props.providerGroups, props.turn.authority)}
+          provider={handoffEndpointLabel(props.providerGroups, hostAccounts, props.turn.authority)}
           {...(props.usageResume === undefined ? {} : { usageResume: props.usageResume })}
           {...(props.onRestorePrompt === undefined
             ? {}
@@ -2303,8 +2307,20 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     },
   });
   const returnCompaction = useComposerReturnCompaction();
+  // Octant Harness is off, so no message reaches this thread's model. Saving an
+  // artifact and a message that asks to move the thread use no model, and a
+  // thread that is archived or marked Done says only that.
+  const harnessOff = useThreadHarnessOff(
+    thread?.providerInstanceId,
+    !readOnly && !archived && !completionLocked,
+  );
+  const harnessHoldsSend =
+    props.turnClient === undefined || archived || completionLocked || atMenu.askingToMove
+      ? undefined
+      : harnessOff;
   const canSubmit =
     !archived &&
+    harnessHoldsSend === undefined &&
     trimmed.length > 0 &&
     !creating &&
     !atMenu.resolving &&
@@ -3958,6 +3974,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           limit: currentStop.limit,
           provider: providerInstanceLabel(
             props.providerGroups ?? [],
+            hostAccounts,
             stoppedTurn.authority.providerInstanceId,
           ),
           usageResume: currentStop.resume,
@@ -4025,16 +4042,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setDraft: composerDraft.setDraft,
   });
 
-  const voiceLatestCommittedReply = useMemo(() => {
-    for (let i = turns.length - 1; i >= 0; i -= 1) {
-      const turn = turns[i];
-      if (turn === undefined || turn.status !== "completed") continue;
-      const body = (turn.response ?? turn.transcript.at(-1)?.text ?? "").trim();
-      if (body.length > 0) return { key: String(turn.turnId), text: body };
-    }
-    return undefined;
-  }, [turns]);
-  const voiceCanSubmit =
+  const voiceCallThread = useVoiceCallThread(
+    useMemo(
+      () => folderVoiceThread(thread, turns, messageQueue.snapshot),
+      [thread, turns, messageQueue.snapshot],
+    ),
+  );
+  const voiceThreadOpen =
     !readOnly &&
     !archived &&
     !completionLocked &&
@@ -4045,6 +4059,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     thread.completedAt === undefined &&
     props.turnClient !== undefined &&
     projectId !== undefined;
+  // What holds Send over the message box holds a spoken message too.
+  const voiceHeldReason = voiceThreadOpen ? harnessOff : undefined;
+  const voiceCanSubmit = voiceThreadOpen && voiceHeldReason === undefined;
   const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
     if (thread === undefined) return undefined;
     return {
@@ -4057,11 +4074,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         hostLabel: anotherComputer ? "Remote computer" : "This computer",
       },
       canSubmit: voiceCanSubmit,
+      heldReason: voiceHeldReason,
       isCoordinator: isCoordinatorConversation,
       pendingDecisions: pendingRequests.length + browserApprovals.length,
-      ...(voiceLatestCommittedReply === undefined
-        ? {}
-        : { latestCommittedReply: voiceLatestCommittedReply }),
+      thread: voiceCallThread,
       submitUtterance: async (_utteranceId, text) => {
         if (
           !voiceCanSubmit ||
@@ -4069,7 +4085,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           projectId === undefined ||
           thread.bindingRevisionId === undefined
         ) {
-          return { ok: false, message: "This thread cannot accept voice turns right now." };
+          return {
+            ok: false,
+            message: voiceHeldReason ?? "This thread cannot accept voice turns right now.",
+          };
         }
         const trimmedText = text.trim();
         if (trimmedText.length === 0) {
@@ -4077,16 +4096,22 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         }
         try {
           if (stoppableTurn !== undefined) {
-            const enqueued = await messageQueue.enqueue({
-              mode: THREAD_ROUTE.folder,
-              prompt: trimmedText,
-              attachmentIds: [],
-              threadMentionIds: [],
-              fileMentionPaths: [],
-              extensionSelections: [],
-            });
+            let messageId: string | undefined;
+            const enqueued = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.folder,
+                prompt: trimmedText,
+                attachmentIds: [],
+                threadMentionIds: [],
+                fileMentionPaths: [],
+                extensionSelections: [],
+              },
+              (queued) => {
+                messageId = queued;
+              },
+            );
             return enqueued === "accepted"
-              ? { ok: true }
+              ? { ok: true, messageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
           const started = await props.turnClient.startFirstTurn({
@@ -4116,7 +4141,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               ? current
               : [...current, started.turn],
           );
-          return { ok: true };
+          return { ok: true, messageId: String(started.turn.requestId) };
         } catch (error) {
           return {
             ok: false,
@@ -4131,10 +4156,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     props.title,
     anotherComputer,
     voiceCanSubmit,
+    voiceHeldReason,
     isCoordinatorConversation,
     pendingRequests.length,
     browserApprovals.length,
-    voiceLatestCommittedReply,
+    voiceCallThread,
     props.turnClient,
     projectId,
     stoppableTurn,
@@ -5605,6 +5631,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...octantHarnessOffNotices(readOnly ? undefined : harnessHoldsSend),
               ...(folderUnavailable && serverPlace === undefined
                 ? [
                     {

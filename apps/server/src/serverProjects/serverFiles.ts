@@ -160,6 +160,8 @@ export interface ServerFileSystemOptions {
   /** The folder's real path on the server. */
   readonly root: string;
   readonly maxFileBytes?: number;
+  /** How long one call to the server may take, where something waits for it. */
+  readonly callTimeoutMs?: number;
   readonly signal?: AbortSignal;
   /**
    * Whether the thread is at Full access now, read on every call: there the
@@ -491,7 +493,7 @@ export class ServerFileSystem implements NativeHarnessFileSystemPort {
       script: withProtectedPaths(script, this.#fullAccess()),
       args,
       ...(stdin === undefined ? {} : { stdin }),
-      timeoutMs: CALL_TIMEOUT_MS,
+      timeoutMs: this.#options.callTimeoutMs ?? CALL_TIMEOUT_MS,
       maxOutputBytes,
       ...(this.#options.signal === undefined ? {} : { signal: this.#options.signal }),
     });

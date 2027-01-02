@@ -50,7 +50,7 @@ current thread or Project spend ceiling.
 
 ## Key providers
 
-Claude Code, Codex, and the Octant Harness are Octant's **Tier-1 deep
+Claude Code and Codex are Octant's **Tier-1 deep
 integrations** (maintainer decision, 2026-12-11), while OpenCode, Pi and ACP
 agents use the shared provider contracts. [Mistral Vibe](#mistral-vibe-surface),
 [Google Antigravity](runtime-acp.md#google-antigravity), and

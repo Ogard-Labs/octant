@@ -658,14 +658,13 @@ each holds for this topic:
   Shield's reviewer and memory use the smallest model of the thread's own
   provider, thread titles use the first message and call no model, and the
   second opinion is off.
-- **The Advisor** is set with
-  [Model endpoints on Providers & Models](model-endpoints.md#model-endpoints-on-providers--models).
-  Only a thread on one of those endpoints has an Advisor. It is stored in the
-  same record as the roles and saved through the model roles' command.
+- **The Advisor** is set on [Octant Harness's
+  page](model-endpoints.md#the-octant-harness-page), since only a thread that
+  runs on Octant Harness has one. It is stored in the same record as the roles
+  and saved through the model roles' command.
 - **Old links keep working.** A link, a search result or a remote client that
   names a moved setting on its old page lands on it on the new one, as other
-  moved settings do, and one that names the Octant Harness page alone opens
-  Orchestration.
+  moved settings do.
 - **A paired computer.** Both pages, and Providers & Models, have a Computer
   selector. With another computer
   selected, Orchestration shows that computer's Model roles, Review flows,
@@ -888,8 +887,8 @@ When built:
   host's paired person are refused a change to the flows, to a Project's
   choice and to a coordinator's choices, and an agent grant's session a read
   of the flows.
-- Settings pages: an old link to the Octant Harness page opens Orchestration; the Advisor is set on Providers & Models
-  under Model endpoints and resolves as before; a link, a search and a remote
+- Settings pages: the Advisor is set on Octant Harness's page and resolves as
+  before; a link, a search and a remote
   client that name a moved setting on its old page land on it; with a paired
   computer selected the new pages edit that computer's settings and leave out
   Coordinators, Waiting for agents, Coordinator playbooks and Automations.

@@ -1138,7 +1138,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub });
     expect(await screen.findByText("Settle threads automatically")).toBeVisible();
     expect(screen.getByText("Stalled-turn limit")).toBeVisible();
-    expect(screen.getByText("Compact threads on Octant's agent")).toBeVisible();
+    expect(screen.getByText("Compact threads on Octant Harness")).toBeVisible();
     expect(screen.queryByText("Archive settled threads")).toBeNull();
     expect(screen.queryByText("Marked Done")).toBeNull();
     expect(screen.queryByText("Compact quiet threads")).toBeNull();

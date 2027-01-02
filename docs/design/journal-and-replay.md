@@ -1339,7 +1339,8 @@ flowchart LR
   behind the same holds and harness lift as a cut-off turn and in place of a
   separate continuation turn, so the thread never gets two turns at once. A
   loop found running with no cut-off turn continues unless the Work setting,
-  the thread's switch, a person's quit or Work being off holds it, and the
+  the thread's switch, a person's quit, Work being off or
+  [Octant Harness being off](native-harness.md#the-switch) holds it, and the
   restart notice lists it either way. A loop whose rounds restarts cut off
   three times in a row (the restart's own round and two continuations, the
   same allowance as a cut-off turn's) waits with the `crash-loop` reason; the

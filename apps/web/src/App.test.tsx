@@ -4393,13 +4393,14 @@ describe("App", () => {
 
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
-    // Both gateways run the native harness, so the picker lists them under
-    // one Octant entry; GPT-5 lives only on the primary one.
-    await user.click(screen.getByRole("option", { name: "Octant" }));
+    // Octant Harness runs both gateways' models, so the picker lists them under
+    // its one entry; GPT-5 lives only on the primary one.
+    await user.click(screen.getByRole("option", { name: "Octant Harness" }));
     await user.click(screen.getByRole("option", { name: "GPT-5" }));
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Models" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Octant Harness" }));
     // An endpoint's Use switch is on its detail page; its row says Off.
     await user.click(await screen.findByRole("link", { name: /^Primary Gateway,/ }));
     await user.click(await screen.findByRole("switch", { name: "Use Primary Gateway" }));

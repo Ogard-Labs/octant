@@ -41,7 +41,7 @@ import { drawn } from "./surfaceScenes";
  * that have models, the four example flows with one stage opened, one check
  * outside the flows, and the Limits fold closed. A coordinator's Model routing
  * dialog, a paired browser's page and a Project's own Models are drawn over the
- * same roles and flows, and the Advisor over an endpoint of its own.
+ * same roles and flows.
  */
 
 const noop = (): void => undefined;
@@ -357,7 +357,7 @@ function RemoteReviewFlowsScene() {
               focusedSetting={undefined}
               groups={modelRolePickerGroups(controller)}
               hostId={LOCAL_HOST_ID}
-              onOpenModelEndpoints={noop}
+              onOpenProviders={noop}
               onVerifyTools={controller.verifyModelTools}
               providers={modelRoleProviderOptions(controller)}
               reviewFlowsClient={reviewFlowsClient}
@@ -399,39 +399,6 @@ function ThreadAccessScene() {
       onResetNativeBounds={noop}
       onSearchChange={noop}
       onSettingsChange={noop}
-      search=""
-      settings={defaultShellSettings()}
-      sidebarVibrancySupported
-    />
-  );
-}
-
-/** Providers & Models with one model endpoint, which is what the Advisor waits for. */
-function AdvisorScene() {
-  const controller = providerController();
-  const [account] = USAGE_LIMIT_ACCOUNTS;
-  const endpoint = {
-    ...account,
-    id: "44444444-4444-4444-8444-444444444444",
-    displayName: "Local models",
-    driverKind: "openai-compatible",
-    configuration: {
-      kind: "openai-compatible-http",
-      baseUrl: "http://localhost:1234/v1",
-      models: [],
-    },
-  } as never;
-  return (
-    <SettingsView
-      checkoutThreadController={checkoutThreadController}
-      initialDeepLink={{ section: "providers" }}
-      nativeBoundsAvailable
-      nativeHarnessClient={nativeHarnessClient}
-      onResetLayout={noop}
-      onResetNativeBounds={noop}
-      onSearchChange={noop}
-      onSettingsChange={noop}
-      providerController={{ ...controller, instances: [...controller.instances, endpoint] }}
       search=""
       settings={defaultShellSettings()}
       sidebarVibrancySupported
@@ -570,11 +537,6 @@ export const REVIEW_FLOWS_RENDERERS = [
     id: "remote-review-flows",
     render: () => <RemoteReviewFlowsScene />,
     settled: reviewFlowsInView,
-  },
-  {
-    id: "settings-advisor",
-    render: () => <AdvisorScene />,
-    settled: drawn('[data-setting-id="advisor"]'),
   },
   {
     id: "project-page-models",

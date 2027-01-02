@@ -4,9 +4,10 @@ import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { isConstrained, roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
+import { roleRunsAgents, type ModelRolePresentation } from "./modelRoles";
 
 export interface ModelRoleTag {
-  readonly key: "missing" | "images" | "unready" | "limit" | "near";
+  readonly key: "missing" | "off" | "images" | "unready" | "limit" | "near";
   readonly text: string;
 }
 
@@ -27,6 +28,7 @@ function when(
  * the read-only line both read it here, so they cannot disagree.
  */
 export function useModelRoleFacts(props: {
+  readonly role: ModelRolePresentation;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly readiness?: ReadonlyMap<string, ProviderReadiness>;
 }) {
@@ -55,6 +57,9 @@ export function useModelRoleFacts(props: {
           : undefined;
     if (picker === undefined && unready === undefined) {
       out.push({ key: "missing", text: "Not offered by a ready provider" });
+    }
+    if (group?.threadsOff === true && roleRunsAgents(props.role.id)) {
+      out.push({ key: "off", text: "Octant Harness is off" });
     }
     if (picker?.model.inputModalities.includes("image")) {
       out.push({ key: "images", text: "Reads images" });

@@ -50,6 +50,7 @@ const domTestFilesWithoutJsx = [
   "src/theme/landscapePrint.test.ts",
   "src/thread/threadExport.test.ts",
   "src/voice/voiceRecorder.test.ts",
+  "src/voice/voiceThreadTurns.test.ts",
   "src/folder/useFolderThreadNavigation.test.ts",
 ];
 

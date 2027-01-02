@@ -168,6 +168,45 @@ describe("AddProviderWizard", () => {
     ).toHaveLength(2);
   });
 
+  it("offers Octant Harness as a group of its own, over the fold with what was not found", async () => {
+    const user = userEvent.setup();
+    wizard({
+      endpoints: { added: false, onSignIn: vi.fn(), renderFlow: () => null },
+      discoverySnapshot: {
+        hostId: "local",
+        candidates: [{ driverKind: "claude", binaryPath: "/usr/local/bin/claude" }],
+        scannedAt: "2026-12-18T00:00:00.000Z",
+        scanDurationMs: 1,
+        status: "completed",
+      },
+    } as unknown as Partial<AddProviderWizardProps>);
+    const builtIn = screen.getByRole("radiogroup", { name: "Built into Octant" });
+    const harness = within(builtIn).getByRole("radio", { name: /^Octant Harness/ });
+    expect(harness).toHaveAccessibleName(/Experimental/);
+    expect(harness).toHaveAccessibleDescription(/models you connect/);
+    const groups = screen
+      .getAllByRole("radiogroup", { hidden: true })
+      .map((group) => group.getAttribute("aria-label"));
+    expect(groups.slice(0, 3)).toEqual([
+      "Found on this computer",
+      "Built into Octant",
+      "More providers",
+    ]);
+
+    // One answer at a time over the groups.
+    await user.click(harness);
+    expect(harness).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: /^Claude/ }));
+    expect(harness).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Claude/ })).toBeChecked();
+  });
+
+  it("does not offer it where nothing could take an endpoint", () => {
+    wizard();
+    expect(screen.queryByRole("radiogroup", { name: "Built into Octant" })).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Provider" })).toBeVisible();
+  });
+
   it("targets the selected OpenCode installation when signing in", () => {
     const instance = decodeProviderInstance({
       id: "80000000-0000-4000-8000-000000000371",

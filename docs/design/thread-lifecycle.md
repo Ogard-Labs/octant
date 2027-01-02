@@ -517,6 +517,11 @@ submission returns the stored turn. Ordinary thread commands, retries, resume,
 automatic restart, moves and forks cannot continue the conversation. Use a
 new thread for a different choice.
 
+These accounts are Octant Harness's endpoints, so while
+[its switch](native-harness.md#the-switch) is off the host refuses to create or
+send. An answer already on its way is finished and stored, and a repeated
+submission still returns it.
+
 The host accepts `thread.text.createToolsOff` and `thread.text.sendToolsOffTurn`
 through the command route for threads without a folder. Older hosts reject these commands. The
 ordinary command decoder never accepts them, and omitting the choice on a
@@ -975,7 +980,9 @@ the source thread and a finished folder turn, and copies the source's turns
 through that point as carried turns in one journal unit with its creation,
 each with the messages the person sent into it while it ran.
 The host checks, as for a checkout fork, that the source's Project is readable by
-the confirming window and that every carried turn exists and has settled. The
+the confirming window and that every carried turn exists and has settled. It
+refuses a fork on an account that may start no new thread, as an endpoint while
+[Octant Harness is off](native-harness.md#the-switch). The
 fork's first own turn on a provider that keeps its own session starts a new
 one with the carried conversation as a text handoff (the turn's `handoff`,
 reason `fork`), built by the same selector and bounds as a provider switch's

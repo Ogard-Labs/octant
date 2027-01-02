@@ -49,6 +49,8 @@ export interface OllamaDriverOptions {
   readonly runtimeRegistry: Pick<ProviderRuntimeRegistry, "observedState" | "setObservedState">;
   readonly fetch?: OllamaFetch;
   readonly limits?: Partial<OllamaHttpLimits>;
+  /** How long a model may send nothing before its request is given up, read as each request starts. */
+  readonly modelSilenceMs?: (() => number) | undefined;
   readonly clock?: () => string;
 }
 
@@ -72,6 +74,7 @@ export function makeOllamaDriver(options: OllamaDriverOptions): HarnessEndpointD
     baseUrl: options.configuration.baseUrl,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.limits === undefined ? {} : { limits: options.limits }),
+    modelSilenceMs: options.modelSilenceMs,
   });
 
   return {

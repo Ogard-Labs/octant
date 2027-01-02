@@ -16,6 +16,7 @@ const SAYS_ITSELF: ReadonlySet<string> = new Set([
   "computer-use-update-check",
   "data-folder",
   "data-folder-previous",
+  "harness-computer",
   "navigator-computer",
   "orchestration-computer",
   "paired-host-updates-select",

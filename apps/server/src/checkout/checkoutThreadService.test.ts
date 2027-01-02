@@ -19,6 +19,10 @@ import {
 } from "@octant/contracts";
 import { archivedThreadRows, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import type { CheckoutTranscriptSearchRows } from "../persistence/checkoutTranscriptSearchProjection";
 import {
   decodeCodeRelativePath,
@@ -5369,6 +5373,85 @@ describe("CheckoutThreadService commands", () => {
     ).toBeUndefined();
   });
 
+  describe("while Octant Harness is off", () => {
+    const endpoint = decodeProviderInstance({
+      id: ids.provider,
+      displayName: "Endpoint",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://example.invalid/v1/",
+        authentication: "none",
+        protocol: "chat-completions",
+        manualModelIds: ["model-a"],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const harnessOff = (options: Parameters<typeof serviceFixture>[0]) => {
+      const fixture = serviceFixture(options);
+      fixture.persistence.readProviderInstance.mockReturnValue(endpoint);
+      fixture.persistence.readShellSettings.mockReturnValue({
+        settings: { octantHarness: defaultOctantHarnessSettings(false) },
+      });
+      return fixture;
+    };
+    const refused = {
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    };
+
+    it("creates no thread on an endpoint, and prepares no checkout for one", async () => {
+      const probeProvider = vi.fn(async () => reasoningProbe());
+      const fixture = harnessOff({ threads: [], probeProvider });
+
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread(),
+        }),
+      ).rejects.toMatchObject(refused);
+      expect(probeProvider).not.toHaveBeenCalled();
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("moves no thread onto an endpoint, and still takes back a change no turn has run on", async () => {
+      const change = {
+        kind: THREAD_COMMAND.checkout.changeProvider,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+      } as const;
+      const moving = harnessOff({ threads: [thread({ modelId: "model-b" as never })] });
+      await expect(moving.service.execute(ids.window, change)).rejects.toMatchObject(refused);
+      expect(moving.persistence.journal.append).not.toHaveBeenCalled();
+
+      const returning = harnessOff({
+        threads: [
+          thread({
+            modelId: "model-b" as never,
+            providerHandoff: {
+              previousProviderInstanceId: ids.provider,
+              previousModelId: "model-a",
+              nextProviderInstanceId: ids.provider,
+              nextModelId: "model-b",
+              changedAt: now,
+            } as never,
+          }),
+        ],
+      });
+      await expect(
+        returning.service.execute(ids.window, change, undefined, { returnsToPreviousModel: true }),
+      ).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { modelId: "model-a" },
+      });
+    });
+  });
+
   it("returns to provider defaults when a reasoning choice is cleared or the model changes", async () => {
     const fixture = serviceFixture({
       threads: [thread({ modelOptionValues: { effort: "high" } })],
@@ -8419,6 +8502,24 @@ describe("CheckoutThreadService managed thread creation", () => {
     }
     await expect(create()).resolves.toMatchObject({ kind: "managed-thread-created" });
     expect(port.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it("prepares no managed worktree for an endpoint while Octant Harness is off", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+    fixture.persistence.readProviderInstance.mockReturnValue({
+      id: ids.provider,
+      driverKind: "ollama",
+      enabled: true,
+    } as never);
+    fixture.persistence.readShellSettings.mockReturnValue({
+      settings: { octantHarness: defaultOctantHarnessSettings(false) },
+    });
+
+    await expect(fixture.service.execute(ids.window, managedCommand)).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(port.prepare).not.toHaveBeenCalled();
   });
 
   it("reports the host creation boundary before managed commit and after source validation", async () => {
@@ -11596,6 +11697,10 @@ function serviceFixture(
   const threads = options.threads ?? [thread()];
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
+    readShellSettings: vi.fn(
+      () =>
+        undefined as ReturnType<NonNullable<CheckoutThreadPersistencePort["readShellSettings"]>>,
+    ),
     readCheckoutSettings: vi.fn(() => undefined),
     readCheckoutRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
       // Answers from the per-thread read, so a test that shapes one shapes both.

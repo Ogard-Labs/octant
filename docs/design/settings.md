@@ -14,8 +14,9 @@ behaviour, permission and data stand in the text below.
   2027-01-01).
 - A page holds the settings of one question. No page is endless, and none is
   made for one or two settings (2026-11-26).
-- No page is named after the built-in harness, since such settings reach every
-  provider (2026-12-23).
+- Octant Harness is an experimental feature and a provider of its own, with a
+  page for what is its own (2027-01-01). A setting that reaches every provider
+  is never on that page (2026-12-23).
 - A coordinator, its workers and the models they run on are set on one page
   (2026-12-23). So is what connects this computer to others, with one list of
   them (2026-12-23).
@@ -199,18 +200,18 @@ A page read in one part has that part's name. A page of several has a name of it
 own, and once it is opened its parts stand under it in the list, a step in. Each
 has the name, the link and the search results of a page:
 
-| Page                | Its parts, in order                                                       |
-| ------------------- | ------------------------------------------------------------------------- |
-| General             | General · Experimental                                                    |
-| Appearance          | Appearance · Text · Sidebar                                               |
-| Models              | Providers & Models · Navigator & background tasks · Voice, images & video |
-| Threads             | Threads · Instructions · Compaction                                       |
-| Agents & limits     | Orchestration · Limits                                                    |
-| Code & worktrees    | Worktrees · Editor & terminal                                             |
-| Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex       |
-| Browser & apps      | Browser · Computer use                                                    |
-| Permissions         | Permissions · Password manager                                            |
-| This computer       | This computer · Data & storage · Diagnostics                              |
+| Page                | Its parts, in order                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| General             | General · Experimental                                                                     |
+| Appearance          | Appearance · Text · Sidebar                                                                |
+| Models              | Providers & Models · Octant Harness · Navigator & background tasks · Voice, images & video |
+| Threads             | Threads · Instructions · Compaction                                                        |
+| Agents & limits     | Orchestration · Limits                                                                     |
+| Code & worktrees    | Worktrees · Editor & terminal                                                              |
+| Skills & connectors | Connectors · MCP servers · Skills · Integrations · Claude and Codex                        |
+| Browser & apps      | Browser · Computer use                                                                     |
+| Permissions         | Permissions · Password manager                                                             |
+| This computer       | This computer · Data & storage · Diagnostics                                               |
 
 The page's own row opens its first part, and a first part with the page's own name
 is that row, so no name stands twice. The open part has the mark and is the title
@@ -274,6 +275,15 @@ focus itself.
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
   the **Views switcher** of a Project's page. The provider icon is one of the
   details a thread row can show, chosen in the Thread rows editor alone.
+- **Octant Harness** holds what is that provider's own, in the order a person
+  sets it up: its switch, **Endpoints**, **Models**, **Advisor**,
+  **Instructions**, **Tools** and **Limits** ([what each
+  does](model-endpoints.md#the-octant-harness-page)). The list shows the page
+  while Octant Harness is on, while the computer keeps an endpoint and while the
+  page is open, so a person who uses neither never passes it. A link to the page
+  where it has nothing to show lands on the switch in Experimental, and a search
+  for what the page holds ("sign in with ChatGPT", "verify tools") finds that
+  switch until the page is in the list.
 - **Navigator & background tasks** starts with one line saying what Navigator
   is, since this is where a person first meets the name, then its [avatar and
   color](bots.md#navigator-avatar) and default model, then Automatic model calls
@@ -321,7 +331,7 @@ focus itself.
 
 **Compaction** holds the defaults for automatic compaction. Each rule can differ
 per provider account (maintainer decision, 2026-12-14). The defaults cover what
-happens when the window fills (Compact threads on Octant's agent, Compact
+happens when the window fills (Compact threads on Octant Harness, Compact
 threads on a provider's agent), when a thread goes quiet (Compact quiet threads,
 Compact Claude threads after a break, Claude threads between scheduled runs),
 near a usage limit (Compact near a usage limit) and ahead of time (Background
@@ -329,11 +339,10 @@ compaction). **Each account** then has one row per enabled account that can
 compact (an image or video profile cannot), saying that it uses the defaults or
 how many own choices it keeps. It opens the rules that apply to its runtime,
 each with its default and a way back to it: the share for threads Octant keeps
-on an Octant Harness or model endpoint account and the runtime share on a
-runtime's, the quiet minutes and the usage-limit share on every account, the two
-Claude cache rules on a Claude Code account, and Background compaction on an
-Octant Harness or model endpoint account (Octant prepares those summaries) and
-where the runtime takes it. For Codex, the account's Background compaction row
+on a model endpoint and the runtime share on a runtime's account, the quiet minutes and the
+usage-limit share on every account, the two
+Claude cache rules on a Claude Code account, and Background compaction on a model endpoint (Octant
+prepares those summaries) and where the runtime takes it. For Codex, the account's Background compaction row
 shows its choice and offers **Open Experimental**. Other account rules stay
 here. The rules are in [Automatic
 compaction](automatic-compaction.md#settings-and-provider-accounts); links to
@@ -670,10 +679,11 @@ and Configure protections with its Advanced protections and limitations. Each is
 closed until opened unless what it holds is in force or waits for a decision.
 Settings lists each provider kind on the page of what it serves: Providers &
 Models holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK,
-RPC runtimes).
+RPC runtimes) and Octant Harness as one row, and Octant Harness's own page holds
+the endpoints its models come from.
 
 When this window holds a paired computer, **Threads**, **Providers & Models**,
-**Navigator & background tasks**, **Orchestration** and **Compaction** share a
+**Octant Harness**, **Navigator & background tasks**, **Orchestration** and **Compaction** share a
 **Computer** selector. It starts on this computer and hides during provider and
 endpoint setup. The heading names the selected computer in place of local scope
 labels. A paired computer must confirm that this session acts as its own person
@@ -687,11 +697,18 @@ appears in its heading, access notices and provider sign-in prompts.
 
 On a paired computer, **Threads** shows just **Settled threads**, with the settle
 rules and archive timing. **Providers & Models** runs discovery, the catalog,
-installation and account setup, key entry, model endpoints and provider channels
+installation and account setup, key entry and provider channels
 against the selected computer. It can adopt a binary from that computer's latest
 scan. The native file picker, secret store setup and desktop-managed OpenCode
-updater stay local. **Orchestration** edits that computer's model roles, its
-**Agents in threads you start** choice and its **Choose agent models per thread**
+updater stay local. **Octant Harness** is the whole page on that computer: its
+switch, endpoints, keys, models, prices, Advisor, instructions, tools and limits
+are kept and checked there. Where that computer's settings cannot be read, the
+page says so and its endpoints can still be managed. A change to its switch or a
+limit shows at once, and several are saved one after the other. One that is
+refused goes back to what that computer holds, and its row says why with
+**Reload settings**; reading the settings again keeps the page and what is typed
+on it. **Orchestration** edits that computer's model
+roles, its **Agents in threads you start** choice and its **Choose agent models per thread**
 switch (one record with the roles), its review flows (through the flows' own
 route, under the rule its model roles follow), whether its threads start agents,
 with the agents' limits, and its stalled turns. Coordinators, Waiting for agents,
@@ -699,7 +716,9 @@ Coordinator playbooks and Automations are this computer's own and are hidden
 while another computer is selected. **Navigator & background tasks** edits that
 computer's Navigator avatar, models and automatic model calls. **Compaction** uses its
 defaults and provider accounts. A link to any other row opens this computer's
-page. No credential, model or local desktop bridge follows a change of computer.
+page, and so does a link from a page without a **Computer** row, such as Voice or
+Experimental, whose own rows are this computer's. No credential, model or local
+desktop bridge follows a change of computer.
 A settings replacement uses the version the person edited. If it has changed,
 offer **Reload settings** before another attempt.
 
@@ -712,21 +731,29 @@ are independent of this choice. The Codex, Claude Code and Antigravity
 cards show the selected computer's observed plan limits. A paired card
 reads the existing snapshot without launching a provider or installing a hook.
 
-**Providers & Models** shows the person's providers, what the scan found, their
-model endpoints, the Advisor and one closed **Advanced** fold. **Check again**
-scans this computer and checks each provider that is on. **Found on this
+**Providers & Models** shows the person's providers, what the scan found and one closed **Advanced**
+fold. **Check again** scans this computer and checks each provider that is on. **Found on this
 computer** follows the list only while the scan found a runtime that is not in
 it, or while a scan the person asked for has an answer to give; it is silent
 otherwise. A finding says its state (Ready, Needs sign-in, Not compatible,
-Doesn't start) and offers **Turn on**. **Model endpoints** is a section of its
-own once there is one, with the **Advisor** under it; before that its empty line
-and the Advisor are in Advanced. **Advanced** holds Defaults (How long approvals
+Doesn't start) and offers **Turn on**. **Advanced** holds Defaults (How long approvals
 last, whose choices **Up to the whole session** and **One action at a time** say
-what each does; neither choice keeps an answer for the Project), the endpoint
-line, **ACP agents**, the Advisor, Claude Code, Provider channels and Let
-through under Strict, Octant's own OpenCode copy, and the Provider catalog. On a
+what each does; neither choice keeps an answer for the Project), **ACP agents**, Claude Code,
+Provider channels and Let through under Strict, Octant's own OpenCode copy, and the Provider catalog. On a
 paired computer it holds the same rows but for the OpenCode copy. It opens by
 itself for a link to one of its rows, and its rows keep their ids.
+
+**Octant Harness** is one row among the providers, after the accounts the person
+sorts, and wears the mark **Experimental**. It is there while Octant Harness is
+on or the computer keeps an endpoint, and it counts as one provider however many
+endpoints it has. The row says its state in a word (Ready as soon as one
+endpoint answers, else Needs an endpoint, Needs you, Checking, Not checked, Its
+endpoints are off, or Off), then how many endpoints it has and how many of them
+wait for the person, and how many models it offers. Its switch is the one in
+Experimental, its arrow opens its own page, and with no endpoint it offers **Add
+endpoint**. On a computer older than the switch the row has none. While a paired
+computer's settings are being read, or cannot be read, the row says what that
+computer's endpoints say of the harness.
 
 With no provider added, the page is **Connect your first provider** with **Add
 provider**, the page's one thing to do. A window that may not change providers
@@ -736,16 +763,18 @@ A length of time is written the way the number fields' units are, in the menus
 too, so one page never writes it two ways. Stalled turns says what a stalled
 turn is, shows its **Stalled-turn limit** and keeps its three other limits under
 **More limits**. **Add provider** opens one wizard for every kind (maintainer
-decision, 2026-12-17): its first step lists the accounts, every API provider
+decision, 2026-12-17). Its first step asks what runs the agent, and Octant
+Harness is one of the answers. Choosing it asks where its models come from: every API provider
 (the sign-ins and the named services) and **Custom endpoint** (Azure AI Foundry,
-Amazon Bedrock, OpenAI-compatible, Anthropic-compatible, Local (Ollama)).
+Amazon Bedrock, OpenAI-compatible, Anthropic-compatible, Local (Ollama)). While
+Octant Harness is off that question says that adding one turns it on, and the
+switch goes on once the endpoint exists, so a person who gives up halfway has changed nothing.
 
-**Model endpoints**, every endpoint Octant calls over an API itself, follow the
-providers in their own section, with **Add endpoint**, which opens the same
-wizard. A sign-in endpoint (ChatGPT plan, OpenRouter) shows its terms under its
-choice once chosen and signs in from the wizard's main button. The **Advisor**
-follows Model endpoints in its own section, because only a thread that runs on a
-model endpoint has one, and waits in Advanced while there is no endpoint. For
+Octant Harness's page holds the endpoints, which Octant calls over an API itself,
+and the **Advisor**, because both belong to the threads that run on it. **Add
+endpoint** there opens the same wizard on its second question and leaves the
+switch as it is. A sign-in endpoint (ChatGPT plan, OpenRouter) shows its terms under its
+choice once chosen and signs in from the wizard's main button. For
 OpenCode, choose **OpenCode login** to use a local copy and `opencode auth
 login`, or **External server** to enter a server origin and password. Only local
 copies use Octant's installer and updater. For an external account, manage model
@@ -771,8 +800,7 @@ in place, [Review flows: Settings](review-flows.md#review-flows-1)), **Agents**,
 Playbooks per Project, 32; Step result size, 32 KB; each with no ceiling,
 [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), **Stalled
 turns** and **Automations**. **Navigator & background tasks** holds Navigator's
-models and Automatic model calls. Links to the built-in harness's old page open
-Orchestration, and each moved setting's link opens its new row.
+models and Automatic model calls. Each moved setting's link opens its new row.
 
 Voice & images holds transcription (one Transcribe with menu: Off, Apple Speech
 on this Mac where the host can run it, each endpoint's transcription model,
@@ -793,9 +821,10 @@ from on this computer, a Test microphone row that plays a short clip back on
 this computer, the image providers, custom image sources (each says what it
 runs), with **Add image source**, **Add image provider** and **Add video
 provider**. A setting that needs an endpoint nobody has added says once what it
-needs, with **Open Model endpoints**, and, once two image providers are ready,
+needs, with **Open Octant Harness**. An endpoint serves these settings with
+Octant Harness off too. Once two image providers are ready,
 **Image provider used without asking** (First ready provider, then each ready
-provider by name), the one a general or folder thread at Full access, or outside
+provider by name) is the one a general or folder thread at Full access, or outside
 Strict, uses instead of asking when its Project keeps no choice (maintainer
 decision, 2026-12-07). The Provider catalog lists every bundled driver of both
 kinds and sends each one to the page that configures it. A sign-in endpoint's
@@ -1306,10 +1335,15 @@ settings decode both `browserPageToolsEnabled` and
 `cloudMachineProvisioningEnabled` as false. The store version advances so older
 hosts cannot replay settings they do not understand.
 
-- **Workspace** holds [Bots](bots.md#experimental-host-switch) and
-  [Workflows](workflows.md#settings), both off by default. Only a local window
+- **Workspace** holds [Bots](bots.md#experimental-host-switch),
+  [Workflows](workflows.md#settings) and [Octant
+  Harness](native-harness.md#the-switch), all off by default. Only a local window
   can change Bots. Paired replacements preserve the host's choice and Navigator
   cannot change it. Links from This computer follow the controls here.
+- Octant Harness is the same switch here, on its row among the providers and at
+  the top of its own page. A computer that already kept a model endpoint when
+  the switch came starts with it on, so no thread there stops. Its row here has
+  **Open its settings** while Settings lists its page.
 - **Browser and cloud** holds two host switches, both off by default. With
   [Browser page tools](browser-agent-tool.md#page-declared-tools) on, agents can
   list and call forms a website declares as tools (WebMCP). Ordinary Browser
@@ -1498,12 +1532,13 @@ standard display always takes the system's fuller strokes.
 the step changes ("Step 2 of 5"). An account chooses a sign-in and is named, and
 an endpoint picks and checks its models. Every step has a Cancel, and Back where
 there is a step to go back to. The answers stay in one place while the steps
-change. The first step shows one side at a time, **Accounts**, or **API
-providers and endpoints**. On Accounts the providers found on this computer come
-first. Being found only orders the list: nothing is chosen for the person. The
-page's **Add provider** and first run open on Accounts; **Add endpoint** opens
-on the endpoint side. Either side opens with nothing chosen and Next off until a
-provider is chosen. A provider's own **Add account** opens the same dialog titled
+change. The first step asks what runs the agent: the providers found on this
+computer, then Octant Harness under **Built into Octant**, then the rest under
+**More providers**. Being found only orders the list: nothing is chosen for the person.
+First run adds accounts alone, so it has no Octant Harness there. Chosen, Octant
+Harness leads to **Where do Octant Harness's models come from?**, where **Add endpoint**
+opens. Either question opens with nothing chosen and Next off until something
+is. A provider's own **Add account** opens the same dialog titled
 with that provider's name, with the provider chosen and on the step after it,
 Connect; Back still reaches the list. On Verify the account name, instructions
 and selectable command identify the sign-in. Codex, Claude Code subscriptions,
@@ -1582,7 +1617,7 @@ still land on its rows. A scan the person asked for that finds nothing says
 Under **Automatic model calls**, **Thread titles** switches between **Use first
 message** (the default), **API provider**, and **Subscription** for new threads.
 Each model-backed source remembers its model. With no eligible endpoint
-connected, its model row opens Model endpoints for setup. The row says what
+connected, its model row opens Octant Harness for setup. The row says what
 leaves the host and names the selected endpoint. Each other job's row says what
 it does for the person and whose model it uses ("Answers approvals for you in
 threads on Auto, using Team key."). What that model is sent is in the row's
@@ -1632,7 +1667,7 @@ files, which may set credentials again. The rule is in [Architecture: Security
 and authority](../architecture.md#security-and-authority) and [Approval
 policies](approvals.md#approval-policies).
 
-Provider catalog and the model endpoints on Providers & Models follow [Providers
+Provider catalog on Providers & Models and the endpoints on Octant Harness follow [Providers
 and model endpoints](model-endpoints.md). Skill rows show the source class and
 one state. An opened skill says in one sentence whether it is in use and where
 it comes from; whether the person reviewed and trusted it, its size and its
@@ -1711,10 +1746,12 @@ Computer settings; any other paired device sees none of it.
 **Blocked tools** in Settings › Permissions has one row per blocked tool, its
 name with the provider and an **Unblock** button, and **Block a tool**, which
 takes the provider's own tool name or `server__tool` for a tool of one of its
-MCP servers, and a provider (Claude Code, Codex, OpenCode, Pi, Oh My Pi). The
-list starts empty and applies with or without Strict, at every level, from the
-next launch of that provider. A name the provider cannot block (Codex blocks
-only shell, view_image, web_search and MCP server tools) is refused under the
+MCP servers, and a provider (Claude Code, Codex, OpenCode, Pi, Oh My Pi, Octant
+Harness). The list starts empty and applies with or without Strict, at every level, from the
+next launch of that provider. Octant Harness's tools are also switches on [its
+own page](model-endpoints.md#tools-and-limits), and those write this same list. An older host
+cannot block them, so its list does not offer Octant Harness. A name the provider
+cannot block (Codex blocks only shell, view_image, web_search and MCP server tools) is refused under the
 field, and the draft stays. A paired device may change the list on the host; a
 window with no client for it says the list is set on the host machine.
 Enforcement is in [Architecture: Security and

@@ -22,6 +22,11 @@ import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ReviewFlowsBlock } from "../reviewFlows/reviewFlowsBlock";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
+import type {
+  ReadRepositoryInstructions,
+  ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
+import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
@@ -439,6 +444,7 @@ import {
   backgroundSummarySpend,
   type RecordBackgroundSummaryUsage,
 } from "../context/backgroundSummarySpend";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -467,7 +473,7 @@ const MAX_LISTED_NATIVE_SESSIONS = 50;
 const FIRST_RUN_SESSION_PAGES = 4;
 const FIRST_RUN_SESSIONS_PER_PROJECT = 200;
 
-interface RuntimePersistence extends ReviewFindingPersistencePort {
+interface RuntimePersistence extends ReviewFindingPersistencePort, OctantHarnessSwitchStore {
   readonly readCheckoutRuntimeWorkAggregateVersion: (id: CheckoutRuntimeWorkId) => number;
   /**
    * A thread's runtime work records, from which a lost push or pull request
@@ -1230,7 +1236,12 @@ export interface CodeOperationRuntimeOptions {
     readonly placesOnServer: boolean;
     readonly strict: boolean;
   }) =>
-    | { readonly status: "bound"; readonly tools: AppManagedToolSet }
+    | {
+        readonly status: "bound";
+        readonly tools: AppManagedToolSet;
+        /** The folder there, for the instruction files it keeps for agents. */
+        readonly instructionFiles?: ServerInstructionFiles;
+      }
     | { readonly status: "placed"; readonly placement: ProviderServerPlacement }
     | { readonly status: "refused"; readonly message: string }
     | undefined;
@@ -1280,6 +1291,11 @@ export interface CodeOperationRuntimeOptions {
    * or folder turn in the Project does. Absent gives none.
    */
   readonly projectMemoryEntries?: (thread: ThreadWithCheckout) => ReadonlyArray<string>;
+  /**
+   * The repository's own instruction files for a turn Octant Harness runs.
+   * Asked only for such a turn: every other runtime reads them itself.
+   */
+  readonly repositoryInstructions?: ReadRepositoryInstructions;
   /**
    * The Project's design system as this turn should see it, read from the
    * folder the runtime works in (a worktree carries its own `DESIGN.md`).
@@ -2197,8 +2213,32 @@ export function createCodeOperationRuntime(
     runtimeWork,
     observeRuntimeWorkOutcome,
   });
+  /**
+   * Refuses to start a turn on an endpoint while Octant Harness is off. A
+   * request whose turn was already taken goes on, and is answered with that
+   * turn.
+   */
+  const requireAccountRunsThreads = (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ): void => {
+    const message = harnessOffRefusal(
+      options.persistence,
+      options.readProviderInstance?.(thread.providerInstanceId),
+    );
+    if (message === undefined) return;
+    if (
+      requested !== undefined &&
+      (ownership.running(requested) !== undefined || service.answersStart(thread.id, requested))
+    )
+      return;
+    throw new CheckoutThreadServiceError(
+      decodeCheckoutThreadFailure({ category: "unavailable", message }),
+    );
+  };
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    requireAccountRunsThreads,
     stoppedTurn: (threadId) => {
       const latest = options.persistence
         .readCheckoutRuntimeWorks(threadId)
@@ -3367,6 +3407,7 @@ export function createCodeOperationRuntime(
             }),
           );
         }
+        if (thread !== undefined) requireAccountRunsThreads(thread, command.operationId);
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
           const probe = await options
             .probeProvider?.(thread.providerInstanceId)
@@ -4741,6 +4782,8 @@ interface ActiveTurn {
   readonly checkoutRoot: string;
   /** Read once as the turn starts, so `#launch` stays synchronous. */
   readonly designSystem?: DesignSystemTurnContext;
+  /** Read once as the turn starts, as the design system is. */
+  readonly repositoryInstructions?: ReadonlyArray<ProviderContextBlock>;
   readonly rootIdentity?: { readonly device: string; readonly inode: string };
   /** The Project's extra folders, granted what the checkout is granted. */
   readonly extraFolders: ReadonlyArray<string>;
@@ -5128,6 +5171,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   holdsOperation(operationId: CodeOperationId): boolean {
     return this.#ownership.holdsOperation(operationId);
+  }
+
+  liveTurnState(operationId: CodeOperationId): ActiveTurn["state"] | undefined {
+    return this.#ownership.running(operationId)?.state;
   }
 
   hasUnattendedHostTurn(threadId: string): boolean {
@@ -5921,6 +5968,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // checked here too: only the Octant Harness runs on a server.
     let serverTools: AppManagedToolSet | undefined;
     let serverPlacement: ProviderServerPlacement | undefined;
+    let serverInstructionFiles: ServerInstructionFiles | undefined;
     if (remoteThread) {
       const bound = this.#options.serverCheckoutTurn?.({
         thread: input.thread,
@@ -5935,8 +5983,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         await input.extensionTools?.close?.().catch(() => undefined);
         return failStart(bound?.message ?? REMOTE_FOLDER_UNSUPPORTED);
       }
-      if (bound.status === "bound") serverTools = bound.tools;
-      else serverPlacement = bound.placement;
+      if (bound.status === "bound") {
+        serverTools = bound.tools;
+        serverInstructionFiles = bound.instructionFiles;
+      } else serverPlacement = bound.placement;
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
     const threadExtraFolders =
@@ -5975,6 +6025,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       : await this.#options
           .designSystemContext?.({ thread: input.thread, root: providerRoot, extraFolders })
           .catch(() => undefined);
+    const repositoryInstructions =
+      !isNativeHarnessDriverKind(driver.kind) ||
+      (remoteThread && serverInstructionFiles === undefined)
+        ? undefined
+        : await this.#options
+            .repositoryInstructions?.({
+              providerInstanceId: input.thread.providerInstanceId,
+              modelId: input.thread.modelId,
+              from:
+                serverInstructionFiles === undefined
+                  ? { kind: "host", workingFolder: providerRoot }
+                  : { kind: "server", files: serverInstructionFiles },
+            })
+            .catch(() => undefined);
     // Best-effort multi-repo starting snapshots so changed files at settle are
     // grouped by repository across every reachable Git checkout. Captured
     // before the final admission check so nothing yields between acceptTurn
@@ -6175,6 +6239,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ? {}
         : { linkedCheckpoints }),
       ...(designSystem === undefined ? {} : { designSystem }),
+      ...(repositoryInstructions === undefined ? {} : { repositoryInstructions }),
       ...(inputGuards.length === 0
         ? {}
         : { inputsCurrent: () => inputGuards.every((current) => current()) }),
@@ -9821,7 +9886,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: active.windowId,
     };
     const harnessContext = this.#options.nativeHarness?.contextFor(harnessScope) ?? [];
-    this.#options.nativeHarness?.turnStarted(harnessScope);
+    this.#options.nativeHarness?.turnStarted({ ...harnessScope, sessionId: active.sessionId });
     const prediction =
       active.runtimeTurn !== true &&
       active.routineRun === undefined &&
@@ -9935,10 +10000,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             },
           ]),
     ];
+    const repositoryInstructions = active.repositoryInstructions ?? [];
     const fullContext = [
       ...harnessContext,
       ...hostGuidance,
       ...instructionBlocks,
+      ...repositoryInstructions,
       ...personMemory,
       ...projectMemory,
       ...(context ?? []),
@@ -9989,6 +10056,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     const contextAccount: CheckoutTurnContextAccount = {
       carried: active.carriedSentContext,
+      instructionFiles: repositoryInstructions,
       // A turn the runtime started sends nothing, so it counts no copy.
       turn: estimateSentContextParts({
         sent:

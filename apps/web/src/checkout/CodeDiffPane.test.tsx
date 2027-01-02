@@ -18,6 +18,10 @@ import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { SidePanelPanes } from "../shell/SidePanelPanes";
 import { chooseReviewView, reviewMenuRows, reviewViewIsOn } from "./reviewMenuTestHelpers";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("./monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const DIFF = [
   "diff --git a/src/index.ts b/src/index.ts",
   "--- a/src/index.ts",

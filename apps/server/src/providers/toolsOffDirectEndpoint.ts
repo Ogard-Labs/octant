@@ -19,6 +19,7 @@ import {
   requestAnthropicGeneration,
 } from "./anthropicCompatibleEndpoint";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
+import { modelFetch } from "./modelFetch";
 import {
   makeOpenAiCompatibleEndpoint,
   requestGeneration,
@@ -29,6 +30,12 @@ import type { ToolsOffEndpoint, ToolsOffTransport } from "./toolsOffThreadEndpoi
 import { readToolsOffOpenAiReply, toolsOffOpenAiBody } from "./toolsOffOpenAi";
 
 type DirectAccount = OpenAiCompatibleProviderInstance | AnthropicCompatibleProviderInstance;
+
+/**
+ * The answer comes in one piece, so a working model is silent until its last
+ * word: a shorter limit from the person would end good answers.
+ */
+const SHORTEST_ANSWER_WAIT_MS = 120_000;
 
 // The endpoint adapter leases one key from the account's pool. Do not follow
 // stored sign-in references, refresh a token or try a second credential here.
@@ -136,13 +143,14 @@ export function directToolsOffEndpoint(
             signal.throwIfAborted();
             init?.signal?.throwIfAborted();
             beforeRequest("generation");
-            return (transport.fetch ?? globalThis.fetch)(target, init);
+            return (transport.fetch ?? modelFetch)(target, init);
           };
           const options = {
             instanceId: instance.id,
             fetch,
-            // A non-streaming generation can take until the last token to send headers.
-            limits: { connectionTimeoutMs: 120_000 },
+            limits: { connectionTimeoutMs: SHORTEST_ANSWER_WAIT_MS },
+            modelSilenceMs: () =>
+              Math.max(SHORTEST_ANSWER_WAIT_MS, transport.modelSilenceMs?.() ?? 0),
             ...(transport.credentialResolver === undefined
               ? {}
               : {

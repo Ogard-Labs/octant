@@ -3,6 +3,10 @@ import { decodeBindingRevisionId, type BindingRevisionId } from "@octant/contrac
 import type { ServerProject } from "@octant/contracts/server-projects";
 import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import type { NativeHarnessComposition } from "../harness/nativeHarnessComposition";
+import {
+  SERVER_INSTRUCTION_READ_TIMEOUT_MS,
+  type ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ServerConnection } from "./serverConnection";
 import {
@@ -10,7 +14,7 @@ import {
   type ServerAttachmentTransfer,
   type ServerAttachmentTransferGuard,
 } from "./serverAttachments";
-import { ServerFileSystem } from "./serverFiles";
+import { ServerFileSystem, type ServerFileSystemOptions } from "./serverFiles";
 import type { ServerProjectStore } from "./serverProjectStore";
 import { createServerShell, type ServerShellOptions } from "./serverShell";
 import { SERVER_WORK_RUNTIME_NOT_HARNESS } from "./serverProjectThreads";
@@ -66,6 +70,8 @@ export type ServerFolderTurnBinding =
       readonly tools: AppManagedToolSet;
       /** Copies files the turn names by path to the thread's attachments folder on the server. */
       readonly transferAttachments: ServerAttachmentTransferPort;
+      /** The folder there, for the instruction files it keeps for agents. */
+      readonly instructionFiles: ServerInstructionFiles;
     }
   | { readonly status: "refused"; readonly message: string };
 
@@ -111,16 +117,17 @@ export function bindServerFolderTurn(
     const now = options.store.addressOf(projectId);
     return now.kind === "address" ? now.server : undefined;
   };
+  const filesAt = (access: Pick<ServerFileSystemOptions, "fullAccess" | "callTimeoutMs">) =>
+    new ServerFileSystem({
+      connection: options.connection,
+      server: address,
+      root: project.folder,
+      ...access,
+      attachmentsOf: String(input.thread.id),
+    });
   const tools = options.composition.forServerWork({
     thread: input.thread,
-    filesystem: ({ fullAccess }) =>
-      new ServerFileSystem({
-        connection: options.connection,
-        server: address,
-        root: project.folder,
-        fullAccess,
-        attachmentsOf: String(input.thread.id),
-      }),
+    filesystem: ({ fullAccess }) => filesAt({ fullAccess }),
     shell: createServerShell({
       connection: options.connection,
       server: () => {
@@ -138,6 +145,7 @@ export function bindServerFolderTurn(
         status: "bound",
         folder: project.folder,
         tools,
+        instructionFiles: filesAt({ callTimeoutMs: SERVER_INSTRUCTION_READ_TIMEOUT_MS }),
         transferAttachments: (files, signal) =>
           transferServerAttachments({
             connection: options.connection,

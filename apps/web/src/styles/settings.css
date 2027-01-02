@@ -5175,7 +5175,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Its name starts where a fold's does: the chevron on the row's edge. */
-.settings-view .crow__toggle {
+:is(.settings-view, .remote-shell) .crow__toggle {
   gap: var(--oct-space-2);
   min-width: 0;
   max-width: 60%;

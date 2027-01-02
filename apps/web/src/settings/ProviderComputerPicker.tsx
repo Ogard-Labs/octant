@@ -85,6 +85,7 @@ function remoteStatusSuffix(state: FederatedTransportState): string {
 export interface ProviderComputerPickerProps {
   readonly settingId:
     | "providers-computer"
+    | "harness-computer"
     | "orchestration-computer"
     | "navigator-computer"
     | "threads-computer"
@@ -96,6 +97,7 @@ export interface ProviderComputerPickerProps {
   readonly selectedRemote: FederatedHostTransportSlot | undefined;
   readonly subject:
     | "providers"
+    | "Octant Harness"
     | "orchestration settings"
     | "Navigator and background task settings"
     | "thread rules"

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  HARNESS_INSTRUCTIONS_PREAMBLE,
   OCTANT_INSTRUCTIONS_LIMITS,
   PERSON_INSTRUCTIONS_PREAMBLE,
+  harnessInstructionsBlockText,
   octantInstructionsWithinLimit,
   personInstructionsBlockText,
   PROJECT_INSTRUCTIONS_PREAMBLE,
@@ -12,9 +14,10 @@ import {
 import { looksLikeSecret } from "./secretShapedTextPolicy";
 
 describe("Octant instructions policy", () => {
-  it("allows 8,000 characters for your instructions and 4,000 for a Project's and orchestration", () => {
+  it("allows 8,000 characters for your instructions and 4,000 for every other text", () => {
     expect(OCTANT_INSTRUCTIONS_LIMITS).toEqual({
       person: 8_000,
+      harness: 4_000,
       project: 4_000,
       orchestration: 4_000,
     });
@@ -38,6 +41,16 @@ describe("Octant instructions policy", () => {
     );
     expect(PROJECT_INSTRUCTIONS_PREAMBLE).toContain("after the person's own instructions");
     expect(PROJECT_INSTRUCTIONS_PREAMBLE).toContain("grant no permission");
+  });
+
+  it("sends the text for Octant Harness after a preamble that leaves a repository's files first", () => {
+    expect(harnessInstructionsBlockText("\n")).toBeUndefined();
+    expect(harnessInstructionsBlockText("Keep answers short.")).toBe(
+      `${HARNESS_INSTRUCTIONS_PREAMBLE}\n\nKeep answers short.`,
+    );
+    expect(HARNESS_INSTRUCTIONS_PREAMBLE).toContain("for no other provider");
+    expect(HARNESS_INSTRUCTIONS_PREAMBLE).toContain("instruction files come first");
+    expect(HARNESS_INSTRUCTIONS_PREAMBLE).toContain("grant no permission");
   });
 
   it("sends orchestration after a preamble that leaves the start setting and bounds in charge", () => {

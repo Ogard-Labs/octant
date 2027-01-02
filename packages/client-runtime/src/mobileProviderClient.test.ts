@@ -169,6 +169,19 @@ describe("mobile provider catalog", () => {
     expect(JSON.stringify(options)).not.toContain("authentication");
   });
 
+  it("leaves an endpoint's models out while Octant Harness is off", () => {
+    const on = snapshot();
+    const off = {
+      ...on,
+      observedStates: on.observedStates.map((state) => ({
+        ...state,
+        threadsOff: "octant-harness-off" as const,
+      })),
+    };
+    expect(normalizeMobileModelOptions(on)).not.toEqual([]);
+    expect(normalizeMobileModelOptions(off)).toEqual([]);
+  });
+
   it("carries the account's own slash commands on each of its models, and none when it lists none", () => {
     const commands = [
       { name: "review", description: "Review the change", argumentHint: "<scope>" },

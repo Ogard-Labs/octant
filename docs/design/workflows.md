@@ -385,6 +385,12 @@ changed.
 | Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                 | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
 | Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings | any of them differs                                                                                                    |
 
+While [Octant Harness is off](native-harness.md#the-switch), no run is approved
+with a model of one of its endpoints. Turned off during a run it changes no fact
+the run was approved for, so it is no `authority-changed`: the next turn on an
+endpoint is refused, and the run pauses as `turn-refused` with the harness's own
+sentence. Continue sends that turn once it is on again.
+
 A Work thread takes no agent profile, so the snapshot holds no profile fact for
 Work: a profile's version and default execution policy are not read. The
 execution posture above is what a Work step actually runs under.

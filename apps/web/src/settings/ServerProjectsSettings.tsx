@@ -47,6 +47,8 @@ import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { HarnessOffer } from "./harness/HarnessOffer";
+import type { OctantHarnessControl } from "./harness/harnessPage";
 import {
   SettingsEmptyRow,
   SettingsFold,
@@ -73,6 +75,8 @@ export interface ServerProjectsSettingsProps {
       >
     | undefined;
   readonly servers: Pick<ShieldServersClient, "read"> | undefined;
+  /** Octant Harness's switch, which the form offers while the harness is off. */
+  readonly harness?: OctantHarnessControl | undefined;
   readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   /** Bumped when the registry above changes, so the server choices are read again. */
   readonly registryRevision?: number;
@@ -540,6 +544,14 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                     value={mode}
                   />
                 </div>
+                <HarnessOffer
+                  harness={props.harness}
+                  need={
+                    mode === THREAD_ROUTE.folder
+                      ? "Off. This Project's threads run on it and need it on."
+                      : "Off. Without it, this Project's threads need an agent that runs on the server itself."
+                  }
+                />
                 <div className="host-settings__field">
                   <label htmlFor={`${fieldId}-server`}>Server</label>
                   <OctantSelectField
@@ -614,6 +626,7 @@ export interface ServerAccessParts extends ShieldServersParts {
  */
 export function ServerAccess(props: {
   readonly children: (parts: ServerAccessParts) => ReactNode;
+  readonly harness?: OctantHarnessControl | undefined;
   readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   readonly terminalClient?: ProjectTerminalClient;
   readonly actionStoragePrefix?: string;
@@ -665,6 +678,7 @@ export function ServerAccess(props: {
         : { actionStoragePrefix: props.actionStoragePrefix })}
       client={props.projects}
       focusedSetting={props.focusedSetting}
+      harness={props.harness}
       registryRevision={registryRevision}
       servers={servers}
     />

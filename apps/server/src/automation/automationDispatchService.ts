@@ -23,6 +23,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { decideAutomationFollowUp, type AutomationFollowUpThreadFacts } from "@octant/domain";
+import { isOctantHarnessOffRefusal } from "@octant/domain/octant-harness-policy";
 import {
   automationPromptDigest,
   revalidateAutomationAuthority,
@@ -84,6 +85,8 @@ export interface AutomationDispatchServiceOptions {
   readonly resolveFacts: (input: {
     readonly definition: AutomationThreadDefinition;
     readonly run: AutomationThreadRun;
+    /** A launch of the run was just kept back because Octant Harness is off. */
+    readonly accountsAsked?: boolean;
   }) => AutomationAuthorityLiveFacts;
   /**
    * What the host knows now of a follow-up's own thread. Absent, every
@@ -147,6 +150,9 @@ export interface AutomationDispatchServiceOptions {
 
 export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
 
+/** How long a follow-up that waits goes by its launch before it asks the accounts again. */
+const ACCOUNTS_ASKED_MS = 15 * 60_000;
+
 /** A dispatch that threw after its launch returned, so the launch may have reached the provider. */
 class DispatchThrewAfterLaunch extends Error {
   constructor(cause: unknown) {
@@ -205,6 +211,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * did not throw, or a restart, starts the count again.
    */
   readonly #consecutiveThrows = new Map<string, number>();
+  /**
+   * In-memory only: when a launch of each follow-up was last kept back because
+   * Octant Harness is off. A restart asks the accounts again.
+   */
+  readonly #accountsAskedAt = new Map<string, number>();
 
   constructor(options: AutomationDispatchServiceOptions) {
     this.#store = options.store;
@@ -383,6 +394,16 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         this.#refuse(definition, run, revalidation.reason, revalidation.message);
         return;
       }
+      // While Octant Harness is off this run fails and the automation stays on,
+      // so there is nothing to resume once the harness is on again. A follow-up
+      // has only this run and no Retry, so it waits as it does for a busy
+      // thread, until its thread is gone or its time is too long past.
+      if (facts.providerRefusal !== undefined) {
+        if (automationIsFollowUp(run.definitionSnapshot))
+          this.#originThreadReady(definition, run, definition.originThreadId);
+        else this.#failRun(run, "provider-capability-mismatch", facts.providerRefusal);
+        return;
+      }
       // Checked here, not in the revalidation source polling and file arming
       // share, so a routine on a personal sign-in that does not permit
       // unattended runs keeps observing and holds each due run for explicit
@@ -445,13 +466,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.dispatchIntent === undefined) return;
     } else {
+      const facts = this.#launchFacts(definition, run);
       if (!humanConfirmed) {
         // A run that already recorded its thread before a restart is never
         // recovered unattended on a personal sign-in that refuses unattended runs.
-        const facts = this.#resolveFacts({
-          definition,
-          run: this.#asLaunched(run, run.dispatchIntent.threadId),
-        });
         const unattended = this.#personalSignInRefusals(
           facts.providerInstance,
         )?.refusesUnattendedRuns;
@@ -470,6 +488,17 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         run.definitionSnapshot.targetPolicy === "same-thread" &&
         run.runtimeLaunchClaim === undefined &&
         this.#originThreadReady(definition, run, run.dispatchIntent.threadId) === undefined
+      ) {
+        return;
+      }
+      // Octant Harness went off after this follow-up recorded its thread. One
+      // that began its launch goes on: only launching it again tells whether
+      // its turn was sent, and where it was not, the follow-up is taken back
+      // and waits with the checks above.
+      if (
+        facts.providerRefusal !== undefined &&
+        run.runtimeLaunchClaim === undefined &&
+        automationIsFollowUp(run.definitionSnapshot)
       ) {
         return;
       }
@@ -517,7 +546,20 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         ? this.#launchScope(definition, run, candidateScope)
         : undefined;
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
-      if (launch.kind === "waiting-capacity") return;
+      const followUp = automationIsFollowUp(run.definitionSnapshot);
+      // In these words Octant Harness being off kept the launch back, and it
+      // sent nothing. It has just tried the conversation, so the offers after
+      // it go by its word for a while.
+      const harnessOff = launch.kind !== "accepted" && isOctantHarnessOffRefusal(launch.message);
+      if (harnessOff && followUp) this.#accountsAskedAt.set(runKey, Date.parse(this.#now()));
+      if (launch.kind === "waiting-capacity") {
+        // A conversation whose models all wait for Octant Harness says it
+        // waits, as it does when they are only busy. The harness may stay off
+        // for good, and a kept launch would be tried again without end.
+        if (followUp) this.#takeBackLaunch(definition, run);
+        else if (harnessOff) this.#failRun(run, "provider-capability-mismatch", launch.message);
+        return;
+      }
       launchReturned = true;
       // A port answers every failure after it starts sending as a value (it
       // throws only from local preparation), so a launch that threw, a run
@@ -529,6 +571,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       );
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
+        // Octant Harness went off while the launch was prepared. The turn is
+        // still owed, so the run waits as it does when the harness was off
+        // before its launch.
+        if (harnessOff && followUp && this.#takeBackLaunch(definition, run)) return;
         this.#failRun(run, launch.reason, launch.message);
         return;
       }
@@ -664,6 +710,16 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         executionProfile: { ...snapshot.executionProfile, providerInstanceId, modelId },
       },
     };
+  }
+
+  /** The facts of a run that has recorded its thread, with what its launch lately found there. */
+  #launchFacts(definition: AutomationThreadDefinition, run: AutomationThreadRun) {
+    const askedAt = this.#accountsAskedAt.get(String(run.id));
+    return this.#resolveFacts({
+      definition,
+      run: this.#asLaunched(run, run.dispatchIntent?.threadId),
+      accountsAsked: askedAt !== undefined && Date.parse(this.#now()) - askedAt < ACCOUNTS_ASKED_MS,
+    });
   }
 
   /**
@@ -831,6 +887,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    */
   #cancelArchivedFollowUp(run: AutomationThreadRun): void {
     this.#confirmedScopes.delete(String(run.id));
+    this.#accountsAskedAt.delete(String(run.id));
     const current = this.#projection.getThreadRun(run.id);
     if (current === undefined || current.cancellationTombstone !== undefined) return;
     const now = this.#now();
@@ -948,6 +1005,34 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     }
   }
 
+  /**
+   * Puts a follow-up whose launch sent nothing back to before the launch where
+   * Octant Harness keeps its conversation from answering, and says whether it
+   * does. A kept claim reads as a launch that may have reached the thread: no
+   * later offer would check the thread or the lateness again, and every other
+   * routine run there would wait for this one. Once back it is offered every
+   * few seconds, so only where those offers see the same and launch nothing.
+   */
+  #takeBackLaunch(definition: AutomationThreadDefinition, run: AutomationThreadRun): boolean {
+    if (this.#launchFacts(definition, run).providerRefusal === undefined) return false;
+    const current = this.#projection.getThreadRun(run.id);
+    if (current === undefined || current.lifecycle !== "dispatching") return true;
+    try {
+      this.#store.appendRunStatusChanged({
+        automationId: current.automationId,
+        runId: current.id,
+        previousLifecycle: current.lifecycle,
+        lifecycle: "recovering-dispatch",
+        version: current.version + 1,
+        expectedVersion: current.version,
+        updatedAt: this.#now(),
+      });
+    } catch (error) {
+      if (!isConflict(error)) throw error;
+    }
+    return true;
+  }
+
   /** True when the window does not show the run's Project, and so cannot drive it. */
   #hiddenFromScope(run: AutomationThreadRun, scope: WindowId): boolean {
     return (
@@ -1047,6 +1132,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     acceptedAt: UtcTimestamp,
   ): void {
     this.#confirmedScopes.delete(String(run.id));
+    this.#accountsAskedAt.delete(String(run.id));
     try {
       this.#store.appendFirstTurnAccepted({
         automationId: run.automationId,
@@ -1161,6 +1247,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   #failRun(run: AutomationRun, reason: AutomationRunFailureReason, message: string): void {
     this.#confirmedScopes.delete(String(run.id));
+    this.#accountsAskedAt.delete(String(run.id));
     const current = this.#projection.getRun(run.id);
     if (current === undefined) return;
     if (

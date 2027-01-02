@@ -19,6 +19,7 @@ import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScen
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
+import { HARNESS_RENDERERS } from "./harnessScenes";
 import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { REVIEW_RENDERERS } from "./reviewScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
@@ -2261,6 +2262,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
+  ...HARNESS_RENDERERS,
   { id: "project-page-folder", render: () => <FolderProjectScene /> },
   { id: "project-page-folder-coordinator", render: () => <FolderProjectScene /> },
   ...WORKFLOW_RUN_RENDERERS,

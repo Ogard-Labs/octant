@@ -1,5 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useId, useState, type RefObject } from "react";
-import { providerModelLabel } from "../providers/providerModelLabel";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { handoffEndpointLabel } from "../transcript/TranscriptHandoff";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -24,6 +25,7 @@ export default function ContinueElsewhereDialog(
 ) {
   const { open } = props;
   const screen = useContext(ContinuityScreenContext);
+  const accounts = useHostProviderAccounts();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [screens, setScreens] = useState<ReadonlyArray<string>>([]);
@@ -105,7 +107,7 @@ export default function ContinueElsewhereDialog(
         <dt>Source provider</dt>
         <dd>{props.source}</dd>
         <dt>Destination provider</dt>
-        <dd>{providerModelLabel(props.groups, props.selected)}</dd>
+        <dd>{handoffEndpointLabel(props.groups, accounts, props.selected)}</dd>
       </dl>
       <p>
         The same thread keeps its conversation, thread state, checkout and pending feedback on this

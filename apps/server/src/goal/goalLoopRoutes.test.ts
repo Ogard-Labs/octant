@@ -46,6 +46,7 @@ function service() {
       }) as unknown as ThreadGoal,
     recordUsage: async () => undefined,
     threadAuthority: () => ceiling,
+    accountRefusal: () => undefined,
     modePosture: () => ceiling,
     pendingApproval: () => undefined,
     markCheckpoint: async () => "checkpoint-1",

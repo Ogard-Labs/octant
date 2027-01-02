@@ -339,6 +339,10 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  octantHarnessPageListed,
+} from "@octant/domain/octant-harness-policy";
 import { promptTitle } from "@octant/domain/thread-title-policy";
 import { lastTurnTimes } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
@@ -664,6 +668,7 @@ import {
   useServerCodeProjectsSource,
 } from "./projects/serverProjectEntries";
 import { providerSetupProps } from "./providers/providerSetupProps";
+import { OctantHarnessOffContext, useOctantHarnessOffReading } from "./providers/octantHarnessOff";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
@@ -6047,6 +6052,7 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
+  const harnessOffReading = useOctantHarnessOffReading(providerController);
   // What this window lends Navigator to show its conversation as a thread.
   // The popover and Zen's assistant are two fronts on the one conversation, so
   // both are handed the same clients.
@@ -12119,7 +12125,9 @@ function LaunchedShell(
         const draftSelection = preferredFolderlessSelection;
         if (draftSelection === undefined && folderlessProviderGroups.length > 0) {
           showDraftError(
-            "No model is visible for this thread. Re-enable a model in Settings first.",
+            folderlessProviderGroups.every((group) => group.keptBack === true)
+              ? OCTANT_HARNESS_OFF_MESSAGE
+              : "No model is visible for this thread. Re-enable a model in Settings first.",
           );
           return false;
         }
@@ -13020,8 +13028,10 @@ function LaunchedShell(
       // Named as the account menu names it.
       { id: "archive", label: "Archive", onOpen: openArchive },
     ],
-    settingsPages: settingsCommandPages((contributedSection) =>
-      isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
+    settingsPages: settingsCommandPages(
+      (contributedSection) =>
+        isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
+      octantHarnessPageListed(controller.settings ?? {}, providerController.instances),
     )
       .filter(
         (section) =>
@@ -15330,40 +15340,46 @@ function LaunchedShell(
     >
       <InboxNavigationContext.Provider value={inboxNavigation}>
         <NavigatorAvatarContext value={controller.settings?.navigatorAssistant}>
-          <DocumentComposerProvider scope={documentScope}>
-            <StorageHostProvider
-              serverUrl={props.launch.serverUrl}
-              windowCapability={props.projectWindowCapability}
-              bridge={props.hostBridge}
-              browse={folderBrowseClient}
-            >
-              <StorageThreadProvider
-                threadId={storageThreadId}
-                model={storageThread?.modelId}
-                provider={storageThread?.providerInstanceId}
-                onTurn={(turn) => {
-                  if (!storageThreadId) return;
-                  const threadId = decodeThreadId(storageThreadId);
-                  if (activeMode === THREAD_ROUTE.text)
-                    setRevealTurn({
-                      mode: activeMode,
-                      threadId,
-                      turnId: decodeFolderlessTurnId(turn),
-                    });
-                  else if (activeMode === THREAD_ROUTE.folder)
-                    setRevealTurn({ mode: activeMode, threadId, turnId: decodeFolderTurnId(turn) });
-                  else
-                    setRevealTurn({
-                      mode: activeMode,
-                      threadId,
-                      operationId: decodeCodeOperationId(turn),
-                    });
-                }}
+          <OctantHarnessOffContext value={harnessOffReading}>
+            <DocumentComposerProvider scope={documentScope}>
+              <StorageHostProvider
+                serverUrl={props.launch.serverUrl}
+                windowCapability={props.projectWindowCapability}
+                bridge={props.hostBridge}
+                browse={folderBrowseClient}
               >
-                {windowContents}
-              </StorageThreadProvider>
-            </StorageHostProvider>
-          </DocumentComposerProvider>
+                <StorageThreadProvider
+                  threadId={storageThreadId}
+                  model={storageThread?.modelId}
+                  provider={storageThread?.providerInstanceId}
+                  onTurn={(turn) => {
+                    if (!storageThreadId) return;
+                    const threadId = decodeThreadId(storageThreadId);
+                    if (activeMode === THREAD_ROUTE.text)
+                      setRevealTurn({
+                        mode: activeMode,
+                        threadId,
+                        turnId: decodeFolderlessTurnId(turn),
+                      });
+                    else if (activeMode === THREAD_ROUTE.folder)
+                      setRevealTurn({
+                        mode: activeMode,
+                        threadId,
+                        turnId: decodeFolderTurnId(turn),
+                      });
+                    else
+                      setRevealTurn({
+                        mode: activeMode,
+                        threadId,
+                        operationId: decodeCodeOperationId(turn),
+                      });
+                  }}
+                >
+                  {windowContents}
+                </StorageThreadProvider>
+              </StorageHostProvider>
+            </DocumentComposerProvider>
+          </OctantHarnessOffContext>
         </NavigatorAvatarContext>
       </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>

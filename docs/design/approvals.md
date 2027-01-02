@@ -1255,7 +1255,9 @@ is granted in place of what was taken away.
     provider configuration. No Project folder is ever marked untrusted for
     any provider, and a Project's instruction files (`AGENTS.md`,
     `CLAUDE.md`, `GEMINI.md` and the like) are read in every mode, Strict and
-    Plan included. Outside Strict nothing asks. Strict keeps the Project's
+    Plan included; the host reads them for Octant Harness, which has no runtime
+    of its own to ([Repository instruction
+    files](native-harness.md#repository-instruction-files)). Outside Strict nothing asks. Strict keeps the Project's
     own configuration that can run code (settings, hooks, MCP servers,
     plugins, tools defined in the Project) out until the person allows it
     once per Project, and Plan stays read-only through the level. Folders
@@ -1396,7 +1398,7 @@ is granted in place of what was taken away.
   - **Opt-in extras.** A per-person list of provider tools to block, and in
     Strict a notice saying what Strict withheld. Built: Settings ›
     Permissions › Blocked tools holds the list, empty by default, per
-    provider (Claude Code, Codex, OpenCode, Pi and Oh My Pi: the providers with a way to
+    provider (Claude Code, Codex, OpenCode, Pi, Oh My Pi and Octant Harness: the providers with a way to
     keep a named tool from their runtime) and per tool, by the runtime's own
     name or `server__tool` for a tool of the provider's own MCP server. Each
     change is journaled (`blocked-tools.tool-set@1`) and is the person's act
@@ -1410,7 +1412,9 @@ is granted in place of what was taken away.
     session rules and its 2.x process configuration; Codex switches off its
     shell, image view or web search, or names the tool in that MCP server's
     `disabled_tools`; Pi leaves it out of its tool list and its approval
-    bridge refuses it before any other rule. Oh My Pi omits blocked native and host tools and verifies the live list. Codex has no switch for its
+    bridge refuses it before any other rule. Oh My Pi omits blocked native and host tools and verifies the live list.
+    Octant Harness has one list for all its endpoints, and leaves the tool out of each request and
+    refuses it ([Tools the person blocks](native-harness.md#tools-the-person-blocks)). Codex has no switch for its
     other built-ins, so Settings refuses those names and a launch that
     carries one fails rather than run it. Each Strict launch journals what
     Strict kept for it (`strictKept` on a Code turn's

@@ -48,7 +48,9 @@ import {
   hostRefusalFromResponse,
   interruptAgentTurn,
   isPreDispatchRefusal,
+  agentModelsHere,
   listAgentModels,
+  startableAgentModels,
   refusalMessage,
   sendAgentPrompt,
   type HostRefusal,
@@ -926,7 +928,7 @@ export async function createAgentThread(
       return {
         kind: "refused",
         category: "not-found",
-        message: `No unique provider/model matches "${input.model}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+        message: `No unique provider/model matches "${input.model}". Models here: ${agentModelsHere(models)}.`,
       };
     }
     const response = await session.send({
@@ -1010,7 +1012,10 @@ export async function createAgentThread(
         );
     }
     if (input.model === undefined && model === undefined)
-      model = input.chooseModel === undefined ? undefined : await input.chooseModel(models);
+      model =
+        input.chooseModel === undefined
+          ? undefined
+          : await input.chooseModel(startableAgentModels(models));
   }
   if (model === undefined) {
     return {
@@ -1019,7 +1024,7 @@ export async function createAgentThread(
       message:
         input.model === undefined
           ? "Choose a provider/model with --model <account/model>, or configure an enabled provider in Settings › Providers & Models."
-          : `No unique provider/model matches "${input.model}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+          : `No unique provider/model matches "${input.model}". Models here: ${agentModelsHere(models)}.`,
     };
   }
   if (
@@ -1404,9 +1409,16 @@ async function projectThreads(
 /**
  * The model a `--model` value names: a model id, or `endpoint/model` when the
  * same id is offered by more than one endpoint. Matching ignores case so a
- * typed name finds the listed one.
+ * typed name finds the listed one. A model that can start now comes before one
+ * of the same name on an endpoint Octant Harness keeps back.
  */
-export function pickAgentModel<T extends { readonly endpoint: string; readonly modelId: string }>(
+export function pickAgentModel<
+  T extends { readonly endpoint: string; readonly modelId: string; readonly threadsOff?: true },
+>(models: ReadonlyArray<T>, wanted: string): T | undefined {
+  return modelNamed(startableAgentModels(models), wanted) ?? modelNamed(models, wanted);
+}
+
+function modelNamed<T extends { readonly endpoint: string; readonly modelId: string }>(
   models: ReadonlyArray<T>,
   wanted: string,
 ): T | undefined {

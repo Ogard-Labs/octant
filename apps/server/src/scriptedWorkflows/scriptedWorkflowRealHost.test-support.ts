@@ -109,6 +109,7 @@ import {
   ScriptedTestScript,
   digestOfArgs,
 } from "./scriptedTestScript.test-support";
+import { turnOnOctantHarness } from "../localWindow.test-support";
 
 /*
  * Test support for workflow agent steps through the real Work runtime: a
@@ -878,6 +879,7 @@ export class RealWorkflowHost {
     if (created.kind !== PROJECT_CREATION.folderCreated)
       throw new Error("Folder Project creation failed.");
     if (this.codeProject) await this.#setUpCodeProject(json);
+    await turnOnOctantHarness(json);
     await json("/api/providers/commands", "POST", {
       kind: "create-ollama-provider",
       instanceId: this.providerInstanceId,

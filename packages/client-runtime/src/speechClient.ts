@@ -92,6 +92,8 @@ export interface CoordinatorVoiceFollowUpResult {
     | "refused";
   readonly spokenReply: string;
   readonly receiptId?: string | undefined;
+  /** On a refusal: the worker is there and took nothing now, so it may take the same words later. */
+  readonly mayResend?: true | undefined;
 }
 
 export interface LiveVoiceSessionHandle extends LiveVoiceSessionStartResponse {

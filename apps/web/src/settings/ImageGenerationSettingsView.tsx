@@ -147,13 +147,13 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                           type="button"
                           variant="secondary"
                         >
-                          Open Model endpoints
+                          Open Octant Harness
                         </OctantButton>
                       ),
                     })}
               >
                 {eligible.length === 0
-                  ? "Add the service under Model endpoints first."
+                  ? "Add the service under Octant Harness › Endpoints first."
                   : "None added yet."}
               </SettingsEmptyRow>
             ) : null}
@@ -403,7 +403,7 @@ function CustomImageSourceForm(props: {
         props.onClose();
       }}
       open={props.open}
-      reason="Add the service under Model endpoints first."
+      reason="Add the service under Octant Harness › Endpoints first."
       submitDisabled={!canAdd}
       submitLabel="Add image source"
       title="Add image source"

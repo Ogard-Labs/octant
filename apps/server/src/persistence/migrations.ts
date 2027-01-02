@@ -3788,6 +3788,15 @@ CREATE INDEX validation_evidence_authority_idx
     // build refuses them as it did the ones before them.
     sql: "SELECT 1;",
   },
+  {
+    version: 168,
+    name: "accept_octant_harness_settings",
+    // Changes no table. The host's settings gain Octant Harness's switch and
+    // limits, a model a price the person typed, blocked tools the harness's
+    // own, and the journal the instructions for the harness alone. An older
+    // build refuses each of them when it replays.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

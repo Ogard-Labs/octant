@@ -19,6 +19,7 @@ import type {
   CheckoutThreadBootstrap,
   CheckoutThreadCommand,
   CheckoutThreadCommandResult,
+  CheckoutThreadNavigation,
   CheckoutThreadView,
 } from "@octant/contracts/checkout-threads";
 import type {
@@ -965,8 +966,49 @@ describe("useCheckoutThreadController", () => {
     await act(async () => gate.resolve());
 
     await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(3));
+    // The list was last read before the burst.
+    expect(result.current.activeView?.thread.version).toBe(3);
     expect(client.subscribe).toHaveBeenCalledOnce();
     expect(client.thread).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("keeps the open thread as it is now when a list asked for before it changed answers late", async () => {
+    const changed = deferred<void>();
+    async function* changedStream(signal: AbortSignal) {
+      await changed.promise;
+      yield {
+        threadId: ids.thread,
+        sequence: 2,
+        event: { kind: "thread-updated", thread: thread(2) },
+      } as never;
+      yield* idleStream(signal);
+    }
+    const lateList = deferred<CheckoutThreadNavigation>();
+    const client = fakeClient({
+      navigation: vi.fn(() => lateList.promise),
+      subscribe: vi.fn((_id, _cursor, signal) => changedStream(signal)),
+      thread: vi.fn().mockResolvedValueOnce(view(1)).mockResolvedValue(view(2)),
+    });
+    const { result, unmount } = renderHook(() =>
+      useCheckoutThreadController({
+        activeThreadId: ids.thread,
+        client,
+        navigationRefreshMs: 0,
+        reconnectDelayMs: 60_000,
+      }),
+    );
+    await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(1));
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+
+    act(() => result.current.markThreadRead(ids.thread));
+    await act(async () => changed.resolve());
+    await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(2));
+    const { threads, activity, runtime } = bootstrap(1, 9);
+    await act(async () => lateList.resolve({ threads, activity, runtime }));
+
+    await waitFor(() => expect(result.current.bootstrap?.activity[0]?.lastSequence).toBe(9));
+    expect(result.current.activeView?.thread.version).toBe(2);
     unmount();
   });
 
@@ -2295,6 +2337,33 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() => expect(result.current.turnStatus).toBe("failed"));
     expect(result.current.pendingDraft).toBe("half-written reply");
     unmount();
+  });
+
+  it("reports line notes sent when the person leaves while the host takes them", async () => {
+    const started = deferred<unknown>();
+    const executeOperation = vi.fn(() => started.promise);
+    const client = fakeClient({ executeOperation: executeOperation as never });
+    const { result, unmount } = renderHook(() =>
+      useCheckoutThreadController({
+        activeThreadId: ids.thread,
+        client,
+        reconnectDelayMs: 60_000,
+      }),
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+
+    let outcome: ReturnType<typeof sendLineNotesAsFollowUp> | undefined;
+    act(() => {
+      outcome = sendLineNotesAsFollowUp(result.current, "Notes on the changed lines:");
+    });
+    await waitFor(() => expect(executeOperation).toHaveBeenCalledOnce());
+    unmount();
+    started.resolve({
+      kind: "provider-turn-state",
+      operationId: "70000000-0000-4000-8000-000000000045",
+      state: "running",
+    });
+    await expect(outcome).resolves.toEqual({ status: "sent" });
   });
 
   it.each(["waiting", "failed", "interrupted"] as const)(

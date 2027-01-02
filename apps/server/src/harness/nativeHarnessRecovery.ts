@@ -12,6 +12,8 @@ export interface NativeHarnessRecoveryFacts {
   readonly providerInstance: (
     id: ProviderInstanceId,
   ) => Pick<ProviderInstance, "enabled"> | undefined;
+  /** Why the endpoint runs no threads now though it is on, in words for the person. */
+  readonly providerRefusal?: (id: ProviderInstanceId) => string | undefined;
   /** The checkout a checkout thread is bound to, if the thread and checkout still exist. */
   readonly codeCheckout: (
     threadId: string,
@@ -34,6 +36,9 @@ export async function nativeHarnessRecoveryBlockers(
   const provider = facts.providerInstance(view.session.lead.providerInstanceId);
   if (provider === undefined || !provider.enabled) {
     blockers.push("The model's endpoint is gone or turned off; turn it on in Settings.");
+  } else {
+    const refusal = facts.providerRefusal?.(view.session.lead.providerInstanceId);
+    if (refusal !== undefined) blockers.push(refusal);
   }
   if (view.session.mode === THREAD_ROUTE.checkout) {
     const checkout = facts.codeCheckout(String(view.session.threadId));

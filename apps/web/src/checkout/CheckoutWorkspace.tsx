@@ -8,7 +8,9 @@ import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
-import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { useRegisterVoiceCallTarget } from "../voice/useRegisterVoiceCallTarget";
+import type { VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { checkoutVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -63,6 +65,7 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
+import { sendFollowUpFromOutside } from "./followUpFromOutside";
 import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
@@ -291,7 +294,6 @@ import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ThreadFoot } from "../transcript/ThreadFoot";
 import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
 import {
@@ -303,6 +305,8 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOffWords";
+import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import {
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
@@ -1273,6 +1277,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     providerInstanceId: view?.thread.providerInstanceId,
     strict: threadStrict,
   });
+  const harnessOff = useThreadHarnessOff(
+    view?.thread.providerInstanceId,
+    !readOnly && view?.thread.lifecycle === "active",
+  );
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
     mode: THREAD_ROUTE.checkout,
@@ -1519,32 +1527,45 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const harnessAsk = useThreadHarnessAsk();
   const voiceQueueFollowUpRef = useRef(false);
-  const voiceLatestCommittedReply = useMemo(() => {
-    for (let i = props.controller.conversation.length - 1; i >= 0; i -= 1) {
-      const msg = props.controller.conversation[i];
-      if (
-        msg !== undefined &&
-        msg.role === "assistant" &&
-        msg.status === "completed" &&
-        msg.text.trim().length > 0
-      ) {
-        return { key: String(msg.id), text: msg.text };
-      }
-    }
-    return undefined;
-  }, [props.controller.conversation]);
   const voiceThread = view?.thread;
-  const voiceCanSubmit =
+  // The host stated that this thread's saved provider session cannot be
+  // resumed — the observed case is Mistral Vibe's "resume identity does not
+  // match this Project" — and the refused turn's operation has already ended.
+  // Keyed on the journaled failure category, not on the absence of a request
+  // or a limit, which a future provider could park without refusing a resume.
+  const parkedTurn =
+    props.controller.turnStatus === "waiting" &&
+    (props.controller.turnErrorCategory === "stale" ||
+      props.controller.turnErrorCategory === "tools-changed");
+  const voiceCallThread = useVoiceCallThread(
+    useMemo(
+      () =>
+        checkoutVoiceThread(
+          voiceThread,
+          props.controller.conversation,
+          messageQueue.snapshot,
+          parkedTurn,
+        ),
+      [voiceThread, props.controller.conversation, messageQueue.snapshot, parkedTurn],
+    ),
+  );
+  const voiceThreadOpen =
     !readOnly &&
     !serverCheckout &&
     voiceThread !== undefined &&
     voiceThread.lifecycle === "active" &&
     voiceThread.completedAt === undefined;
+  // What holds Send over the message box holds a spoken message too.
+  const voiceHeldReason = voiceThreadOpen ? harnessOff : undefined;
+  const voiceCanSubmit = voiceThreadOpen && voiceHeldReason === undefined;
   const voiceAgentLabel =
     voiceThread === undefined
       ? "Code agent"
-      : providerInstanceLabel(props.providerGroups ?? [], voiceThread.providerInstanceId) ||
-        "Code agent";
+      : providerInstanceLabel(
+          props.providerGroups ?? [],
+          hostAccounts,
+          voiceThread.providerInstanceId,
+        ) || "Code agent";
   const voiceIsCoordinator =
     voiceThread?.coordinator === true || props.coordinatorWorkers !== undefined;
   const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
@@ -1559,11 +1580,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         hostLabel: onAnotherComputer(props.hostId) ? "Remote computer" : "This computer",
       },
       canSubmit: voiceCanSubmit,
+      heldReason: voiceHeldReason,
       isCoordinator: voiceIsCoordinator,
       pendingDecisions: props.controller.providerRequests.length,
-      ...(voiceLatestCommittedReply === undefined
-        ? {}
-        : { latestCommittedReply: voiceLatestCommittedReply }),
+      thread: voiceCallThread,
       ...(props.onOpenCheckoutThread === undefined
         ? {}
         : {
@@ -1579,7 +1599,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           }),
       submitUtterance: async (_utteranceId, text) => {
         if (!voiceCanSubmit) {
-          return { ok: false, message: "This thread cannot accept voice turns right now." };
+          return {
+            ok: false,
+            message: voiceHeldReason ?? "This thread cannot accept voice turns right now.",
+          };
         }
         const trimmedText = text.trim();
         if (trimmedText.length === 0) {
@@ -1587,6 +1610,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         }
         try {
           if (voiceQueueFollowUpRef.current) {
+            let messageId: string | undefined;
             const outcome = await messageQueue.enqueue(
               {
                 mode: THREAD_ROUTE.checkout,
@@ -1596,17 +1620,22 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 fileMentionPaths: [],
                 extensionSelections: [],
               },
-              () => undefined,
+              (queued) => {
+                messageId = queued;
+              },
               () => undefined,
             );
             return outcome === "accepted"
-              ? { ok: true }
+              ? { ok: true, messageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
-          const ok = (await props.controller.sendFollowUp(trimmedText)) === true;
-          return ok
-            ? { ok: true }
-            : { ok: false, message: "This thread did not accept that spoken turn." };
+          const outcome = await sendFollowUpFromOutside(props.controller, trimmedText);
+          return outcome.status === "sent"
+            ? { ok: true, messageId: outcome.operationId }
+            : {
+                ok: false,
+                message: outcome.message ?? "This thread did not accept that spoken turn.",
+              };
         } catch (error) {
           return {
             ok: false,
@@ -1621,10 +1650,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     voiceAgentLabel,
     props.hostId,
     voiceCanSubmit,
+    voiceHeldReason,
     voiceIsCoordinator,
     props.controller,
     props.onOpenCheckoutThread,
-    voiceLatestCommittedReply,
+    voiceCallThread,
     messageQueue,
   ]);
   useRegisterVoiceCallTarget(voiceCallBridge);
@@ -1688,15 +1718,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             threadId: String(thread.id),
             title: thread.title,
           });
-  // The host stated that this thread's saved provider session cannot be
-  // resumed — the observed case is Mistral Vibe's "resume identity does not
-  // match this Project" — and the refused turn's operation has already ended.
-  // Keyed on the journaled failure category, not on the absence of a request
-  // or a limit, which a future provider could park without refusing a resume.
-  const parkedTurn =
-    props.controller.turnStatus === "waiting" &&
-    (props.controller.turnErrorCategory === "stale" ||
-      props.controller.turnErrorCategory === "tools-changed");
   // A turn parked on a usage limit stops holding the composer once the thread
   // has moved off that account: the host records the released stop on the
   // move, and the queue reads the same record.
@@ -1812,7 +1833,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? undefined
       : usageLimitStripNotice({
           limit: currentStop.limit,
-          provider: providerInstanceLabel(props.providerGroups ?? [], thread.providerInstanceId),
+          provider: providerInstanceLabel(
+            props.providerGroups ?? [],
+            hostAccounts,
+            thread.providerInstanceId,
+          ),
           usageResume: currentStop.resume,
           ...(turnOwner.status === "loading" ? { ownerPending: true } : {}),
           ...(openOwnedRun !== undefined
@@ -1848,11 +1873,16 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
+  // Octant Harness is off, so no message reaches this thread's model. A message
+  // that asks to move the thread goes to no model, and an archived thread says
+  // only that it is archived.
+  const harnessHoldsSend = archived || atMenu.askingToMove ? undefined : harnessOff;
   // The host owns follow-ups while a turn or queue is active, and refuses a
   // turn while the session compacts. Draft editing remains available while
   // the queue's acknowledgment is pending.
   const canSend =
     !archived &&
+    harnessHoldsSend === undefined &&
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
     !attachments.busy &&
@@ -2575,7 +2605,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (others.length < files.length) {
       attachments.refuse(
         seesImages.refusal ??
-          `${providerModelLabel(providerGroups, thread)} does not support images. Choose a vision model to attach one.`,
+          `${handoffEndpointLabel(providerGroups, hostAccounts, thread)} does not support images. Choose a vision model to attach one.`,
       );
     }
     return others.length === 0 ? Promise.resolve(undefined) : attachments.attach(others);
@@ -3186,7 +3216,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             <div className="thread-column">
               <UsageLimitNotice
                 limit={props.controller.turnUsageLimit}
-                provider={providerModelLabel(providerGroups, thread)}
+                provider={handoffEndpointLabel(providerGroups, hostAccounts, thread)}
                 {...(thread.usageResume === undefined ||
                 String(thread.usageResume.record.turnId) !== String(providerTurnOperationId)
                   ? {}
@@ -5173,6 +5203,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...octantHarnessOffNotices(readOnly ? undefined : harnessHoldsSend),
               ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
                 ? [
                     toolCatalogContinuationNotice({

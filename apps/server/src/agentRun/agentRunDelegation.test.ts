@@ -8,6 +8,7 @@ import {
   type ProviderModel,
 } from "@octant/contracts";
 import { isProviderAllowedByProjectPolicy } from "@octant/domain";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { describe, expect, it } from "vitest";
 import {
   agentRunEligibleTargets,
@@ -249,6 +250,31 @@ describe("agentRunTargetAvailability", () => {
       ["Starting", "not-ready"],
       ["Resident", "disabled"],
       ["Other", "project-policy"],
+    ]);
+  });
+
+  it("names an account its harness keeps back as off, in the harness's words, and targets nothing on it", () => {
+    const availability = agentRunTargetAvailability({
+      project: undefined,
+      instances: [codex, { ...resident, enabled: true }] as never,
+      refusal: (instance) =>
+        instance.driverKind === resident.driverKind ? OCTANT_HARNESS_OFF_MESSAGE : undefined,
+      observedState: () => ({
+        readiness: "ready",
+        models: [model("m")],
+        verifiedToolModelIds: [model("m").id],
+        capabilities: { appManagedTools: "supported" },
+      }),
+      isTargetAllowed: () => true,
+    });
+
+    expect(availability.targets.map((target) => target.displayName)).toEqual(["Codex"]);
+    expect(availability.unavailable).toEqual([
+      expect.objectContaining({
+        displayName: "Resident",
+        reason: "disabled",
+        message: OCTANT_HARNESS_OFF_MESSAGE,
+      }),
     ]);
   });
 

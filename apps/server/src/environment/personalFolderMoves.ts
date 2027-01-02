@@ -37,6 +37,7 @@ import { moveSpaceAvailable, shareableProjectName } from "./movePreflight";
 import type { FolderTurnService } from "../folder/folderTurnService";
 import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
+import { accountRunsThreads } from "../harness/octantHarnessSwitch";
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const bindingDigest = (project: FolderProject, bindingRevisionId: string) =>
@@ -145,7 +146,7 @@ export function personalFolderMoves(options: {
     const provider = settings?.defaultProviderInstanceId
       ? persistence.readProviderInstance(settings.defaultProviderInstanceId)
       : undefined;
-    if (!revision || !model || !provider?.enabled) return;
+    if (!revision || !model || !provider || !accountRunsThreads(persistence, provider)) return;
     return { project, revision, provider, model };
   }
   function current(move: PersonalMove, createdId?: string) {

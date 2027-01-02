@@ -136,7 +136,7 @@ function classifyElevenLabsFailure(status: number): ProviderFailure {
     return {
       category: "unauthenticated",
       message:
-        "ElevenLabs rejected the API key or lacked speech permission. Check your key scopes in Model endpoints.",
+        "ElevenLabs rejected the API key or lacked speech permission. Check your key's scopes, or replace it in Settings › Octant Harness.",
     };
   }
   if (status === 402) {

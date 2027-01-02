@@ -194,6 +194,12 @@ export interface ThreadWakeupServiceOptions {
    */
   readonly refusesNewTurns?: () => boolean;
   /**
+   * Why the thread's account runs no turn until the person turns Octant Harness
+   * on. A due wake-up waits for that as for a busy thread, since a refusal ends
+   * the whole schedule.
+   */
+  readonly accountRefusal?: (mode: ThreadWakeupMode, threadId: string) => string | undefined;
+  /**
    * The person's limits from Settings, read at each request and each due
    * time so a change applies at once. Absent is the defaults: 8 waiting a
    * thread, and a missed wake-up runs once when the host is back.
@@ -375,6 +381,8 @@ export class ThreadWakeupService {
     if (held === undefined || held.wakeup.status !== "missed" || held.firing) {
       return { kind: "thread-wakeup-refused", message: "Only a missed wake-up can be run now." };
     }
+    const refusal = this.#accountRefusal(held);
+    if (refusal !== undefined) return { kind: "thread-wakeup-refused", message: refusal };
     if (!this.#append(held, { ...held.wakeup }, "run-requested", actor)) {
       return { kind: "thread-wakeup-refused", message: "The wake-up could not be recorded." };
     }
@@ -398,7 +406,9 @@ export class ThreadWakeupService {
     if (outcome === "busy") {
       return {
         kind: "thread-wakeup-refused",
-        message: "A turn is running in this thread; run the wake-up once it ends.",
+        message:
+          this.#accountRefusal(held) ??
+          "A turn is running in this thread; run the wake-up once it ends.",
       };
     }
     return { kind: "thread-wakeup-updated", wakeup: held.wakeup };
@@ -693,6 +703,10 @@ export class ThreadWakeupService {
     held.timer = schedule(this.#options.clock().getTime() + delay, () => void this.#evaluate(held));
   }
 
+  #accountRefusal(held: Held): string | undefined {
+    return this.#options.accountRefusal?.(held.wakeup.mode, held.wakeup.threadId);
+  }
+
   #clearTimer(held: Held): void {
     if (held.timer === undefined) return;
     const unschedule =
@@ -749,6 +763,11 @@ export class ThreadWakeupService {
         "refused",
         `The thread no longer has access to this ${noun} in its original Project and checkout.`,
       );
+      return;
+    }
+    // No turn could start whatever the forge says, so it is not asked meanwhile.
+    if (this.#accountRefusal(held) !== undefined) {
+      retry();
       return;
     }
     const observation = await this.#observeMerge(mode, threadId, target);
@@ -818,11 +837,11 @@ export class ThreadWakeupService {
       return "ended";
     }
     held.firing = true;
-    if (this.#options.refusesNewTurns?.() === true) {
-      // Held back by a drain, as by a busy thread: a pending wake-up keeps its
-      // on-time standing, so a drain longer than the due-time grace does not
-      // make it missed. The standing is in memory only; a restart during the
-      // drain judges it by its due time again.
+    if (this.#options.refusesNewTurns?.() === true || this.#accountRefusal(held) !== undefined) {
+      // Held back by a drain or by Octant Harness's switch, as by a busy
+      // thread: a pending wake-up keeps its on-time standing, so a hold longer
+      // than the due-time grace does not make it missed. The standing is in
+      // memory only; a restart meanwhile judges it by its due time again.
       if (held.wakeup.status === "missed") held.firing = false;
       return "busy";
     }
@@ -848,9 +867,13 @@ export class ThreadWakeupService {
       // Cancelled or closed while the turn was being started.
       return "ended";
     }
-    if (result.status === "busy") {
+    if (
+      result.status === "busy" ||
+      (result.status === "refused" && this.#accountRefusal(held) !== undefined)
+    ) {
       // A missed wake-up the person ran stays missed; a pending one keeps
-      // its on-time standing and is offered again after the thread's turn.
+      // its on-time standing and is offered again after the thread's turn. So
+      // does one refused because Octant Harness went off since it was asked.
       if (held.wakeup.status === "missed") held.firing = false;
       return "busy";
     }

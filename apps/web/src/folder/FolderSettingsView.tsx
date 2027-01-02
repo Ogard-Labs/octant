@@ -12,6 +12,7 @@ import { accessLevelName, buildModelPickerGroups } from "@octant/domain";
 import { folderAccessOf, permissionModeOf } from "@octant/domain/guardrail-policy";
 import { useMemo, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { waitingModelProblem } from "../settings/harness/waitingModel";
 import { SettingGroup, SettingRow, SettingsState } from "../settings/primitives";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -94,6 +95,7 @@ export function FolderSettingsView(props: {
       <SettingRow
         focused={props.focusedSetting === "folder-default-model"}
         label="Default model"
+        problem={waitingModelProblem(groups, settings.defaultProviderInstanceId)}
         scope="host"
         settingId="folder-default-model"
       >

@@ -345,7 +345,7 @@ default and can be shared among the person's own computers.
   person edits or deletes changes it, which re-sends the standing context once.
   A refresh point moves the cut-off to its time, so a long-lived thread sees
   what was learned since: a finished compaction (`context.compaction-completed@1`),
-  Octant's own harness compacting its session
+  Octant Harness compacting its session
   (`native-harness-transcript-compacted@1`), or a turn that starts a provider
   session that does not resume an earlier one (also a Chat retry that starts one
   on its newest attempt). A turn whose plan drops or truncates earlier conversation, so that

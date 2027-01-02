@@ -31,7 +31,7 @@ Users work across repositories and document projects with long-running threads, 
 - The interface must remain usable with many Projects and concurrent runs.
 - Tool regions must never obscure ownership or starve the active thread.
 - Unsupported, stale, denied, unavailable, and failed states must remain explicit.
-- The app-managed core tools stay provider-neutral. Tier-1 providers (Claude Code, Codex, and the Octant Harness) carry deep native workflow support, while generic and ACP providers (OpenCode, Pi, Mistral Vibe, and other ACP agents) run cleanly on their honest generic capabilities and native setup without chasing bespoke per-CLI parity ([architecture](docs/architecture.md#overview-and-principles)).
+- The app-managed core tools stay provider-neutral. Tier-1 providers (Claude Code and Codex) carry deep native workflow support, while generic and ACP providers (OpenCode, Pi, Mistral Vibe, and other ACP agents) run cleanly on their honest generic capabilities and native setup without chasing bespoke per-CLI parity ([architecture](docs/architecture.md#overview-and-principles)). Octant's own agent, Octant Harness, is experimental and off until a person turns it on.
 - Guardrails are on by default and a person may lower them to Full access (no sandbox, no prompts) globally, per Project, or per thread; first run asks which mode new threads start in, pre-selects Auto, and never defaults to Full access; threads with a folder share one capability set; Octant is never stricter than a key provider's own app. Privacy, signed updates, host-side authority checks, and the rule that an agent force-pushes only on the person's say never change ([architecture](docs/architecture.md#overview-and-principles)).
 
 ## Brand Commitments

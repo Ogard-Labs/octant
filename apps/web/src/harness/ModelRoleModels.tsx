@@ -17,6 +17,8 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
   emptyRoleLabel,
   hasCandidate,
+  roleModelGroups,
+  roleRunsAgents,
   slotWithCandidates,
   slotWithFlag,
   slotWithReasoning,
@@ -96,8 +98,9 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
   const readOnly = props.readOnly === true;
   const busy = props.disabled === true;
   const visionOnly = role.id === "vision";
+  const offered = roleModelGroups(role.id, props.groups);
   const groups = visionOnly
-    ? props.groups
+    ? offered
         .map((group) => ({
           ...group,
           sections: group.sections
@@ -110,7 +113,18 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
             .filter((section) => section.models.length > 0),
         }))
         .filter((group) => group.sections.length > 0)
-    : props.groups;
+    : offered;
+
+  // An endpoint is not offered while Octant Harness is off, yet a model chosen
+  // on one before keeps the name that endpoint gives it.
+  const waitingAccount = (chosen: NativeHarnessSlotCandidate | undefined) =>
+    roleRunsAgents(role.id)
+      ? props.groups.flatMap((group) =>
+          group.threadsOff === true && group.instance.id === chosen?.providerInstanceId
+            ? [{ ...group, keptBack: true as const }]
+            : [],
+        )
+      : [];
 
   const candidateFrom = (selection: {
     readonly providerInstanceId: ProviderInstanceId;
@@ -227,7 +241,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
       <ComposerModelPicker
         ariaLabel={input.ariaLabel}
         disabled={busy}
-        groups={groups}
+        groups={[...groups, ...waitingAccount(input.candidate)]}
         menuSide="bottom"
         onSelect={(selection) => input.onSelect(candidateFrom(selection))}
         rememberChoice={false}

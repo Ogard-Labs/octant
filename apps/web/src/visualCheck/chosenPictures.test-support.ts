@@ -148,7 +148,7 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "settings-appearance-dark-1280",
   "shell-settings-light-1280",
   "settings-workflows-light-1280",
-  "settings-advisor-light-1280",
+  "settings-harness-light-1280",
   "settings-usage-light-1280",
   "settings-usage-dark-1280",
   "settings-octant-connect-light-1280",

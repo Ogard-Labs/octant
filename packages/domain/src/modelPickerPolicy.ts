@@ -27,6 +27,7 @@ import {
   resolveCapabilitySupport,
 } from "./modelCatalogPolicy";
 import { amazonBedrockRuntimeHost } from "./cloudIamSignIn";
+import { OCTANT_HARNESS_OFF_MESSAGE, reportedProviderRunsThreads } from "./octantHarnessPolicy";
 import {
   isMediaProfileDriverKind,
   isNativeHarnessDriverKind,
@@ -227,8 +228,8 @@ export interface PickerSection {
 
 /**
  * Who runs the agent loop for a group's models. Endpoint providers run under
- * Octant's own harness and are shown together as one "Octant" provider; a
- * coding CLI brings its own loop and stands on its own.
+ * Octant Harness and are shown together as that one provider; a coding CLI
+ * brings its own loop and stands on its own.
  */
 export type PickerRuntime = "octant-harness" | "provider";
 
@@ -243,6 +244,18 @@ export interface PickerGroup {
    * instead of sitting as a dead end.
    */
   readonly readinessReason?: string | undefined;
+  /**
+   * The host runs no thread or agent on this account now, because Octant
+   * Harness is off. Set only where such accounts were asked for
+   * (`withThreadsOff`): one request still gets an answer from their models.
+   */
+  readonly threadsOff?: true;
+  /**
+   * Octant Harness is off, so no model here can be chosen for a thread. The
+   * account is in the list only to name the one chosen before, and a picker
+   * draws it nowhere else.
+   */
+  readonly keptBack?: true;
   readonly driverLabel: string;
   readonly endpointHost: string | undefined;
   readonly executionHost: string;
@@ -320,6 +333,16 @@ export function findPickerModel(
   return undefined;
 }
 
+/** Whether a chosen model waits for Octant Harness, in a list built with that choice. */
+export function chosenModelWaits(
+  groups: ReadonlyArray<PickerGroup>,
+  providerInstanceId: ProviderInstanceId | undefined,
+): boolean {
+  return groups.some(
+    (group) => group.keptBack === true && group.instance.id === providerInstanceId,
+  );
+}
+
 export function isDraftSelectionSelectable(
   groups: ReadonlyArray<PickerGroup>,
   selection: ModelPickerSelection | undefined,
@@ -356,6 +379,12 @@ export interface ModelPickerInput {
   readonly currentSelection?: ModelPickerSelection | undefined;
   readonly hiddenModels?: ReadonlyArray<HiddenProviderModelRef> | undefined;
   readonly hostId?: string | undefined;
+  /**
+   * Lists the accounts that run no threads now as well, each marked
+   * `threadsOff`. For a surface that names or sets up a model without starting
+   * a thread on it; every other list leaves them out.
+   */
+  readonly withThreadsOff?: boolean | undefined;
 }
 
 const readyReadiness: ReadonlySet<ProviderReadiness> = new Set(["ready", "degraded"]);
@@ -409,7 +438,11 @@ export function buildModelPickerGroups(input: ModelPickerInput): ReadonlyArray<P
       maybeAppendUnavailableCurrent(groups, instance, input, observed);
       continue;
     }
-    if (!instance.enabled || !readyReadiness.has(observed.readiness)) {
+    const offered =
+      input.withThreadsOff === true
+        ? instance.enabled
+        : reportedProviderRunsThreads(instance, observed);
+    if (!offered || !readyReadiness.has(observed.readiness)) {
       maybeAppendUnavailableCurrent(groups, instance, input, observed);
       continue;
     }
@@ -460,6 +493,7 @@ export function buildModelPickerGroups(input: ModelPickerInput): ReadonlyArray<P
       runtime: isNativeHarnessDriverKind(instance.driverKind) ? "octant-harness" : "provider",
       readiness: observed.readiness,
       ...(observed.message === undefined ? {} : { readinessReason: observed.message }),
+      ...(observed.threadsOff === undefined ? {} : { threadsOff: true as const }),
       driverLabel: driverLabel(instance.driverKind),
       endpointHost: endpointHostOf(instance),
       executionHost: input.hostId ?? localExecutionHost,
@@ -590,12 +624,17 @@ function unavailableCurrentModel(
 ): PickerModel {
   const catalog = modelCatalog(modelId);
   const existing = observed?.models.find((m) => m.id === modelId);
+  // The switch comes first, whatever else is wrong with the endpoint: nothing
+  // runs on it before the harness is on.
+  const waits = observed?.threadsOff !== undefined;
   if (existing !== undefined) {
     return {
       model: existing,
       badges: modelBadges(existing, driverKind, verifiedToolModelIds),
       toolCapable: hasWorkToolAuthority(driverKind, existing, verifiedToolModelIds),
-      unavailableReason: "This selection is not available from the provider right now.",
+      unavailableReason: waits
+        ? OCTANT_HARNESS_OFF_MESSAGE
+        : "This selection is not available from the provider right now.",
       ...(catalog === undefined ? {} : { catalog }),
     };
   }
@@ -604,7 +643,9 @@ function unavailableCurrentModel(
     model: placeholder,
     badges: [],
     toolCapable: false,
-    unavailableReason: "This model is no longer listed by the provider. Choose a current model.",
+    unavailableReason: waits
+      ? OCTANT_HARNESS_OFF_MESSAGE
+      : "This model is no longer listed by the provider. Choose a current model.",
     ...(catalog === undefined ? {} : { catalog }),
   };
 }
@@ -646,6 +687,7 @@ function maybeAppendUnavailableCurrent(
     runtime: isNativeHarnessDriverKind(instance.driverKind) ? "octant-harness" : "provider",
     readiness: observed?.readiness ?? "unavailable",
     ...(observed?.message === undefined ? {} : { readinessReason: observed.message }),
+    ...(observed?.threadsOff === undefined ? {} : { keptBack: true as const }),
     driverLabel: driverLabel(instance.driverKind),
     endpointHost: endpointHostOf(instance),
     executionHost: input.hostId ?? localExecutionHost,
@@ -738,12 +780,14 @@ export function modelCarriesAppManagedTools(
 export function modelCanTakeDelegatedWork(
   driverKind: ProviderDriverKind,
   observed: Pick<ProviderObservedState, "readiness" | "models"> &
-    Partial<Pick<ProviderObservedState, "verifiedToolModelIds">> & {
+    Partial<Pick<ProviderObservedState, "verifiedToolModelIds" | "threadsOff">> & {
       readonly capabilities?: AppToolCapabilities;
     },
   modelId: ProviderModelId,
   level?: AppToolThreadLevel,
 ): boolean {
+  // A child is a thread of its own, and the host says this account runs none now.
+  if (observed.threadsOff !== undefined) return false;
   const carriesTools =
     observed.capabilities?.appManagedTools === "supported" ||
     (observed.verifiedToolModelIds?.some((id) => String(id) === String(modelId)) ?? false) ||

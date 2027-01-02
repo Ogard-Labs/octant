@@ -209,6 +209,7 @@ export * from "./pullRequestReviewPolicy";
 export * from "./providerCapacityPolicy";
 export * from "./modelCatalogPolicy";
 export * from "./modelPickerPolicy";
+export * from "./octantHarnessPolicy";
 export * from "./navigatorAssistantPolicy";
 export * from "./providerAccountMovePolicy";
 export * from "./usageLimitStopPolicy";

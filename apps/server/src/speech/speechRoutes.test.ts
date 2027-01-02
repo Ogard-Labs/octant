@@ -20,7 +20,7 @@ import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { AppleSpeechEngine } from "./appleSpeechEngine";
 import type { SpeechAdapter } from "./speechAdapter";
-import { createSpeechRouteHandler } from "./speechRoutes";
+import { createSpeechRouteHandler, type CoordinatorVoiceRoutePort } from "./speechRoutes";
 
 const nowMs = Date.parse("2026-09-05T10:00:00.000Z");
 const now = "2026-09-05T10:00:00.000Z";
@@ -1756,7 +1756,9 @@ describe("streaming dictation routes", () => {
   it("serves Code and Work coordinator voice briefings and idempotent follow-ups over authenticated routes", async () => {
     const store = new WindowAuthorityStore();
     store.register({ windowId: windowId as never, capability, now: nowMs });
-    const sendToWorker = vi.fn(async () => ({ receiptId: "rcpt-coord-1" }));
+    const sendToWorker = vi.fn<CoordinatorVoiceRoutePort["sendToWorker"]>(async () => ({
+      receiptId: "rcpt-coord-1",
+    }));
     const handler = createSpeechRouteHandler({
       gates: createSpeechGates(),
       readVoiceSettings: () => configured,
@@ -1884,6 +1886,33 @@ describe("streaming dictation routes", () => {
     expect(followDup?.status).toBe(200);
     expect(await followDup?.json()).toMatchObject({ status: "duplicate-ignored" });
     expect(sendToWorker).toHaveBeenCalledTimes(1);
+
+    // Words a worker may take later say so. Those of a refusal that stands do not.
+    for (const mayResend of [true, undefined] as const) {
+      sendToWorker.mockResolvedValueOnce({
+        status: "refused",
+        message: "Octant Harness is off.",
+        ...(mayResend === undefined ? {} : { mayResend }),
+      });
+      const refused = await handler(
+        request("/api/speech/coordinator/follow-up", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "folder",
+            coordinatorThreadId: "coord-work-1",
+            utteranceId: "utt-coord-2",
+            spokenTarget: "Build worker",
+            spokenText: "Tidy up",
+          }),
+        }),
+      );
+      expect(await refused?.json()).toEqual({
+        status: "refused",
+        spokenReply: "Octant Harness is off.",
+        mayResend,
+      });
+    }
   });
 
   it("prevents concurrent live-session admission races, enforces ordered audio seq, and emits ended before closing SSE", async () => {

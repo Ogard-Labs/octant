@@ -19,7 +19,12 @@ export interface CoordinatorVoiceDispatchPort {
   }) => Promise<
     | { readonly receiptId: string }
     | { readonly status: "uncertain" }
-    | { readonly status: "refused"; readonly message: string }
+    | {
+        readonly status: "refused";
+        readonly message: string;
+        /** The worker is there and took nothing now, so it may take the same words later. */
+        readonly mayResend?: true;
+      }
   >;
 }
 
@@ -196,7 +201,7 @@ export class CoordinatorVoiceBriefingController {
       if (outcome.status === "refused") {
         return {
           status: "refused",
-          reason: "out-of-scope",
+          reason: outcome.mayResend === true ? "worker-not-ready" : "out-of-scope",
           message: outcome.message,
           sideEffects: "none",
         };

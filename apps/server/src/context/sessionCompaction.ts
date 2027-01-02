@@ -35,7 +35,11 @@ import {
   type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
-import { isProviderAllowedByProjectPolicy, resolveModelContextWindow } from "@octant/domain";
+import {
+  addTurnUsage,
+  isProviderAllowedByProjectPolicy,
+  resolveModelContextWindow,
+} from "@octant/domain";
 import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
 import {
   decideReturnCompactionOffer,
@@ -255,6 +259,12 @@ export interface SessionCompactionOptions {
     providerInstanceId: ProviderInstanceId,
     mode: ThreadRoute,
   ) => RuntimeCompactionSupport | undefined;
+  /**
+   * Whether the instance's sessions may not be opened now, as Octant Harness's
+   * may not while it is off. A runtime opens the session it compacts, so it is
+   * unavailable then. A summary the host writes opens none and is not held up.
+   */
+  readonly sessionsWithheld?: (providerInstanceId: ProviderInstanceId) => boolean;
   /**
    * The instance and model facts the Project's provider policy is judged on
    * (their EU and zero-retention tags); undefined for an instance that no
@@ -1200,7 +1210,14 @@ export class SessionCompactionService {
         Stream.runForEach((event) =>
           event.kind === "usage"
             ? Effect.sync(() =>
-                observeUsage({ inputTokens: event.inputTokens, outputTokens: event.outputTokens }),
+                observeUsage({
+                  inputTokens: event.inputTokens,
+                  outputTokens: event.outputTokens,
+                  ...(event.costUsd === undefined ? {} : { costUsd: event.costUsd }),
+                  ...(event.estimatedCostUsd === undefined
+                    ? {}
+                    : { estimatedCostUsd: event.estimatedCostUsd }),
+                }),
               )
             : event.kind === "completed" ||
                 event.kind === "failed" ||
@@ -1449,7 +1466,8 @@ export class SessionCompactionService {
   }
 
   #runtimeSupport(thread: SessionCompactionThread): RuntimeCompactionSupport | undefined {
-    const { runtimeCompaction } = this.#options;
+    const { runtimeCompaction, sessionsWithheld } = this.#options;
+    if (sessionsWithheld?.(thread.providerInstanceId) === true) return undefined;
     return runtimeCompaction === undefined
       ? "unsupported"
       : runtimeCompaction(thread.providerInstanceId, thread.mode);
@@ -1638,8 +1656,13 @@ function combinedUsage(
 ): ReportedCompactionUsage | undefined {
   if (left === undefined) return right;
   if (right === undefined) return left;
+  const { inputTokens, outputTokens, costUsd, estimatedCostUsd } = addTurnUsage(left, right);
+  // A charge only one of them named would read as the whole charge.
+  const wholeCharge = left.costUsd !== undefined && right.costUsd !== undefined;
   return {
-    inputTokens: left.inputTokens + right.inputTokens,
-    outputTokens: left.outputTokens + right.outputTokens,
+    inputTokens,
+    outputTokens,
+    ...(wholeCharge && costUsd !== undefined ? { costUsd } : {}),
+    ...(estimatedCostUsd === undefined ? {} : { estimatedCostUsd }),
   };
 }

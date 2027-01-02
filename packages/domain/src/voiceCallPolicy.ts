@@ -452,9 +452,149 @@ export function sanitizeContextForLiveVoiceModel(input: {
 /**
  * Formats a concise spoken update from committed agent output during a call,
  * stripping code/diffs/URLs/secrets so long technical output stays on screen.
+ * An update that tells of several turns has room for a part of each.
  */
-export function formatCallSpokenUpdate(committedReplyText: string): string {
-  return briefSpokenReply(committedReplyText, { maxCharacters: 360, maxSentences: 3 });
+export function formatCallSpokenUpdate(committedReplyText: string, turns = 1): string {
+  return briefSpokenReply(committedReplyText, {
+    maxCharacters: 360 / turns,
+    maxSentences: 3 / turns,
+  });
+}
+
+/** What a call follows of the thread it goes to. */
+export interface VoiceCallThread {
+  /** Oldest first. */
+  readonly turns: ReadonlyArray<VoiceCallTurn>;
+  /**
+   * The messages that wait in the thread's queue, and those a turn has taken
+   * from it. Undefined until the queue has been read.
+   */
+  readonly awaitedMessageIds?: ReadonlyArray<string> | undefined;
+}
+
+export interface VoiceCallTurn {
+  /** The messages it took: the one it began with, and those that joined it. */
+  readonly messageIds: ReadonlyArray<string>;
+  /** Without it the turn still runs, or waits for something. */
+  readonly ended?: VoiceCallTurnEnd | undefined;
+}
+
+export interface VoiceCallTurnEnd {
+  /** Another one each time: a turn that is tried again ends again. */
+  readonly key: string;
+  /** What the turn answered. Without it the turn ended before it gave an answer. */
+  readonly reply?: string | undefined;
+  readonly failed?: boolean | undefined;
+  /**
+   * The thread has gone on without what the turn waited for, perhaps since
+   * before the call, so it is news only to a request that the turn took.
+   */
+  readonly givenUp?: boolean | undefined;
+}
+
+/** What was said in a call and sent to its thread, while the answer is still to come. */
+export interface OpenVoiceRequest {
+  readonly utteranceId: string;
+  /** What the thread knows the message by. Without it the next turn that ends is its answer. */
+  readonly messageId?: string | undefined;
+  /** The message has been seen among those its thread awaits. */
+  readonly awaited?: true | undefined;
+}
+
+export interface VoiceCallNews {
+  /** In the order the requests were said. */
+  readonly answers: ReadonlyArray<{ readonly utteranceId: string; readonly text: string }>;
+  readonly open: ReadonlyArray<OpenVoiceRequest>;
+  /** What a call reads out itself: the turns that answered a request, and the newest. */
+  readonly update?: string | undefined;
+  /** The ends the call knows from now on. */
+  readonly heard: ReadonlySet<string>;
+}
+
+// Why a turn failed stays in the thread: the reason may quote a path or a
+// program's output, which no voice service was meant to get.
+const FAILED_TURN = "That turn failed, and the thread says why.";
+const UNANSWERED_TURN = "That turn ended without an answer.";
+const SHARED_TURN = "This request was part of the same turn.";
+const LOST_REQUEST = "No answer to that request reached this call. The thread has the latest.";
+
+function wordsOfEnd({ reply = "", failed }: VoiceCallTurnEnd, turns = 1): string {
+  if (reply.trim().length > 0) return formatCallSpokenUpdate(reply, turns);
+  return failed === true ? FAILED_TURN : UNANSWERED_TURN;
+}
+
+/**
+ * What a call reads out of several turns. A brief reading stops after a few
+ * sentences, so where there are too many, the oldest turns make room.
+ */
+function wordsOfEnds(ends: ReadonlyArray<VoiceCallTurnEnd>): string | undefined {
+  const words = ends.map((end) => wordsOfEnd(end, ends.length));
+  const newest = words.at(-1);
+  if (newest === undefined) return undefined;
+  while (words.length > 1 && !briefSpokenReply(words.join(" ")).endsWith(newest)) words.shift();
+  return words.join(" ");
+}
+
+/**
+ * What a call learns when it looks at its thread. Several turns can have ended
+ * since it last did, as while the person was in another thread, so a request is
+ * answered by the turn that took its message, never by whichever ended last.
+ */
+export function voiceCallNews(
+  call: {
+    readonly requests: ReadonlyArray<OpenVoiceRequest>;
+    readonly heard: ReadonlySet<string>;
+  },
+  { turns, awaitedMessageIds }: VoiceCallThread,
+): VoiceCallNews {
+  const ended = turns.flatMap(({ messageIds, ended: end }) =>
+    end === undefined ? [] : [{ messageIds, end }],
+  );
+  const unheard = ended.filter(({ end }) => !call.heard.has(end.key));
+  const latest = ended.findLast(({ end }) => end.givenUp !== true);
+  const newest = unheard.find((turn) => turn === latest);
+  const answering = new Set<(typeof ended)[number]>();
+  const answers: Array<VoiceCallNews["answers"][number]> = [];
+  const open: Array<OpenVoiceRequest> = [];
+  for (const request of call.requests) {
+    const { utteranceId, messageId } = request;
+    const isAmong = (messageIds: ReadonlyArray<string> = []) =>
+      messageId !== undefined && messageIds.includes(messageId);
+    const turn =
+      messageId === undefined ? newest : ended.findLast(({ messageIds }) => isAmong(messageIds));
+    if (turn !== undefined) {
+      answers.push({ utteranceId, text: answering.has(turn) ? SHARED_TURN : wordsOfEnd(turn.end) });
+      answering.add(turn);
+    } else if (isAmong(awaitedMessageIds)) {
+      open.push({ ...request, awaited: true });
+    } else if (
+      request.awaited === true &&
+      awaitedMessageIds !== undefined &&
+      !turns.some(({ messageIds }) => isAmong(messageIds))
+    ) {
+      // Removed from the queue, or taken by a turn that an older computer does not name.
+      answers.push({ utteranceId, text: LOST_REQUEST });
+    } else {
+      open.push(request);
+    }
+  }
+  const turnUnknown = open.some(
+    ({ messageId }) =>
+      messageId !== undefined && !turns.some(({ messageIds }) => messageIds.includes(messageId)),
+  );
+  // In Code only the queue says which turn took a message that waited in it, so
+  // nothing is told until it has been read, and no end that may still prove to
+  // be an answer is passed over.
+  if (turnUnknown && awaitedMessageIds === undefined) {
+    return { answers: [], open: call.requests, heard: call.heard };
+  }
+  const told = unheard.filter((turn) => turn === newest || answering.has(turn));
+  return {
+    answers,
+    open,
+    update: wordsOfEnds(told.map(({ end }) => end)),
+    heard: new Set([...call.heard, ...(turnUnknown ? told : unheard).map(({ end }) => end.key)]),
+  };
 }
 
 /**

@@ -39,7 +39,12 @@ function fakeClient(
   );
   return {
     change,
-    client: { read: vi.fn(async () => initial), readProject: vi.fn(async () => initial), change },
+    client: {
+      read: vi.fn(async () => initial),
+      readHarness: vi.fn(async () => initial),
+      readProject: vi.fn(async () => initial),
+      change,
+    },
   };
 }
 
@@ -248,6 +253,7 @@ describe("Project instructions in a Project's settings", () => {
       change,
       client: {
         read: vi.fn(async () => view()),
+        readHarness: vi.fn(async () => view()),
         readProject: vi.fn(async () => projectView(instructions, canChange)),
         change,
       },

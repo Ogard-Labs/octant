@@ -1547,6 +1547,10 @@ export interface CodeOperationTurnPort {
    * included), and has not journaled how it ended.
    */
   readonly holdsOperation?: (operationId: CodeOperationId) => boolean;
+  /** How the turn this operation started stands, while the runtime still holds it. */
+  readonly liveTurnState?: (
+    operationId: CodeOperationId,
+  ) => CodeOperationTurnResult["state"] | undefined;
   readonly reviewPreview?: (input: {
     readonly windowId: WindowId;
     readonly thread: ThreadWithCheckout;
@@ -1860,6 +1864,20 @@ export interface CodeOperationServiceOptions {
   }) => void;
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
   readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  /**
+   * Throws while the thread's account runs no threads, in words for the
+   * person. Asked in the step that journals a turn's start, after everything
+   * its preparation waited for: refused there, nothing is recorded, so what
+   * the turn carries stays owed and the same operation can start later. A
+   * turn whose start is recorded runs to its end. A repeated request names
+   * the operation and passes where that turn was already taken. One that
+   * launches the start anew is asked as for a new turn until the runtime has
+   * taken it on.
+   */
+  readonly requireAccountRunsThreads?: (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ) => void;
   /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
@@ -2373,6 +2391,19 @@ export class CodeOperationService {
       }),
     );
     return { status: outcome.status };
+  }
+
+  /**
+   * Whether the journal answers a repeated request to start this turn, so that
+   * asking again launches nothing.
+   */
+  answersStart(threadId: ThreadId, operationId: CodeOperationId): boolean {
+    const { frames } = this.#replay(threadId, operationId, 0, 256);
+    for (const { event } of frames) {
+      if (event.kind === "operation-result")
+        return !isStaleRunningProviderTurn(event.result, frames);
+    }
+    return false;
   }
 
   async execute(
@@ -3118,7 +3149,9 @@ export class CodeOperationService {
                   if (startingTurn !== undefined) startingTurn.journaled = true;
                   return afterCheckpoint;
                 }
-                if (admissionCurrent?.() === false) {
+                const admitted = admissionCurrent?.() !== false;
+                if (admitted) this.#options.requireAccountRunsThreads?.(turnThread);
+                if (!admitted) {
                   turnRefusal = admissionRefusal();
                 } else if (!this.#markSideTaskReports(command)) {
                   turnRefusal = this.#failed(
@@ -3410,6 +3443,14 @@ export class CodeOperationService {
         "This provider or model is not allowed by this Project's provider policy.",
       );
     }
+    // A turn the runtime still holds is the answer, and nothing is launched.
+    // One that ended without a word would be launched anew, so its account is
+    // asked as for a new turn, in the same step: a turn can end while this
+    // request is on its way here.
+    const live = this.#options.turns.liveTurnState?.(command.operationId);
+    if (live !== undefined && admissionCurrent?.() !== false)
+      return this.#providerResult(command.operationId, { state: live });
+    this.#options.requireAccountRunsThreads?.(thread, command.operationId);
     const root = await this.#options.authority.resolveCheckoutRoot(windowId, thread, checkout);
     if (root === undefined) {
       return this.#failed(command.operationId, "unavailable", "Checkout authority is unavailable.");
@@ -3422,6 +3463,19 @@ export class CodeOperationService {
         gate === "waiting" ? "Operation requires approval." : "Operation is unauthorized.",
       );
     }
+    // Nothing of the turn runs until the runtime has taken it on, and its
+    // account can stop running threads while it is prepared. Asked as for a new
+    // turn: another copy of the request may have run this one meanwhile, and
+    // that answer is no leave to launch it again.
+    const accountRunsThreads = () => {
+      try {
+        this.#options.requireAccountRunsThreads?.(thread);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let answer: CodeOperationResult;
     // A recovered start prepares in the runtime like a new one, so it holds
     // its checkout against an in-place restore the same way.
     let startingTurn: StartingTurn | undefined;
@@ -3452,7 +3506,7 @@ export class CodeOperationService {
         turnThread,
         root.checkoutRoot,
         recordedTurnAttachments(frames),
-        () => !held.cancelled && admissionCurrent?.() !== false,
+        () => !held.cancelled && admissionCurrent?.() !== false && accountRunsThreads(),
         root.rootIdentity,
         routineRun,
         thread.workingFolderId === undefined ? undefined : root.workingDirectory,
@@ -3474,19 +3528,26 @@ export class CodeOperationService {
         this.#journalStoppedStart(held);
         return stopped;
       }
-      return recovered.kind === "provider-turn-state" ||
+      if (takenOn) return recovered;
+      answer =
+        recovered.kind === "provider-turn-state" ||
         (recovered.kind === "operation-failed" && recovered.failure.category === "unauthorized")
-        ? recovered
-        : cached;
+          ? recovered
+          : cached;
     } catch {
       if (startingTurn?.cancelled === true) {
         this.#journalStoppedStart(startingTurn);
         return stopped;
       }
-      return this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
+      answer = this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
     } finally {
       if (startingTurn !== undefined) this.#startingTurns.delete(startingTurn);
     }
+    if (accountRunsThreads()) return answer;
+    // Nothing was launched, and the account says why unless another copy of the
+    // request got the turn meanwhile.
+    this.#options.requireAccountRunsThreads?.(thread, command.operationId);
+    return cached;
   }
 
   /** Fresh sends and replayed starts hold the same lease until the runtime

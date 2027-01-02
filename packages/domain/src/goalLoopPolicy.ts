@@ -56,6 +56,11 @@ export interface GoalLoopRoundFacts {
    * second round on; its absence is a first round, not a widening.
    */
   readonly previousEffectiveCeiling?: AgentRunAuthority;
+  /**
+   * Whether the thread's account is set up and still runs no thread now, as a
+   * model endpoint while Octant Harness is off. A round's turn would be refused.
+   */
+  readonly accountWithheld: boolean;
   /** An approval the next effect would need, when the host already knows of one. */
   readonly pendingApprovalClass?: ToolApprovalClass;
   /** Whether this round can be checkpointed before it starts. */
@@ -109,6 +114,10 @@ export function decideGoalLoopRound(facts: GoalLoopRoundFacts): GoalLoopRoundDec
   if (budgetExhausted(facts.budget, facts.usage)) {
     return { decision: "pause", reason: "budget-exhausted" };
   }
+
+  // The person turned off what runs this thread, so the loop waits for them as
+  // it does after their own pause, and the round is not spent on a refusal.
+  if (facts.accountWithheld) return { decision: "pause", reason: "paused-by-user" };
 
   if (facts.pendingApprovalClass !== undefined) {
     // Deliberately no allowlist of classes a loop may self-approve. Such a list

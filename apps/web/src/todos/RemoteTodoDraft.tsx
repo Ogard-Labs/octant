@@ -435,6 +435,7 @@ export function RemoteTodoDraft(props: {
             (standing.actsAsHostPerson || standing.accessLevel !== undefined)
           }
           extensionClient={extensionClient}
+          {...(props.hostName === undefined ? {} : { hostName: props.hostName })}
           initialThread={thread}
           stashScope={stashScope}
         />

@@ -57,6 +57,8 @@ interface EndpointFixture {
   readonly carriesTools?: boolean;
   /** A provider that runs the model itself rather than through Octant's harness. */
   readonly driverKind?: "claude";
+  /** An endpoint as the host reports it while Octant Harness is off. */
+  readonly off?: true;
 }
 
 function instance(fixture: EndpointFixture): ProviderInstance {
@@ -84,6 +86,7 @@ function observed(fixture: EndpointFixture): ProviderObservedState {
     instanceId: fixture.id,
     readiness: fixture.readiness ?? "ready",
     processState: "running",
+    ...(fixture.off === true ? { threadsOff: "octant-harness-off" } : {}),
     models: fixture.models.map((model) => ({
       id: model.id,
       displayName: model.name,
@@ -128,6 +131,7 @@ function endpoints(fixtures: ReadonlyArray<EndpointFixture>) {
       fixtures.map((fixture) => [fixture.id as never, observed(fixture)] as const),
     ),
     mode: "chat",
+    withThreadsOff: true,
   });
   const providers: ReadonlyArray<NativeHarnessProviderOption> = fixtures.map((fixture) => ({
     instanceId: fixture.id,
@@ -170,7 +174,7 @@ function renderPanel(input: {
   readonly routing: () => Promise<NativeHarnessRoutingSettings>;
   readonly updateRouting?: ReturnType<typeof vi.fn>;
   readonly fixtures?: ReadonlyArray<EndpointFixture>;
-  readonly onOpenModelEndpoints?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onVerifyTools?: ReturnType<typeof vi.fn>;
   readonly wrap?: (panel: ReactNode) => ReactNode;
   readonly part?: "roles" | "advisor";
@@ -185,9 +189,7 @@ function renderPanel(input: {
       hostId={hostId}
       providers={providers}
       {...(input.part === undefined ? {} : { part: input.part })}
-      {...(input.onOpenModelEndpoints === undefined
-        ? {}
-        : { onOpenModelEndpoints: input.onOpenModelEndpoints })}
+      {...(input.onOpenProviders === undefined ? {} : { onOpenProviders: input.onOpenProviders })}
       {...(input.onVerifyTools === undefined
         ? {}
         : { onVerifyTools: input.onVerifyTools as never })}
@@ -220,53 +222,54 @@ describe("NativeHarnessRoutingPanel before its roles are read", () => {
   );
 });
 
-describe("NativeHarnessRoutingPanel without endpoints", () => {
-  it("explains how to add an endpoint instead of showing empty roles", async () => {
+describe("NativeHarnessRoutingPanel without providers", () => {
+  it("explains how to add a provider instead of showing empty roles", async () => {
     const user = userEvent.setup();
-    const onOpenModelEndpoints = vi.fn();
+    const onOpenProviders = vi.fn();
     // A fresh host stores the standard job bindings, which are not a choice.
     renderPanel({
       routing: async () => settings(DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS.configuration),
-      onOpenModelEndpoints,
+      onOpenProviders,
     });
 
     expect(
       await screen.findByText(
-        /^Model roles choose between models you reach with an API key or run yourself\./,
+        "Model roles choose among the models of your providers. Add a provider first.",
       ),
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: "Model roles" })).toBeVisible();
     expect(screen.queryByText(/Which job uses which role/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open Model endpoints" }));
-    expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Open Providers & Models" }));
+    expect(onOpenProviders).toHaveBeenCalledOnce();
   });
 
-  it("keeps a saved choice readable when no endpoint offers it", async () => {
+  it("keeps a saved choice readable when no provider offers it", async () => {
     const user = userEvent.setup();
-    const onOpenModelEndpoints = vi.fn();
+    const onOpenProviders = vi.fn();
     renderPanel({
       routing: async () => roles({ default: [candidate("missing-provider", "missing-model")] }),
-      onOpenModelEndpoints,
+      onOpenProviders,
     });
 
     expect(await screen.findByText("missing-model")).toBeVisible();
-    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
+    expect(screen.getByText("No provider is ready.")).toBeVisible();
+    expect(screen.queryByText(/Add a provider first/)).not.toBeInTheDocument();
     expect(screen.getByText("Not offered by a ready provider")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Add a model endpoint" }));
-    expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Add a provider" }));
+    expect(onOpenProviders).toHaveBeenCalledOnce();
   });
 
-  it("names the endpoint that has no models yet rather than asking for one", async () => {
+  it("names the provider that has no models yet rather than asking for one", async () => {
     renderPanel({
       routing: async () => settings(),
       fixtures: [{ id: endpointA, name: "Azure", models: [] }],
-      onOpenModelEndpoints: vi.fn(),
+      onOpenProviders: vi.fn(),
     });
 
     expect(await screen.findByText("No models from Azure yet.")).toBeVisible();
-    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open Model endpoints" })).toBeVisible();
+    expect(screen.queryByText(/Add a provider first/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Providers & Models" })).toBeVisible();
   });
 });
 
@@ -307,18 +310,18 @@ describe("NativeHarnessRoutingPanel roles", () => {
         "A role is a job, such as Builder, and the model coordinators and agents use for it.",
       ),
     ).toBeVisible();
-    // The Advisor is the built-in harness's own and sits with its endpoints;
-    // with no role of the person's own there is nothing under Other roles.
+    // The Advisor is Octant Harness's own and stands on that page; with no role
+    // of the person's own there is nothing under Other roles.
     expect(screen.queryByRole("button", { name: "Advisor model" })).toBeNull();
     expect(screen.queryByText("Other roles")).toBeNull();
   });
 
-  it("draws the Advisor alone for the model endpoints page, off until it has a model", async () => {
+  it("draws the Advisor alone for Octant Harness's page, off until it has a model", async () => {
     renderPanel({ part: "advisor", routing: async () => settings(), fixtures: [local, router] });
 
     expect(await screen.findByRole("button", { name: "Advisor model" })).toHaveTextContent("Off");
     expect(screen.getByRole("heading", { name: "Advisor" })).toBeVisible();
-    expect(screen.getByText(/For threads that run on a model endpoint/)).toBeVisible();
+    expect(screen.getByText(/For threads that Octant Harness runs/)).toBeVisible();
     // One role is one row under its section's heading, not a table that says
     // the name twice more. The row's own label is kept for a screen reader.
     expect(screen.queryByRole("table")).toBeNull();
@@ -812,6 +815,105 @@ describe("NativeHarnessRoutingPanel model tags", () => {
   });
 });
 
+describe("NativeHarnessRoutingPanel while Octant Harness is off", () => {
+  const offRouter: EndpointFixture = {
+    ...router,
+    models: [
+      // Called something its id does not say, so a guessed name is told apart.
+      { id: "router-text", name: "Fast Writer" },
+      { id: "router-vision", name: "router-vision", images: true },
+    ],
+    off: true,
+  };
+
+  it("keeps an endpoint model's name in a role that runs agents, says why it waits, and offers the others", async () => {
+    const user = userEvent.setup();
+    renderPanel({
+      routing: async () =>
+        roles({ default: [candidate(endpointB, "router-text"), candidate(claudeId, "opus-5-5")] }),
+      fixtures: [offRouter, claude],
+    });
+
+    const builder = await screen.findByRole("group", { name: "Builder" });
+    const [main, fallback] = within(builder).getAllByRole("listitem");
+    expect(main).toHaveTextContent("Octant Harness is off");
+    expect(fallback).not.toHaveTextContent("Octant Harness is off");
+    expect(screen.queryByText("Not offered by a ready provider")).toBeNull();
+    const chooser = screen.getByRole("button", { name: "Builder, main" });
+    expect(chooser).toHaveTextContent("Fast Writer");
+
+    await user.click(chooser);
+    expect(await screen.findByRole("option", { name: "Opus 5.5" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Fast Writer" })).toBeNull();
+  });
+
+  it("says its models run no agents, and neither suggests nor offers one, where there is nothing else", async () => {
+    renderPanel({
+      routing: async () => settings(),
+      fixtures: [offRouter],
+      onOpenProviders: vi.fn(),
+    });
+
+    expect(
+      await screen.findByText("Octant Harness is off, so its models run no agents."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open Providers & Models" })).toBeVisible();
+    expect(screen.queryByText("No provider is ready.")).toBeNull();
+    expect(screen.queryByRole("group", { name: offerName })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Suggest all" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Builder model" })).toBeNull();
+  });
+
+  it("suggests no endpoint model for a role", async () => {
+    const user = userEvent.setup();
+    renderPanel({
+      routing: async () => settings(),
+      fixtures: [
+        claude,
+        {
+          ...local,
+          off: true,
+          models: local.models.map((model) => ({ ...model, images: true })),
+        },
+      ],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Suggest all" }));
+    const dialog = await screen.findByRole("dialog", { name: "Use these suggested models?" });
+    const lines = within(dialog).getByRole("list", { name: "Suggested models" });
+    expect(lines).toHaveTextContent(/Builder → Sonnet 5.5 \(Claude\)/);
+    expect(lines).not.toHaveTextContent(/scribe/i);
+  });
+
+  it("still gives Sees images an endpoint's model, which answers one question at a time", async () => {
+    const user = userEvent.setup();
+    renderPanel({
+      routing: async () => roles({ vision: [candidate(endpointB, "router-vision")] }),
+      fixtures: [offRouter],
+    });
+
+    const row = await screen.findByRole("group", { name: "Sees images" });
+    expect(row).not.toHaveTextContent("Octant Harness is off");
+    await user.click(within(row).getByRole("button", { name: "Sees images, main" }));
+    expect(await screen.findByRole("option", { name: "Router Vision" })).toBeVisible();
+  });
+
+  it("lets the Advisor be set up from its endpoints before the harness is turned on", async () => {
+    const user = userEvent.setup();
+    renderPanel({
+      part: "advisor",
+      routing: async () => roles({ advisor: [candidate(endpointB, "router-text")] }),
+      fixtures: [offRouter],
+    });
+
+    const chooser = await screen.findByRole("button", { name: "Advisor, main" });
+    expect(chooser).toHaveTextContent("Fast Writer");
+    expect(screen.queryByText("Octant Harness is off")).toBeNull();
+    await user.click(chooser);
+    expect(await screen.findByRole("option", { name: "Router Vision" })).toBeVisible();
+  });
+});
+
 describe("NativeHarnessRoutingPanel Builder suggestion", () => {
   it("offers the one ready endpoint's model as the Builder by name, and saves only when asked", async () => {
     const user = userEvent.setup();
@@ -898,7 +1000,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
   it("shows the roles when only a provider that runs its own models is connected", async () => {
     renderPanel({ routing: async () => settings(), fixtures: [claude] });
     expect(await screen.findByRole("button", { name: "Builder model" })).toBeVisible();
-    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add a provider first/)).not.toBeInTheDocument();
   });
 
   it("previews a suggestion for every role and saves nothing until Use these", async () => {

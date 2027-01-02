@@ -254,7 +254,7 @@ describe("harnessAsksUnderSessionFullAccess", () => {
     permissionPersistence: "current-session",
   } as const;
 
-  it("says Octant's own agent still asks under a session-only grant of Full access", () => {
+  it("says Octant Harness still asks under a session-only grant of Full access", () => {
     for (const driverKind of [
       "openai-compatible",
       "anthropic-compatible",

@@ -108,6 +108,8 @@ export interface AnthropicCompatibleDriverOptions {
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly fetch?: AnthropicCompatibleFetch;
   readonly clock?: () => string;
+  /** How long a model may send nothing before its request is given up, read as each request starts. */
+  readonly modelSilenceMs?: (() => number) | undefined;
   /** Host refresh and access for a subscription-oauth credential. */
   readonly subscriptionOAuth?: SubscriptionOAuthHost;
   /**
@@ -418,6 +420,7 @@ function endpointFor(
     configuration,
     ...(credentialResolver === undefined ? {} : { credentialResolver }),
     ...(requestAuthorization === undefined ? {} : { requestAuthorization }),
+    modelSilenceMs: options.modelSilenceMs,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   });
 }

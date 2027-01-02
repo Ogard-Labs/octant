@@ -20,6 +20,15 @@ export interface FolderlessProviderTurnFacts {
   readonly capabilities: ProviderCapabilities;
 }
 
+/**
+ * Streaming is what a folderless turn is: an instance that does not report it cannot
+ * serve the conversation. Research capability is not listed here because the
+ * research router already decides which backend a thread's routing resolves to
+ * — including `automatic`, which may land on either — so the route decision is
+ * the single check a candidate has to pass.
+ */
+export const FOLDERLESS_TURN_REQUIRED_CAPABILITIES = ["streaming"] as const;
+
 export interface FolderlessProviderTurnRequirements {
   readonly modelId: ProviderModelId;
   readonly requiredCapabilities: ReadonlyArray<FolderlessProviderCapabilityName>;

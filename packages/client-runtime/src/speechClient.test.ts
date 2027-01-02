@@ -70,6 +70,29 @@ describe("createSpeechClient", () => {
     ]);
   });
 
+  it("passes on that a worker may take the same words later, and drops what it does not know", async () => {
+    const refusal = { status: "refused", spokenReply: "Octant Harness is off." };
+    const answers = [
+      { ...refusal, mayResend: true, reason: "worker-not-ready" },
+      { ...refusal, mayResend: "yes" },
+    ];
+    const client = createSpeechClient({
+      baseUrl: "http://127.0.0.1:3100",
+      fetch: (async () => Response.json(answers.shift())) as unknown as typeof globalThis.fetch,
+      windowCapability: "cap",
+    });
+    const followUp = () =>
+      client.coordinatorFollowUp!({
+        mode: "checkout",
+        coordinatorThreadId: "coordinator-1",
+        utteranceId: "utterance-1",
+        spokenTarget: "Build worker",
+        spokenText: "Run the tests",
+      });
+    expect(await followUp()).toEqual({ ...refusal, mayResend: true });
+    expect(await followUp()).toEqual(refusal);
+  });
+
   it("carries the host's refusal category and Settings link on a failure", async () => {
     const client = createSpeechClient({
       baseUrl: "http://127.0.0.1:3100",

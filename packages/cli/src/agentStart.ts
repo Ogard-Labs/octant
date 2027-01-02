@@ -24,6 +24,7 @@ import {
   type AgentLifecycleThread,
   changeAgentThreadModel,
   hostRefusalFromResponse,
+  agentModelsHere,
   listAgentModels,
   type HostRefusal,
 } from "./agentHost";
@@ -468,7 +469,7 @@ export async function setAgentThreadModel(
     return {
       kind: "refused",
       category: "not-found",
-      message: `No unique provider/model matches "${wanted}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+      message: `No unique provider/model matches "${wanted}". Models here: ${agentModelsHere(models)}.`,
     };
   }
   const snapshot = await agentThreadPort(session, opened.mode, threadId).read();

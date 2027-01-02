@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "./threadProtocol";
 import { ConversationInputPolicy } from "./conversationInputs";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeReviewFindingReferences } from "./codeOperations";
+import { CodeOperationId, CodeReviewFindingReferences } from "./codeOperations";
 import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
 import { OptionalQuestions } from "./questionnaire";
@@ -174,6 +174,20 @@ export const ThreadMessageQueueSnapshot = Schema.Struct({
   holdReason: Schema.optional(ThreadMessageQueueHoldReason),
   items: Schema.Array(ThreadMessageQueueItem).check(
     Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_ITEMS),
+  ),
+  /**
+   * The newest messages that turns have taken since the host started, oldest
+   * first, each with the operation of the Code turn it began. Every other turn
+   * names its messages itself. A message neither here nor among `items` gets
+   * no answer: it was removed. Host memory only; never journaled.
+   */
+  taken: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        messageId: ThreadQueueMessageId,
+        operationId: Schema.optional(CodeOperationId),
+      }),
+    ).check(Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_ITEMS)),
   ),
 });
 export type ThreadMessageQueueSnapshot = typeof ThreadMessageQueueSnapshot.Type;

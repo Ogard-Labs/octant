@@ -12,7 +12,7 @@ export function providerSettingsViewProps(
   controller: ProviderController,
   hostBridge: ProviderKeyHost | null | undefined,
   externalUrlHost?: Pick<ProviderKeyHost, "openBrowserExternal">,
-): Omit<ProviderSettingsViewProps, "discovery" | "discoverySnapshot"> {
+): Omit<ProviderSettingsViewProps, "discovery" | "discoverySnapshot" | "harness"> {
   return {
     ...providerSetupProps(controller, hostBridge, externalUrlHost),
     defaults: controller.defaults,
@@ -66,6 +66,7 @@ export function providerSettingsViewProps(
     onDataTagsChange: controller.setDataTags,
     onModelDataTagsChange: controller.setModelDataTags,
     onModelContextWindowChange: controller.setModelContextWindow,
+    onModelPriceChange: controller.setModelPrice,
     onCheckLatestVersions: controller.checkLatestVersions,
     status: controller.status,
   };

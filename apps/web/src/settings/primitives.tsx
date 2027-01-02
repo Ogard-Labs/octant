@@ -140,6 +140,12 @@ export function useRevealedFocus(rowRef: RefObject<HTMLElement | null>, focused:
   }, [focused, rowRef]);
 }
 
+/** Puts the focus on the control of the row `part` is in, for a button that goes away as it is pressed. */
+export function focusRowControl(part: HTMLElement): void {
+  const row = part.closest<HTMLElement>("[data-setting-id]");
+  if (row !== null) (firstControl(row) ?? row).focus();
+}
+
 function firstControl(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>(
     ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled):not([aria-disabled="true"])',
@@ -625,7 +631,9 @@ export function SettingsCompactRow(props: SettingsCompactRowProps) {
             variant="ghost"
           >
             <ChevronRight aria-hidden="true" className="crow__chevron" size={12} />
-            <span className="crow__name">{props.label}</span>
+            <span className="crow__name" title={props.tooltip}>
+              {props.label}
+            </span>
           </OctantButton>
         )}
         {props.meta === undefined ? null : <span className="crow__meta">{props.meta}</span>}
@@ -977,6 +985,8 @@ export function SettingsState(props: {
   readonly children: ReactNode;
   /** The one thing to do about an empty list, at the line's end. */
   readonly action?: ReactNode;
+  /** Asks again for what could not be read, at the error's end. */
+  readonly onRetry?: () => void;
 }) {
   if (props.kind === "empty") {
     return (
@@ -987,7 +997,11 @@ export function SettingsState(props: {
   }
   if (props.kind === "error") {
     return (
-      <OctantAlert className="settings-state settings-state--error" tone="danger">
+      <OctantAlert
+        className="settings-state settings-state--error"
+        onRetry={props.onRetry}
+        tone="danger"
+      >
         {props.children}
       </OctantAlert>
     );

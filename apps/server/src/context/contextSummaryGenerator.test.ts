@@ -28,6 +28,8 @@ function fakeProvider(options?: {
   readonly wedgeStop?: boolean;
   /** The runtime searches the web with its own tool before it answers. */
   readonly searchesWeb?: boolean;
+  /** What the usage report says the request cost. */
+  readonly cost?: { readonly costUsd?: number; readonly estimatedCostUsd?: number | null };
 }): FakeMaintenanceProvider {
   const starts: string[] = [];
   const sends: string[] = [];
@@ -68,6 +70,7 @@ function fakeProvider(options?: {
                 sessionId: input.sessionId,
                 inputTokens: 40,
                 outputTokens: 12,
+                ...options?.cost,
               } as never);
               yield* Queue.offer(queue, {
                 kind: "completed",
@@ -136,6 +139,23 @@ describe("makeContextSummaryGenerator", () => {
     });
     expect(observed).toEqual([{ inputTokens: 40, outputTokens: 12 }]);
     expect(provider.stops).toEqual([sessionId]);
+  });
+
+  it("passes on what the host and the provider said the request cost", async () => {
+    const provider = fakeProvider({ cost: { costUsd: 0.02, estimatedCostUsd: 0.01 } });
+    const observed: Array<object> = [];
+    await makeContextSummaryGenerator({
+      driver: provider.driver,
+      providerInstanceId: providerInstanceId as never,
+      scratchRoot: "/tmp/octant-context-maintenance/thread",
+      sessionId: sessionId as never,
+      mode: "chat",
+      observeUsage: (usage) => void observed.push(usage),
+      timeoutMs: 2_000,
+    })(request, new AbortController().signal);
+    expect(observed).toEqual([
+      { inputTokens: 40, outputTokens: 12, costUsd: 0.02, estimatedCostUsd: 0.01 },
+    ]);
   });
 
   it("does not use a summary the maintenance runtime wrote after reading the web itself", async () => {

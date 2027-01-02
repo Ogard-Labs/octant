@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CoordinatorVoiceEvidenceItem } from "@octant/domain";
-import { CoordinatorVoiceBriefingController } from "./coordinatorVoiceBriefing";
+import {
+  CoordinatorVoiceBriefingController,
+  type CoordinatorVoiceDispatchPort,
+} from "./coordinatorVoiceBriefing";
 
 const NOW = Date.UTC(2027, 0, 1, 14, 0, 0);
 
@@ -286,6 +289,39 @@ describe("CoordinatorVoiceBriefingController", () => {
     });
     expect(done).toMatchObject({ status: "refused", reason: "thread-done" });
     expect(sendToWorker).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a worker that takes nothing for now from one out of reach, and sends the same words again", async () => {
+    const evidence = projectEvidenceFromJournal([{ kind: "linked", workerId: "code-build-1" }]);
+    const sendToWorker = vi
+      .fn<CoordinatorVoiceDispatchPort["sendToWorker"]>()
+      .mockResolvedValueOnce({
+        status: "refused",
+        message: "Octant Harness is off.",
+        mayResend: true,
+      })
+      .mockResolvedValueOnce({ status: "refused", message: "This window cannot open it." })
+      .mockResolvedValueOnce({ receiptId: "rcpt-later" });
+    const controller = new CoordinatorVoiceBriefingController({
+      readEvidence: () => evidence,
+      sendToWorker,
+    });
+    const followUp = () =>
+      controller.followUp({
+        spokenTarget: "code-build-1",
+        instruction: "Check logs",
+        utteranceId: "utt-later",
+      });
+    expect(await followUp()).toMatchObject({
+      status: "refused",
+      reason: "worker-not-ready",
+      message: "Octant Harness is off.",
+    });
+    expect(await followUp()).toMatchObject({ status: "refused", reason: "out-of-scope" });
+    expect(await followUp()).toMatchObject({
+      status: "dispatch",
+      delivery: { status: "delivered", receiptId: "rcpt-later" },
+    });
   });
 
   it("prevents concurrent double-dispatch on the same utteranceId and marks thrown transport errors uncertain", async () => {

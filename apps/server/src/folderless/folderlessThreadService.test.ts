@@ -41,6 +41,11 @@ import {
 } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import { displayText } from "@octant/domain/display-masking-policy";
 import { createThreadImageAgentTools, IMAGE_TOOL_NAME } from "../image/imageAgentTools";
@@ -217,6 +222,7 @@ import { ResearchRouter } from "./research/researchRouter";
 import { ThreadWorkService } from "./threadWorkService";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createFolderlessAgentResultDeliveryPort } from "./folderlessAgentResultDeliveryPort";
+import { holdWhileHarnessOff } from "../agentRun/agentResultDeliveryPorts";
 import { createFolderlessSideTaskReportDeliveryPort } from "../sideTasks/sideTaskReportDeliveryPorts";
 import { SideTaskReportDeliveryService } from "../sideTasks/sideTaskReportDeliveryService";
 import { SideTaskReportStore } from "../sideTasks/sideTaskReportStore";
@@ -417,6 +423,8 @@ function openFixture(options?: {
     readonly modelId: string;
   }>;
   readonly textThreadsEnabled?: { current: boolean };
+  /** Whether Octant Harness is on; absent is a host older than its switch. */
+  readonly octantHarness?: { current: boolean };
   readonly describeImages?: FolderlessThreadServiceOptions["describeImages"];
   /** How long a Stop on a shared-process provider waits for the runtime to confirm it. */
   readonly stopConfirmationMs?: number;
@@ -582,12 +590,15 @@ function openFixture(options?: {
     canvasProjection: runtime.canvasProjection,
     projections: runtime.projections,
     readShellSettings: () =>
-      options?.textThreadsEnabled === undefined
+      options?.textThreadsEnabled === undefined && options?.octantHarness === undefined
         ? undefined
         : {
             settings: {
               ...defaultShellSettings(),
-              textThreadsEnabled: options.textThreadsEnabled.current,
+              textThreadsEnabled: options.textThreadsEnabled?.current ?? true,
+              ...(options.octantHarness === undefined
+                ? {}
+                : { octantHarness: defaultOctantHarnessSettings(options.octantHarness.current) }),
             },
             aggregateVersion: 1,
           },
@@ -5125,6 +5136,34 @@ describe("FolderlessThreadService", () => {
     expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
+  it("names the session a turn opens before the provider opens it", async () => {
+    const named: Array<string | undefined> = [];
+    const { service, fakeDriver } = openFixture({
+      nativeHarness: {
+        contextFor: () => [],
+        turnStarted: (scope) => {
+          expect(fakeDriver.startedSessionIds).toEqual([]);
+          named.push(scope.sessionId);
+        },
+        turnCompleted: async () => undefined,
+      },
+    });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
+    await service.execute({
+      kind: THREAD_COMMAND.text.sendTurn,
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    await vi.waitFor(() => expect(fakeDriver.startedSessionIds).toHaveLength(1));
+    expect(named).toEqual(fakeDriver.startedSessionIds);
+  });
+
   it("hands the thread's runtime scratch to the turn's runtime", async () => {
     const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
     const forLaunch = vi.fn(async () => scratch);
@@ -6809,6 +6848,144 @@ describe("FolderlessThreadService", () => {
     await expect(providerChange).resolves.toMatchObject({ kind: "thread-updated" });
     await expect(staleSend).rejects.toMatchObject({ failure: { category: "stale" } });
     expect(planTurn).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing on an endpoint while Octant Harness is off, and sends once it is on", async () => {
+    const octantHarness = { current: false };
+    const verifyModelToolsOnFirstUse = vi.fn(async () => undefined);
+    const { service, fakeDriver } = openFixture({ octantHarness, verifyModelToolsOnFirstUse });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Harness off",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const send = () =>
+      service.execute({
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: "Hello",
+      });
+
+    await expect(send()).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(service.read(created.thread.id).turns).toHaveLength(0);
+    expect(fakeDriver.startedSessionIds).toHaveLength(0);
+    // The tool check is a request the endpoint may bill for.
+    expect(verifyModelToolsOnFirstUse).not.toHaveBeenCalled();
+
+    octantHarness.current = true;
+    await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+    await until(() => fakeDriver.sentTurns.length === 1);
+    expect(verifyModelToolsOnFirstUse).toHaveBeenCalledOnce();
+  });
+
+  it("moves no thread and sets no default or fallback onto an endpoint while Octant Harness is off", async () => {
+    const fallbackProvider = "84000000-0000-4000-8000-0000000000f1";
+    const { service } = openFixture({
+      octantHarness: { current: false },
+      driverKindFor: (id) => (id === fallbackProvider ? "openai-compatible" : "codex"),
+    });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Harness off",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const refused = {
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    };
+
+    await expect(
+      service.execute({
+        kind: THREAD_COMMAND.text.changeProvider,
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        providerInstanceId: fallbackProvider,
+        modelId: "model-a",
+      }),
+    ).rejects.toMatchObject(refused);
+    const settings = {
+      kind: THREAD_COMMAND.text.updateSettings,
+      expectedVersion: 1,
+      defaultResearchEnabled: false,
+      defaultResearchRouting: "automatic",
+      defaultPersonalityInstructions: "Be calm.",
+    } as const;
+    await expect(
+      service.execute({
+        ...settings,
+        defaultProviderInstanceId: fallbackProvider,
+        defaultModelId: "model-a",
+      }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      service.execute({
+        ...settings,
+        defaultProviderInstanceId: ids.provider,
+        defaultModelId: "model-a",
+        providerFallback: { providerInstanceId: fallbackProvider, modelId: "model-a" },
+      }),
+    ).rejects.toMatchObject(refused);
+  });
+
+  it("saves Chat's other settings around a default and a fallback that Octant Harness keeps back", async () => {
+    const endpoint = "84000000-0000-4000-8000-0000000000f1";
+    const otherEndpoint = "84000000-0000-4000-8000-0000000000f2";
+    const probe = vi.fn(() => Effect.succeed(probeFixture()));
+    const stored = {
+      defaultProviderInstanceId: endpoint,
+      defaultModelId: "model-a",
+      providerFallback: { providerInstanceId: otherEndpoint, modelId: "model-a" },
+      defaultResearchEnabled: true,
+      defaultResearchRouting: "automatic",
+    } as const;
+    const { service, persistence } = openFixture({
+      octantHarness: { current: false },
+      driver: { probe } as unknown as ProviderDriver,
+      settings: { ...settings(), ...stored } as unknown as FolderlessSettings,
+    });
+    const save = (expectedVersion: number, change: object) =>
+      service.execute({
+        kind: THREAD_COMMAND.text.updateSettings,
+        expectedVersion,
+        defaultPersonalityInstructions: "Be brief.",
+        ...stored,
+        ...change,
+      });
+    const refused = {
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    };
+
+    // The same default, fallback and research come along with a new text.
+    await expect(save(1, {})).resolves.toMatchObject({
+      settings: { ...stored, defaultPersonalityInstructions: "Be brief." },
+    });
+    await expect(save(2, { defaultResearchEnabled: false })).resolves.toMatchObject({
+      settings: { defaultResearchEnabled: false },
+    });
+    expect(probe).not.toHaveBeenCalled();
+
+    // Anything newly put on an endpoint still waits for the switch.
+    await expect(save(3, {})).rejects.toMatchObject(refused);
+    const rest = { defaultResearchEnabled: false };
+    await expect(save(3, { ...rest, defaultModelId: "model-b" })).rejects.toMatchObject(refused);
+    await expect(
+      save(3, { ...rest, defaultProviderInstanceId: otherEndpoint }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      save(3, {
+        ...rest,
+        providerFallback: { providerInstanceId: otherEndpoint, modelId: "model-b" },
+      }),
+    ).rejects.toMatchObject(refused);
+    expect(persistence.readFolderlessSettings()?.settings).toMatchObject({
+      defaultModelId: "model-a",
+      providerFallback: stored.providerFallback,
+      version: 3,
+    });
   });
 
   it("accepts a provider change whose degraded probe already lists the selected model, without re-probing", async () => {
@@ -11295,6 +11472,57 @@ describe("FolderlessThreadService", () => {
     expect(fakeDriver.sentTurns).toHaveLength(1);
   });
 
+  it("answers a repeated submission with its turn while the thread's session is paused", async () => {
+    let paused = false;
+    const { service, fakeDriver } = openFixture({
+      nativeHarness: {
+        contextFor: () => [],
+        admitTurn: () =>
+          paused
+            ? { kind: "paused", status: "paused-by-user", detail: "Paused by you." }
+            : { kind: "admitted" },
+        turnStarted: () => undefined,
+        turnCompleted: async () => undefined,
+      },
+    });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Paused after a message",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    const command = {
+      kind: THREAD_COMMAND.text.sendTurn,
+      threadId,
+      expectedVersion: created.thread.version,
+      submissionId: "86000000-0000-4000-8000-000000000003" as never,
+      prompt: "Sent before the pause.",
+    };
+    const first = await service.execute(command);
+    if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
+    await until(() => service.read(threadId).turns[0]?.attempts[0]?.outcome === "completed");
+
+    paused = true;
+    await expect(service.execute(command)).resolves.toMatchObject({
+      kind: "turn-created",
+      turn: { id: first.turn.id },
+    });
+    // So a refusal that names the pause always means that nothing was sent.
+    await expect(
+      service.execute({
+        ...command,
+        expectedVersion: service.read(threadId).thread.version,
+        submissionId: "86000000-0000-4000-8000-000000000004" as never,
+        prompt: "Sent after the pause.",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "waiting", message: expect.stringContaining("This thread is paused") },
+    });
+    expect(service.read(threadId).turns).toHaveLength(1);
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+  });
+
   it("does not create a second turn for a submission whose only attempt failed", async () => {
     // Reconciliation used to only look at turns with a queued/streaming/
     // waiting/completed attempt, so a turn whose lone attempt already
@@ -11394,10 +11622,13 @@ describe("FolderlessThreadService", () => {
       } as unknown as Partial<ProviderProbeResult>);
     }
 
-    function poolCandidate(modelId = "model-a"): MultiModelPoolCandidate {
+    function poolCandidate(
+      modelId = "model-a",
+      providerInstanceId: string = ids.provider,
+    ): MultiModelPoolCandidate {
       return {
         hostId: "local" as HostId,
-        providerInstanceId: ids.provider,
+        providerInstanceId,
         modelId,
       } as MultiModelPoolCandidate;
     }
@@ -11793,6 +12024,158 @@ describe("FolderlessThreadService", () => {
           ),
         ).toBe(true);
       }
+    });
+
+    it("says Octant Harness is off when that leaves the pool without a model, and keeps its receipt", async () => {
+      const { service, thread } = await threadWithPool(
+        async ({ pool: p }) =>
+          p.candidates.map((candidate) => poolFacts(candidate, { authorityAllowed: false })),
+        {},
+        { octantHarness: { current: false } },
+      );
+
+      await expect(
+        service.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          prompt: "Hello pool",
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
+      });
+
+      const view = service.read(thread.id);
+      expect(view.turns).toHaveLength(0);
+      expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
+    });
+
+    it("goes by the pool while Octant Harness is off, whichever account the conversation shows", async () => {
+      const endpoint = "84000000-0000-4000-8000-000000000033";
+      const octantHarness = { current: false };
+      const { service } = openFixture({
+        octantHarness,
+        driverKindFor: (id) => (id === endpoint ? "openai-compatible" : "codex"),
+        probeFor: (id) =>
+          id === endpoint
+            ? probeFixture({ instanceId: decodeProviderInstanceId(endpoint) })
+            : undefined,
+      });
+      const created = await service.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title: "Every model on an endpoint",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const threadId = created.thread.id;
+      await service.execute({
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
+        threadId,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("model-a", endpoint),
+            poolCandidate(fallbackModelId, endpoint),
+          ],
+        }),
+      });
+      const send = () =>
+        service.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId,
+          expectedVersion: service.read(threadId).thread.version,
+          prompt: "Hello pool",
+        });
+
+      await expect(send()).rejects.toMatchObject({
+        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
+      });
+      expect(service.read(threadId).turns).toHaveLength(0);
+
+      octantHarness.current = true;
+      await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+      await until(() => service.read(threadId).turns[0]?.attempts[0]?.outcome === "completed");
+      expect(service.read(threadId).turns[0]?.attempts[0]?.providerInstanceId).toBe(endpoint);
+    });
+
+    it("says once in the conversation that a turn the host keeps offering waits for a model", async () => {
+      const octantHarness = { current: false };
+      // The conversation orders its receipts by their time.
+      let tick = Date.parse(now);
+      const { service, thread } = await threadWithPool(
+        async ({ pool: p }) =>
+          p.candidates.map((candidate) =>
+            poolFacts(candidate, { authorityAllowed: octantHarness.current }),
+          ),
+        {},
+        { octantHarness, clock: () => new Date((tick += 1000)).toISOString() },
+      );
+      const send = (context?: Parameters<typeof service.execute>[1]) =>
+        service.execute(
+          {
+            kind: THREAD_COMMAND.text.sendTurn,
+            threadId: thread.id,
+            expectedVersion: service.read(thread.id).thread.version,
+            prompt: "Hello pool",
+          },
+          context,
+        );
+      const receipts = () =>
+        (service.read(thread.id).routeDecisions ?? []).map(({ decision }) => decision.kind);
+      const waits = {
+        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
+      };
+
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      expect(receipts()).toEqual(["waiting"]);
+      // A person's own message keeps its receipt each time.
+      await expect(send()).rejects.toMatchObject(waits);
+      expect(receipts()).toEqual(["waiting", "waiting"]);
+
+      octantHarness.current = true;
+      await expect(send({ hostRun: true })).resolves.toMatchObject({ kind: "turn-created" });
+      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
+
+      // The pool has answered since, so a later turn that waits says so once more.
+      octantHarness.current = false;
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      expect(receipts()).toEqual(["waiting", "waiting", "selected", "waiting"]);
+    });
+
+    it("leaves Octant Harness out of it where the pool waits for something else", async () => {
+      // The harness keeps back the account the conversation shows, and none of the pool's.
+      const turnedOff = "84000000-0000-4000-8000-000000000034";
+      const { service, thread } = await threadWithPool(
+        async ({ pool: p }) =>
+          p.candidates.map((candidate) => poolFacts(candidate, { authorityAllowed: false })),
+        {
+          candidates: [
+            poolCandidate("model-a", turnedOff),
+            poolCandidate(fallbackModelId, turnedOff),
+          ],
+        },
+        {
+          octantHarness: { current: false },
+          driverKindFor: (id) => (id === turnedOff ? "codex" : "openai-compatible"),
+          providerEnabledFor: (id) => id !== turnedOff,
+        },
+      );
+
+      await expect(
+        service.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          prompt: "Hello pool",
+        }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "waiting",
+          message: expect.stringContaining("No selected model is currently eligible"),
+        },
+      });
     });
 
     it("fails closed to an eligible fallback when a pooled model was removed or renamed from the probed catalog", async () => {
@@ -15078,6 +15461,178 @@ describe("agent result delivery", () => {
     expect(fixture.service.read(created.thread.id).turns).toHaveLength(2);
   });
 
+  it("keeps a child's result for a Chat parent while Octant Harness is off, and delivers it once it is on", async () => {
+    const runs = new Map<string, AgentRun>();
+    const octantHarness = { current: false };
+    const fixture = openFixture({
+      octantHarness,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = holdWhileHarnessOff(
+      createFolderlessAgentResultDeliveryPort({
+        readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+        chat: fixture.service,
+      }),
+    );
+
+    await expect(port.dispatch([run])).resolves.toEqual({
+      kind: "deferred",
+      detail: OCTANT_HARNESS_OFF_MESSAGE,
+    });
+    expect(fixture.service.read(created.thread.id).turns).toHaveLength(0);
+
+    octantHarness.current = true;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+  });
+
+  it("keeps a child's result owed when Octant Harness goes off while its Chat turn is prepared", async () => {
+    const runs = new Map<string, AgentRun>();
+    const octantHarness = { current: true };
+    const fixture = openFixture({
+      octantHarness,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = holdWhileHarnessOff(
+      createFolderlessAgentResultDeliveryPort({
+        readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+        chat: fixture.service,
+      }),
+    );
+    // Planned after the turn's endpoint was probed, which asked the switch.
+    const planTurn = fixture.contextHarness.planTurn.bind(fixture.contextHarness);
+    vi.spyOn(fixture.contextHarness, "planTurn").mockImplementationOnce((input) => {
+      octantHarness.current = false;
+      return planTurn(input);
+    });
+
+    await expect(port.dispatch([run])).resolves.toEqual({
+      kind: "deferred",
+      detail: OCTANT_HARNESS_OFF_MESSAGE,
+    });
+    expect(fixture.service.read(created.thread.id).turns).toHaveLength(0);
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(0);
+
+    octantHarness.current = true;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+  });
+
+  it("says once in the conversation that a child's result waits for a model in the pool", async () => {
+    const runs = new Map<string, AgentRun>();
+    const octantHarness = { current: true };
+    const fixture = openFixture({
+      octantHarness,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    // Every model of the pool is on an endpoint.
+    await fixture.service.execute({
+      kind: THREAD_COMMAND.text.selectMultiModelPool,
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      pool: {
+        candidates: ["model-a", "model-b"].map((modelId) => ({
+          hostId: "local",
+          providerInstanceId: ids.provider,
+          modelId,
+        })),
+        mixedVendorEnabled: false,
+        fallbackAllowed: false,
+        higherCostFallbackAllowed: false,
+      },
+    });
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = createFolderlessAgentResultDeliveryPort({
+      readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+      chat: fixture.service,
+    });
+
+    const receipts = () =>
+      (fixture.service.read(created.thread.id).routeDecisions ?? [])
+        .map(({ decision }) => decision.kind)
+        .toSorted();
+
+    octantHarness.current = false;
+    const deferred = { kind: "deferred", detail: OCTANT_HARNESS_OFF_POOL_MESSAGE };
+    await expect(port.dispatch([run])).resolves.toEqual(deferred);
+    await expect(port.dispatch([run])).resolves.toEqual(deferred);
+    expect(receipts()).toEqual(["waiting"]);
+
+    octantHarness.current = true;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+    expect(receipts()).toEqual(["selected", "waiting"]);
+  });
+
+  it("delivers a child's result on Chat's fallback while Octant Harness keeps the parent's own account back", async () => {
+    const fallbackProvider = "84000000-0000-4000-8000-000000000007";
+    const runs = new Map<string, AgentRun>();
+    const fixture = openFixture({
+      octantHarness: { current: false },
+      driverKindFor: (id) => (id === fallbackProvider ? "codex" : "openai-compatible"),
+      probeFor: (providerInstanceId) =>
+        providerInstanceId === fallbackProvider
+          ? probeFixture({ instanceId: decodeProviderInstanceId(fallbackProvider) })
+          : undefined,
+      settings: {
+        ...settings(),
+        providerFallback: { providerInstanceId: fallbackProvider, modelId: "model-a" },
+      } as FolderlessSettings,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = holdWhileHarnessOff(
+      createFolderlessAgentResultDeliveryPort({
+        readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+        chat: fixture.service,
+      }),
+    );
+
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+    expect(fixture.service.read(created.thread.id).turns[0]?.attempts[0]?.providerInstanceId).toBe(
+      fallbackProvider,
+    );
+  });
+
   it("delivers a side-task child's completed Chat reply to its parent's provider exactly once", async () => {
     let reports: SideTaskReportStore;
     let detection: ReturnType<typeof createSideTaskReportDetection>;
@@ -18148,6 +18703,24 @@ describe("continuing a Chat answer a restart cut off", () => {
     const { recovery } = await restart(fixture);
 
     expect(recovery.held).toMatchObject([{ threadId: String(thread.id), reason: "crash-loop" }]);
+    expect(continuationTurns(fixture)).toHaveLength(0);
+  });
+
+  it("holds a cut-off answer on an endpoint while Octant Harness is off, and says so", async () => {
+    const octantHarness = { current: true };
+    const fixture = openFixture({ octantHarness });
+    const thread = await cutOffAnswer(fixture);
+    octantHarness.current = false;
+
+    const { recovery } = await restart(fixture);
+
+    expect(recovery.held).toMatchObject([
+      {
+        threadId: String(thread.id),
+        reason: "cannot-resume",
+        detail: OCTANT_HARNESS_OFF_MESSAGE,
+      },
+    ]);
     expect(continuationTurns(fixture)).toHaveLength(0);
   });
 

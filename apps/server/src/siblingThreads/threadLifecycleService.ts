@@ -1760,26 +1760,32 @@ export function createCheckoutThreadLifecyclePort(
  * turned on loses its observation, and the startup probe reaches each in
  * turn, so a pair naming it is kept and its start says what it finds.
  */
-export function offeredProviderModels<InstanceId>(
-  instances: ReadonlyArray<{
-    readonly id: InstanceId;
+export function offeredProviderModels<
+  Instance extends {
+    readonly id: unknown;
     readonly displayName?: string;
     readonly driverKind?: string;
     readonly enabled?: boolean;
-  }>,
+  },
+>(
+  instances: ReadonlyArray<Instance>,
   observed: (
-    instanceId: InstanceId,
+    instanceId: Instance["id"],
   ) =>
     | { readonly readiness: string; readonly models: ReadonlyArray<{ readonly id: unknown }> }
     | undefined,
+  /** Why an account that is on runs no threads now, in words for whoever named it. */
+  refusal?: (instance: Instance) => string | undefined,
 ): ReadonlyArray<OfferedProviderModels> {
   return instances.map((instance) => {
     const state = observed(instance.id);
+    const threadsRefused = refusal?.(instance);
     return {
       providerInstanceId: String(instance.id),
       ...(instance.displayName === undefined ? {} : { displayName: instance.displayName }),
       ...(instance.driverKind === undefined ? {} : { driverKind: instance.driverKind }),
       ...(instance.enabled === undefined ? {} : { enabled: instance.enabled }),
+      ...(threadsRefused === undefined ? {} : { threadsRefused }),
       ready: state?.readiness === "ready",
       modelIds: state?.models.map((model) => String(model.id)) ?? [],
     };

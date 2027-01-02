@@ -19,6 +19,8 @@ import {
   decodeToolsOffThreadCreation,
   decodeToolsOffMessage,
   decodeUtcTimestamp,
+  type ProviderInstanceId,
+  type ProviderModelPrice,
   type TurnUsage,
   type FolderlessContentReference,
   type FolderlessThreadFailure,
@@ -26,12 +28,14 @@ import {
   type FolderlessThreadView,
   type FolderlessTurn,
 } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { createThread } from "@octant/domain/thread-lifecycle";
 import {
   beginToolsOffThreadTurn,
   defaultShellSettings,
   transitionFolderlessAttempt,
 } from "@octant/domain";
+import { estimateTurnCostUsd } from "@octant/domain/turn-metrics-display";
 import { makeUnobservedProviderCapacityFacts } from "../context/contextRuntime";
 import type { ProviderCapacityScheduler } from "../context/providerCapacityScheduler";
 import type { HostDrain } from "../hostDrain";
@@ -51,6 +55,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
 import { FolderlessThreadServiceError, prepareFolderlessContent } from "./folderlessThreadService";
+import { harnessOffRefusal, readOctantHarness } from "../harness/octantHarnessSwitch";
 
 const ACCOUNTING_FAILURE = decodeDiagnosticFailureCode("text-only-accounting-unavailable");
 
@@ -122,6 +127,7 @@ export class ToolsOffThreadService {
       input,
     );
     this.#authorize(undefined);
+    this.#refuseWhileHarnessOff(creation.providerInstanceId);
     const endpoint = this.#endpoint(creation);
     if (
       reviewedEndpointDigest !== undefined &&
@@ -186,6 +192,9 @@ export class ToolsOffThreadService {
       }
       return existing;
     }
+    // Asked for a new message only, and once. An answer that is on its way when
+    // the harness is turned off is finished and kept, as any running turn is.
+    this.#refuseWhileHarnessOff(thread.providerInstanceId, OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE);
     if (expectedVersion !== version) return refuse("stale", "Reload this conversation.");
     if (signal.aborted) return refuse("interrupted", "The message was cancelled.");
     const request = endpoint.prepare([...history(view), { role: "user", text: prompt }]);
@@ -248,6 +257,8 @@ export class ToolsOffThreadService {
         );
         // Recheck at dispatch, after admission and the journal's listeners.
         try {
+          // One changed while the answer is on its way counts from the next message.
+          const price = this.#personsPrice(thread);
           const response = await request.send(signal, (step) => {
             this.#authorize(threadId);
             const latest = this.#activeThread(threadId);
@@ -269,7 +280,7 @@ export class ToolsOffThreadService {
             outcome = "interrupted";
             onDispatched?.();
           });
-          usage = response.usage;
+          usage = atPersonsPrice(thread, response.usage, price);
           if (!signal.aborted && response.text !== undefined) {
             text = response.text;
             outcome = "completed";
@@ -378,17 +389,29 @@ export class ToolsOffThreadService {
     }
   }
 
+  /** `words` stand in for the usual ones where the model can no longer be changed. */
+  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId, words?: string): void {
+    const { persistence } = this.#options;
+    const refusal = harnessOffRefusal(
+      persistence,
+      persistence.readProviderInstance(providerInstanceId),
+    );
+    if (refusal !== undefined) refuse("unavailable", words ?? refusal);
+  }
+
   #endpoint(selection: ThreadWithoutFolder | ReturnType<typeof decodeToolsOffThreadCreation>) {
     const { persistence, fetch, credentialResolver, admittedDriverKinds } = this.#options;
     const { providerInstanceId, modelId } = selection;
+    const instance = persistence.readProviderInstance(providerInstanceId);
     const endpoint = toolsOffThreadEndpoint({
       providerInstanceId,
       modelId,
-      instance: persistence.readProviderInstance(providerInstanceId),
+      instance,
       catalog: persistence.readProviderCatalog?.(providerInstanceId),
       fetch,
       credentialResolver,
       admittedDriverKinds,
+      modelSilenceMs: () => readOctantHarness(persistence).modelSilenceSeconds * 1_000,
     });
     if (endpoint.status === "unsupported") return refuse("unsupported", endpoint.message);
     if ("id" in selection && selection.toolsOffEndpointDigest !== endpoint.digest) {
@@ -398,6 +421,13 @@ export class ToolsOffThreadService {
       );
     }
     return endpoint;
+  }
+
+  /** The person's own price for the conversation's model, if they gave it one. */
+  #personsPrice(thread: ThreadWithoutFolder): ProviderModelPrice | undefined {
+    return this.#options.persistence
+      .readProviderCatalog?.(thread.providerInstanceId)
+      ?.models.find((model) => model.id === thread.modelId)?.priceOverride;
   }
 
   #reserve(thread: ThreadWithoutFolder, estimatedTokens: number) {
@@ -553,6 +583,21 @@ const TEXT_ATTEMPT_FIELDS = new Set([
   "createdAt",
   "updatedAt",
 ]);
+
+/**
+ * What a request used, with its estimate where the person gave the model a
+ * price, as for a turn Octant Harness runs. Otherwise the ledger takes the
+ * price from Octant's own list.
+ */
+function atPersonsPrice(
+  thread: ThreadWithoutFolder,
+  usage: TurnUsage | undefined,
+  price: ProviderModelPrice | undefined,
+): TurnUsage | undefined {
+  if (usage === undefined || price === undefined) return usage;
+  const estimatedCostUsd = estimateTurnCostUsd(String(thread.modelId), usage, price);
+  return estimatedCostUsd === undefined ? usage : { ...usage, estimatedCostUsd };
+}
 
 function history(view: FolderlessThreadView): ReadonlyArray<ToolsOffMessage> {
   if (

@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantButton } from "../ui/base/OctantButton";
 import { BotAvatarPicker } from "./BotAvatarPicker";
+import { waitingModelProblem } from "./harness/waitingModel";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 
@@ -43,8 +44,9 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
         providerOrder: props.providerSnapshot?.defaults.providerOrder,
         hiddenModels: props.providerSnapshot?.defaults.hiddenModels,
         mode: THREAD_ROUTE.text,
+        currentSelection: props.settings.defaultProvider,
       }),
-    [props.providerSnapshot],
+    [props.providerSnapshot, props.settings.defaultProvider],
   );
 
   const apply = (next: NavigatorAssistantSettings) => {
@@ -77,6 +79,10 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
             description="The model Navigator answers with; Navigator is off until you choose one."
             focused={props.focusedSetting === settingId("default-model")}
             label="Default model"
+            problem={waitingModelProblem(
+              groups,
+              props.settings.defaultProvider?.providerInstanceId,
+            )}
             scope="app"
             settingId="default-model"
           >
