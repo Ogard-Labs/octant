@@ -1914,16 +1914,18 @@ type CoordinatorEdit = CommandOf<
 
 /** The fields a coordinator edit may write; one named as undefined is dropped. */
 type CoordinatorRoleChanges = {
-  readonly [Field in
-    | "coordinator"
-    | "coordinatorBounds"
-    | "coordinatorChoices"
-    | "coordinatorDirection"
-    | "coordinatorDoneWhen"
-    | "coordinatorScope"
-    | "coordinatorWorkerLevel"
-    | "messageWake"
-    | "coordinatorWakeOff"]?: ThreadWithCheckout[Field] | undefined;
+  readonly [
+    Field in
+      | "coordinator"
+      | "coordinatorBounds"
+      | "coordinatorChoices"
+      | "coordinatorDirection"
+      | "coordinatorDoneWhen"
+      | "coordinatorScope"
+      | "coordinatorWorkerLevel"
+      | "messageWake"
+      | "coordinatorWakeOff"
+  ]?: ThreadWithCheckout[Field] | undefined;
 };
 
 /** The thread with only the named role fields changed, at its next version. */

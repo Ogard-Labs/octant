@@ -294,7 +294,7 @@ checks never change registry/configuration or journal state.
   they are not run on a server.
   - The runtime's program starts in the Project's folder on the server through
     the Project's connection as a stream to a long-running program (`codex
-app-server --listen stdio://` after `codex --version` there; for Claude Code,
+    app-server --listen stdio://` after `codex --version` there; for Claude Code,
     the Agent SDK's own launch of `claude` after `claude --version` there), and
     speaks its protocol over that stream. Octant's own tools travel inside that
     protocol (Claude Code's in-process MCP server, `canUseTool` and the SDK's

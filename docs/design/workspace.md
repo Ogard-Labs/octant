@@ -5337,7 +5337,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   host) uses `<data directory>/scratch-folders` instead, so it never writes
   into the person's home; the desktop passes `OCTANT_DATA_DIR` to every host,
   so the test is the directory, not the variable. Never `<data
-directory>/scratch`, which text threads empty. Windows is designed, not built (see
+  directory>/scratch`, which text threads empty. Windows is designed, not built (see
   [Windows](windows-platform.md)).
 - **Names.** `<date>` is the host's local date, `<slug>` is the title folded to
   ASCII letters and digits joined by `-` (at most 32, else `thread`), `<id>` is
@@ -5686,7 +5686,7 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
 
   In a Git checkout the host takes the candidates from Git's own view, the files
   Git tracks plus the untracked files it does not ignore (`git ls-files --cached
---others --exclude-standard`), so ignored build output and nested managed
+  --others --exclude-standard`), so ignored build output and nested managed
   worktrees never spend the `@file` listing or the search budgets. Content
   search is run there by `git grep` in a child process, literal and
   case-insensitive, stopped at the match cap and labelled incomplete when it

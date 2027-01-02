@@ -3521,9 +3521,8 @@ function serviceFixture(
     projection.apply({ kind: "thread-created", thread: entry });
   }
   const turnProjection = options.turnProjection ?? {
-    listForThread: vi.fn(
-      (threadId: ThreadId): ReadonlyArray<FolderTurnState> =>
-        (options.turns ?? []).filter((turn) => String(turn.threadId) === String(threadId)),
+    listForThread: vi.fn((threadId: ThreadId): ReadonlyArray<FolderTurnState> =>
+      (options.turns ?? []).filter((turn) => String(turn.threadId) === String(threadId)),
     ),
   };
   const persistence = {
