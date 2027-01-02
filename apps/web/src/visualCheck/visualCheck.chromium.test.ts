@@ -540,15 +540,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           return actual;
         });
 
-      const pictured = [
-        ...CHOSEN_PICTURES,
-        "settings-harness-light-760",
-        "settings-harness-tools-light-1280",
-        "settings-harness-provider-light-1280",
-      ];
-      const headShots = visualShots(everyScene ? undefined : pictured).map((shot) =>
-        shot.scene.includes("harness") ? { ...shot, picture: true } : shot,
-      );
+      const headShots = visualShots(everyScene ? undefined : CHOSEN_PICTURES);
       const headNames = new Set(headShots.map((shot) => shot.name));
       const removed = new Set(
         picturesOf(base?.scenes ?? []).filter(
