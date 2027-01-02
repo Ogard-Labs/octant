@@ -8,6 +8,8 @@ import {
   type ZenBackground,
   type ZenBackgroundAssetId,
   type ZenCommand,
+  type ZenElementId,
+  type ZenElementPayload,
   type ZenFocusZone,
   type ZenSpace,
   type ZenSpaceId,
@@ -45,8 +47,24 @@ const [GIVEN, OTHERS, ADDED] = [own("11"), own("12"), own("13")];
 /** One that moves, with the frame that is shown instead to a person who asked for less motion. */
 const MOVING = { ...GIVEN, stillAssetId: own("14").assetId } as const satisfies ZenBackground;
 
-/** What a host takes its time over: saving, saying that it has saved, and handing out a picture. */
-type Slow = "saves" | "answers" | "reads";
+/** A card, which every space here has one of. */
+const NOTE = {
+  elementId: "00000000-0000-4000-8000-000000000915" as ZenElementId,
+  kind: "notes",
+  widgetVersion: 0 as AggregateVersion,
+  content: "",
+  geometry: { x: 10, y: 10, width: 240, height: 160 },
+  zIndex: 1,
+  minimized: false,
+  locked: false,
+} as const satisfies ZenElementPayload;
+
+/**
+ * What a host takes its time over: saving, saying that it has saved, handing out a
+ * picture, and saying that it has opened a space.
+ */
+type Slow = "saves" | "answers" | "reads" | "opens";
+type Zen = { readonly current: ReturnType<typeof useZenController> };
 type Upload = Pick<Parameters<ZenClient["uploadBackground"]>[0], "spaceId" | "expectedVersion">;
 
 const DIALS = { dimming: 20, elementOpacity: 1 };
@@ -61,7 +79,7 @@ const spaceOn = (spaceId: ZenSpaceId, background: ZenBackground): ZenSpace => ({
   spaceId,
   windowId,
   version: 1 as AggregateVersion,
-  elements: [],
+  elements: [NOTE],
   viewport: DEFAULT_ZEN_VIEWPORT,
   appearance: { ...DEFAULT_ZEN_APPEARANCE, background },
   active: true,
@@ -126,13 +144,21 @@ function hostWith(first: ZenBackground, second: ZenBackground = LOFOTEN) {
       // The one that is left no longer shows and the other does, which moves both on.
       for (const each of [inFront, spaceId]) save(each, open(each).appearance);
       inFront = spaceId;
-      return { result: "focus-zone-updated", zone: zone(), space: open(spaceId) };
+      const opened = { result: "focus-zone-updated", zone: zone(), space: open(spaceId) };
+      await turn("opens");
+      return opened;
     },
     command: async (command: ZenCommand) => {
-      if (command.command !== "update-appearance") throw new Error("Unexpected command.");
+      if (command.command !== "update-appearance" && command.command !== "update-element")
+        throw new Error("Unexpected command.");
       await turn("saves");
       if (command.expectedVersion !== open(command.spaceId).version)
         throw new ZenClientFailure("Zen error: stale-version", 409);
+      if (command.command === "update-element")
+        return {
+          result: "mutation",
+          space: save(command.spaceId, open(command.spaceId).appearance),
+        };
       if (host.older && command.appearance.background.kind === "scene")
         throw new ZenClientFailure("Zen command is invalid.", 400);
       const saved = save(command.spaceId, command.appearance);
@@ -158,7 +184,10 @@ function hostWith(first: ZenBackground, second: ZenBackground = LOFOTEN) {
   };
   /** Answers what has waited longest. */
   const answer = () => act(async () => waiting.shift()?.());
-  return { host, client, answer };
+  /** Changes a look without a word to the window, as Navigator can. */
+  const change = (spaceId: ZenSpaceId, patch: Partial<ZenAppearance>) =>
+    save(spaceId, { ...open(spaceId).appearance, ...patch });
+  return { host, client, answer, change };
 }
 
 /** Zen open on the first of two spaces. */
@@ -167,7 +196,7 @@ async function openZen(first: ZenBackground, second?: ZenBackground) {
     createObjectURL: (blob: Blob & { readonly assetId: string }) => `blob:${blob.assetId}`,
     revokeObjectURL: () => undefined,
   });
-  const { host, client, answer } = hostWith(first, second);
+  const { host, client, answer, change } = hostWith(first, second);
   const { result: zen } = renderHook(() =>
     useZenController({ client: client as unknown as ZenClient, windowId }),
   );
@@ -177,6 +206,7 @@ async function openZen(first: ZenBackground, second?: ZenBackground) {
     host,
     client,
     answer,
+    change,
     background: () => zen.current.space?.appearance.background,
     /** Presses, and does not wait for the host. */
     press: (patch: Partial<ZenAppearance>) =>
@@ -268,6 +298,24 @@ describe("a background chosen in Zen", () => {
     await show(FIRST);
     expect(background()).toEqual(LOFOTEN);
   });
+
+  it("is saved on a space that changed without a word, and what changed there stays", async () => {
+    const { zen, background, press, change } = await openZen(LOFOTEN);
+    change(FIRST, { increasedContrast: true });
+    await press({ background: PINES });
+    expect(background()).toEqual(PINES);
+    expect(zen.current.space?.appearance.increasedContrast).toBe(true);
+    expect(zen.current.message).toBeUndefined();
+  });
+
+  it("is refused when the host turns it down for a space the window has the newest of", async () => {
+    const { zen, client, background, press } = await openZen(LOFOTEN);
+    const refusal = new ZenClientFailure("Zen error: stale-version", 409);
+    vi.spyOn(client, "command").mockRejectedValue(refusal);
+    await press({ background: PINES });
+    expect(background()).toEqual(LOFOTEN);
+    expect(zen.current.message).toBe(refusal.message);
+  });
 });
 
 describe("a picture added to a space", () => {
@@ -282,6 +330,27 @@ describe("a picture added to a space", () => {
 
     await show(FIRST);
     expect(background()).toEqual(ADDED);
+  });
+
+  it("does not take its space back to what it was when the answer came", async () => {
+    const { zen, host, answer, background, add, show } = await openZen(LOFOTEN, PINES);
+    host.slow = "answers";
+    await add();
+    await show(SECOND);
+    await show(FIRST);
+    const newest = zen.current.space?.version;
+    await answer();
+    expect(zen.current.space?.version).toBe(newest);
+    expect(background()).toEqual(ADDED);
+  });
+
+  it("is added to a space that changed without a word", async () => {
+    const { zen, background, add, change } = await openZen(LOFOTEN);
+    change(FIRST, { increasedContrast: true });
+    await add();
+    expect(background()).toEqual(ADDED);
+    expect(zen.current.space?.appearance.increasedContrast).toBe(true);
+    expect(zen.current.message).toBeUndefined();
   });
 
   it("is added when its space was left and opened again while it was on its way", async () => {
@@ -307,6 +376,25 @@ describe("a picture added to a space", () => {
     expect(zen.current.message).toBe(NOT_ADDED);
     expect(background()).toEqual(PINES);
     expect(zen.current.space?.appearance.dimming).toBe(0);
+  });
+
+  const pressed: ReadonlyArray<readonly [string, (zen: Zen) => Promise<void>]> = [
+    [
+      "a card in the other space was",
+      ({ current }) => current.updateElement({ ...NOTE, zIndex: 2 }),
+    ],
+    ["the way back to its space was", ({ current }) => current.showSpace(FIRST)],
+  ];
+  it.each(pressed)("is said not to be added also when %s pressed by then", async (_, press) => {
+    const { zen, host, answer, add, show } = await openZen(LOFOTEN, PINES);
+    host.slow = "saves";
+    await add();
+    await show(SECOND);
+    host.slow = "opens";
+    await act(async () => void press(zen));
+    await answer();
+    await answer();
+    expect(zen.current.message).toBe(NOT_ADDED);
   });
 
   it("is not sent when another space opened while it waited its turn", async () => {

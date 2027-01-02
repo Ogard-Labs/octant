@@ -659,6 +659,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const updateElement = useCallback(
     async (element: ZenElementPayload) => {
       if (client === undefined || presentationSpace.current === null) return;
+      setMessage(undefined);
       await enqueueSpaceMutation(async () => {
         const current = presentationSpace.current;
         if (current === null) return;
@@ -680,7 +681,6 @@ export function useZenController(options: UseZenControllerOptions) {
         };
         setSpace(optimistic);
         presentationSpace.current = optimistic;
-        setMessage(undefined);
         try {
           const result = await client.command({
             command: "update-element",
@@ -1130,8 +1130,9 @@ export function useZenController(options: UseZenControllerOptions) {
    * the host saved. False when another space is in view instead.
    *
    * Opening another space, folding the bar and leaving Zen wait in no line, and each
-   * moves the space on. The host turns down a change that went out before one of them
-   * was known here, and that change goes out again.
+   * moves the space on. So do Navigator and a timer that ends, and the window does not
+   * always hear of those. The host turns down a change to a space that has moved on,
+   * and that change goes out again on the space as it is by then.
    */
   const sendToSpace = useCallback(
     async (
@@ -1142,20 +1143,36 @@ export function useZenController(options: UseZenControllerOptions) {
         const current = presentationSpace.current;
         if (current === null) throw new Error("Zen background is unavailable.");
         if (current.spaceId !== spaceId) return false;
+        const asSent = () => {
+          const now = presentationSpace.current;
+          return now?.spaceId === spaceId && now.version === current.version;
+        };
         try {
           const saved = await send(current);
-          // Another may have come into view since.
-          const inView = mounted.current && presentationSpace.current?.spaceId === spaceId;
-          if (saved !== undefined && inView) adoptSpace(saved);
+          // Another may have come into view since, or this one may have moved on again.
+          const now = presentationSpace.current;
+          if (
+            saved !== undefined &&
+            mounted.current &&
+            now?.spaceId === spaceId &&
+            saved.version >= now.version
+          ) {
+            adoptSpace(saved);
+          }
           return true;
         } catch (error) {
-          const now = presentationSpace.current;
-          const asSent = now?.spaceId === spaceId && now.version === current.version;
-          if (asSent || !(error instanceof ZenClientFailure && error.status === 409)) throw error;
+          if (!(error instanceof ZenClientFailure && error.status === 409)) throw error;
+          if (!asSent()) continue;
+          const read = await client?.bootstrap().catch(() => null);
+          if (!asSent()) continue;
+          if (read?.space === undefined || read.space === null) throw error;
+          if (read.space.spaceId === spaceId && read.space.version <= current.version) throw error;
+          setFocusZone(read.focusZone);
+          adoptSpace(read.space);
         }
       }
     },
-    [adoptSpace],
+    [adoptSpace, client],
   );
 
   const updateAppearance = useCallback(
@@ -1418,6 +1435,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const runSpaceCommand = useCallback(
     async (command: ZenFocusZoneCommand, failure: string) => {
       if (client === undefined) return;
+      setMessage(undefined);
       const releaseBusy = beginPanelOperation();
       try {
         const result = await client.space(command);
@@ -1428,7 +1446,6 @@ export function useZenController(options: UseZenControllerOptions) {
         setFocusZone(result.zone);
         setSpace(result.space);
         presentationSpace.current = result.space;
-        setMessage(undefined);
         if (spaceChanged) {
           ensuredNavigatorKey.current = undefined;
           ensuredSpaceId.current = undefined;
