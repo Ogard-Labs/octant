@@ -2014,6 +2014,50 @@ describe("useZenController focus zone", () => {
     expect(result.current.focusZone?.activeSpaceId).toBe(second);
   });
 
+  it("puts nothing on a space that was chosen in another one before it", async () => {
+    const refusals: Array<() => void> = [];
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: makeSpace({ active: true }),
+        focusZone: twoSpaceZone(spaceId),
+        windowId,
+      })),
+      command: vi.fn((cmd: ZenCommand): Promise<ZenResult> => {
+        if (cmd.command !== "update-appearance")
+          return Promise.resolve({ result: "mutation", space: makeSpace({ active: true }) });
+        return new Promise((_, reject) => {
+          refusals.push(() => reject(new ZenClientFailure("Zen command is invalid.", 400)));
+        });
+      }),
+      space: vi.fn(async () => ({
+        result: "focus-zone-updated" as const,
+        zone: twoSpaceZone(second),
+        space: makeSpace({ spaceId: second, active: true }),
+      })),
+    });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+
+    // The second choice waits for the first one's answer, and meanwhile the other space opens.
+    await act(async () => {
+      void result.current.updateAppearance({ dimming: 20, elementOpacity: 1 });
+      void result.current.updateAppearance({ dimming: 45, elementOpacity: 1 });
+      await result.current.showSpace(second);
+    });
+    await act(async () => refusals[0]?.());
+
+    expect(result.current.space?.spaceId).toBe(second);
+    expect(result.current.space?.appearance).toEqual(DEFAULT_ZEN_APPEARANCE);
+    expect(client.command).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "update-appearance", spaceId }),
+    );
+    expect(client.command).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "update-appearance", spaceId: second }),
+    );
+  });
+
   it("wraps to the first space when cycling past the last one", async () => {
     const client = createClient({
       bootstrap: vi.fn(async () => ({

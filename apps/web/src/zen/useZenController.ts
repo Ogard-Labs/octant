@@ -224,7 +224,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const choosingRef = useRef(choosing);
   const seenSpace = useMemo(
     () =>
-      space === null || space.spaceId !== choosing?.spaceId
+      space === null || choosing === undefined || choosing.spaceId !== space.spaceId
         ? space
         : { ...space, appearance: choosing.appearance },
     [choosing, space],
@@ -1129,7 +1129,8 @@ export function useZenController(options: UseZenControllerOptions) {
       show(chosen);
       await enqueueSpaceMutation(async () => {
         const current = presentationSpace.current;
-        if (current === null) return;
+        // It is for the space it was chosen in, and another may have come into view since.
+        if (current === null || current.spaceId !== spaceId) return;
         try {
           const result = await client.command({
             command: "update-appearance",
