@@ -118,7 +118,9 @@ export interface ManagedOnePasswordStore {
     },
     signal?: AbortSignal,
   ) => Promise<ManagedOnePasswordConfigureResult>;
-  readonly remove: () => Promise<ManagedOnePasswordRemoveResult>;
+  readonly remove: (input?: {
+    readonly cleanupOnly?: boolean;
+  }) => Promise<ManagedOnePasswordRemoveResult>;
   readonly listItems: (signal?: AbortSignal) => Promise<ManagedOnePasswordListItemsResult>;
   readonly saveBinding: (
     input: {
@@ -544,7 +546,25 @@ export function makeManagedOnePasswordStore(
       return { status: "configured", account: toAccountSummary(nextAccount) };
     },
 
-    remove: async () => {
+    remove: async (removeInput) => {
+      if (removeInput?.cleanupOnly === true) {
+        if (isClosed()) return { status: "unavailable", pendingDeletion: true };
+        const state = await load();
+        const activeId = state.account?.accountId;
+        const pending = (state.pendingDeleteAccountIds ?? []).filter((id) => id !== activeId);
+        if (pending.length === 0) {
+          return { status: "removed" };
+        }
+        const drained = await drainPendingDeletes(pending);
+        await pruneDeletedPendingIds(drained.deletedIds);
+        if (drained.remainingIds.length > 0) {
+          return {
+            status: drained.failure ?? "unavailable",
+            pendingDeletion: true,
+          };
+        }
+        return { status: "removed" };
+      }
       generation += 1;
       backend.dispose();
       const recorded = await update((current) => {

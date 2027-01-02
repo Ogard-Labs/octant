@@ -12,6 +12,7 @@ import {
   CredentialRequestCard,
   CredentialRequestResult,
   isSettledCredentialRequest,
+  type SelectedManagedBinding,
 } from "./CredentialRequestCard";
 
 interface CredentialRequestsInput {
@@ -46,7 +47,9 @@ const PAIRED_REFRESH_MS = 2_000;
 export function CredentialRequests(props: CredentialRequestsInput) {
   const { view, unavailable } = useCredentialRequests(props);
   // A card the host cannot be reached to answer is not offered; the end of
-  // the conversation says it is reconnecting instead.
+  // the conversation says it is reconnecting instead. Selected managed account
+  // choices stay remembered on the feed across transient reconnects so a
+  // disappeared account never silently switches to another binding.
   if (unavailable) return null;
   const answer = (value: CredentialRequestAnswer) => answerRequest(props, value);
   return (
@@ -54,7 +57,13 @@ export function CredentialRequests(props: CredentialRequestsInput) {
       {view.requests
         .filter((card) => !isSettledCredentialRequest(card))
         .map((card) => (
-          <CredentialRequestCard key={card.id} card={card} answer={answer} />
+          <CredentialRequestCard
+            key={card.id}
+            card={card}
+            answer={answer}
+            initialSelectedBinding={selectedBindingOf(props, card.id)}
+            onSelectBinding={(selection) => rememberSelectedBinding(props, card.id, selection)}
+          />
         ))}
     </>
   );
@@ -84,6 +93,7 @@ export function CredentialRequestResults(props: CredentialRequestsInput) {
 class CredentialRequestsFeed {
   readonly #source: CredentialRequestsSource;
   readonly #listeners = new Set<() => void>();
+  readonly #selectedBindings = new Map<string, SelectedManagedBinding>();
   #state = NOTHING;
   #abort: AbortController | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -94,6 +104,14 @@ class CredentialRequestsFeed {
 
   get state(): CredentialRequestsState {
     return this.#state;
+  }
+
+  selectedBindingOf(cardId: string): SelectedManagedBinding | undefined {
+    return this.#selectedBindings.get(cardId);
+  }
+
+  rememberSelectedBinding(cardId: string, selection: SelectedManagedBinding): void {
+    this.#selectedBindings.set(cardId, selection);
   }
 
   /** The last listener to leave ends the reading; whether it was the last. */
@@ -129,7 +147,15 @@ class CredentialRequestsFeed {
     const refresh = async () => {
       try {
         const view = await this.#source.read(abort.signal);
-        if (!abort.signal.aborted) this.#set({ view, unavailable: false });
+        if (!abort.signal.aborted) {
+          const pendingIds = new Set(
+            view.requests.filter((card) => !isSettledCredentialRequest(card)).map((card) => card.id),
+          );
+          for (const cardId of this.#selectedBindings.keys()) {
+            if (!pendingIds.has(cardId)) this.#selectedBindings.delete(cardId);
+          }
+          this.#set({ view, unavailable: false });
+        }
       } catch {
         if (!abort.signal.aborted) this.#set({ view: this.#state.view, unavailable: true });
       } finally {
@@ -247,6 +273,21 @@ async function answerRequest(
 /** Triggers an immediate refresh of the thread's credential card feed after starting one. */
 export function refreshCredentialRequests(input: CredentialRequestsInput): void {
   feeds.get(keyOf(input))?.refreshNow();
+}
+
+function selectedBindingOf(
+  input: CredentialRequestsInput,
+  cardId: string,
+): SelectedManagedBinding | undefined {
+  return feeds.get(keyOf(input))?.selectedBindingOf(cardId);
+}
+
+function rememberSelectedBinding(
+  input: CredentialRequestsInput,
+  cardId: string,
+  selection: SelectedManagedBinding,
+): void {
+  feeds.get(keyOf(input))?.rememberSelectedBinding(cardId, selection);
 }
 
 /**

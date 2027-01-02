@@ -297,12 +297,69 @@ describe("ManagedOnePasswordSettings", () => {
     expect(screen.getByLabelText("Binding account name")).toHaveValue("");
   });
 
-  it("exposes Retry cleanup when configured is false and pendingDeletion is true", async () => {
+  it("updates auto-generated label when switching vault items while preserving custom labels", async () => {
+    const firstId = "a".repeat(26);
+    const secondId = "b".repeat(26);
+    const { client, commands } = makeClient(
+      () => configuredStatus(),
+      (command) => {
+        if (command.kind === "list-items") {
+          return {
+            kind: "managed-onepassword-items",
+            truncated: false,
+            items: [
+              { id: firstId, title: "First" },
+              { id: secondId, title: "Second" },
+            ],
+          };
+        }
+        if (command.kind === "save-binding") {
+          return {
+            kind: "managed-onepassword-binding-saved",
+            binding: {
+              bindingId: "33333333-3333-4333-8333-333333333333",
+              accountId: ACCOUNT_ID,
+              displayName: command.displayName,
+              allowedOperationIds: command.allowedOperationIds,
+              revision: "brev-2",
+              updatedAt: NOW,
+            },
+            replaced: false,
+          };
+        }
+        return { kind: "managed-onepassword-refused", reason: "unavailable", message: "No" };
+      },
+    );
+    const user = userEvent.setup();
+    render(<ManagedOnePasswordSettings client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "Load vault items" }));
+    expect(await screen.findByLabelText("Binding account name")).toHaveValue("First");
+
+    // Switching to Second must update the auto-generated label to "Second".
+    await user.click(screen.getByRole("combobox", { name: "1Password vault item" }));
+    await user.click(await screen.findByRole("option", { name: "Second" }));
+    expect(screen.getByLabelText("Binding account name")).toHaveValue("Second");
+
+    await user.click(screen.getByLabelText("Linear API token (Linear)"));
+    await user.click(screen.getByRole("button", { name: "Save binding" }));
+    await waitFor(() =>
+      expect(commands).toContainEqual({
+        kind: "save-binding",
+        displayName: "Second",
+        itemId: secondId,
+        fieldId: "credential",
+        allowedOperationIds: ["linear-account-check"],
+      }),
+    );
+  });
+
+  it("exposes atomic Retry cleanup (cleanupOnly) when pendingDeletion is true without removing active connections", async () => {
     let pending = true;
     const { client, commands } = makeClient(
       () => ({ ...unconfiguredStatus(), pendingDeletion: pending }),
       (command) => {
-        if (command.kind === "remove") {
+        if (command.kind === "remove" && command.cleanupOnly === true) {
           pending = false;
           return { kind: "managed-onepassword-removed" };
         }
@@ -316,7 +373,9 @@ describe("ManagedOnePasswordSettings", () => {
     expect(retry).toBeEnabled();
     await user.click(retry);
 
-    await waitFor(() => expect(commands).toContainEqual({ kind: "remove" }));
+    await waitFor(() =>
+      expect(commands).toContainEqual({ kind: "remove", cleanupOnly: true }),
+    );
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Retry cleanup" })).not.toBeInTheDocument(),
     );

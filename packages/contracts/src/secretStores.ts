@@ -422,7 +422,10 @@ export const ManagedOnePasswordCommand = Schema.Union([
     token: Schema.String.check(Schema.isMinLength(16), Schema.isMaxLength(4096)),
     ownerConfirmedReadOnlyScope: Schema.Literal(true),
   }),
-  Schema.Struct({ kind: Schema.Literal("remove") }),
+  Schema.Struct({
+    kind: Schema.Literal("remove"),
+    cleanupOnly: Schema.optional(Schema.Boolean),
+  }),
   Schema.Struct({ kind: Schema.Literal("list-items") }),
   Schema.Struct({
     kind: Schema.Literal("save-binding"),

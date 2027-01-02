@@ -1,5 +1,5 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, Eye, EyeOff, Lock } from "../ui/icons";
 import type {
   CredentialRequestAnswer,
@@ -47,9 +47,17 @@ export function isSettledCredentialRequest(card: Card): card is SettledCredentia
   return card.state !== "pending";
 }
 
+/** A managed 1Password account choice remembered across transient reconnects. */
+export interface SelectedManagedBinding {
+  readonly bindingId: string;
+  readonly bindingRevision: string;
+}
+
 export function CredentialRequestCard(props: {
   readonly card: Card;
   readonly answer: (answer: CredentialRequestAnswer) => Promise<boolean>;
+  readonly initialSelectedBinding?: SelectedManagedBinding | undefined;
+  readonly onSelectBinding?: ((selection: SelectedManagedBinding) => void) | undefined;
 }) {
   if (isSettledCredentialRequest(props.card)) return <CredentialRequestResult card={props.card} />;
   return <PendingCredentialRequest key={props.card.id} {...props} />;
@@ -90,14 +98,22 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
   const managedBindings = props.card.managedBindings ?? [];
   const hasManaged = managedBindings.length > 0;
   const [mode, setMode] = useState<InputMode>(hasManaged ? "managed" : "manual");
-  const [selectedBinding, setSelectedBinding] = useState<
-    { readonly bindingId: string; readonly bindingRevision: string } | undefined
-  >(() => {
-    const first = managedBindings[0];
-    return first === undefined
-      ? undefined
-      : { bindingId: first.bindingId, bindingRevision: first.bindingRevision };
-  });
+  const [selectedBinding, setSelectedBinding] = useState<SelectedManagedBinding | undefined>(
+    () => {
+      if (props.initialSelectedBinding !== undefined) return props.initialSelectedBinding;
+      const first = managedBindings[0];
+      return first === undefined
+        ? undefined
+        : { bindingId: first.bindingId, bindingRevision: first.bindingRevision };
+    },
+  );
+  const onSelectBindingRef = useRef(props.onSelectBinding);
+  onSelectBindingRef.current = props.onSelectBinding;
+  useEffect(() => {
+    if (selectedBinding !== undefined) {
+      onSelectBindingRef.current?.(selectedBinding);
+    }
+  }, [selectedBinding]);
   const [reference, setReference] = useState("");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);

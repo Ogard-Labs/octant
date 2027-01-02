@@ -885,4 +885,122 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
       store.close();
     }
   });
+
+  it("drains pending token deletions with cleanupOnly without removing a newly configured connection or bindings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-1p-cleanup-only-"));
+    const vaultId = "v".repeat(26);
+    const itemId = "i".repeat(26);
+    const scriptPath = join(dir, "fake-cleanup-helper.mjs");
+    writeFileSync(
+      scriptPath,
+      [
+        'import { createInterface } from "node:readline";',
+        "const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });",
+        'rl.on("line", (line) => {',
+        "  if (!line.trim()) return;",
+        "  const req = JSON.parse(line);",
+        '  if (req.op === "init" || req.op === "close") {',
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: req.op }) + "\\n");',
+        '    if (req.op === "close") process.exit(0);',
+        "    return;",
+        "  }",
+        '  if (req.op === "inspect-vaults") {',
+        `    const v = ${JSON.stringify(vaultId)};`,
+        `    const ro = ${JSON.stringify(ONEPASSWORD_PERMISSION.READ_ITEMS | ONEPASSWORD_PERMISSION.REVEAL_ITEM_PASSWORD)};`,
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "inspect-vaults", inspection: { vaults: [{ id: v, title: "Octant", vaultType: "userCreated", activeItemCount: 1 }], detail: { id: v, title: "Octant", vaultType: "userCreated", activeItemCount: 1, access: [{ accessorType: "user", permissions: ro }] } } }) + "\\n");',
+        "    return;",
+        "  }",
+        '  if (req.op === "read-field") {',
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "read-field", value: "tok_val" }) + "\\n");',
+        "  }",
+        "});",
+      ].join("\n"),
+    );
+
+    let lockedDeletes = true;
+    const tokens = new Map<string, string>();
+    const tokenStore: CredentialStore = {
+      has: async (id) => tokens.has(id),
+      set: async (id, secret) => {
+        tokens.set(id, secret);
+      },
+      resolve: async (id) => {
+        const secret = tokens.get(id);
+        if (secret === undefined) throw new CredentialStoreFailure("missing");
+        return secret;
+      },
+      delete: async (id) => {
+        if (lockedDeletes) throw new CredentialStoreFailure("locked");
+        tokens.delete(id);
+      },
+    };
+    const backend = createWarmOnePasswordHelperBackend({
+      entryPoint: scriptPath,
+      runtimeExecutable: process.execPath,
+      runtimeArgs: [scriptPath],
+      requestTimeoutMs: 5_000,
+      idleTimeoutMs: 60_000,
+    });
+    const store = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(dir),
+      tokenStore,
+      backend,
+    });
+    const saToken = `ops_${Buffer.from(
+      JSON.stringify({
+        signInAddress: "my.1password.com",
+        email: "svc@example.com",
+        deviceUuid: "device-cleanup-only",
+      }),
+      "utf8",
+    ).toString("base64url")}`;
+
+    try {
+      const first = await store.configure({
+        displayName: "Old Vault",
+        token: saToken,
+        ownerConfirmedReadOnlyScope: true,
+      });
+      expect(first.status).toBe("configured");
+      if (first.status !== "configured") throw new Error("expected configured");
+      const oldAccountId = first.account.accountId;
+
+      // Remove while OS credential store is locked leaves oldAccountId pending deletion.
+      const removed = await store.remove();
+      expect(removed).toMatchObject({ status: "host-unlock-required", pendingDeletion: true });
+      expect((await store.status()).pendingDeletion).toBe(true);
+
+      // Another window connects a new account and saves a binding before cleanup runs.
+      const second = await store.configure({
+        displayName: "New Vault",
+        token: saToken,
+        ownerConfirmedReadOnlyScope: true,
+      });
+      expect(second.status).toBe("configured");
+      if (second.status !== "configured") throw new Error("expected configured");
+      const newAccountId = second.account.accountId;
+      const saved = await store.saveBinding({
+        displayName: "Work Linear",
+        itemId,
+        fieldId: "credential",
+        allowedOperationIds: ["linear-account-check"],
+      });
+      expect(saved.status).toBe("saved");
+
+      // Unlock credential store and run atomic cleanupOnly: old token deleted, new account & binding preserved.
+      lockedDeletes = false;
+      const cleaned = await store.remove({ cleanupOnly: true });
+      expect(cleaned).toEqual({ status: "removed" });
+      expect(tokens.has(oldAccountId)).toBe(false);
+      expect(tokens.has(newAccountId)).toBe(true);
+
+      const finalStatus = await store.status();
+      expect(finalStatus.configured).toBe(true);
+      expect(finalStatus.account?.accountId).toBe(newAccountId);
+      expect(finalStatus.bindings).toHaveLength(1);
+      expect(finalStatus.pendingDeletion).toBeUndefined();
+    } finally {
+      store.close();
+    }
+  });
 });

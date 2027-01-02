@@ -1345,8 +1345,16 @@ async function handleManagedOnePasswordRoute(
     );
   }
   if (operation === "remove") {
-    if (keys !== "") return failure("invalid-request", 400);
-    return Response.json(await managed.remove(), { headers: { "cache-control": "no-store" } });
+    if (
+      keys !== "" &&
+      (keys !== "cleanupOnly" || typeof value.cleanupOnly !== "boolean")
+    ) {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(
+      await managed.remove(value.cleanupOnly === true ? { cleanupOnly: true } : undefined),
+      { headers: { "cache-control": "no-store" } },
+    );
   }
   if (operation === "list-items") {
     if (keys !== "") return failure("invalid-request", 400);

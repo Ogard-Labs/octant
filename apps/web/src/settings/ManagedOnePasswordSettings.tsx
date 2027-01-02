@@ -6,7 +6,7 @@ import type {
   ManagedOnePasswordStatusView,
   ManagedOnePasswordVaultItemSummary,
 } from "@octant/contracts/secret-stores";
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -54,10 +54,21 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
   const [itemsTruncated, setItemsTruncated] = useState(false);
   const [loadingItems, setLoadingItems] = useState(false);
   const [bindingName, setBindingName] = useState("");
+  const [autoBindingName, setAutoBindingName] = useState(true);
   const [selectedItemId, setSelectedItemId] = useState("");
+  const selectedItemIdRef = useRef(selectedItemId);
+  selectedItemIdRef.current = selectedItemId;
+  const bindingNameRef = useRef(bindingName);
+  bindingNameRef.current = bindingName;
+  const selectedFieldIdRef = useRef("credential");
   const [selectedFieldId, setSelectedFieldId] = useState("credential");
+  selectedFieldIdRef.current = selectedFieldId;
   const [fieldOtp, setFieldOtp] = useState(false);
   const [selectedOps, setSelectedOps] = useState<ReadonlyArray<string>>([]);
+  const selectedItemValid =
+    items !== undefined &&
+    selectedItemId !== "" &&
+    items.some((item) => item.id === selectedItemId);
 
   const load = useCallback(async () => {
     if (client === undefined) return;
@@ -128,6 +139,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
       if (result.kind === "managed-onepassword-removed") {
         setItems(undefined);
         setBindingName("");
+        setAutoBindingName(true);
         setSelectedItemId("");
         setSelectedFieldId("credential");
         setFieldOtp(false);
@@ -154,7 +166,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
     setProblem(undefined);
     setNotice(undefined);
     try {
-      const result = await client.execute({ kind: "remove" });
+      const result = await client.execute({ kind: "remove", cleanupOnly: true });
       if (result.kind === "managed-onepassword-removed") {
         if (result.pendingDeletion === true) {
           setProblem(
@@ -185,17 +197,20 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
       if (result.kind === "managed-onepassword-items") {
         setItems(result.items);
         setItemsTruncated(result.truncated);
+        const currentSelectedItemId = selectedItemIdRef.current;
         if (result.items.length === 0) {
           setSelectedItemId("");
           setBindingName("");
+          setAutoBindingName(true);
           setSelectedFieldId("credential");
           setFieldOtp(false);
           setSelectedOps([]);
-        } else if (selectedItemId !== "") {
-          const stillPresent = result.items.some((item) => item.id === selectedItemId);
+        } else if (currentSelectedItemId !== "") {
+          const stillPresent = result.items.some((item) => item.id === currentSelectedItemId);
           if (!stillPresent) {
             setSelectedItemId("");
             setBindingName("");
+            setAutoBindingName(true);
             setSelectedFieldId("credential");
             setFieldOtp(false);
             setSelectedOps([]);
@@ -208,8 +223,11 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
           const firstItem = result.items[0];
           if (firstItem !== undefined) {
             setSelectedItemId(firstItem.id);
-            if (selectedFieldId.trim() === "") setSelectedFieldId("credential");
-            if (bindingName.trim() === "") setBindingName(firstItem.title.slice(0, 80));
+            if (selectedFieldIdRef.current.trim() === "") setSelectedFieldId("credential");
+            if (bindingNameRef.current.trim() === "") {
+              setBindingName(firstItem.title.slice(0, 80));
+              setAutoBindingName(true);
+            }
           }
         }
       } else if (result.kind === "managed-onepassword-refused") {
@@ -226,7 +244,13 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
     event.preventDefault();
     const trimmedName = bindingName.trim();
     const trimmedField = selectedFieldId.trim();
-    if (disabled || !trimmedName || !selectedItemId || !trimmedField || selectedOps.length === 0) {
+    if (
+      disabled ||
+      !trimmedName ||
+      !selectedItemValid ||
+      !trimmedField ||
+      selectedOps.length === 0
+    ) {
       return;
     }
     setBusy(true);
@@ -243,6 +267,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
       });
       if (result.kind === "managed-onepassword-binding-saved") {
         setBindingName("");
+        setAutoBindingName(true);
         setSelectedFieldId("credential");
         setFieldOtp(false);
         setSelectedOps([]);
@@ -326,34 +351,22 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
             <div className="setgroup">
               <OctantAlert
                 action={
-                  status.configured ? (
-                    <OctantButton
-                      disabled={disabled}
-                      onClick={() => setConfirmRemove(true)}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Remove connection
-                    </OctantButton>
-                  ) : (
-                    <OctantButton
-                      disabled={disabled}
-                      onClick={() => void handleRetryCleanup()}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Retry cleanup
-                    </OctantButton>
-                  )
+                  <OctantButton
+                    disabled={disabled}
+                    onClick={() => void handleRetryCleanup()}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Retry cleanup
+                  </OctantButton>
                 }
                 layout="row"
                 tone="warning"
               >
-                {status.configured
-                  ? "An earlier 1Password token could not be deleted while this computer's credential storage was locked. Unlock it and remove or replace the connection to finish cleanup."
-                  : "An earlier 1Password token could not be deleted while this computer's credential storage was locked. Unlock it and retry cleanup to finish removing it."}
+                An earlier 1Password token could not be deleted while this computer's credential
+                storage was locked. Unlock it and retry cleanup to finish removing it without
+                affecting any active connection.
               </OctantAlert>
             </div>
           ) : null}
@@ -457,7 +470,14 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                           disabled={busy}
                           id={`${fieldId}-binding-name`}
                           maxLength={80}
-                          {...display.field(bindingName, setBindingName, "secret")}
+                          {...display.field(
+                            bindingName,
+                            (next) => {
+                              setBindingName(next);
+                              setAutoBindingName(next.trim() === "");
+                            },
+                            "secret",
+                          )}
                           placeholder={display.enabled ? undefined : "Work account"}
                         />
                       </SettingRow>
@@ -474,17 +494,21 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                         <OctantSelectField
                           aria-label="1Password vault item"
                           className="settings-view__select"
-                          disabled={disabled}
+                          disabled={disabled || loadingItems}
                           onValueChange={(value) => {
                             setSelectedItemId(value);
                             const picked = items.find((item) => item.id === value);
-                            if (picked !== undefined && bindingName.trim() === "") {
+                            if (
+                              picked !== undefined &&
+                              (autoBindingName || bindingName.trim() === "")
+                            ) {
                               setBindingName(picked.title.slice(0, 80));
+                              setAutoBindingName(true);
                             }
                             setProblem(undefined);
                           }}
                           options={[
-                            ...(selectedItemId === ""
+                            ...(!selectedItemValid
                               ? [{ id: "", label: "Choose a vault item…" }]
                               : []),
                             ...items.map((item, index) => ({
@@ -494,7 +518,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                                 : item.title,
                             })),
                           ]}
-                          value={selectedItemId}
+                          value={selectedItemValid ? selectedItemId : ""}
                         />
                       </SettingRow>
                       <SettingRow
@@ -556,7 +580,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                           disabled={
                             disabled ||
                             bindingName.trim() === "" ||
-                            selectedItemId === "" ||
+                            !selectedItemValid ||
                             selectedFieldId.trim() === "" ||
                             selectedOps.length === 0
                           }

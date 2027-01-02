@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CredentialRequestCard as Card } from "@octant/contracts/credential-request";
@@ -379,6 +379,57 @@ describe("managed 1Password cards, Broadcast masking, and person-initiated threa
       action: "allow",
       secret: "manual-token",
     });
+  });
+
+  it("preserves the selected managed account across a transient 503 reconnect and disables Allow once if that account disappears", async () => {
+    vi.useFakeTimers();
+    try {
+      let phase: "both" | "offline" | "only-first" = "both";
+      const onlyFirstCard: Card = {
+        ...managedCard,
+        managedBindings: [managedCard.managedBindings![0]!],
+      };
+      const fetchMock = vi.fn(async () => {
+        if (phase === "offline") return new Response(null, { status: 503 });
+        return Response.json({
+          requests: [phase === "both" ? managedCard : onlyFirstCard],
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const placeReconnect = {
+        threadId: "thread-reconnect-managed",
+        serverUrl: "http://127.0.0.1:1",
+        windowCapability: "cap",
+      };
+      render(
+        <>
+          <CredentialRequestResults {...placeReconnect} />
+          <CredentialRequests {...placeReconnect} />
+        </>,
+      );
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(screen.getByLabelText("Personal Linear")).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText("Personal Linear"));
+      expect(screen.getByLabelText("Personal Linear")).toBeChecked();
+
+      // Transient 503 hides the card while reconnecting.
+      phase = "offline";
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(screen.queryByRole("form")).not.toBeInTheDocument();
+
+      // Reconnect returns only Work Linear: must NOT silently switch to Work Linear or enable Allow once.
+      phase = "only-first";
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
+      expect(screen.getByLabelText("Work Linear")).not.toBeChecked();
+      expect(
+        screen.getByText(/selected account changed or is no longer available/i),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("masks computer, destination, and account names while Broadcast mode is active", () => {

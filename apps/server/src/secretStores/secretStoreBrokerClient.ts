@@ -207,8 +207,9 @@ export interface SecretStoreBrokerClient {
     },
     signal?: AbortSignal,
   ) => Promise<ManagedOnePasswordBrokerConfigure>;
-  /** Host-local managed 1Password unlink/removal. */
+  /** Host-local managed 1Password unlink/removal (or atomic cleanup of pending deletions only). */
   readonly managedOnePasswordRemove?: (
+    input?: { readonly cleanupOnly?: boolean },
     signal?: AbortSignal,
   ) => Promise<ManagedOnePasswordBrokerRemove>;
   /** Host-local non-secret item/field overview from the dedicated read-only vault. */
@@ -813,8 +814,12 @@ export function makeSecretStoreBrokerClient(
         return DOWN;
       }
     },
-    managedOnePasswordRemove: async (signal) => {
-      const answer = await post("/v1/managed-onepassword/remove", {}, signal);
+    managedOnePasswordRemove: async (input, signal) => {
+      const answer = await post(
+        "/v1/managed-onepassword/remove",
+        input?.cleanupOnly === true ? { cleanupOnly: true } : {},
+        signal,
+      );
       if (answer === undefined) return DOWN;
       const accountId = typeof answer.accountId === "string" ? answer.accountId : undefined;
       if (answer.status === "removed") {

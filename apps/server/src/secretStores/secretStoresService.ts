@@ -586,18 +586,23 @@ export function createSecretStoresService(
             if (broker.managedOnePasswordRemove === undefined) {
               return managedOnePasswordRefusal("unavailable");
             }
-            const removed = await broker.managedOnePasswordRemove();
+            const cleanupOnly = command.cleanupOnly === true;
+            const removed = await broker.managedOnePasswordRemove(
+              cleanupOnly ? { cleanupOnly: true } : undefined,
+            );
             if (removed.status === "broker-unavailable") {
               return managedOnePasswordRefusal("unavailable");
             }
-            if (removed.accountId !== undefined) {
-              journaled({
-                name: "managed-onepassword.removed",
-                accountId: removed.accountId,
-                windowId,
-              });
+            if (!cleanupOnly) {
+              if (removed.accountId !== undefined) {
+                journaled({
+                  name: "managed-onepassword.removed",
+                  accountId: removed.accountId,
+                  windowId,
+                });
+              }
+              options.onManagedOnePasswordChange?.({ accountChanged: true });
             }
-            options.onManagedOnePasswordChange?.({ accountChanged: true });
             if (removed.status === "removed") {
               return decodeManagedOnePasswordResult({
                 kind: "managed-onepassword-removed",
